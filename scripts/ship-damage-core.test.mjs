@@ -116,7 +116,7 @@ test("the race takes its engine and hull from the ship; the hold, the salvage an
   delete globalThis.BCMShipDamage;
   const holdSrc = read("mini-sim/assets/js/hull-dive.js");
   assert.match(holdSrc, /window\.BCMShipDamage/, "the hold does not use the ship core");
-  assert.match(holdSrc, /D\.repair\(target\.id, dt\)/, "the hold does not repair through the ship core");
+  assert.match(holdSrc, /D\.repair\(target\.id, dt\*\(toolboxNear/, "the hold does not repair through the ship core");
   assert.match(holdSrc, /D\.step\(dt \* pressure, medium\)/, "the hold does not run the ship's leaks and fire");
   assert.match(read("mini-sim/assets/js/galia-quests.js"), /addToolkits\(/, "contracts give no toolkits");
   assert.match(read("mini-sim/first-planet/src/game/battle/battle.ts"), /addToolkits/, "salvaged wrecks give no toolkits");

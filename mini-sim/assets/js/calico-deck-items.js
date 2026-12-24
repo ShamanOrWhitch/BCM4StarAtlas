@@ -18,6 +18,15 @@
     if(Number.isSafeInteger(stock.ore)&&stock.ore>0)items.push(I.createItem({id:"ore-1",type:"ore",quantity:stock.ore,cell:D.legacyCell({x:6,y:17})}));
     return items;
   }
+  // BUG-087 (owner 24.12.2026: "toolbox … вообще никак не соприкасается с реальностью"): the ship's one toolbox is a real
+  // thing that is carried. What is in it is the TOOLKITS count of the damage core, never a second counter.
+  function ensureToolbox(items,taken=[]){
+    if(items.some(i=>i.type==="tools"))return items;
+    const free=c=>c&&c.room==="cargo"&&!c.door&&!fixedBlocked(c)&&!items.some(i=>same(i.cell,c))&&!taken.some(t=>same(t,c));
+    const cell=[[5,18],[4,18],[6,18],[5,17]].map(([x,y])=>D.legacyCell({x,y})).map(c=>c&&D.walkCell(c.x,c.y)).find(free)||D.WALK_CELLS.find(free);
+    if(cell)items.push(I.createItem({id:"toolbox-1",type:"tools",quantity:1,cell}));
+    return items;
+  }
   // Stable one-dimensional side-view projection of the existing 2D deck.
   // Multiple transverse cells share a slice; nearest legal floor cell wins
   // on drop, never a new item or an independent stock counter.
@@ -310,5 +319,5 @@
     }
     return Object.freeze({items,orderPickup,manualStep,orderCell,orderSupply,orderDelivery,orderRack,handRack,orderHatch,orderDuct,orderDuctFan,orderDuctFilter,handlePick,cancel,tick,drift,canDrop,canCross,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
   }
-  root.BCMCalicoDeckItems=Object.freeze({initialItems,createTransport,holdCellX,createHoldCargo,get fixedProps(){return fixedProps();},fixedBlocked});
+  root.BCMCalicoDeckItems=Object.freeze({initialItems,ensureToolbox,createTransport,holdCellX,createHoldCargo,get fixedProps(){return fixedProps();},fixedBlocked});
 })(typeof window!=="undefined"?window:globalThis);

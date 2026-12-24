@@ -9,10 +9,10 @@ const scope={};
 vm.runInThisContext("(function(window){\n"+src+"\n})",{filename:"ship-deck-items.js"})(scope);
 const api=scope.BCMShipDeckItems;
 const {TYPES,createItem,pickUp,drop,stockFromItems}=api;
-test("all five physical item types contribute their quantities",()=>{
+test("all six physical item types contribute their quantities",()=>{
   const items=TYPES.map((type,i)=>createItem({id:"item-"+i,type,quantity:i+1,cell:{x:i,y:2}}));
-  assert.deepEqual(stockFromItems(items),{crate:1,scrap:2,ore:3,food:4,water:5});
-  assert.deepEqual(stockFromItems([]),{crate:0,scrap:0,ore:0,food:0,water:0});
+  assert.deepEqual(stockFromItems(items),{crate:1,scrap:2,ore:3,food:4,water:5,tools:6});
+  assert.deepEqual(stockFromItems([]),{crate:0,scrap:0,ore:0,food:0,water:0,tools:0});
 });
 test("pickup, walk through cells, drop: one item identity and unchanged total",()=>{
   const item=createItem({id:"ore-1",type:"ore",quantity:7,cell:{x:5,y:16}});
@@ -75,7 +75,7 @@ test("JSON item state keeps carried quantities without needing renderer or crew 
   const crew={id:"a",cell:{x:1,y:1}},item=createItem({id:"food",type:"food",quantity:3,cell:crew.cell});
   assert.equal(pickUp(crew,item),true);
   const saved=JSON.parse(JSON.stringify([item]));
-  assert.deepEqual(stockFromItems(saved),{crate:0,scrap:0,ore:0,food:3,water:0});
+  assert.deepEqual(stockFromItems(saved),{crate:0,scrap:0,ore:0,food:3,water:0,tools:0});
   assert.equal(saved[0].carriedBy,"a");assert.equal(saved[0].cell,null);
 });
 

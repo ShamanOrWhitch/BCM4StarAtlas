@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.672",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.673",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.672",
+      title: "SPACE LABYRINTH — 0.17.673",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -6913,7 +6913,7 @@
     }
     ctx.strokeStyle="#c8d8ff88";ctx.beginPath();ctx.moveTo(w/2-8,h/2);ctx.lineTo(w/2+8,h/2);ctx.moveTo(w/2,h/2-8);ctx.lineTo(w/2,h/2+8);ctx.stroke();
     const label=(selected?.kind==="player"?"Свой корабль":selected?.name||selected?.kind||"Нет выбора")+
-      " · "+tactics.state+" · "+Math.round(ship.velocity.length())+" м/с"+
+      " · "+(calicoHelmNote||tactics.state)+" · "+Math.round(ship.velocity.length())+" м/с"+
       (tactics.target?" · "+Math.round(Math.hypot(ship.position.x-tactics.target.x,ship.position.y-tactics.target.y,ship.position.z-tactics.target.z))+" м":"")+
       (tactics.orders.length?" · очередь "+tactics.orders.length:"")+(tactics.appendOrder?" · добавление точки":"");
     const fleet=tacticalFleetSelection(),f=fleet?.fleetOrder;
@@ -6956,6 +6956,7 @@
     canvas.addEventListener("wheel",e=>{if(tactics.active){e.preventDefault();tactics.span=Math.max(35,Math.min(420,tactics.span*Math.exp(e.deltaY*.001)));}},{passive:false});
   }
 
+  let calicoHelmNote=""; // why Calico does not answer the thrust, for the strategy panel
   function updatePhysics(dt) {
     if (transitionBusy || externalPause) return;
     updateDoor(dt);
@@ -6978,7 +6979,18 @@
       -inn.thrust * ship.thrust
     ).applyQuaternion(ship.quaternion);
     localAcc.multiplyScalar(window.BCMShipDamage?.effects?.().thrust ?? 1);
-    if(chosenFlight.id==="calico-evac"&&(hullHelm?hullHelm.pilotReady===false:window.BCMCalicoVoyageHost?.helmThrustAllowed?.(chosenFlight.id)===false))localAcc.set(0,0,0);
+    calicoHelmNote="";
+    if(chosenFlight.id==="calico-evac"){
+      if(hullHelm){if(hullHelm.pilotReady===false)localAcc.set(0,0,0);}
+      else if(localAcc.lengthSq()>1e-9){
+        const helm=window.BCMCalicoVoyageHost?.helmStatus?.(chosenFlight.id,{english:window.BCMDialogue?.language==="en",
+          deckOpen:!!document.querySelector("dialog[data-calico-deck][open]")});
+        if(helm&&!helm.ready){
+          localAcc.set(0,0,0);calicoHelmNote=helm.text;
+          if(!externalHud&&status.textContent!==helm.text){pilotNotice={text:helm.text,until:performance.now()+600};status.textContent=helm.text;}
+        }
+      }
+    }
     const motion = flightCoefficients(ship.linearDrag, dt);
     const collisionStart = ship.position.clone();
     // Integrate the displacement from the OLD velocity before updating it.
@@ -9049,7 +9061,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.672") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.673") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

@@ -70,9 +70,35 @@
     const pilot=root.BCMCalicoVoyageCore?.rosterFor(shipId)?.find(p=>p.post==="pilot"||p.id==="pilot");
     return !!pilot&&!D.crewSurvival?.(pilot.id)?.incapacitated&&!D.isCrewSurvivalClaimed?.(pilot.id)&&(D.systemPower?.("helm")??1)>0;
   }
+  // BUG-089 (owner 24.12.2026): the pilot sent to a repair left the helm empty for good, and the ship stood still without
+  // a word. Asked for thrust with nobody at the helm, the pilot walks back by himself; anything else is said aloud.
+  const PILOT_WALK_MS=4000,recalls=new Map();
+  function helmStatus(shipId=selectedShip()?.id,{now=root.performance.now(),english=false,deckOpen=false}={}){
+    const say=(ru,en)=>english?en:ru,no=(reason,text)=>({ready:false,reason,text});
+    if(helmThrustAllowed(shipId)){recalls.delete(shipId);return {ready:true,reason:null,text:""};}
+    const D=damage(shipId),session=sessions.get(shipId);
+    if(!D||!session?.pilotForHelm)return no("unknown",say("Штурвал недоступен","The helm is not available"));
+    if((D.systemPower?.("helm")??1)<=0){
+      const b=D.breakerStatus?.("helm");
+      return no("power",b?.tripped||b?.flooded?say("Штурвал залит водой · откачай мостик и включи автомат","The helm is flooded · pump the bridge and reset the breaker"):
+        say("Штурвал без питания · почини штурвал или реактор","The helm has no power · repair the helm or the reactor"));
+    }
+    const pilot=session.pilotForHelm(D);
+    if(!pilot.id){
+      recalls.delete(shipId);
+      return pilot.reason==="down"?no("down",say("Пилот без сознания · помоги ему на палубе","The pilot is unconscious · help him on the deck")):
+        no("busy",say("Пилот занят в трюме","The pilot is busy in the hold"));
+    }
+    // An open deck shows the real walk; there the player leads the pilot.
+    if(deckOpen){recalls.delete(shipId);return no("deck",say("Пилот не у штурвала","The pilot is not at the helm"));}
+    let call=recalls.get(shipId);
+    if(!call||call.id!==pilot.id){call={id:pilot.id,at:now+PILOT_WALK_MS};recalls.set(shipId,call);}
+    if(now>=call.at&&session.setPhysicalHelm(pilot.id,D)){recalls.delete(shipId);return {ready:true,reason:null,text:""};}
+    return no("walking",say("Пилот идёт к штурвалу · ","The pilot walks to the helm · ")+Math.max(1,Math.ceil((call.at-now)/1000))+say(" с"," s"));
+  }
   function damageIdle(preflightActive = false) {
     const rt = runtime();
     return rt?.damageClockActive === false && (rt.running || preflightActive === true);
   }
-  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, bindDamage, damageIdle, selectedShip, postLabel, bindSession, helmThrustAllowed, running:()=>!!runtime()?.running });
+  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, bindDamage, damageIdle, selectedShip, postLabel, bindSession, helmThrustAllowed, helmStatus, running:()=>!!runtime()?.running });
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1019,7 +1019,7 @@
   // available as a separate tab; this scene owns its renderer only while open.
   function mountLivingDeck(panel,session,hooks){
     const deck=window.BCMCalicoDeckCore, cargo=window.BCMCalicoDeckItems, builds=window.BCMShipDeckBuilds, live=window.BCMCalicoDeckBuildsLive;
-    const names={crate:"Груз",scrap:"Лом",ore:"Руда",food:"Еда",water:"Вода"};
+    const names={crate:"Груз",scrap:"Лом",ore:"Руда",food:"Еда",water:"Вода",tools:"Инструменты"};
     const saveKey=session.key+":physical-deck-v1";
     const localCrewKey=session.key+":local-crew-v1";
     let items=null,actors=null,transport=null,grid=null,construction=null,savedSites=[],migrated=false,returningHero=null,holdReport="";
@@ -1048,9 +1048,10 @@
     function loadItems(){
       if(items)return items;
       const raw=hooks.storage?.getItem(saveKey);
-      if(raw){const saved=JSON.parse(raw),next=deck.migratePhysicalDeck(saved);migrated=(saved.rowScale??1)!==next.rowScale;items=next.items;savedSites=next.sites;window.BCMShipDeckItems.stockFromItems(items);return items;}
+      if(raw){const saved=JSON.parse(raw),next=deck.migratePhysicalDeck(saved);migrated=(saved.rowScale??1)!==next.rowScale;items=next.items;savedSites=next.sites;window.BCMShipDeckItems.stockFromItems(items);cargo.ensureToolbox(items,savedSites.flatMap(s=>s.cells));return items;}
       const supplies=session.supplies?.()||{},workshop=session.workshopStock?.()||{};
       items=cargo.initialItems({food:supplies.food,water:supplies.water,scrap:Math.max(3,workshop.scrap||0),ore:session.voyage().ore});
+      cargo.ensureToolbox(items);
       saveItems();return items;
     }
     const status=document.createElement("p");status.setAttribute("role","status");
@@ -1296,13 +1297,17 @@
           if(cell){a.cell=cell;a.x=cell.x;a.y=cell.y;}
         }
       }
-      if(freshActors&&session.shipId==="calico-evac"){
+      // The pilot named by the session stands at the console: on a fresh deck, and after walking back while it was closed.
+      const seatPilot=()=>{
         const pilot=actors.find(a=>a.id===session.helmCrewId()),helm=cargo.fixedProps.find(p=>p.system==="helm");
-        if(pilot&&helm){
+        if(pilot&&helm&&(freshActors||pilot.cell.room!=="bridge"||Math.abs(pilot.cell.x-helm.x)+Math.abs(pilot.cell.y-helm.y)!==1)){
           const cell=deck.WALK_CELLS.find(c=>c.room==="bridge"&&Math.abs(c.x-helm.x)+Math.abs(c.y-helm.y)===1&&!cargo.fixedBlocked(c)&&!builds.isOccupied(grid,c)&&!items.some(i=>i.cell?.x===c.x&&i.cell?.y===c.y)&&!actors.some(a=>a!==pilot&&a.cell===c));
-          if(cell){pilot.cell=cell;pilot.x=cell.x;pilot.y=cell.y;}
+          if(cell&&!pilot.carrying){construction?.cancel(pilot);transport?.cancel(pilot);Object.assign(pilot,{cell,x:cell.x,y:cell.y,path:[],moving:false,restingBunk:null});}
           else session.setPhysicalHelm(null);
         }
+      };
+      if(session.shipId==="calico-evac")seatPilot();
+      if(freshActors&&session.shipId==="calico-evac"){
         const nav=actors.find(a=>roster[a.index]?.post==="navigator"&&a.cell.room==="bridge");
         const radar=cargo.fixedProps.find(p=>p.system==="radar");
         if(nav&&radar){
@@ -1317,7 +1322,7 @@
       if(!construction)construction=live.createConstruction(grid,items,transport,saveItems,{damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),
         meals:{wanted:()=>session.larderShort?.()===true,add:a=>{if(session.addMeal())status.textContent=crewTitle(a.id)+" · порция готова · еда в кладовой: "+session.supplies().food;showStock();}}});
       function showStock(){
-        const text=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+n).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
+        const text=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+(k==="tools"?window.BCMCalicoVoyageHost?.damage(session.shipId)?.cargo?.().toolkits??0:n)).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
       }
       showStock();
       const props=[],propAssets=new Map(),systemWearTint=new T.Color(0xff4935);
@@ -1338,6 +1343,11 @@
             for(const z of [-.29,.29])add(new T.BoxGeometry(.9,.025,.068),seal,x,y+.055,z);
             add(new T.BoxGeometry(.32,.012,.34),label,x,y+.07,0);
           }
+        }else if(kind==="tools"){
+          const red=material(0xc23b2c,.25),steel=material(0xb9c2c6,.7),dark=material(0x2a3136,.4);
+          add(new T.BoxGeometry(.86,.34,.42),red,0,.18,0);add(new T.BoxGeometry(.90,.07,.46),dark,0,.37,0);
+          for(const x of [-.24,.24]){add(new T.BoxGeometry(.05,.20,.05),steel,x,.50,0);add(new T.BoxGeometry(.10,.10,.03),steel,x,.30,.225);}
+          add(new T.BoxGeometry(.53,.05,.06),steel,0,.61,0);
         }else{
           const glass=material(0x779b52,.15),cap=material(0xc8b375,.55),label=material(0xe1d7b1);
           for(const x of [-.22,.22]){
@@ -2113,6 +2123,23 @@
         repairOrder={actor,index,allowHealthy,padIndex};status.textContent="Crew → "+deck.HOLD_SECTIONS[index].ru+(hazard.damaged?" · ремонт":" · трюм");
         return true;
       }
+      // BUG-088: the repair marker answers the pad's cursor, not only the mouse.
+      function padPick(px,py,slot,padIndex){
+        const hit=!eva&&!buildType&&repairMarkers.find(({marker})=>{
+          if(marker.hidden)return false;const r=marker.getBoundingClientRect();
+          return px>=r.left-10&&px<=r.right+10&&py>=r.top-10&&py<=r.bottom+10;
+        });
+        if(hit)requestRepair(hit.index,slot,false,padIndex);else pick(px,py,slot);
+      }
+      /** A with nothing else to do: mend the compartment the hero stands in, or say where the damage is. */
+      function heroRepair(a,slot,padIndex){
+        const damage=window.BCMCalicoVoyageHost?.damage(session.shipId),here=deck.compartment(a.cell);
+        const broken=deck.HOLD_SECTIONS.map((_,i)=>i).filter(i=>deck.compartmentDamage(damage,i)?.damaged);
+        if(!broken.length)return false;
+        if(broken.includes(here))return requestRepair(here,slot,false,padIndex);
+        status.textContent="Повреждение: "+broken.map(i=>deck.HOLD_SECTIONS[i].ru).join(", ")+" · подойди и нажми A";
+        return true;
+      }
       function assignPadCrew(slot,eligible=null){
         let actor=actors.find(a=>a.id===selected[slot]);
         // The stick and action buttons share the same initial crew selection. Never borrow the other player's hero.
@@ -2378,7 +2405,7 @@
           const fc=frontOf(heroNow);
           if(fc&&(!planCell||planCell.x!==fc.x||planCell.y!==fc.y))showPlan(fc);
         }
-        heroAct=(slot=0)=>{
+        heroAct=(slot=0,padIndex=null)=>{
           if(eva&&selected[slot]===eva.actor.id)return evaAct();
           const operator=assignPadCrew(slot);
           if(!eva&&operator&&!operator.moving&&cellEqual(operator.cell,airlockCell(operator))&&canEva(operator))return enterEva(operator,operator.cell);
@@ -2421,7 +2448,7 @@
           const near=items.find(i=>free(i)&&((i.cell.x===a.cell.x&&i.cell.y===a.cell.y)||(fc&&i.cell.x===fc.x&&i.cell.y===fc.y)))
             ||items.find(i=>free(i)&&Math.abs(i.cell.x-a.cell.x)+Math.abs(i.cell.y-a.cell.y)===1);
           if(near&&transport.orderPickup(a,near)){status.textContent="";return true;}
-          return false;
+          return heroRepair(a,slot,padIndex);
         };
         // Owner 19.12 (H3): «строит бесконечно». Any stick touch cancels the hero's build order, and the blueprint then
         // waited forever. A hero who stops next to an unfinished blueprint whose scrap is already delivered goes on building.
@@ -2496,7 +2523,7 @@
         if(partnerActionEdge){
           if(partnerAirlockConfirmed){canvas.focus({preventScroll:true});requestEva(actors.find(a=>a.id===selected[1]));}
           else if(partnerMenuConfirmed)buildOptions[buildIndex].click();
-          else if(direct&&buildMenu.hidden)heroAct(1);
+          else if(direct&&buildMenu.hidden)heroAct(1,partnerPad?.index??null);
         }
         const isolated=damage?.ship?.()?.ducts?.findIndex(d=>d.tripped)??-1;
         const gas=damage?.gasAlarm?.();
@@ -2644,7 +2671,7 @@
           marker.hidden=!h?.damaged||p.x<rect.left+30||p.x>rect.right-30||p.y<rect.top+90||p.y>rect.bottom-44;
           const text=h?.breach?"Пробоина":h?.fire>.015?"Пожар":h?.water>.015?"Вода":"Ремонт";
           const broken=h?.damaged?damage.ship().parts.filter(p=>p.room===index&&p.kind==="plate"&&(p.breach>0||p.condition<100)):[];
-          const caption=broken.length>1?text+" ×"+broken.length:text;
+          const caption=(broken.length>1?text+" ×"+broken.length:text)+(pad?" · A":"");
           if(marker.textContent!==caption)marker.textContent=caption;
           marker.dataset.plateCount=String(broken.length);
           marker.setAttribute("aria-label",deck.HOLD_SECTIONS[index].ru+" · "+text+" · вход в трюм");
@@ -2678,7 +2705,7 @@
           partnerY=cursorStep(partnerY,partnerPad.axes[1],dt);
           if(partnerActionEdge&&buildMenu.hidden&&!partnerMenuConfirmed&&!partnerAirlockConfirmed){
             if(planCell&&ownsBuild(1))confirmPlan.click();
-            else pick(rect.left+partnerX*rect.width,rect.top+partnerY*rect.height,1);
+            else padPick(rect.left+partnerX*rect.width,rect.top+partnerY*rect.height,1,partnerPad.index);
           }
         }
         drawCursor(partnerCursor,partnerPad,partnerX,partnerY);
@@ -2709,10 +2736,10 @@
             else if(primarySlot===evaFocusSlot&&!evaButton.hidden&&document.activeElement===evaButton){canvas.focus({preventScroll:true});requestEva(actors.find(a=>a.id===selected[primarySlot]));}
             else if(document.activeElement===menu){menu.click();return;}
             else if(!buildMenu.hidden){if(ownsBuild(primarySlot))buildOptions[buildIndex].click();}
-            else if(direct&&heroAct(primarySlot)){}
+            else if(direct&&heroAct(primarySlot,pad.index)){}
             else if(planCell&&ownsBuild(primarySlot)){confirmPlan.click();}
             else if(document.activeElement===buildButton){toggleBuild(primarySlot);}
-            else if(!direct)pick(rect.left+cx*rect.width,rect.top+cy*rect.height,primarySlot);
+            else if(!direct)padPick(rect.left+cx*rect.width,rect.top+cy*rect.height,primarySlot,pad.index);
           }pressed=down;
         }else{pressed=false;backPressed=false;viewPressed=false;startPressed=false;yPressed=false;navPressed=false;cursor.visible=false;}
         // A neutral, still dark tint lets the authored plate pattern read
@@ -2732,6 +2759,7 @@
         cancelAnimationFrame(raf);raf=0;clearKeys();saveItems();saveLocalCrew();setHelp(false);
         parked={ship,damage:window.BCMShipDamage?.ship?.(),resume(){
           if(!canvas.isConnected||renderer.getContext().isContextLost())return false;
+          if(session.shipId==="calico-evac")seatPilot();
           last=0;padEntryArmed=false;staticQA=lastSnapshot=null;projectedFrames.clear();
           canvas.focus({preventScroll:true});raf=requestAnimationFrame(frame);return true;
         }};

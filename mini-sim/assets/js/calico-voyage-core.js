@@ -854,6 +854,13 @@
       key, shipId, roster: () => roster, fit: () => fit, voyage: () => voyage, started: () => started, ticks: () => ticks,
       start(options) { if (!started) { started=true;if(options?.auto===true)for(const job of Object.values(jobs))job.auto=true;save(); } },
       helmCrewId,helmReady,
+      /** Who can take the empty helm now: { id } or why nobody can. A pilot in the hold keeps to that work. */
+      pilotForHelm(damage){
+        const alive=pilotIds.filter(id=>!damage?.crewSurvival?.(id)?.incapacitated);
+        if(!alive.length)return {id:null,reason:"down"};
+        const id=alive.find(id=>!damage?.isCrewSurvivalClaimed?.(id));
+        return id?{id,reason:null}:{id:null,reason:"busy"};
+      },
       setPhysicalHelm(id,damage){
         if(id!==null&&(!pilotIds.includes(id)||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated))return false;
         if(helmCrew===id&&(id===null||atBridge(id)))return true;

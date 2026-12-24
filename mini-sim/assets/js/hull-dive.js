@@ -706,12 +706,29 @@
       if(result.kind==="drop")placedCargo.add(result.id);else placedCargo.delete(result.id);
       cargoTargetId=null;cargoMoved=true;cargoSync?.();notifyStatus(result.kind==="pickup"?say("Груз в руках","Carrying cargo"):say("Груз положен","Cargo placed"),1600);return true;
     }
+    // BUG-087: the ship's toolbox in the hands or in this compartment makes the repair half as fast again.
+    const TOOLBOX_SPEED=1.5;
+    /** Where to go and what to hold for this part (BUG-088: "а как его чинить?"). */
+    function repairGuide(part){
+      const p=players[0],D=core();
+      if(globalThis.BCMHoldSide?.ok?.(part)===false)return say(" — на другом борту, смени борт."," — on the other side, change sides.");
+      if(D?.canReach(part,p.x,p.y))return say(" — держи A / F, чтобы чинить."," — hold A / F to repair.");
+      const dx=part.x-p.x;
+      return " "+(dx<0?"←":"→")+" "+Math.max(1,Math.round(Math.abs(dx)))+say(" м, там держи A / F."," m, hold A / F there.");
+    }
+    const toolbox=()=>sharedCargo?.view().find(i=>i.type==="tools")||null;
+    function toolboxNear(player,index){
+      const box=toolbox();
+      return !!box&&(box.carried?index===0:roomAt(box.x)===roomAt(player.x));
+    }
     /** Gamepad A in the hold: drop what is carried, or pick up the nearby cargo when nothing here needs repair. */
     function padCargoByA(){
       const p=players[0];if(!sharedCargo||!p||helmOwner===0||postOf(0))return false;
-      if(sharedCargo.view().some(i=>i.carried)){cargoAction();return true;}
-      const D=core(),part=D?.partAt?.(p.x,p.y);
-      if(part&&(part.condition<100||part.breach)&&globalThis.BCMHoldSide?.ok?.(part)!==false)return false;
+      const D=core(),part=D?.partAt?.(p.x,p.y),mend=!!part&&(part.condition<100||part.breach>0)&&globalThis.BCMHoldSide?.ok?.(part)!==false;
+      const inHands=sharedCargo.view().find(i=>i.carried);
+      // The toolbox stays in the hands while there is something to mend with it.
+      if(inHands&&!(mend&&inHands.type==="tools")){cargoAction();return true;}
+      if(mend)return false;
       if(!sharedCargo.pickupTarget(p.x,cargoTargetId))return false;
       return cargoAction();
     }
@@ -1642,7 +1659,7 @@
       }
       if(sharedCargo){
         const cargoModels=new Map();
-        const shapes=new Map(),colors={crate:0xa39472,scrap:0x91a4ab,ore:0x9b72d7,food:0xcda54f,water:0x61bde7};
+        const shapes=new Map(),colors={crate:0xa39472,scrap:0x91a4ab,ore:0x9b72d7,food:0xcda54f,water:0x61bde7,tools:0xc23b2c};
         const cargoLabel=document.createElement("span");cargoLabel.dataset.hullCargoLabel="";
         root.querySelector("[data-hull-footer]").append(cargoLabel);
         function meshFor(item){
@@ -1652,6 +1669,7 @@
           else if(item.type==="ore")add(new THREE.OctahedronGeometry(.21),0,0);
           else if(item.type==="water"){add(new THREE.CylinderGeometry(.12,.15,.29,9),0,0);add(new THREE.CylinderGeometry(.068,.068,.078,8),0,.18);}
           else {add(new THREE.BoxGeometry(.32,.28,.15),0,0);add(new THREE.BoxGeometry(.35,.055,.16),0,.09,.01,0,new THREE.MeshBasicMaterial({color:0x523e29}));}
+          if(item.type==="tools"){const steel=new THREE.MeshBasicMaterial({color:0xc6d0d4});for(const x of [-.09,.09])add(new THREE.BoxGeometry(.03,.09,.05),x,.18,.02,0,steel);add(new THREE.BoxGeometry(.21,.03,.05),0,.23,.02,0,steel);}
           group.name="hold-cargo:"+item.id;group.renderOrder=25;group.traverse(o=>{if(o.isMesh){o.renderOrder=25;o.material.depthTest=false;}});
           scene.add(group);shapes.set(item.id,group);
           // Owner 17.12: «дизайны всех этих ящиков тоже должны быть нормальные» — the same cargo model as on the deck
@@ -1683,8 +1701,10 @@
           if(closest?.id!==cargoTargetId)cargoTargetId=null;
           cargoLabel.dataset.cargoTarget=closest?.id??"";
           for(const [id,g] of shapes)g.scale.setScalar(!carried&&closest?.id===id?1.16:1);
-          const n=carried||closest,labels={crate:say("Ящик","Crate"),scrap:say("Лом","Scrap"),food:say("Еда","Food"),water:say("Вода","Water"),ore:say("Руда","Ore")};
-          const caption=n?(carried?say("В руках: ","Carrying: "):say("Выбрано: ","Selected: "))+labels[n.type]+" ×"+n.quantity+(carried?"":say(" · A — взять, смена Shift+G / LB"," · A — take, cycle Shift+G / LB")):say("Груз · G / A / RB","Cargo · G / A / RB");
+          const n=carried||closest,labels={crate:say("Ящик","Crate"),scrap:say("Лом","Scrap"),food:say("Еда","Food"),water:say("Вода","Water"),ore:say("Руда","Ore"),tools:say("Инструменты","Toolbox")};
+          const need=core()?.partAt?.(p.x,p.y),mend=!!need&&(need.condition<100||need.breach>0)&&globalThis.BCMHoldSide?.ok?.(need)!==false;
+          const count=i=>i.type==="tools"?core()?.cargo().toolkits??0:i.quantity;
+          const caption=n?(carried?say("В руках: ","Carrying: "):say("Выбрано: ","Selected: "))+labels[n.type]+" ×"+count(n)+(carried?(mend&&n.type==="tools"?say(" · держи A — чинить"," · hold A to repair"):""):mend?say(" · RB — взять, держи A — чинить"," · RB — take, hold A to repair"):say(" · A — взять, смена Shift+G / LB"," · A — take, cycle Shift+G / LB")):say("Груз · G / A / RB","Cargo · G / A / RB");
           if(cargoLabel.textContent!==caption)cargoLabel.textContent=caption;
         };
         cargoSync();
@@ -2100,7 +2120,7 @@
         }
         if (worked.has(target.id)) return;
         worked.add(target.id);
-        const r = D.repair(target.id, dt);
+        const r = D.repair(target.id, dt*(toolboxNear(player,index)?TOOLBOX_SPEED:1));
         if (r) { repairWorkers.add(index); mending.push({ part: target, r, index }); }
       });
       // Pointer emergency work has already been applied by the shared scheduler.
@@ -2108,7 +2128,7 @@
         const target = D.part(pointerInteraction.partId);
         const index = pointerInteraction.playerIndex, player = players[index];
         const r = target && player && !player.recovering && !player.survival?.read()?.incapacitated && index !== helmOwner && !postOf(index) && !emergencyWorkers.has(index)&&!towing.has(index)&&!repairWorkers.has(index)&& D.canReach(target, player.x, player.y) && !worked.has(target.id)
-          ? D.repair(target.id, dt) : null;
+          ? D.repair(target.id, dt*(toolboxNear(player,index)?TOOLBOX_SPEED:1)) : null;
         if (r) { worked.add(target.id); mending.push({ part: target, r, index }); }
       }
       const activities=new Map(emergencyActions.filter(a=>a.action==="pump"||a.action==="suppress").map(a=>[a.index,a.action]));
@@ -2150,8 +2170,8 @@
       } else if (broken.length) {
         const w = broken[0];
         status.textContent = say("Корпус ", "Hull ") + Math.round(fx.hull) + "%. " + (w.breach > 0
-          ? say("Пробоина: ", "Breach: ") + w.name + say(" — подойди и держи ремонт.", " — go to it and hold repair.")
-          : say("Повреждено: ", "Damaged: ") + w.name + " " + Math.round(w.condition) + "%.")
+          ? say("Пробоина: ", "Breach: ") + w.name
+          : say("Повреждено: ", "Damaged: ") + w.name + " " + Math.round(w.condition) + "%") + repairGuide(w)
           + (helmOwner >= 0 && players.length < 2 ? say(" Сначала отпусти штурвал ({post}).", " Release the helm first ({post}).") : "");
       } else {
         status.textContent = say("Корабль цел. Toolkits: ", "The ship is whole. Toolkits: ") + kits;
@@ -2171,7 +2191,8 @@
         else if(survival.some(v=>v&&v.airSeconds<=0))status.textContent=say("Воздух кончился. Уйди в отсек с воздухом и заделай пробоину.", "Oxygen depleted. Get to a compartment with air and close the breach.");
       }
       const walletLeft = D ? Math.max(0, D.cargo().wallet - D.cargo().walletSpent) : 0;
-      weldEl.textContent = "TOOLKITS " + kits + (walletLeft ? " +" + walletLeft + say(" кошелёк", " wallet") : "")
+      const box=toolbox();
+      weldEl.textContent = "TOOLKITS " + kits + (box?box.carried?say(" в руках"," in hand"):toolboxNear(players[0],0)?say(" рядом"," near"):" "+(box.x<players[0].x?"←":"→"):"") + (walletLeft ? " +" + walletLeft + say(" кошелёк", " wallet") : "")
         + (fx ? " · HP " + Math.round(D.hp()) + "/" + Math.round(D.maxHp()) + " · " + say("КОРПУС ", "HULL ") + Math.round(fx.hull) + "%" : "");
       const activeReload = Math.max(reloadProgress[0], reloadProgress[1]);
       if (ammoEl) ammoEl.textContent = say("БОЕЗАПАС ", "AMMO ") + ammo + "/" + maxAmmo + (activeReload > 0 ? " · " + say("ЗАРЯДКА ", "RELOADING ") + Math.round(activeReload / 1.05 * 100) + "%" : "");
