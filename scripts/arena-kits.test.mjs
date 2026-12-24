@@ -31,7 +31,7 @@ function sameFiles(tmp, dir, filter) {
   const names = readdirSync(join(root, dir)).filter(filter);
   assert.ok(names.length > 0, `${dir} has files`);
   for (const name of names) {
-    assert.deepEqual(readFileSync(join(tmp, dir, name)), readFileSync(join(root, dir, name)), `${dir}/${name} matches its generator`);
+    assert.ok(readFileSync(join(tmp, dir, name)).equals(readFileSync(join(root, dir, name))), `${dir}/${name} matches its generator`);
   }
   return names;
 }
@@ -89,7 +89,7 @@ test("SupaFlex v2 mobs and floor tiles rebuild byte for byte", () => {
     execFileSync(process.execPath, [join(root, "tools/supaflex/generate-mobs-v2.mjs"), out], { stdio: "pipe" });
     const dir = "mini-sim/first-planet/mesh/library/supaflex/mobs-v2";
     for (const name of readdirSync(join(root, dir))) {
-      assert.deepEqual(readFileSync(join(out, name)), readFileSync(join(root, dir, name)), `${dir}/${name} matches its generator`);
+      assert.ok(readFileSync(join(out, name)).equals(readFileSync(join(root, dir, name))), `${dir}/${name} matches its generator`);
     }
   } finally {
     rmSync(tmp, { recursive: true, force: true });

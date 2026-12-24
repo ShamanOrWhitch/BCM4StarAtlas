@@ -26,7 +26,7 @@ for (const fig of FIGURES) {
       mkdirSync(join(tmp, fig.split("/")[0]));
       copyFileSync(join(chars, `${fig}.glb`), join(tmp, `${fig}.glb`));
       execFileSync(process.execPath, [tool, join(tmp, `${fig}.glb`)], { stdio: "pipe" });
-      assert.deepEqual(readFileSync(join(tmp, `${fig}_jointed.glb`)), committed, `${fig}_jointed.glb matches its generator`);
+      assert.ok(readFileSync(join(tmp, `${fig}_jointed.glb`)).equals(committed), `${fig}_jointed.glb matches its generator`);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

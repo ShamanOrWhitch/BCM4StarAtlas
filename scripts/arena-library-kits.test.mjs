@@ -97,7 +97,8 @@ for (const kit of KITS) {
         assert.deepEqual(committed, built, `${p}: the generator builds the same file list`);
         for (const f of committed) {
           const buf = readFileSync(join(root, f));
-          assert.deepEqual(readFileSync(join(tmp, f)), buf, `${f} matches its generator`);
+          // Not deepEqual: its diff of two large buffers eats the memory of the CI runner and hides the file name.
+          assert.ok(readFileSync(join(tmp, f)).equals(buf), `${f} matches its generator`);
           assert.ok(buf.length <= 300 * 1024, `${f}: ${buf.length} bytes`);
           if (f.endsWith(".png")) {
             const side = Math.max(buf.readUInt32BE(16), buf.readUInt32BE(20));

@@ -25,7 +25,7 @@ test("the generator rebuilds the committed item GLBs byte for byte", () => {
     execFileSync(process.execPath, [join(root, "tools/supaflex/generate-items.mjs"), out], { stdio: "pipe" });
     for (const name of names) {
       assert.ok(readdirSync(out).includes(name), `${name} generated`);
-      assert.deepEqual(readFileSync(join(out, name)), readFileSync(join(library, name)), `${name} matches the generator`);
+      assert.ok(readFileSync(join(out, name)).equals(readFileSync(join(library, name))), `${name} matches the generator`);
     }
   } finally {
     rmSync(out, { recursive: true, force: true });

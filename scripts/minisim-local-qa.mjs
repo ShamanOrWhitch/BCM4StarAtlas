@@ -182,6 +182,9 @@ try{
  await neighbor.click();
  const routeAfterSelection=await page.evaluate(()=>window.BCMDeepSpaceWarpGetRouteState?.()||null);
  report.warpRouteAfterSelection=routeAfterSelection;
+ if(routeAfterSelection?.destination?.id!==selectedSectorId) console.error("[warp selection] "+JSON.stringify({selectedSectorId,route:routeAfterSelection,
+   page:await page.evaluate(()=>({line:document.querySelector("[data-warp-selected]")?.textContent,mapHidden:document.querySelector(".bcm-warp-overlay")?.hidden,
+     selected:[...document.querySelectorAll("[data-warp-grid] .is-selected")].map(e=>e.dataset.sectorId),focus:document.activeElement?.className}))}));
  check(!!selectedSectorId&&routeAfterSelection?.destination?.id===selectedSectorId,
    "confirmed sector selection writes destination to Warp bridge");
  check(routeAfterSelection?.currentLocation==null,
