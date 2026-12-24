@@ -18,8 +18,10 @@ const inside = async loc => {
   assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= 375.5 && b.y + b.height <= 812.5, JSON.stringify(b));
   return b;
 };
+let openPage = null;
 async function run(method) {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: false });
+  openPage = page;
   page.on("pageerror", e => report.errors.push(e.message));
   await page.addInitScript(() => {
     const buttons = Array.from({length:17}, () => ({pressed:false,value:0}));
@@ -112,9 +114,31 @@ async function run(method) {
   await result.waitFor({state:"detached"});
   const state=await page.evaluate(()=>({pending:window.__BCM_ORBIS_QA__.game.state.hack?.wavePending,result:window.__BCM_ORBIS_QA__.game.state.hack?.waveResult,events:window.__qaWaves}));
   assert.equal(state.pending,false);assert.equal(state.result,"arrived");assert.equal(state.events.length,1);
+  if(method==="A") {
+    // The labels of the pad must not change, and move the buttons, under a finger that is still down.
+    const held=await page.evaluate(async()=>{
+      const root=document.querySelector("[data-orbis-input]"),button=document.querySelector("[data-supaflex-leave]");
+      const at=()=>{const r=button.getBoundingClientRect();return {kind:root.dataset.orbisInput,x:r.x,y:r.y,w:r.width};};
+      const send=type=>button.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:77,pointerType:"touch",isPrimary:true}));
+      const before=at();send("pointerdown");await new Promise(ok=>setTimeout(ok,400));const during=at();
+      send("pointerup");await new Promise(ok=>setTimeout(ok,500));return {before,during,after:at()};
+    });
+    report.held=held;
+    assert.equal(held.before.kind,"pad",JSON.stringify(held));
+    assert.deepEqual(held.during,held.before,"labels moved under the finger");
+    assert.equal(held.after.kind,"touch",JSON.stringify(held));
+    // Back to the pad (Y restarts the room), so the real tap below starts from its labels too.
+    await page.evaluate(()=>window.__qaPress(3,true));await page.waitForTimeout(400);
+    await page.evaluate(()=>window.__qaPress(3,false));await page.waitForTimeout(300);
+  }
   await leave.tap();await page.locator("[data-orbis-takeoff]").waitFor();
   report.checks.push({method,initial,clock,...state});await page.close();
 }
 try {for(const method of ["tap","A","Start","multi"]) await run(method);assert.deepEqual(report.errors,[]);}
-catch(e){report.failure=String(e.stack||e);process.exitCode=1;}
+catch(e){
+  report.failure=String(e.stack||e);process.exitCode=1;
+  report.state=await openPage?.evaluate(()=>{const s=window.__BCM_ORBIS_QA__?.game.state;return {phase:s?.phase,hack:!!s?.hack,wavePaused:s?.hack?.wavePaused,orbit:!!s?.orbit,ship:!!s?.ship,
+    input:document.querySelector("[data-orbis-input]")?.dataset.orbisInput,focus:document.activeElement?.outerHTML?.slice(0,200)};}).catch(()=>null);
+  await openPage?.screenshot({path:resolve(out,"failure.png")}).catch(()=>{});
+}
 finally {await browser.close();await writeFile(resolve(out,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));}
