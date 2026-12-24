@@ -1077,6 +1077,15 @@
     return keys;
   }
 
+  /** Orbis flight sticks with their strength, -1..1: the space flight's dead zones and rescale (mini-sim.js dz). */
+  function padFlightAxes(pad) {
+    const axis = function (i, dead) {
+      const v = Number(pad && pad.axes && pad.axes[i]) || 0;
+      return Math.abs(v) <= dead ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - dead) / (1 - dead));
+    };
+    return { strafe: axis(0, 0.16), thrust: 0 - axis(1, 0.16), yaw: axis(2, 0.14), lift: 0 - axis(3, 0.14) };
+  }
+
   /** Menus: index of the nearest button rect in the pushed direction (stays put when none). */
   function nextMenuFocus(rects, from, dir) {
     const a = rects[from];
@@ -2373,6 +2382,7 @@
     createCrewLegs: createCrewLegs,
     controlScheme: controlScheme,
     padKeysFor: padKeysFor,
+    padFlightAxes: padFlightAxes,
     padButtonDown: padButtonDown,
     nextMenuFocus: nextMenuFocus,
     applyCrewFigure: applyCrewFigure,

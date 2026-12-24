@@ -166,7 +166,7 @@ try {
       const push = (i, v) => hold(() => { axes[i] = v; }, () => { axes[i] = 0; });
       try {
         await push(1, 0);
-        return { slip: await push(0, 1), turn: await push(2, 1), ahead: await push(1, -1), down: await press(6), fire: await press(7), bolts };
+        return { slip: await push(0, 1), half: await push(0, 0.58), turn: await push(2, 1), ahead: await push(1, -1), down: await press(6), fire: await press(7), bolts };
       } finally {
         game.step = step;
         if (!own) delete navigator.getGamepads;
@@ -174,6 +174,7 @@ try {
     });
     console.log("[orbis-return] pad flight", JSON.stringify(flown));
     assert.ok(flown.slip.strafe === 1 && !flown.slip.yaw, "left stick right must slip, not turn");
+    assert.ok(Math.abs(flown.half.strafe - 0.5) < 0.01, "half a stick must slip at half strength");
     assert.ok(flown.turn.yaw === 1 && !flown.turn.strafe, "right stick right must turn");
     assert.equal(flown.ahead.thrust, 1);
     assert.ok(flown.down.lift === -1 && !flown.down.thrust, "LT must go down, not back");

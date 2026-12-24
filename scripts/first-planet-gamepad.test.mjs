@@ -151,6 +151,30 @@ test("Orbis pad flies like the ship in space: left stick thrust and slip, right 
   assert.ok(pad.padKeys(gp({axes:[-.8,0,0,0]}), "race").has("KeyA"), "race keeps the left stick");
 });
 
+test("Orbis sticks keep their strength: half a push is slower than a full one, with space's dead zones", async () => {
+  const space = read("mini-sim/assets/js/mini-sim.js");
+  assert.match(space, /pad\.lx = dz\(ax\[0\] \|\| 0, 0\.16\)/);
+  assert.match(space, /pad\.rx = dz\(ax\[2\] \|\| 0, 0\.14\)/);
+  const { flightIntent } = await import("../mini-sim/first-planet/src/game/sphere/flight-intent.ts");
+  const none = new Set();
+  const fly = (axes, keys = none, pressed = []) => flightIntent(keys, gp({ axes, pressed }), false);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+  near(fly([.58, 0, 0, 0]).strafe, .5);
+  near(fly([0, -.58, 0, 0]).thrust, .5);
+  near(fly([0, .58, 0, 0]).thrust, -.3); // reverse keeps its 0.6 share
+  near(fly([0, 0, .57, 0]).yaw, .5);
+  near(fly([0, 0, 0, -.57]).lift, .5);
+  assert.deepEqual({ ...fly([1, -1, 1, -1]) }, { thrust: 1, yaw: 1, lift: 1, strafe: 1, boost: 0, fire: false });
+  const rest = fly([.15, -.15, .13, .13]);
+  assert.ok(!rest.thrust && !rest.yaw && !rest.lift && !rest.strafe, "a resting stick drifts");
+  assert.equal(fly([0, -1, 0, 0], new Set(["KeyW"])).thrust, 1, "keys and stick together do not exceed full thrust");
+  assert.equal(fly([0, 0, 0, 0], none, [6]).lift, -1, "LT still goes down");
+  assert.equal(fly([0, 0, 0, 0], none, [5]).boost, 1);
+  assert.equal(fly([0, 0, 0, 0], none, [12]).thrust, 0, "the d-pad stays with the spells");
+  const keyboard = flightIntent(new Set(["KeyS", "KeyA", "KeyE", "KeyR", "Space"]), null, false);
+  assert.deepEqual({ ...keyboard }, { thrust: -.6, yaw: -1, lift: 1, strafe: 1, boost: 0, fire: true });
+});
+
 test("actual poller switches flight and hack pad schemes without leaking d-pad movement", () => {
   const descriptors=Object.fromEntries(["document","navigator"].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
   let frame,unbind,form="orbis";

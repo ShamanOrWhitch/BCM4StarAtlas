@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { activeKeys, bindKeyboard, clearTouchInput } from "@/game/input";
-import { bindGamepad, padKeys } from "@/game/gamepad";
+import { bindGamepad } from "@/game/gamepad";
+import { flightIntent } from "@/game/sphere/flight-intent";
 import { useInputKind } from "./use-input-kind";
 import { TouchPad, useTouchDevice } from "./touch-pad";
 import { requestPandaControls } from "@/game/island/control-hints";
@@ -275,9 +276,6 @@ export function SphereWorld({
       } else {
       warning=deadlockMonitor(null,hackTime,0);
       // B is an explicit flight action; it cannot leak into the puzzle.
-      const flightKeys=new Set(k);
-      if(wavePad)padKeys(wavePad,"orbis").forEach(key=>flightKeys.add(key));
-      const flyHas=(...codes:string[])=>codes.some(code=>flightKeys.has(code));
       let takeoffInput = false;
       if (context==="fly" && liveRef.current && !document.hidden && onTakeoff && takeoffRef.current) {
         if (takeoffArmed.current) {
@@ -304,14 +302,7 @@ export function SphereWorld({
       SPELL_ORDER.forEach((id, i) => { if (pressed(`Digit${i + 1}`)) game.chooseSpell(id); });
       }
       wasDown = new Set(k);
-      if (context==="fly" && !game.state.hack && liveRef.current && !document.hidden && !takeoffInput && !takeoffArmed.current) game.step(dt, {
-        thrust: flyHas("KeyW", "ArrowUp") ? 1 : flyHas("KeyS", "ArrowDown") ? -0.6 : 0,
-        yaw: (flyHas("KeyD", "ArrowRight") ? 1 : 0) - (flyHas("KeyA", "ArrowLeft") ? 1 : 0),
-        lift: (flyHas("KeyR") ? 1 : 0) - (flyHas("KeyF") ? 1 : 0),
-        strafe: (flyHas("KeyE") ? 1 : 0) - (flyHas("KeyQ") ? 1 : 0),
-        boost: flyHas("ShiftLeft", "ShiftRight") ? 1 : 0,
-        fire: has("Space") || (!fireBlocked && padFire),
-      });
+      if (context==="fly" && !game.state.hack && liveRef.current && !document.hidden && !takeoffInput && !takeoffArmed.current) game.step(dt, flightIntent(k, wavePad, !fireBlocked && padFire));
       view.frame(now);
       }
       if (!readySent) { readySent = true; onReady?.(); }

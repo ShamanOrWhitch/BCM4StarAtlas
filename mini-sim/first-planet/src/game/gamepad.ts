@@ -18,8 +18,11 @@ type PadLike = { axes: readonly number[]; buttons: readonly { pressed: boolean; 
 type Rect = { x: number; y: number; w: number; h: number };
 export type Dir = "up" | "down" | "left" | "right";
 
+export type FlightAxes = { thrust: number; strafe: number; yaw: number; lift: number };
+
 type CrewCoreControls = {
   padKeysFor: (form: string, pad: PadLike) => Set<string>;
+  padFlightAxes?: (pad: PadLike) => FlightAxes;
   padButtonDown: (pad: PadLike, i: number) => boolean;
   nextMenuFocus: (rects: Rect[], from: number, dir: Dir) => number;
 };
@@ -34,6 +37,11 @@ function core(): CrewCoreControls | null {
 export function padKeys(pad: PadLike, form: GameForm = "island") {
   const c = core();
   return c ? c.padKeysFor(form, pad) : new Set<string>();
+}
+
+/** The flight sticks with their strength; null when this crew-core has none. */
+export function padFlightAxes(pad: PadLike): FlightAxes | null {
+  return core()?.padFlightAxes?.(pad) ?? null;
 }
 
 /** Menu focus step (crew-core's rule). */
