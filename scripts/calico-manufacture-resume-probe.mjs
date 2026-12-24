@@ -52,7 +52,7 @@ try{
   const before=await page.evaluate(()=>window.BCMCalicoLivingQA());
   assert.deepEqual(before.stock,saved.stock);
   assert.deepEqual([...new Set(before.items.map(i=>i.visual))].sort(),["airpump","crate","jar","ore","ration","scrap","tools","water"]);
-  assert.equal(new Set(before.items.map(i=>i.model)).size,6);
+  assert.equal(new Set(before.items.map(i=>i.model)).size,8);
   assert.ok(before.items.every(i=>i.modelSize>0&&i.frame.width>0&&i.frame.height>0));
   await page.screenshot({path:fileURLToPath(new URL((phone?"phone":"desktop")+"-C2-cargo.png",out))});
   const site=before.sites.find(s=>s.id===saved.site),item=before.items.find(i=>i.id===saved.product),worker=before.actors[1];

@@ -1674,7 +1674,17 @@
         if(direct&&!selected[0])selected[0]=actors.find(a=>a.id!==selected[1])?.id??null;
         // First screen = the hero walking (DESIGN_HOLD_CALICO §0): the camera follows from the first frame, not after the first step.
         if(direct)followId=selected[0]||null;
-        hint.textContent=direct?"WASD / стрелки / стик / крестовина — ходьба. Пробел / A — грядка, груз или стеллаж перед собой. Q/E — повернуть, колесо — ближе, тяни — сдвиг. R3 — колония.":"Стик — курсор, A — приказ, B — отмена. LB/RB — повернуть, LT/RT — зум, правый стик — сдвиг. R3 — герой.";
+        writeHint();
+      }
+      // The line names the buttons of the device in hand; the frame loop rewrites it when the player changes it.
+      let hintPad=null;
+      function writeHint(){
+        hintPad=window.BCMInputDevice?.kind==="pad";
+        const heroPad="Геймпад: стик / крестовина — ходьба, A — действие, X — трюм, Y — строить, B — отмена и колония, LB / RB — повернуть, LT / RT — зум, R3 — колония, Start — меню, Back — выход.";
+        const colonyPad="Геймпад: стик — курсор, A — приказ, X — трюм, Y — строить, B — отмена, LB / RB — повернуть, LT / RT — зум, правый стик — сдвиг, R3 — герой, Start — меню, Back — выход.";
+        hint.textContent=hintPad?(direct?heroPad:colonyPad)
+          :direct?"WASD / стрелки — ходьба. Пробел — грядка, груз или стеллаж перед собой. Q/E — повернуть, колесо — ближе, тяни — сдвиг."
+          :"Клик — выбрать Crew или дать приказ. Q/E — повернуть, колесо — ближе, тяни — сдвиг.";
       }
       setDirect(true);controlButton.onclick=()=>{setDirect(!direct);canvas.focus({preventScroll:true});};
       function keyDown(e){
@@ -2551,6 +2561,7 @@
         const partnerPad=multi&&pad?secondPad:null;
         const primarySlot=!multi||(pairedPadIndexes&&pad?.index===pairedPadIndexes[0])?0:1;
         if(ownsBuild(1)&&!partnerPad&&(!pad||primarySlot!==1))closeBuild();
+        if((window.BCMInputDevice?.now?.().kind==="pad")!==hintPad)writeHint();
         const buildDown=!!pad?.buttons[3]?.pressed,partnerBuildDown=!!partnerPad?.buttons[3]?.pressed;
         if(buildDown&&!yPressed)toggleBuild(primarySlot);
         else if(partnerBuildDown&&!partnerBuildPressed)toggleBuild(1);

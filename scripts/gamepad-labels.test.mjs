@@ -99,3 +99,27 @@ test("flight: the settings line and the poll agree", () => {
   if (shown.LT) { assert.deepEqual(fly(press("LT")), ["down"]); delete shown.LT; } // "up / LT — up / down" is one label
   check("flight", shown, { "лазер": "fire", "крен": "roll", "пересесть": "swap", "экран": "screen", "warp": "warp", "заново": "again", "меню": "menu" }, (b) => fly(press(b)));
 });
+
+test("the Calico deck: the help names every button, for the hero and for the colony", () => {
+  const deck = read("mini-sim/assets/js/calico-voyage.js");
+  const write = (kind, direct) => new Function("window", "direct", "const hint={};" + cut(deck, "      let hintPad=null;", "      setDirect(true);") + ";writeHint();return hint.textContent;")({ BCMInputDevice: { kind } }, direct);
+  const poll = cut(deck, "        const buildDown=!!pad?.buttons[3]?.pressed", "        const buildPad=") +
+    cut(deck, "        const repair=!!pad?.buttons[2]?.pressed;", "        if(direct&&buildMenu.hidden){") +
+    cut(deck, "          const start=!!pad.buttons[9]?.pressed;", "        }else{pressed=false;backPressed=false;");
+  const run = (direct, building = false) => (button) => new Function("pad", "direct", "building", `
+    const did=[],say=x=>()=>{did.push(x);return true;},crew={id:"a"},dt=.1,rect={left:0,top:0,width:1,height:1};
+    let yPressed,partnerBuildPressed,repairPressed,partnerRepairPressed,modePressed,startPressed,turnPressed,viewPressed,backPressed,pressed,userZoom=1;
+    let buildType=null,planCell=null,evaFocusSlot=0,cx=.5,cy=.5;const partnerPad=null,partnerX=0,partnerY=0,primarySlot=0,eva=false,selected=["a"],actors=[crew],buildIndex=0;
+    const document={activeElement:null},buildMenu={hidden:!building},buildOptions=[{click:say("pick")}],buildButton={},evaButton={hidden:true},status={},canvas={};
+    const menu={focus:say("menu"),blur(){},click(){}},hooks={close:say("exit")},confirmPlan={click:say("plan")};
+    const toggleBuild=say("build"),closeBuild=say("close"),requestPadHold=say("hold"),setDirect=on=>did.push(on?"hero":"colony"),axis=()=>0,panBy=()=>{},clampView=say("zoom");
+    const turnView=say("turn"),cancelCrewOrder=say("cancel"),ownsBuild=()=>building,canEva=()=>false,assignPadCrew=()=>crew,requestEva=()=>{},heroAct=say("act"),padPick=say("order");
+    (()=>{${poll}})();return did;`)(press(button), direct, building);
+  const common = { "трюм": "hold", "строить": "build", "отмена": "cancel", "повернуть": "turn", "зум": "zoom", "меню": "menu", "выход": "exit" };
+  check("Calico hero", labels(write("pad", true)), { ...common, "колония": "colony", "действие": "act" }, run(true));
+  assert.deepEqual(run(true)("B"), ["cancel", "colony"]);
+  assert.match(write("pad", true), /B — отмена и колония/);
+  check("Calico colony", labels(write("pad", false)), { ...common, "герой": "hero", "приказ": "order" }, run(false));
+  assert.deepEqual(run(true, true)("X"), [], "the open build menu keeps X to itself");
+  for (const direct of [true, false]) assert.doesNotMatch(write("pointer", direct), /R3|LB|стик/, "no gamepad words for the keyboard");
+});
