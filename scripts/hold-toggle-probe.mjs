@@ -40,15 +40,19 @@ try {
     await page.waitForTimeout(700);
   };
 
+  const opened = () => page.waitForFunction(() => !!document.getElementById("bcm-hull-dive"), null, { timeout: 60000 }); // the Calico hold loads its ship first
+  await page.keyboard.press("u"); await page.keyboard.press("u"); await page.waitForTimeout(6000);
+  check("U again while it loads cancels the opening", !(await holdOpen()), null);
   await page.keyboard.press("u");
-  await page.waitForTimeout(1200);
+  await opened(); await page.waitForTimeout(500);
   check("U opens the hold", await holdOpen(), null);
   await page.keyboard.press("u");
   await page.waitForTimeout(900);
   check("U closes the hold", !(await holdOpen()), null);
 
   await page.waitForTimeout(600);
-  await tapPad(11, 600); // held a while: the opening press must not close it again
+  await page.evaluate(() => window.__qaPadSet(11, true)); await opened(); await page.waitForTimeout(400); // held a while: the opening press must not close it again
+  await page.evaluate(() => window.__qaPadSet(11, false)); await page.waitForTimeout(700);
   check("R3 opens the hold and holding it does not close it", await holdOpen(), null);
   // The picture is evidence, not a check: on CI run 48196446443 it timed out after 30 s
   // while the hold logic had passed, and failed the whole probe.

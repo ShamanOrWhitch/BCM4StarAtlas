@@ -14,6 +14,8 @@ const out = resolve(root, ".qa-artifacts/hold-close");
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+// The plain hold of the other ships, mended by the player alone; Calico has its own window and its own Crew.
+await page.addInitScript(() => Object.defineProperty(window, "BCMCalicoCockpitHold", { get: () => null, set() {} }));
 const report = { errors: [], status: "FAIL" };
 page.on("pageerror", (e) => report.errors.push(e.message));
 try {

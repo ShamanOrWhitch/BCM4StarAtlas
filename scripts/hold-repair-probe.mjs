@@ -17,6 +17,8 @@ const out = resolve(root, ".qa-artifacts/hold-repair");
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+// The plain hold of the other ships, mended by the player alone; Calico has its own window and its own Crew.
+await page.addInitScript(() => Object.defineProperty(window, "BCMCalicoCockpitHold", { get: () => null, set() {} }));
 const report = { errors: [], console: [], steps: [], status: "FAIL" };
 page.on("pageerror", (e) => report.errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") report.console.push(m.text().slice(0, 200)); });
@@ -51,6 +53,7 @@ try {
     // 1 toolkit = 1 HP (owner 30.11.2026). The ship flown sets its class (Calico Evac by default); a whole plate is
     // a sixth of its HP. 100 toolkits are enough for one plate of any ship up to medium.
     D.cargo().toolkits = 100;
+    D.setPartySource?.(null);
     D.hit({ z: -1, power: 50, side: "low" });
     D.hit({ z: -1, power: 50, side: "low" });
     D.hit({ z: 0, power: 30, side: "high" });

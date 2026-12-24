@@ -35,7 +35,7 @@ test("the second player's keys never reach the ship, the pilot's keys never reac
 
 test("the cockpit asks for the Calico of the deck, and falls back to the plain hold only when it cannot", () => {
   assert.match(shell, /window\.BCMCalicoCockpitHold=\{async open\(onClose,options\)/);
-  assert.match(warp, /calico\.open\(closed,\{slot:companion\?1:0,padIndex,companion\}\)/); assert.match(warp, /if\(up\|\|!state\.hullOpen/);
+  assert.match(warp, /calico\.open\(closed,\{slot:companion\?1:0,padIndex,companion,cancelled:/); assert.match(warp, /if\(up\|\|!state\.hullOpen/);
   const entry = cut(deck, "    async function cockpitEntry(", "    function show(on){");
   assert.match(entry, /post!=="pilot"/); assert.match(entry, /world:holdWorld\(actor\),inset:true,companion/);
   assert.equal(deck.match(/function holdWorld\(/g).length, 1, "two copies of the hold's world would drift apart");

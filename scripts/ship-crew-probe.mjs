@@ -15,6 +15,8 @@ async function checkShip(ship, category, stations) {
   const profile = postsOf(ship);
   const shown = profile.slice(0, SEAT_CARDS);
   const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+  // The plain hold of the other ships, mended by the player alone; Calico has its own window and its own Crew.
+  await page.addInitScript(() => Object.defineProperty(window, "BCMCalicoCockpitHold", { get: () => null, set() {} }));
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   try {

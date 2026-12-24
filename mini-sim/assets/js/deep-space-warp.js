@@ -121,7 +121,7 @@
       if (event.code !== "KeyU" || event.repeat ||
           !root.classList.contains("game-active") ||
           state.mode === "map" || state.mode === "tube" || state.mode === "result" ||
-          state.ringPlatformer || state.ringTransitionActive || state.hullOpen) return;
+          state.ringPlatformer || state.ringTransitionActive || (state.hullOpen && !state.hullLoading)) return;
       const towerRoot = document.querySelector(".bcm-tower");
       if (towerRoot && !towerRoot.hidden) return;
       event.preventDefault();
@@ -2282,6 +2282,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         } catch (e) {}
         state.ringPlatformer = false;
         state.ringTransitionActive = false;
+        state.hullLoading = null;
         state.hullOpen = false;
         state.ringApproachArmed = true;
         root.classList.remove("bcm-hull-interior-active");
@@ -2894,6 +2895,8 @@ function warpSectorPlanetCard(core, x, y, jumps) {
 
     function openHullInterior() {
       if(document.querySelector&&document.querySelector("dialog[data-calico-deck][open]"))return false;
+      // The same key while the hold still loads: the player changed their mind.
+      if(state.hullLoading){state.hullLoading.cancel();return true;}
       const engine = api();
       const runtime = engine && engine.getRuntime ? engine.getRuntime() : null;
       const maze = state.maze && state.maze.active && state.mode === "maze" ? state.maze : null;
@@ -2918,6 +2921,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
 
       const closed=() => {
         window.BCMDialogue?.hideControlsFor?.("hull");
+        state.hullLoading = null;
         state.hullOpen = false;
         root.classList.remove("bcm-hull-interior-active");
         window.dispatchEvent(new Event("resize"));
@@ -2931,7 +2935,12 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       if(calico){
         // Until the window is up the ship is flown as before; on a failure the plain hold opens instead of nothing.
         window.BCMHullHelmState={engaged:false,thrust:0,yaw:0};
-        calico.open(closed,{slot:companion?1:0,padIndex,companion}).catch(error=>{console.warn("Calico hold from the cockpit",error);return false;}).then(up=>{
+        const load=state.hullLoading={cancelled:false,cancel(){this.cancelled=true;closed();}};
+        const line=root.querySelector(".bcm-mini-sim-status");if(line)line.textContent=window.BCMDialogue?.language==="en"?"OPENING THE HOLD…":"ОТКРЫВАЮ ТРЮМ…";
+        calico.open(closed,{slot:companion?1:0,padIndex,companion,cancelled:()=>load.cancelled||state.hullLoading!==load}).catch(error=>{console.warn("Calico hold from the cockpit",error);return false;}).then(up=>{
+          if(load.cancelled||state.hullLoading!==load)return;
+          state.hullLoading=null;
+          if(up)window.BCMDialogue?.showControls("hull");
           if(up||!state.hullOpen||document.getElementById("bcm-hull-dive"))return;
           window.BCMHullDive.open(closed);if(!document.getElementById("bcm-hull-dive"))closed();
         });
@@ -2984,7 +2993,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         return;
       }
       if (!pressed || state.mode === "map" || state.mode === "tube" || state.mode === "result" ||
-          state.ringPlatformer || state.ringTransitionActive || state.hullOpen ||
+          state.ringPlatformer || state.ringTransitionActive || (state.hullOpen && !state.hullLoading) ||
           document.getElementById("bcm-hull-dive") ||
           document.getElementById("bcm-ring-platformer") ||
           document.getElementById("bcm-ring-transition")) return;

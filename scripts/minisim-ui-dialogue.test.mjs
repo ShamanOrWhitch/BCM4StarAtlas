@@ -263,7 +263,7 @@ test("Hull control hint waits for actual cabin mount and rejects stale cabin cal
   const end=warp.indexOf("    const hullEntryPadWasDown",begin);
   assert.ok(begin>=0 && end>begin);
   const source=warp.slice(begin,end);
-  assert.ok(source.indexOf("window.BCMHullDive.open(")<source.indexOf('showControls("hull")'));
+  assert.ok(source.indexOf("window.BCMHullDive.open(")<source.lastIndexOf('showControls("hull")'));
   const node={}, state={hullOpen:false};let current=null, pending=[], shown=0;
   const window={BCMHullDive:{open(){current=node;}},BCMDialogue:{showControls(level){assert.equal(level,"hull");shown++;}}};
   const document={getElementById(){return current;}};

@@ -19,6 +19,8 @@ const ROLES = ["helm", "radar", "gun", "shields", "pump", "life", "engine"];
 try {
   for (const kit of ["general", "fighter", "cargo", "science", "alien", "stealth"]) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    // The plain hold of the other ships, mended by the player alone; Calico has its own window and its own Crew.
+    await page.addInitScript(() => Object.defineProperty(window, "BCMCalicoCockpitHold", { get: () => null, set() {} }));
     page.on("pageerror", (e) => report.errors.push(kit + ": " + e.message));
     const plateResponses = new Set();
     page.on("response", (response) => {
@@ -32,6 +34,7 @@ try {
     await page.waitForTimeout(1500);
     await page.evaluate(() => {
       const D = window.BCMShipDamage; D.reset();
+    D.setPartySource?.(null);
       D.part("engine").condition = 25; // a broken engine shows on its picture
       if (window.BCMDialogue) { window.BCMDialogue.hideOperator && window.BCMDialogue.hideOperator(); window.BCMDialogue.hideControls && window.BCMDialogue.hideControls(); }
     });

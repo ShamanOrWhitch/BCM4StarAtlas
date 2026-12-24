@@ -24,6 +24,8 @@ function skip(id, reason) {
 
 async function newPage({ held = false, hasTouch = false, isMobile = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 1024, height: 740 }, hasTouch, isMobile });
+  // The plain hold of the other ships, mended by the player alone; Calico has its own window and its own Crew.
+  await page.addInitScript(() => Object.defineProperty(window, "BCMCalicoCockpitHold", { get: () => null, set() {} }));
   page.setDefaultTimeout(40000);
   await page.route("**/*", (route) => new URL(route.request().url()).origin !== address.origin ||
     route.request().resourceType() === "media" ? route.abort() : route.continue());

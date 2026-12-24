@@ -51,7 +51,7 @@ try{
   await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1.35)<1e-6;});
   const before=await page.evaluate(()=>window.BCMCalicoLivingQA());
   assert.deepEqual(before.stock,saved.stock);
-  assert.deepEqual([...new Set(before.items.map(i=>i.visual))].sort(),["crate","jar","ore","ration","scrap","water"]);
+  assert.deepEqual([...new Set(before.items.map(i=>i.visual))].sort(),["airpump","crate","jar","ore","ration","scrap","tools","water"]);
   assert.equal(new Set(before.items.map(i=>i.model)).size,6);
   assert.ok(before.items.every(i=>i.modelSize>0&&i.frame.width>0&&i.frame.height>0));
   await page.screenshot({path:fileURLToPath(new URL((phone?"phone":"desktop")+"-C2-cargo.png",out))});
