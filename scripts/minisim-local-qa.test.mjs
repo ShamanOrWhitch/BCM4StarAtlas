@@ -155,7 +155,7 @@ test("Back reset neither stops OST nor unloads loaded sources",async()=>{
   assert.ok(a>=0&&b>a);const reset=s.slice(a,b);
   assert.doesNotMatch(reset,/stopMiniSimAudio|pauseAllCinemaVideos|removeAttribute\(["']src/);
   assert.match(s,/if \(!keepLoadedMedia && item\.loaded/);
-  assert.match(s,/edge\(8, resetCurrentRoom\)/);
+  assert.match(s,/fly\(8, resetCurrentRoom\)/); // BUG-103: in flight only, not from the open hold
   assert.match(s,/if \(e\.code === "Backspace"\)[\s\S]*?resetCurrentRoom\(\)/);
 });
 test("exterior shell keeps periodic texture morphing while mobile texture use stays limited",async()=>{

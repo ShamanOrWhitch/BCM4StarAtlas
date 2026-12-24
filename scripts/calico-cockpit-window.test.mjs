@@ -65,3 +65,20 @@ test("the cockpit asks for the Calico of the deck, and falls back to the plain h
   assert.match(hold, /helmOwner=-1;/); assert.match(hold, /data-hull-inset="full"\]\{inset:0!important/);
   assert.match(hold, /if\(companion\)window\.BCMHoldSeat=null;/);
 });
+
+// BUG-103: BACK in the hold resized the window and also sent the ship back to its start.
+test("a pad button pressed in the open hold is spent there and does not work the cockpit", () => {
+  const did = (hold, n) => new Function("hold", "n", `
+    const did=[],say=x=>()=>{did.push(x);return true;},pad={index:0,prev:[]},running=true,tactics={active:false},root={classList:{contains:()=>false}};
+    const buttons=Array.from({length:17},()=>({pressed:false,value:0})),window={BCMDeepSpaceWarpToggle:say("warp")};
+    const navigator={getGamepads:()=>[{axes:[0,0,0,0],buttons}]},page={hold},document={getElementById:()=>page.hold};
+    const openDoor=say("door"),toggleCinemaFocus=say("screen"),tryPortal=say("portal"),tryTransferDock=say("swap"),toggleSettings=say("menu"),resetCurrentRoom=say("again"),pilotShot=say("fire");
+    ${cut(sim, "  function dz(v, d) {", "  /** The open hold")}${cut(sim, "  function holdHasFlight() {", "  function tiltLook()")}
+    buttons[n]={pressed:true,value:1};readPad();page.hold=null;if(n&&n!==7)readPad();return did;`)(hold, n);
+  const plain = { dataset: { hullInset: "" } }, calico = { dataset: { hullInset: "", calicoRepair: "" } }, second = { dataset: { hullSeat: "companion" } };
+  // The hold closes with the button still down: that press must not reach the ship either.
+  for (const n of [0, 2, 3, 7, 8, 10, 13]) { assert.deepEqual(did(plain, n), [], "button " + n); assert.equal(did(null, n).length, 1, "button " + n + " in flight"); }
+  assert.deepEqual(did(calico, 3), ["warp"]); assert.deepEqual(did(calico, 8), []);
+  assert.deepEqual(did(plain, 9), ["menu"]);
+  assert.deepEqual(did(second, 8), ["again"], "the first player's own pad still flies");
+});

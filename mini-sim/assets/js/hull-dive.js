@@ -235,7 +235,9 @@
     // Over the flight the Calico hold is a small window that can fill the screen; from the deck it always does.
     const inset=!!entry?.inset,companion=inset&&!!entry.companion;
     if(companion){root.dataset.hullSeat="companion";window.BCMHoldSeat={padIndex:entry.padIndex};}
-    if(inset)root.dataset.hullInset="";
+    // BUG-097: over the flight every ship's hold is a window that can fill the screen, not only the Calico's.
+    const sizable=inset||!fromCalico;let refreshSize=null;
+    if(sizable)root.dataset.hullInset="";
     root.style.cssText = "position:fixed;left:auto;top:auto;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:min(720px,58vw);height:min(365px,56vh);min-width:min(280px,calc(100vw - 20px));min-height:min(235px,calc(100vh - 20px));z-index:1000850;background:#07131c;border:1px solid rgba(103,201,225,.62);border-radius:15px;box-shadow:0 10px 36px rgba(0,0,0,.5);color:#e7eef2;font-family:Rajdhani,sans-serif;overflow:hidden;";
     root.innerHTML =
       '<div data-hull-header style="position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:12px;pointer-events:none;z-index:10">' +
@@ -275,6 +277,9 @@
       badge.setAttribute("aria-label",holdSide()==="port"?say("Левый борт","Port side"):say("Правый борт","Starboard side"));
     }
     if(sharedCargo){const b=root.querySelector('[data-hull-control="reload"]');b.dataset.hullControl="cargo";b.setAttribute("aria-label",say("Взять / положить груз","Pick up / drop cargo"));b.textContent=say("Груз · G","Cargo · G");}
+    if(!fromCalico){
+      const style=document.createElement("style");style.textContent='#bcm-hull-dive[data-hull-inset="full"]{inset:0!important;width:100vw!important;height:100dvh!important;min-width:0!important;min-height:0!important;border:0;border-radius:0}';root.append(style);
+    }
     if(fromCalico){
       root.dataset.calicoRepair="";root.dataset.calicoRepairRoom=String(entry.room);
       root.dataset.calicoCrew=entry.crewId;root.dataset.calicoShip=entry.shipId;
@@ -350,7 +355,7 @@
       const kind = device?.kind ?? (window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "pointer");
       const changed = root.dataset.hullInput !== kind;
       root.dataset.hullInput = kind;
-      if (changed) resizeCabinView?.();
+      if (changed) {refreshSize?.();resizeCabinView?.();}
       const shortcut = kind === "pad" ? " · R3" : (kind === "touch" && window.matchMedia?.("(pointer: coarse)").matches) ? "" : " · U";
       const text = prefix + shortcut;
       if (exitButton.textContent !== text) exitButton.textContent = text;
@@ -485,14 +490,15 @@
     exitButton.addEventListener("click", finish);
     /** Small window or the whole screen; the flight goes on either way. */
     function toggleSize(){
-      if(!inset)return;
+      if(!sizable)return;
       root.dataset.hullInset=root.dataset.hullInset==="full"?"":"full";
       sizeButton.setAttribute("aria-pressed",String(root.dataset.hullInset==="full"));
       sizeButton.textContent=sizeLabel();resizeCabinView?.();
     }
-    const sizeLabel=()=>(root.dataset.hullInset==="full"?say("УМЕНЬШИТЬ","SMALLER"):say("НА ВЕСЬ ЭКРАН","FULL SCREEN"))+(root.dataset.hullInput==="pad"?" · BACK":companion?"":" · V");
+    const sizeLabel=()=>(root.dataset.hullInset==="full"?say("УМЕНЬШИТЬ","SMALLER"):say("НА ВЕСЬ ЭКРАН","FULL SCREEN"))+(root.dataset.hullInput==="pad"?" · BACK":root.dataset.hullInput==="touch"||companion||!inset?"":" · V"); // V stays Warp in the plain hold
     const sizeButton=document.createElement("button");
-    if(inset){
+    if(sizable){
+      refreshSize=()=>{sizeButton.textContent=sizeLabel();};
       sizeButton.type="button";sizeButton.dataset.hullSize="";sizeButton.setAttribute("aria-pressed","false");
       sizeButton.style.cssText="pointer-events:auto;height:26px;padding:0 6px;margin-right:4px;border:1px solid #355066;background:#10202c;color:#e7eef2;border-radius:8px;font-size:10px;white-space:nowrap";
       sizeButton.textContent=sizeLabel();exitButton.before(sizeButton);sizeButton.addEventListener("click",toggleSize);
@@ -2189,7 +2195,7 @@
       if(Number.isInteger(entry?.padIndex))r3Down=!!assignedPads[0]?.buttons?.[11]?.pressed;
       else r3Down=assignedPads.some(p=>p?.buttons?.[11]?.pressed);
       const lost=readAssignedGamepads.seats?.findIndex((seat,i)=>seat&&!assignedPads[i])??-1;
-      if(inset){const back=!!assignedPads[0]?.buttons[8]?.pressed;if(back&&!sizePadHeld)toggleSize();sizePadHeld=back;}
+      if(sizable){const back=assignedPads.some(p=>p?.buttons?.[8]?.pressed);if(back&&!sizePadHeld)toggleSize();sizePadHeld=back;}
       if (!r3Down) padExitArmed = true;
       else if (padExitArmed) { padClosedAt = performance.now(); finish(); return; }
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));

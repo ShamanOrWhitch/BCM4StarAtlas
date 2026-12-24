@@ -105,3 +105,11 @@ for(const [side,here] of [["port",["bridge","cargo","medbay","power"]],["starboa
  h.D.setPartySource(()=>[]);const c=()=>all.map(o=>o.material.color.r),set=async v=>{for(let i=0;i<4;i++){h.D.part("engine").condition=v;h.D.ship().rooms.forEach(r=>{r.fire=0;r.water=0;});await h.frames(1);}};
  await set(100);const lit=c();await set(0);c().forEach((v,i)=>assert.ok(v<lit[i]*.4,all[i].name+" shines in the dark"));
 });
+// BUG-097: the hold of any other ship is a window that fills the screen and back, with BACK, as the Calico's.
+for(const [name,opts,want] of [["plain hold, one player",{mode:"single",plain:true},["full",""]],["plain hold, two players",{mode:"multi",plain:true},["full",""]],["Calico window",{mode:"single",inset:1},["full",""]],["Calico from the deck",{mode:"single"},[undefined,undefined]]])
+ test("BACK changes the size of the hold: "+name,async()=>{
+  const pad={id:"QA pad",index:0,connected:true,mapping:"standard",timestamp:0,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))},back=on=>{pad.buttons[8]={pressed:on,value:on?1:0};pad.timestamp++;};
+  const h=await hold({pad,...opts}),got=[];
+  for(let i=0;i<2;i++){back(true);await h.frames(3);got.push(h.root.dataset.hullInset);back(false);await h.frames(2);}
+  assert.deepEqual(got,want);assert.equal(h.closed(),0);
+ });

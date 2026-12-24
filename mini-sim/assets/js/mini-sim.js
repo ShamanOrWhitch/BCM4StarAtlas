@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.697",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.698",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.697",
+      title: "SPACE LABYRINTH — 0.17.698",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -5112,17 +5112,22 @@
       if (on && !pad.prev[n] && running) fn();
       pad.prev[n] = on;
     };
+    // BUG-103: the pad of a crew member in the open hold must not also work the cockpit: BACK resized the window and sent the
+    // ship back to its start, X at a post turned the ship to a screen. Pressed there, a button is spent there.
+    const below = holdHasFlight();
+    const fly = (n, fn) => { if (below) pad.prev[n] = btn(n); else edge(n, fn); };
     // Owner 09.12.2026 (live, 0.17.16): A fires (RT still does), B no longer sends the ship home - only Back restarts,
     // and a press of the left stick swaps into a parked craft nearby (keyboard F), else the portal as before.
     // The door remote moves from A to D-pad down. Checked in scripts/gamepad-fire.test.mjs.
-    edge(13, () => openDoor("REMOTE"));
-    edge(2, toggleCinemaFocus);
-    edge(3, () => { if (typeof window.BCMDeepSpaceWarpToggle === "function") window.BCMDeepSpaceWarpToggle(); else tryPortal(); });
-    edge(10, () => { if (!tryTransferDock()) tryPortal(); });
+    fly(13, () => openDoor("REMOTE"));
+    fly(2, toggleCinemaFocus);
+    // Y reloads the gun in the plain hold; the Calico hold has no use for it, so there it stays Warp.
+    (below && below.dataset?.calicoRepair !== undefined ? edge : fly)(3, () => { if (typeof window.BCMDeepSpaceWarpToggle === "function") window.BCMDeepSpaceWarpToggle(); else tryPortal(); });
+    fly(10, () => { if (!tryTransferDock()) tryPortal(); });
     // A on the open Warp map is START WARP (deep-space-warp.js), not a shot.
-    if ((btn(7) || (btn(0) && !root.classList.contains("bcm-warp-open"))) && !holdHasFlight()) pilotShot(); // shared 0.35 s cooldown
+    if ((btn(7) || (btn(0) && !root.classList.contains("bcm-warp-open"))) && !below) pilotShot(); // shared 0.35 s cooldown
     edge(9, toggleSettings);
-    edge(8, resetCurrentRoom);
+    fly(8, resetCurrentRoom);
   }
 
   function tiltLook() {
@@ -9144,7 +9149,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.697") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.698") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
