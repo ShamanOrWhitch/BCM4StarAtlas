@@ -387,6 +387,32 @@
     return roll === 0 ? 0 : -shot.facing*Math.max(-.16,Math.min(.16,roll));
   }
 
+  /* How the weapon sits in the hands this frame (BUG-093). Read from the combat clock, so a
+     hitstop freezes it. back: how far a shot pushes gun and hands to the body, share of the
+     figure height. tilt: muzzle up, radians. support: 1 = the second hand holds the gun,
+     0 = it is at the belt for a new magazine. Only a picture: aim and damage never read it. */
+  function crewHeldWeaponPose(player) {
+    const held = { back: 0, tilt: 0, support: 1, reloading: false };
+    if (!player) return held;
+    const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
+    const ease = (v) => { const t = clamp(v, 0, 1); return t * t * (3 - 2 * t); };
+    const shot = player.beamVisualImpulse;
+    if (shot) {
+      const age = player.time - shot.at;
+      held.back = clamp(dampedImpulse(age, shot.strength * 4, 5, 9, .26), -.012, .05);
+      held.tilt = clamp(dampedImpulse(age, shot.strength * 14, 5, 9, .26), -.05, .22);
+    }
+    const until = Number(player.beamWeaponState && player.beamWeaponState.reloadUntil) || 0;
+    if (until > player.time) {
+      const q = clamp(1 - (until - player.time) / crewBeamWeaponProfile(player).reload, 0, 1);
+      held.reloading = true;
+      held.support = 1 - ease(q / .28) + ease((q - .5) / .28);
+      // The gun tips up, waits for the magazine, takes the slap at 0.78 and levels again.
+      held.tilt += .42 * (ease(q / .2) - ease((q - .84) / .16)) + (q > .78 ? .1 * Math.sin(clamp((q - .78) / .12, 0, 1) * Math.PI) : 0);
+    }
+    return held;
+  }
+
   function crewSpritePose(actor, dt, state) {
     const profile = actor.profile || readCrewProfile(actor.crew || actor);
     const motion = profile.motion || speciesMotion("", "");
@@ -589,6 +615,9 @@
     const both = layout && layout.arms && layout.arms[0] && layout.arms[1];
     const aim = actor.holding && layout && layout.arms ? (Number(actor.facing) < 0 ? -1 : 1) : 0;
     const lead = !aim ? -1 : both ? ((both === layout.arms[1] && (layout.arms[0].x - both.x) * aim >= 0) ? 0 : 1) : layout.arms[0] ? 0 : 1;
+    const held = aim ? crewHeldWeaponPose(actor.beamCombat) : null;
+    // Metres the arms went back with the gun; 0 when this art has no separate arm to move.
+    data.bcmHeldBack = held && layout.arms[lead] ? held.back * height : 0;
     (legs || []).forEach(function (limb, i) {
       const isArm = i >= 2;
       const k = i % 2;
@@ -603,7 +632,7 @@
       mirrorMap(limb.material.map, layout.mirror);
       const along = part.x * width * pose.scaleX;
       const joint=crewFigureJointPoint(along,part.top*height*pose.scaleY,bodyRotation);
-      const p = place(joint.x,feetY+joint.y);
+      const p = place(joint.x-(isArm ? aim*data.bcmHeldBack : 0),feetY+joint.y);
       limb.position.set(p.x, p.y, p.z);
       const limbHeight = part.height * height * pose.scaleY;
       const grip = pose.grip;
@@ -611,7 +640,7 @@
       // Both hands reach for the edge (IDEA-152). crewGripPose caps the stretch of the far arm.
       const contact = isArm && grip && (!grip.pulling || grip.progress < 0.47) ? crewGripPose(grip.edgeX-(Number.isFinite(p.along) ? p.along : p.x), grip.top-p.y, limbHeight) : null;
       limb.scale.set(part.width * width * pose.scaleX, contact ? contact.length : limbHeight, 1);
-      limb.material.rotation = contact ? contact.angle : isArm && aim ? aim * (k === lead ? 1.3 : 1.05) : part.rotation+bodyRotation;
+      limb.material.rotation = contact ? contact.angle : isArm && aim ? aim * (k === lead ? 1.3 : 1.05 * held.support) : part.rotation+bodyRotation;
       if (isArm && limb.center) limb.center.set(part.pivotX, 1);
     });
     return pose;
@@ -2423,6 +2452,7 @@
     nextMenuFocus: nextMenuFocus,
     applyCrewFigure: applyCrewFigure,
     crewFigureJointPoint: crewFigureJointPoint,
+    crewHeldWeaponPose: crewHeldWeaponPose,
     disposeCrewFigureTexture: disposeCrewFigureTexture,
     officialCrewCutoutUrl: officialCrewCutoutUrl,
     crewCutout: crewCutout,

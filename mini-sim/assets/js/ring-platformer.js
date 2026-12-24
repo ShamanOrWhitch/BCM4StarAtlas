@@ -2906,11 +2906,16 @@
         const length=Math.max(.24,Math.min(.95,Math.abs(player.sprite.scale.y)*.48));
         gun.center.set(facing>0?.34:.66,.36);
         gun.position.copy(grip);gun.scale.set(length,length*.5,1);
-        gun.material.rotation=0;
+        // Recoil and reload turn the drawn gun about the grip. A hand that went back has already
+        // carried the grip; art without a separate arm moves the gun alone.
+        const held=window.BCMCrewCore.crewHeldWeaponPose?.(player.combat);
+        const carried=Number(player.sprite.userData?.bcmHeldBack)||0;
+        gun.material.rotation=held?facing*held.tilt:0;
+        if(held&&!carried)gun.position.x-=facing*held.back*Math.abs(player.sprite.scale.y);
         // Canvas barrel aperture: x=124 (4 mirrored), y=26.5; sprite center
-        // is the grip. Keep physics and the drawn muzzle on the same point.
+        // is the grip. The shot leaves from the level gun: recoil must not bend the next one.
         player.weaponMuzzle=grip.clone().add(new THREE.Vector3(
-          facing*length*(124/128-.34),length*.5*(1-26.5/64-.36),0));
+          facing*(carried+length*(124/128-.34)),length*.5*(1-26.5/64-.36),0));
       }
 
       function makePlayerSprite(player) {

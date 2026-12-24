@@ -45,7 +45,7 @@ for(const [name,opts] of [["Calico, one player",{mode:"single"}],["Calico window
  });
 test("in the open hold the Crew closes the breach and the picture keeps going",async()=>{const h=await hold();h.D.cargo().toolkits=80;await h.frames(700);assert.equal(h.D.part("nose-low").breach,0);});
 test("a pilot without a separate forearm can hold a weapon (Ring drew no frame from 0.17.672)",()=>{
- const src=fs.readFileSync(new URL("crew-core.js",J),"utf8"),a=src.indexOf("    const both = layout"),b=src.indexOf("    (legs || []).forEach(",a);assert.ok(a>0&&b>a);
+ const src=fs.readFileSync(new URL("crew-core.js",J),"utf8"),a=src.indexOf("    const both = layout"),b=src.indexOf("    const held = aim",a);assert.ok(a>0&&b>a);
  const lead=(arms,facing=1,holding=true)=>new Function("actor","layout",src.slice(a,b)+";return lead;")({holding,facing},{arms});
  const l={x:-.2},r={x:.2};assert.equal(lead([l,r]),1);assert.equal(lead([l,r],-1),0);assert.equal(lead([r,l]),0);
  assert.equal(lead([null,r]),1);assert.equal(lead([l,null]),0);assert.equal(lead([null,null]),1);assert.equal(lead(null),-1);assert.equal(lead([l,r],1,false),-1);

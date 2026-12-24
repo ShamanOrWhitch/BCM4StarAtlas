@@ -152,5 +152,5 @@ test("the Ring uses these rules, and no block lower than a hanging body is grabb
 test("a pilot with a weapon holds it: the leading forearm points ahead and the hand is at the grip", () => {
   const core = read("crew-core.js"), ring = read("ring-platformer.js");
   assert.match(ring, /holding: !player\.hang && !\(player\.combat && player\.combat\.attack\)/);
-  assert.match(core, /isArm && aim \? aim \* \(k === lead \? 1\.3 : 1\.05\)/);
+  assert.match(core, /isArm && aim \? aim \* \(k === lead \? 1\.3 : 1\.05 \* held\.support\)/);
 });
