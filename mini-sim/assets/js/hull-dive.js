@@ -1240,7 +1240,7 @@
       view.appendChild(renderer.domElement);
       const cabinLight=new THREE.AmbientLight(0xffffff,0.85);scene.add(cabinLight);root._cabinLight=cabinLight;
       // Key light from the front-left so Crew models and props read as volumes (race, clothes), not flat silhouettes.
-      if(fromCalico){const keyLight=new THREE.DirectionalLight(0xfff1dc,.9);keyLight.position.set(-3,5,8);scene.add(keyLight);}
+      if(fromCalico){const keyLight=new THREE.DirectionalLight(0xfff1dc,.9);keyLight.position.set(-3,5,8);scene.add(keyLight);root._keyLight=keyLight;}
       const hullTexture = makeHullSideTexture(THREE, en);
       const hullMaterial = new THREE.MeshStandardMaterial({ map: hullTexture, color: 0xffffff, metalness: 0.42, roughness: 0.5 });
       const plateMaterials = { floor: hullMaterial.clone(), wall: hullMaterial, trim: hullMaterial.clone() };
@@ -1327,24 +1327,52 @@
       const tileCache=new Map();
       const tile=(key,repeatX)=>{
         const mat=new THREE.MeshBasicMaterial({color:0x2b3640});
+        mat.userData.base=new THREE.Color(0x2b3640);   // the lamps of the room shade this colour every frame
         if(holdScriptURL&&THREE.TextureLoader){
           if(!tileCache.has(key))tileCache.set(key,new Promise(done=>new THREE.TextureLoader().load(new URL("../textures/deck/"+key+".webp",holdScriptURL).href,done,undefined,()=>done(null))));
           tileCache.get(key).then(src=>{if(!src||closed)return;const tex=src.clone();tex.needsUpdate=true;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(repeatX,1);
             if(THREE.SRGBColorSpace!==undefined)tex.colorSpace=THREE.SRGBColorSpace;else if(THREE.sRGBEncoding!==undefined)tex.encoding=THREE.sRGBEncoding;
-            mat.map=tex;mat.color.setHex(0xffffff);mat.needsUpdate=true;});
+            mat.map=tex;mat.userData.base.setHex(0xffffff);mat.color.setHex(0xffffff);mat.needsUpdate=true;});
         }
         return mat;
       };
       const tint={bridge:0x7fc8ff,medbay:0x8ff0e0,turret:0xffb45a,workshop:0xff9a50,cargo:0xffd28a,power:0xff6a3a,corridor:0x9fb3c2};
+      // Light of a room (hold-ref-cutaway.webp): a cone from the ceiling lamp with a pool on the floor, and dark corners.
+      const lightMap=paint=>{
+        const c=document.createElement("canvas");c.width=128;c.height=128;const g=c.getContext("2d");if(g)paint(g);
+        const map=new THREE.CanvasTexture(c);map.generateMipmaps=false;map.minFilter=THREE.LinearFilter;return map;
+      };
+      const coneMap=lightMap(g=>{
+        for(const [x,y,r,a] of [[64,6,118,.75],[64,2,46,.6]]){
+          const f=g.createRadialGradient(x,y,2,x,y,r);f.addColorStop(0,"rgba(255,255,255,"+a+")");f.addColorStop(.45,"rgba(255,255,255,"+a*.42+")");f.addColorStop(1,"rgba(255,255,255,0)");
+          g.fillStyle=f;g.fillRect(0,0,128,128);
+        }
+        g.save();g.translate(64,116);g.scale(1,.2);
+        const pool=g.createRadialGradient(0,0,2,0,0,58);pool.addColorStop(0,"rgba(255,255,255,.55)");pool.addColorStop(1,"rgba(255,255,255,0)");
+        g.fillStyle=pool;g.fillRect(-64,-60,128,120);g.restore();
+      });
+      const cornerMap=lightMap(g=>{
+        const f=g.createRadialGradient(64,58,30,64,58,92);f.addColorStop(0,"rgba(3,7,11,0)");f.addColorStop(1,"rgba(3,7,11,.82)");
+        g.fillStyle=f;g.fillRect(0,0,128,128);
+      });
+      const roomLights=[],WHITE=new THREE.Color(0xffffff),EMERGENCY=new THREE.Color(0xff2a1c),FIRELIGHT=new THREE.Color(0xff7a2a);
       function dressSide(){
         const D=window.BCMCalicoDeckCore,side=holdSide();if(!D||!side)return;
         for(const o of [...sideGroup.children]){sideGroup.remove(o);o.geometry?.dispose();o.material?.map?.dispose?.();o.material?.dispose?.();}
+        roomLights.length=0;
         for(const seg of D.HOLD_SIDES[side]){
           const x0=D.holdY(seg.y0),x1=D.holdY(seg.y1),w=x1-x0,x=(x0+x1)/2,spec=D.roomDressing(seg.room);
           const wall=new THREE.Mesh(new THREE.PlaneGeometry(w,2.24),tile(spec.wall,Math.max(1,Math.round(w))));wall.position.set(x,-.05,.215);sideGroup.add(wall);
           const strip=new THREE.Mesh(new THREE.PlaneGeometry(w,.55),tile(spec.floor,Math.max(1,Math.round(w))));strip.position.set(x,floor+.05,.23);sideGroup.add(strip);
-          const pool=new THREE.Mesh(new THREE.PlaneGeometry(w*.98,ceil-floor-.1),new THREE.MeshBasicMaterial({color:tint[seg.room]||tint.corridor,transparent:true,opacity:seg.room==="corridor"?.05:.11,blending:THREE.AdditiveBlending,depthWrite:false}));
-          pool.position.set(x,(ceil+floor)/2,.26);sideGroup.add(pool);
+          const pool=new THREE.Mesh(new THREE.PlaneGeometry(w*.98,ceil-floor-.1),new THREE.MeshBasicMaterial({color:tint[seg.room]||tint.corridor,transparent:true,map:coneMap,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
+          pool.position.set(x,(ceil+floor)/2,.262);pool.name="hold-room-light:"+seg.room;sideGroup.add(pool);
+          const corners=new THREE.Mesh(new THREE.PlaneGeometry(w,ceil-floor),new THREE.MeshBasicMaterial({map:cornerMap,transparent:true,depthWrite:false}));
+          corners.position.set(x,(ceil+floor)/2,.258);sideGroup.add(corners);
+          const lampW=Math.min(1.1,w*.45),holder=new THREE.Mesh(new THREE.PlaneGeometry(lampW+.12,.13),new THREE.MeshBasicMaterial({color:0x10171d}));
+          holder.position.set(x,ceil-.1,.27);sideGroup.add(holder);
+          const bulb=new THREE.Mesh(new THREE.PlaneGeometry(lampW,.055),new THREE.MeshBasicMaterial({color:0xffffff}));
+          bulb.position.set(x,ceil-.13,.275);bulb.name="hold-lamp:"+seg.room;sideGroup.add(bulb);
+          roomLights.push({x,wall:wall.material,strip:strip.material,pool:pool.material,bulb:bulb.material,tint:new THREE.Color(tint[seg.room]||tint.corridor),gain:seg.room==="corridor"?.22:.42});
           // Room edges: a dark frame, so rooms read as rooms and the corridor as a passage between them.
           for(const ex of [x0,x1]){const post=new THREE.Mesh(new THREE.PlaneGeometry(.06,2.3),new THREE.MeshBasicMaterial({color:0x0c1319}));post.position.set(ex,-.05,.24);sideGroup.add(post);}
         }
@@ -1355,7 +1383,20 @@
           const wheel=new THREE.Mesh(new THREE.TorusGeometry(.16,.03,6,18),new THREE.MeshBasicMaterial({color:0x8ea3b1}));wheel.position.set(hx,floor+.72,.26);sideGroup.add(wheel);
         }
       }
-      if(fromCalico){dressSide();root._dressSide=dressSide;}
+      // Owner 24.12: "корабль должен тухнуть". The tiles are unlit pictures, so the lamps shade them here.
+      const paintRoomLights=now=>{
+        const D=core();
+        for(const l of roomLights){
+          const s=D?.lampState?.(roomAt(l.x),now*.001)||{main:1,emergency:0,fire:0},glow=Math.max(s.main,s.emergency*.45);
+          const shade=Math.min(1,.14+.82*s.main+.08*s.emergency+.3*s.fire);
+          for(const m of [l.wall,l.strip])m.color.copy(m.userData.base).multiplyScalar(shade);
+          l.pool.color.copy(s.main>0?l.tint:EMERGENCY).lerp(FIRELIGHT,s.fire*.8);
+          l.pool.opacity=l.gain*Math.min(1.4,glow+s.fire*.7);
+          if(s.main>0)l.bulb.color.copy(l.tint).lerp(WHITE,.55).multiplyScalar(.25+.75*s.main);
+          else l.bulb.color.copy(EMERGENCY).multiplyScalar(.35+.65*s.emergency);
+        }
+      };
+      if(fromCalico){dressSide();root._dressSide=dressSide;root._paintRoomLights=paintRoomLights;}
 
       // One ship, two angles (owner 17.12): what stands on the Calico deck stands here too, at the same
       // place along the hull — room furniture, builds (blueprints as blue ghosts) and the other Crew in
@@ -2386,7 +2427,7 @@
         mesh.position.y = floor + depth / 2;
       });
       repairState.sync();
-      root._drawSystemState?.(now);
+      root._drawSystemState?.(now);root._paintRoomLights?.(now);
       // Breaches where they are (low and high plates); a patched one in amber. Systems: a lamp green to red.
       if (D) {
         D.ship().parts.forEach((p) => {
@@ -2458,6 +2499,7 @@
       });
       if(D){
         if(root._cabinLight)root._cabinLight.intensity=.10+.75*D.electricalPower();
+        if(root._keyLight)root._keyLight.intensity=.2+.7*D.electricalPower();
         doorMeshes.forEach(({panel,lamp,streaks,streakMat},i)=>{
           const open=D.ship().bulkheads[i].open;
           panel.scale.y+=((open ? .06 : 1)-panel.scale.y)*Math.min(1,dt*10);

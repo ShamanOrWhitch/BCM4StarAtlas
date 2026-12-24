@@ -18,7 +18,7 @@ w.window=w;w.self=w;w.globalThis=w;const body=mk('body');let root=null;
 w.document={createElement:t=>mk(t),createElementNS:(n,t)=>mk(t),body,head:mk(),documentElement:mk(),currentScript:{src:'http://x/assets/js/a.js'},getElementById:id=>id==='bcm-hull-dive'?root:null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},removeEventListener(){},hidden:false,fullscreenElement:null};
 const ap=body.appendChild;body.appendChild=x=>{if(x.id==='bcm-hull-dive')root=x;return ap(x)};
 vm.createContext(w);const load=f=>vm.runInContext(fs.readFileSync(new URL(f,J),'utf8'),w,{filename:f});
-load('three.min.js');w.THREE.WebGLRenderer=class{constructor(){this.domElement=mk('canvas')}getContext(){return {getExtension:()=>null,getParameter:()=>''}}setClearColor(){}setDrawingBufferSize(){}setPixelRatio(){}setSize(){}render(){}dispose(){}};
+load('three.min.js');w.THREE.WebGLRenderer=class{constructor(){this.domElement=mk('canvas')}getContext(){return {getExtension:()=>null,getParameter:()=>''}}setClearColor(){}setDrawingBufferSize(){}setPixelRatio(){}setSize(){}render(s){w._scene=s}dispose(){}};
 w.THREE.GLTFLoader=class{load(u,ok){const g=new w.THREE.Group();const m=new w.THREE.Mesh(new w.THREE.BoxGeometry(1,1,1),new w.THREE.MeshStandardMaterial());g.add(m);setTimeout(()=>ok({scene:g}),0)}loadAsync(u){return new Promise(r=>this.load(u,r))}};
 w.THREE.TextureLoader=class{load(u,ok){return new w.THREE.Texture()}setCrossOrigin(){}};
 w.BCMMiniSimConfig={shipCatalog:[{id:'calico-evac',crewPosts:['pilot','navigator','medical','rig']}]};
@@ -58,4 +58,20 @@ test("Crew colours are linear for the deck's sRGB renderer and stay as authored 
  assert.ok(Math.abs(c.getX(0)-Math.pow(48/255,2.2))<1e-6&&c.getX(0)<.03&&c.getX(1)>c.getY(1)*50);assert.equal(c.getW(0),1);assert.equal(deck.material.metalness,0);assert.equal(deck.material.vertexColors,true);
  const again=c;w.BCMCrewCore.paintCrewModel(deck,true);assert.equal(deck.geometry.attributes.color,again,"darkened twice");
  const cut=make(),raw=cut.geometry.attributes.color;w.BCMCrewCore.paintCrewModel(cut);assert.equal(cut.geometry.attributes.color,raw);
+});
+// Owner 24.12.2026: "корабль должен тухнуть". The room tiles are unlit pictures: they stayed bright with the reactor dead.
+test("the hold goes dark when the reactor dies, a red light is left, and a fire lights its own room",async()=>{
+ const h=await hold(),find=n=>{let o=null;h.w._scene.traverse(x=>{if(x.name===n)o=x;});assert.ok(o,"no "+n);return o;},bright=c=>c.r+c.g+c.b;
+ const wall=()=>{const pool=find("hold-room-light:medbay"),g=pool.parent;return g.children[g.children.indexOf(pool)-2].material.color;};
+ h.D.setPartySource(()=>[]);const engine=h.D.part("engine"),room=h.D.ship().rooms[engine.room];
+ const set=async(condition,fire=0)=>{for(let i=0;i<4;i++){engine.condition=condition;h.D.ship().rooms.forEach(r=>{r.fire=fire;r.water=0;});await h.frames(1);}};
+ await set(100);const lit=bright(wall()),lamp=find("hold-lamp:medbay").material.color.clone();
+ await set(0);const dark=bright(wall()),red=find("hold-lamp:medbay").material.color;
+ assert.ok(dark<lit*.4,`lit ${lit}, without power ${dark}`);assert.ok(red.r>red.g*3&&red.r>red.b*3&&lamp.g>.5);
+ await set(0,1);assert.ok(bright(wall())>dark*1.5,"the fire gives no light");
+ await set(100);assert.ok(Math.abs(bright(wall())-lit)<.01,"the light did not come back");assert.ok(room);
+});
+test("a weak bus makes the lamp unsteady, a healthy one keeps it steady",async()=>{
+ const {D}=await hold(),range=c=>{D.part("engine").condition=c;const v=Array.from({length:80},(_,i)=>D.lampState(0,i*.1).main);return Math.max(...v)-Math.min(...v);};
+ D.ship().rooms.forEach(r=>{r.water=0;});assert.equal(range(100),0);assert.ok(range(8)>.1);assert.equal(range(0),0);
 });

@@ -749,6 +749,14 @@
     dirty=true;save();return true;
   }
   function electricalPower(){return clamp(part("engine").condition/30,0,1)*wetFactor("engine");}
+  // The lamp of a compartment: steady on a healthy bus, unsteady on a weak one, out without power (then only the slow
+  // red emergency light is left). A fire in the room lights it by itself.
+  function lampState(index,seconds){
+    const r=state.rooms[index],power=electricalPower(),t=Number(seconds)||0,shift=(Number(index)||0)*2.1;
+    const drop=power>=.7?0:(.7-power)*(.5+.5*Math.sin(t*5.3+shift)*Math.sin(t*2.1+shift));
+    const main=power<=.02?0:clamp(.25+.75*power-drop,0,1);
+    return {main,emergency:main>0?0:.6+.4*Math.sin(t*2.2),fire:r?clamp(r.fire,0,1):0};
+  }
   function systemPower(id){
     const p=part(id);
     if(!p||p.kind!=="system")return 0;
@@ -1113,7 +1121,7 @@
     ship: function () { return state; },
     hit: hit,
     step: step,
-    setBulkhead,toggleBulkhead,setVent,setDuct,setDuctFan,ductFanPower,setDuctFilter,purgeDuctFilter,ductFilterStatus,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
+    lampState,setBulkhead,toggleBulkhead,setVent,setDuct,setDuctFan,ductFanPower,setDuctFilter,purgeDuctFilter,ductFilterStatus,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
     SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, STANDARD_GAS, H2_FLAMMABLE, CL2_UNSAFE, SYSTEM_LEAKS, PUMP_MODES, gasPump, setGasPump, setPartySource, partyState, airAdvice, gasAt, gasAlarm, setRoomGas, photosynthesize, nitrogenReserve, fixNitrogen, feedFromDuct, waterVapor, evaporateWater, condenseWater,
