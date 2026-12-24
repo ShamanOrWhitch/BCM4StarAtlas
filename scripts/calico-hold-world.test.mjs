@@ -44,12 +44,16 @@ test("deck builds draw the same model the hold shows",()=>{
   assert.match(voyage,/syncSiteModel\(v\);/);
 });
 
-test("the hero enters the hold as its deck race model",()=>{
+test("the hero enters the hold as the selected NFT cut-out, the race model only without a picture (owner 24.12.2026)",()=>{
   const voyage=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
   const hold=readFileSync(new URL("../mini-sim/assets/js/hull-dive.js",import.meta.url),"utf8");
   assert.match(voyage,/return \{props,sites,crew,hero:heroModel\};/);
   assert.match(hold,/const heroModel=fromCalico\?entry\.world\?\.hero:null;/);
   assert.match(hold,/if\(index===0&&poseHeroModel\(player,dt\)\)return;/);
+  assert.match(hold,/if\(fromCalico&&players\[0\]\.crew\?\.image\)makeCrewTexture\(THREE,players\[0\]\.crew\)/);
+  assert.match(hold,/\.catch\(showHeroModel\);\s*else showHeroModel\(\);/);
+  assert.match(hold,/if\(!bunk&&c\.profile\)/);
+  assert.match(voyage,/profile:prof\?\.image\?prof:null/);
 });
 
 test("the side view is a cut through one side: rooms in deck order, systems on their side",()=>{

@@ -2199,7 +2199,9 @@
           panelRun: (window.__bcmRingRuns = (Number(window.__bcmRingRuns) || 0) + 1), panelGrid: null,
           // A block top the hands can reach (crew-core crewLedgeStep asks this).
           ledgeAt(x, footY, dir, scale=1) {
-            const candidates=world.platforms.filter(p=>p.cellPanel&&!p.gone&&p.y>.01);
+            // Not a block lower than the hanging body: its legs would go through the floor. It is jumped instead.
+            const drop=window.BCMCrewCore?.crewBodyDimensions?.(scale).hangDrop||0;
+            const candidates=world.platforms.filter(p=>p.cellPanel&&!p.gone&&p.y>=Math.max(.01,drop));
             return window.BCMCrewCore?.crewFindLedge(candidates,x-dir*.5*scale,footY,dir,scale)||null;
           },
           solidAt(x, y0, y1) {
@@ -2993,6 +2995,7 @@
             vy: player.vy,
             combatState: player.combat ? player.combat.state : "idle",
             beamCombat: player.combat,
+            holding: !player.hang && !(player.combat && player.combat.attack) && !!window.BCMCrewCore.crewBeamWeaponProfile?.(player.combat),
             combatKind: player.combat && player.combat.attack ? player.combat.attack.kind : null,
             combatStage: player.combat && player.combat.attack ? player.combat.attack.stage : 0,
             crew: crewSelection[player.index],
@@ -4943,7 +4946,8 @@
           if(beforeActionNode!==player.ringCurrent)continue;
           if(activePath&&player.ringCurrent&&activePath.panelNode!==player.ringCurrent)
             buildCellPanel(worldState,activePath,player.ringCurrent);
-          const dashing = !combatFrozen && !!(player.combat && player.combat.dodgeRemaining > 0), previousX = player.worldX, previousVX = player.vx;
+          const dashing = !combatFrozen && !!(player.combat && player.combat.dodgeRemaining > 0), previousVX = player.vx;
+          let previousX = player.worldX;
           // Run-up and stop (ring-feel.js, owner 04.12.2026 "что по движениям … PoP classic намного лучше"): the pilot
           // speeds up and slows down over a few frames and keeps its run in the air, so a running jump goes further.
           const Feel = window.BCMCrewCore && window.BCMCrewCore.motion;
@@ -5000,6 +5004,10 @@
             player.worldX=Math.max(path.homeX-path.half+.35,Math.min(path.homeX+path.half-.35,player.worldX));
             if(path.panelGrid&&!player.hang){
               const body=window.BCMCrewCore?.crewBodyDimensions(player.bodyScale)||{halfWidth:.32,height:1.7};
+              // A hit, a trap or a rebuilt panel can leave the body inside a block: out first, then move.
+              const step=player.worldX-previousX;
+              const free=window.BCMRingPanels.freePanelBody(path.panelGrid,path.homeX-path.half,previousX,player.worldY,body);
+              if(free.moved){previousX=free.x;player.worldY=free.y;player.worldX=free.x+step;}
               const hit=window.BCMRingPanels.sweepPanelBody(path.panelGrid,path.homeX-path.half,
                 previousX,player.worldY,player.worldX-previousX,"x",body);
               player.worldX=hit.value;if(hit.blocked)player.vx=0;
@@ -5135,8 +5143,9 @@
             // Orbiter pit (owner 23.11.2026): the arena floor is gone off the ledges.
             const overPit = (bossFlight && flightBoss.moves.pitAt(player.worldX)) ||
               (flightPanel && player.worldX > path.flight.pitMinX && player.worldX < path.flight.pitMaxX);
+            const feet = window.BCMCrewCore?.crewBodyDimensions(player.bodyScale);
             const landing = worldState.platforms.filter((platform) =>
-              !platform.gone && player.worldX >= platform.minX && player.worldX <= platform.maxX &&
+              window.BCMRingPanels.panelSupports(platform, player.worldX, feet) &&
               previousY >= platform.y && player.worldY <= platform.y &&
               !(overPit && platform.y <= 0.01)
             ).sort((a,b)=>b.y-a.y)[0];
@@ -5222,7 +5231,7 @@
             }
           }
           if (player.grounded && player.supportPlatform && player.supportPlatform.y > 0 &&
-              (player.worldX < player.supportPlatform.minX || player.worldX > player.supportPlatform.maxX)) {
+              !window.BCMRingPanels.panelSupports(player.supportPlatform, player.worldX, window.BCMCrewCore?.crewBodyDimensions(player.bodyScale))) {
             player.grounded = false; player.vy = -0.2; player.supportPlatform = null;
           }
           if (flightPanel) {

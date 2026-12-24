@@ -90,6 +90,22 @@
       if(SOLID[grid[grid.length-1-r][c]])return true;
     return false;
   }
+  // Owner 24.12.2026: "я к нему прилипаю и всё, не могу от него отлипнуть". A body that did get into a tile must
+  // always come out: the nearest free place, sideways or up before down, never through the floor or the walls.
+  function freePanelBody(grid,left,x,y,body) {
+    if(!panelBodyBlocked(grid,left,x,y,body))return {x,y,moved:false};
+    const right=left+grid[0].length,inside=v=>v-body.halfWidth>=left-.00001&&v+body.halfWidth<=right+.00001;
+    for(let d=.02;d<=3;d+=.02)
+      for(const [dx,dy] of [[-d,0],[d,0],[0,d],[-d,d],[d,d],[0,-d]])
+        if(inside(x+dx)&&y+dy>=0&&!panelBodyBlocked(grid,left,x+dx,y+dy,body))return {x:x+dx,y:y+dy,moved:true};
+    return {x,y,moved:false};
+  }
+  /** Do the feet stand on this platform? The body is wider than its centre line: a pilot half over an edge still
+   * stands, else he drops into the side of the block. A whisker less than the body, so a wall beside him is no floor. */
+  function panelSupports(platform,x,body) {
+    const pad=platform.cellPanel&&!platform.crumble&&body?Math.max(0,body.halfWidth-.002):0;
+    return !platform.gone&&x>=platform.minX-pad&&x<=platform.maxX+pad;
+  }
   // Axis-separated sweep, refined at first contact. No tunnelling through a
   // one-tile wall on a slow frame, and no full-frame rollback at the edge.
   function sweepPanelBody(grid,left,x,y,delta,axis,body) {
@@ -528,7 +544,7 @@
 
   root.BCMRingPanels = {
     buildPanel: buildPanel, cellSeed: cellSeed, crossable: crossable, CHUNKS: CHUNKS,
-    panelBodyBlocked: panelBodyBlocked, sweepPanelBody: sweepPanelBody, physicalPanelRoute:physicalPanelRoute,
+    panelBodyBlocked: panelBodyBlocked, sweepPanelBody: sweepPanelBody, freePanelBody, panelSupports, physicalPanelRoute:physicalPanelRoute,
     panelDoors,cyclePanelDoor,doorContact,hatchContact,panelHatch,
     slicerClosedAt: slicerClosedAt,
     buildFlightPanel: buildFlightPanel, flightGapAt: flightGapAt, flightPitAt: flightPitAt, flightCrossable: flightCrossable, flightVelocity: flightVelocity, flightGateHit: flightGateHit, FLIGHT: FLIGHT

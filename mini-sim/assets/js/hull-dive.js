@@ -1310,6 +1310,23 @@
         for(const s of world.sites||[])place(s.url,s.x,.55,"hold-build:"+s.type,{ghost:s.status!=="built",fraction:s.fraction,side:s.side||null});
         for(const c of world.crew||[]){
           const bunk=c.restingBunk&&(world.sites||[]).find(s=>s.id===c.restingBunk&&s.type==="bunk"&&s.status==="built");
+          if(!bunk&&c.profile){
+            // The selected NFT itself, cut out as in Tower; the race model only when its picture cannot be cut.
+            const holder=new THREE.Group();holder.name="hold-crew:"+c.id;holder.position.set(c.x,0,.75);
+            holder.userData.side=c.side||null;holder.visible=!c.side||c.side===holdSide();sideObjects.push(holder);scene.add(holder);
+            makeCrewTexture(THREE,c.profile).then(texture=>{
+              if(closed||!scene)return;
+              const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,alphaTest:.035,depthTest:false,depthWrite:false}));
+              sprite.renderOrder=16;holder.add(sprite);
+              const legs=window.BCMCrewCore.createCrewLegs(THREE,holder,17);
+              for(const limb of legs||[])limb.material.depthTest=false;
+              window.BCMCrewCore.applyCrewFigure(THREE,sprite,legs,{crew:c.profile,facing:1,moving:false,grounded:true,speed:0,vy:0},0,
+                {texture,height:1.42,feetY:floor+.08,place:(along,y)=>({x:along,y,z:0})});
+              holder.userData.cutout=true;
+            }).catch(()=>{if(!closed){holder.visible=false;holder.name="";const i=sideObjects.indexOf(holder);if(i>=0)sideObjects.splice(i,1);scene?.remove(holder);
+              place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true,side:c.side||null});}});
+            continue;
+          }
           if(!bunk){
             place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true,side:c.side||null});
             continue;
@@ -1324,7 +1341,7 @@
           });
         }
         root._sideObjects=sideObjects;
-        window.BCMHullDive.worldState=()=>({side:holdSide(),hero:!!players[0].model,props:(world.props||[]).length,sites:(world.sites||[]).length,crew:(world.crew||[]).length,
+        window.BCMHullDive.worldState=()=>({side:holdSide(),hero:!!players[0].model||!!players[0].cutout,heroLook:players[0].cutout?"nft":players[0].model?"model":"waiting",props:(world.props||[]).length,sites:(world.sites||[]).length,crew:(world.crew||[]).length,
           drawn:scene.children.filter(o=>(/^hold-(prop|build|crew):/).test(o.name)).map(o=>o.name)});
       }
 
@@ -1579,10 +1596,11 @@
           addCrewSprite(player, index, fallback);
         }
       });
-      // Owner 17.12: the hero in the hold is the same race model as on the deck, not a flat cut-out.
-      // The sprite stays only until the model arrives (or if it fails); legs follow the shared Crew rig.
+      // Owner 24.12: the hold is a flat view, so the hero is the selected NFT cut out as in Tower (17.12 it was the race
+      // model, the same for everybody). The model stays for a hero without a picture, or when it cannot be cut.
       const heroModel=fromCalico?entry.world?.hero:null;
-      if(heroModel?.url&&THREE.GLTFLoader){
+      const showHeroModel=()=>{
+        if(!heroModel?.url||!THREE.GLTFLoader)return;
         new THREE.GLTFLoader().loadAsync(heroModel.url).then(g=>{
           if(closed||!scene)return;
           const body=g.scene,box=new THREE.Box3().setFromObject(body),size=box.getSize(new THREE.Vector3()),mid=box.getCenter(new THREE.Vector3());
@@ -1596,7 +1614,15 @@
           scene.add(pivot);
           const p=players[0];p.model={pivot,turn,joints,phase:0,stride:0,lastX:p.x,profile:window.BCMCrewRig?.rigProfile?.(heroModel.species,heroModel.sex)};
         }).catch(()=>{});
-      }
+      };
+      if(fromCalico&&players[0].crew?.image)makeCrewTexture(THREE,players[0].crew).then(texture=>{
+        if(closed||!scene)return;
+        const p=players[0];
+        if(p.sprite){p.texture=texture;p.sprite.material.map=texture;p.sprite.material.needsUpdate=true;}
+        else addCrewSprite(p,0,texture);
+        p.cutout=true;
+      }).catch(showHeroModel);
+      else showHeroModel();
       function poseHeroModel(p,dt){
         const m=p.model;if(!m)return false;
         if(p.sprite)p.sprite.visible=false;for(const l of p.legs||[])l.visible=false;

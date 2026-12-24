@@ -2180,7 +2180,7 @@
         }).filter(s=>s&&Number.isFinite(s.x));
         const crew=actors.filter(a=>a!==hero&&a.cell).map(a=>{
           const prof=voyageCrewProfile(session.shipId,a.index,selection),spec=voyageCrewModel(prof?.species||prof?.spec||"human");
-          return {id:a.id,restingBunk:a.restingBunk||null,side:S(a.cell),name:models.get(a.id)?.label.textContent||a.id,url:new URL("../mesh/characters 3d/"+spec.file,voyageBase()).href,height:spec.height,x:H(a.cell)};
+          return {id:a.id,profile:prof?.image?prof:null,restingBunk:a.restingBunk||null,side:S(a.cell),name:models.get(a.id)?.label.textContent||a.id,url:new URL("../mesh/characters 3d/"+spec.file,voyageBase()).href,height:spec.height,x:H(a.cell)};
         }).filter(c=>Number.isFinite(c.x));
         // The hero walks into the hold as the same race model it is on the deck.
         const hp=voyageCrewProfile(session.shipId,hero.index,selection),hs=hp?.species||hp?.spec||"human",hspec=voyageCrewModel(hs);

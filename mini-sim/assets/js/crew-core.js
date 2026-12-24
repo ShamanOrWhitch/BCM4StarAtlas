@@ -584,6 +584,9 @@
         legs.push(arm);
       });
     }
+    // A held weapon: the forearm on the facing side points ahead, the other one reaches across to it.
+    const aim = actor.holding && layout && layout.arms ? (Number(actor.facing) < 0 ? -1 : 1) : 0;
+    const lead = aim ? ((layout.arms[0].x - layout.arms[1].x) * aim >= 0 ? 0 : 1) : -1;
     (legs || []).forEach(function (limb, i) {
       const isArm = i >= 2;
       const k = i % 2;
@@ -606,7 +609,7 @@
       const contact = isArm && grip && (!grip.pulling || grip.progress < 0.47) &&
         along * grip.dir >= 0 ? crewGripPose(grip.edgeX-p.x, grip.top-p.y, limbHeight) : null;
       limb.scale.set(part.width * width * pose.scaleX, contact ? contact.length : limbHeight, 1);
-      limb.material.rotation = contact ? contact.angle : part.rotation+bodyRotation;
+      limb.material.rotation = contact ? contact.angle : isArm && aim ? aim * (k === lead ? 1.3 : 1.05) : part.rotation+bodyRotation;
       if (isArm && limb.center) limb.center.set(part.pivotX, 1);
     });
     return pose;
