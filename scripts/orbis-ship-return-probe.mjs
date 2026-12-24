@@ -47,6 +47,8 @@ try {
   await page.waitForFunction((hull) => window.BCMiniSimAPI.getRuntime().ship.visual?.userData.flightShipId === hull, HULL, { timeout: 90000 })
     .catch(async () => { throw new Error("chosen hull never dressed: " + await page.evaluate(() => window.BCMiniSimAPI.getVoyageShip().id)); });
 
+  const screenOwner = () => page.evaluate(() => ({ fullscreen: document.fullscreenElement?.className ?? null, coarse: matchMedia("(pointer: coarse)").matches }));
+  if (PHONE) console.log("[orbis-return] phone flight", JSON.stringify(await screenOwner()));
   // Fly into the Orbis sector the way a warp arrival does, then onto its landing gate.
   await page.evaluate(() => {
     window.BCMiniSimAPI.releaseFlightPointerLock();
@@ -110,6 +112,11 @@ try {
         }, true);
       }
     });
+    const under = await page.evaluate(([px, py]) => {
+      const at = document.elementFromPoint(px, py), stick = document.querySelector("[data-orbis-touch-flight] [data-bcm-touch-stick]");
+      return { hit: !!at?.closest("[data-bcm-touch-stick]"), at: at?.outerHTML.slice(0, 120), pointerEvents: getComputedStyle(stick).pointerEvents };
+    }, [x, y]);
+    console.log("[orbis-return] phone on Orbis", JSON.stringify({ ...await screenOwner(), ...under }));
     const cdp = await page.context().newCDPSession(page);
     const finger = async (type, dx = 0, dy = 0) => {
       await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: x + dx, y: y + dy }] });
@@ -123,6 +130,7 @@ try {
     console.log("[orbis-return] phone stick", JSON.stringify({ half, full, turn, off }));
     const touches = await page.evaluate(() => window.__qaTouch);
     console.log("[orbis-return] phone touches", JSON.stringify({ x, y, touches }));
+    assert.ok(under.hit, "a finger on the stick does not reach it");
     assert.ok(!touches.some((t) => t.type === "pointercancel"), "the browser took the finger away from the stick");
     assert.ok(half.thrust > 0.3 && half.thrust < 0.7, "half a push must give about half the thrust");
     assert.ok(full.thrust > 0.95, "a full push must give full thrust");

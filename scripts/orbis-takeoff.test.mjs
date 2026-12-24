@@ -409,6 +409,21 @@ test("the sleeping flight stops, then resumes the same hull clear of the gate wi
   assert.equal(context.window.BCMSpaceFlightSleep.resume(), false, "an awake flight cannot be resumed twice");
 });
 
+test("a phone's fullscreen flight lets go of the screen, or the next place gets no touches", () => {
+  const { context, root } = flightSleep();
+  let exits = 0;
+  context.document.exitFullscreen = () => { exits += 1; return Promise.resolve(); };
+  context.document.fullscreenElement = {};
+  context.leaveFlightFullscreen();
+  assert.equal(exits, 0, "someone else's fullscreen stays");
+  context.document.fullscreenElement = root;
+  context.suspendFlight();
+  assert.equal(exits, 1);
+  const main = read("mini-sim/assets/js/mini-sim.js");
+  const dispose = main.slice(main.indexOf("function disposeMiniSimResources()"), main.indexOf("function registerGameOst("));
+  assert.match(dispose, /leaveFlightFullscreen\(\);\s*root\.style\.display = "none"/, "the released flight must let go too");
+});
+
 test("a lost GPU context is not resumed", () => {
   const { context } = flightSleep({ lost: true });
   context.suspendFlight();

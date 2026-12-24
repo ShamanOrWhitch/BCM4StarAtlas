@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.663",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.664",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.663",
+      title: "SPACE LABYRINTH — 0.17.664",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -4601,6 +4601,13 @@
     return !window.matchMedia?.("(pointer: coarse)")?.matches;
   }
 
+  // A phone flies with this root in fullscreen. The planet and the Tower live outside it, and the browser gives no touches
+  // to anything outside a fullscreen element, even a hidden one: let go of it when the next place takes over.
+  function leaveFlightFullscreen() {
+    if (!document.fullscreenElement || document.fullscreenElement !== root) return;
+    try { document.exitFullscreen()?.catch?.(() => {}); } catch (e) {}
+  }
+
   function suspendFlight() {
     flightSuspended = true;
     running = false;
@@ -4613,6 +4620,7 @@
     }
     clearStoredInputState();
     try { musicAudio?.pause(); } catch (e) {}
+    leaveFlightFullscreen();
     root.style.display = "none";
     root.classList.remove("game-active");
   }
@@ -5328,6 +5336,7 @@
 
     // The Tower overlay is now the active application; remove the first game's
     // DOM/render surface from layout as well.
+    leaveFlightFullscreen();
     root.style.display = "none";
     root.classList.remove("game-active");
   }
@@ -9026,7 +9035,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.663") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.664") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
