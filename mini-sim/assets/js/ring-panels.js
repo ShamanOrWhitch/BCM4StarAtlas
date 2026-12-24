@@ -157,21 +157,31 @@
           const y=h+v*t-g*t*t*.5;
           if(!clear(x,y)){ok=false;break;}
         }
-        if(ok)return true;
+        if(ok)return duration;
       }
-      return false;
+      return 0;
     };
     const targets=opts.hatch?[0,Math.floor(width/2),width-1]:[0,width-1];
-    const graph=new Map(),stands=[];
+    const graph=new Map(),costs=new Map(),stands=[];
     for(let c=0;c<width;c++)for(let h=0;h<rows;h++)if(stand(c,h))stands.push([c,h]);
     for(const [c,h] of stands){
       const edges=[];graph.set(c+","+h,edges);
       for(const [nc,nh] of stands){
         if(nc===c||Math.abs(nc-c)>4)continue;
         const walk=nh===h&&Math.abs(nc-c)===1&&clear((c+nc)/2+.5,h);
-        if(walk||jump(c,h,nc,nh))edges.push(nc+","+nh);
+        const cost=walk?1/6:jump(c,h,nc,nh);
+        if(cost){edges.push(nc+","+nh);costs.set(c+","+h+">"+nc+","+nh,cost);}
       }
     }
+    // How long the crossing takes at an easy run: seconds from floor column a to floor column b, for each pair.
+    if(opts.times)return opts.times.map(([a,b])=>{
+      const best=new Map([[a+",0",0]]),queue=[a+",0"];
+      for(let i=0;i<queue.length;i++)for(const next of graph.get(queue[i])||[]){
+        const t=best.get(queue[i])+costs.get(queue[i]+">"+next);
+        if(!(best.get(next)<=t)){best.set(next,t);queue.push(next);}
+      }
+      return best.get(b+",0")??Infinity;
+    });
     for(const start of targets){
       const key=start+",0";if(!graph.has(key))return false;
       const seen=new Set([key]),queue=[key];
@@ -294,7 +304,7 @@
   var LABEL = {
     open: "ПУСТОШЬ", crates: "ЯЩИКИ", bunker: "БУНКЕР", stairs: "ЛЕСТНИЦА", pit: "ЯМА",
     cage: "КЛЕТКА", barrels: "БОЧКИ", ledges: "УСТУПЫ", tower: "ВЫШКА", spikes: "ШИПЫ",
-    crumble: "ОСЫПЬ", timed: "ЗУБЬЯ", gauntlet: "ПОЛОСА", blades: "РУБИЛА", mill: "МЕЛЬНИЦА", pendulum: "МАЯТНИК"
+    crumble: "ОСЫПЬ", timed: "ЗУБЬЯ", gauntlet: "ПОЛОСА", blades: "РУБИЛА", mill: "МЕЛЬНИЦА", pendulum: "МАЯТНИК", gate: "РЕШЁТКА"
   };
 
   /** Is a slicer shut at time t (seconds)? Shut for `closed` s at the start of each beat. */
@@ -330,6 +340,56 @@
     built.chunks = [built.chunks[0], "pendulum", built.chunks[2]];
     var reach = Math.sin(PENDULUM.swing) * PENDULUM.length + PENDULUM.radius;
     return Object.assign({ kind: "pendulum", x: 0, minX: -reach, maxX: reach, phase: rand() * PENDULUM.period }, PENDULUM);
+  }
+
+  // Gate and plates (IDEA-056 step 5): bars in the middle of the panel, a pressure plate by each door. A pilot on a
+  // plate holds the bars up; once he steps off they stay up for `open` seconds and then come down. That time is
+  // the panel's own route from the plate past the bars with a reserve, so the run can always be made.
+  var GATE = { height: 3, halfWidth: 0.12, rise: 9, fall: 2.2, plate: 0.5 };
+  function hangGate(built, seed, cell, o, routeOpts) {
+    var rand = seeded(cellSeed(seed, cell, o.run) ^ 0x3c6ef);
+    if (rand() >= 0.25) return null;
+    var grid = built.grid.map(function (row, i) {
+      return row.slice(0, 6) + (i < ROWS - GATE.height ? "..MM.." : "......") + row.slice(12);
+    });
+    if (!crossable(grid)) return null;
+    // From either plate past the bars, and door to door both ways.
+    var times = physicalPanelRoute(grid, Object.assign({}, routeOpts, { times: [[1, 10], [COLS - 2, 7], [0, COLS - 1], [COLS - 1, 0]] }));
+    if (!times.every(isFinite)) return null;
+    var route = Math.max(times[0], times[1]);
+    built.grid = grid;
+    built.chunks = [built.chunks[0], "gate", built.chunks[2]];
+    var blades = grid[ROWS - 1].split("G").length - 1;
+    var half = COLS / 2;
+    return Object.assign({ kind: "gate", x: 0, minX: -GATE.halfWidth, maxX: GATE.halfWidth, plates: [1.5 - half, half - 1.5],
+      route: route, open: 0.6 + route * 1.35 + blades * 0.6 }, GATE);
+  }
+  /** One frame of the bars. state: { bottom, hold } (bottom of the bars above the floor, seconds left open);
+   * bodies: { x, y, grounded, halfWidth, height } in panel x. The bars never come down through a pilot. */
+  function gateStep(trap, state, dt, bodies) {
+    var pressed = bodies.map(function (b) {
+      return b.grounded && b.y < 0.05 ? trap.plates.findIndex(function (x) { return Math.abs(b.x - x) < trap.plate + b.halfWidth * 0.5; }) : -1;
+    }).filter(function (i) { return i >= 0; });
+    state.hold = pressed.length ? trap.open : Math.max(0, state.hold - dt);
+    if (state.hold > 0) state.bottom = Math.min(trap.height, state.bottom + trap.rise * dt);
+    else {
+      var floor = 0;
+      bodies.forEach(function (b) {
+        var top = b.y + b.height;
+        if (Math.abs(b.x - trap.x) < trap.halfWidth + b.halfWidth && top <= state.bottom + 0.001) floor = Math.max(floor, top);
+      });
+      state.bottom = Math.max(floor, state.bottom - trap.fall * dt);
+    }
+    state.pressed = pressed;
+    return state;
+  }
+  /** Where a body moving from x0 to x1 gets to: the bars stop it unless it passes under them. */
+  function gateStop(trap, state, x0, x1, y, body) {
+    if (y + body.height <= state.bottom + 0.001 || y >= trap.height) return x1;
+    var reach = trap.halfWidth + body.halfWidth, left = trap.x - reach, right = trap.x + reach;
+    if (x0 <= left) return Math.min(x1, left);
+    if (x0 >= right) return Math.max(x1, right);
+    return x0 < trap.x ? Math.min(x1, x0) : Math.max(x1, x0); // already in the bars: only outwards
   }
 
   var horizontal=["xp","xn","zp","zn"];
@@ -391,7 +451,9 @@
     }
     const pendulum = centerArrival ? null : hangPendulum(built, seed, cell, o, routeOpts);
     var surf = surfaces(built.grid, half);
-    if (pendulum) surf.traps.push(pendulum);
+    const gate = centerArrival || pendulum ? null : hangGate(built, seed, cell, o, routeOpts);
+    if (gate) surf = surfaces(built.grid, half);
+    if (pendulum || gate) surf.traps.push(pendulum || gate);
     return {
       cols: COLS, rows: ROWS, grid: built.grid, chunks: built.chunks,
       kind: built.chunks.join("+"),
@@ -585,7 +647,7 @@
     buildPanel: buildPanel, cellSeed: cellSeed, crossable: crossable, CHUNKS: CHUNKS,
     panelBodyBlocked: panelBodyBlocked, sweepPanelBody: sweepPanelBody, freePanelBody, panelSupports, panelWallBeside, physicalPanelRoute:physicalPanelRoute,
     panelDoors,cyclePanelDoor,doorContact,hatchContact,panelHatch,
-    slicerClosedAt: slicerClosedAt, pendulumAt: pendulumAt, pendulumHits: pendulumHits,
+    slicerClosedAt: slicerClosedAt, pendulumAt: pendulumAt, pendulumHits: pendulumHits, gateStep: gateStep, gateStop: gateStop,
     buildFlightPanel: buildFlightPanel, flightGapAt: flightGapAt, flightPitAt: flightPitAt, flightCrossable: flightCrossable, flightVelocity: flightVelocity, flightGateHit: flightGateHit, FLIGHT: FLIGHT
   };
 })(typeof window !== "undefined" ? window : globalThis);

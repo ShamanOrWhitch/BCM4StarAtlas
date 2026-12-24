@@ -2274,11 +2274,11 @@
       function detachRingPanel(world,path) {
         if(path.panelGroup)path.room.remove(path.panelGroup);
         for(let i=world.platforms.length-1;i>=0;i--)if(world.platforms[i].cellPanel)world.platforms.splice(i,1);
-        Object.assign(path,{panelGroup:null,panelGrid:null,spikes:[],crumbles:[],slicers:[],pendulums:[],timedSpikes:[],flight:null});
+        Object.assign(path,{panelGroup:null,panelGrid:null,spikes:[],crumbles:[],slicers:[],pendulums:[],gate:null,timedSpikes:[],flight:null});
       }
       function activateCachedRingPanel(world,path,entry) {
         Object.assign(path,{panelGroup:entry.group,panelGrid:entry.grid,spikes:entry.spikes,
-          crumbles:entry.crumbles,slicers:entry.slicers,pendulums:entry.pendulums,timedSpikes:entry.timedSpikes,flight:entry.flight});
+          crumbles:entry.crumbles,slicers:entry.slicers,pendulums:entry.pendulums,gate:entry.gate,timedSpikes:entry.timedSpikes,flight:entry.flight});
         world.platforms.push(...entry.platforms);
         path.room.add(entry.group);
       }
@@ -2432,6 +2432,38 @@
           group.add(arm, bracket);
           return { trap: t, arm };
         });
+        // Gate: bars that rise into the lintel above them, and the two plates that lift them.
+        path.gate = null;
+        (panel.traps || []).filter((t) => t.kind === "gate").forEach((t) => {
+          const bars = new THREE.Group();
+          bars.name = "ring-cell-gate";
+          const barGeo = new THREE.CylinderGeometry(0.06, 0.06, t.height - 0.1, 6);
+          const railGeo = new THREE.BoxGeometry(0.14, 0.12, 1.6);
+          for (const z of [-0.7, -0.35, 0, 0.35, 0.7]) {
+            const bar = new THREE.Mesh(barGeo, jawMat);
+            bar.position.set(0, t.height / 2, z);
+            bars.add(bar);
+          }
+          for (const y of [0.3, 1.2, 2.1]) {
+            const rail = new THREE.Mesh(railGeo, jawMat);
+            rail.position.y = y;
+            bars.add(rail);
+          }
+          bars.position.set(path.homeX + t.x, 0, 0);
+          group.add(bars);
+          const plateGeo = new THREE.BoxGeometry(t.plate * 2, 0.12, 1.5);
+          // Shared by all rooms, as the other panel materials: at rest, bars up, pressed.
+          if (!path.gatePlateMaterials) path.gatePlateMaterials = [0.35, 0.7, 1.1].map((emissiveIntensity) =>
+            new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.5, metalness: 0.4, emissive: 0xffa020, emissiveIntensity }));
+          const plates = t.plates.map((x) => {
+            const plate = new THREE.Mesh(plateGeo, path.gatePlateMaterials[0]);
+            plate.name = "ring-cell-gate-plate";
+            plate.position.set(path.homeX + x, 0.05, 0);
+            group.add(plate);
+            return plate;
+          });
+          path.gate = { trap: t, bars, plates, state: { bottom: 0, hold: 0, pressed: [] }, updated: 0 };
+        });
         (panel.traps || []).filter((t) => t.kind === "timed").forEach((t, n) => {
           const row = new THREE.Group();
           row.name = "ring-cell-timed-spikes";
@@ -2465,7 +2497,7 @@
         path.room.add(group);
         path.panelGroup = group;
         const entry={group,panel,flightCell,grid:path.panelGrid,spikes:path.spikes,
-          crumbles:path.crumbles,slicers:path.slicers,pendulums:path.pendulums,timedSpikes:path.timedSpikes,flight:path.flight,
+          crumbles:path.crumbles,slicers:path.slicers,pendulums:path.pendulums,gate:path.gate,timedSpikes:path.timedSpikes,flight:path.flight,
           platforms:world.platforms.filter(p=>p.cellPanel)};
         const now=performance.now();
         restoreRingPanel(entry,states.get(node),now);
@@ -3230,6 +3262,8 @@
         );
         if (bossMeter) bossMeter.style.display = activeBoss ? "block" : "none";
         if (bossFill) bossFill.style.width = activeBoss ? Math.max(0, activeBoss.hp / activeBoss.maxHp * 100) + "%" : "100%";
+        if (!message && performance.now() < (worldState.gateHintUntil || 0))
+          message = window.BCMDialogue?.language === "en" ? "THE PLATE LIFTS THE GATE · RUN BEFORE IT SHUTS" : "ПЛИТА ПОДНИМАЕТ РЕШЁТКУ · БЕГИ, ПОКА НЕ ЗАКРЫЛАСЬ";
         if (!message && performance.now() < (worldState.wallHintUntil || 0))
           message = window.BCMDialogue?.language === "en" ? "WALL · JUMP TO KICK OFF IT" : "СТЕНА · ПРЫЖОК, ЧТОБЫ ОТТОЛКНУТЬСЯ";
         if (message) {
@@ -5141,6 +5175,10 @@
               const hit=window.BCMRingPanels.sweepPanelBody(path.panelGrid,path.homeX-path.half,
                 previousX,player.worldY,player.worldX-previousX,"x",body);
               player.worldX=hit.value;if(hit.blocked)player.vx=0;
+              if(path.gate){
+                const at=path.homeX+window.BCMRingPanels.gateStop(path.gate.trap,path.gate.state,previousX-path.homeX,player.worldX-path.homeX,player.worldY,body);
+                if(at!==player.worldX){player.worldX=at;player.vx=0;}
+              }
             }
           } else player.worldX = Math.max(-49, Math.min(worldState.exitX + 1.5, player.worldX));
           worldState.barriers.forEach((barrier) => {
@@ -5216,6 +5254,29 @@
             (path.pendulums || []).forEach((p) => {
               p.arm.rotation.z = window.BCMRingPanels.pendulumAt(p.trap, now / 1000).angle;
             });
+            // The gate moves once a frame, for all the pilots in this room.
+            if (path.gate && path.gate.updated !== now) {
+              const gate = path.gate, shut = gate.state.bottom <= 0, held = gate.state.pressed.length > 0;
+              const bodies = players.filter((mate) => (mate.ringCurrent || path.current) === path.panelNode).map((mate) => ({
+                x: mate.worldX - path.homeX, y: mate.worldY, grounded: mate.grounded && !mate.hang,
+                ...(window.BCMCrewCore?.crewBodyDimensions(mate.bodyScale) || { halfWidth: .32, height: 1.7 })
+              }));
+              // A room that was left stands still: one long frame at most.
+              const step = gate.updated ? Math.min(0.1, (now - gate.updated) / 1000) : 0;
+              gate.updated = now;
+              window.BCMRingPanels.gateStep(gate.trap, gate.state, step, bodies);
+              gate.bars.position.y = gate.state.bottom;
+              gate.plates.forEach((plate, i) => {
+                const down = gate.state.pressed.includes(i);
+                plate.position.y = down ? 0.0 : 0.05;
+                plate.material = path.gatePlateMaterials[down ? 2 : gate.state.hold > 0 ? 1 : 0];
+              });
+              if (!held && gate.state.pressed.length && !worldState.gateHintShown) {
+                worldState.gateHintShown = true;
+                worldState.gateHintUntil = now + 4500;
+              }
+              if (!shut && gate.state.bottom <= 0) comicPop(window.BCMDialogue?.language === "en" ? "CLANG!" : "ЛЯЗГ!", path.homeX + gate.trap.x, 2.3);
+            }
             (path.timedSpikes || []).forEach((t) => {
               t.active = ((now / 1000 + t.phase) % 2.4) < 1.2;
               if (t.group) t.group.position.y = t.active ? 0 : -0.5;

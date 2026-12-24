@@ -75,7 +75,9 @@ test("a panel is a block grid from seeded chunks, and a new Ring entry rebuilds 
     assert.equal(p.rows, 6);
     assert.equal(p.grid.length, 6);
     p.chunks.forEach((n) => names.add(n));
-    for (const row of p.grid.slice(0, 2)) assert.ok(!/[BMCR]/.test(row), "blocks above row 4 leave no headroom");
+    // Only the lintel of a gate (IDEA-056 step 5) reaches the ceiling: exactly the two middle columns.
+    const open = p.chunks[1] === "gate" ? (row) => row.slice(0, 8) + row.slice(8, 10).replace("MM", "..") + row.slice(10) : (row) => row;
+    for (const row of p.grid.slice(0, 2).map(open)) assert.ok(!/[BMCR]/.test(row), "blocks above row 4 leave no headroom");
     for (const r of [0, 1]) {
       assert.equal(p.grid[5 - r][0], ".", "the left door is blocked");
       assert.equal(p.grid[5 - r][17], ".", "the right door is blocked");
@@ -135,7 +137,7 @@ test("Ring panels have traps: crumbling plates and timed spikes", () => {
     const all = p.grid.join("");
     if (all.includes("K")) plates += 1;
     if (all.includes("T")) timed += 1;
-    for (const t of p.traps || []) assert.ok(["crumble", "timed", "slicer", "pendulum"].includes(t.kind)); // slicer: 23.11.2026, pendulum: IDEA-056
+    for (const t of p.traps || []) assert.ok(["crumble", "timed", "slicer", "pendulum", "gate"].includes(t.kind)); // slicer: 23.11.2026, pendulum and gate: IDEA-056
   }
   assert.ok(plates >= 10, `crumbling plates in only ${plates}/120 panels`);
   assert.ok(timed >= 10, `timed spikes in only ${timed}/120 panels`);

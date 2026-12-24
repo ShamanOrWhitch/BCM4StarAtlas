@@ -200,8 +200,16 @@ try{
  check(during[0].time>mapTrackTime,"Warp OST continues forward instead of resetting when Tube begins");
  await page.locator("[data-tube-abort]").waitFor({state:"visible",timeout:55000});
   check(true,"Tube reaches its result screen and exposes the explicit cancel action");
-  await shot(page,"04b-tube-result.png");
-  await page.locator("[data-tube-abort]").click();
+  // After a clean tube the game enters the sector by itself 0.7 s later, so the mouse presses cancel at once; a
+  // screenshot first lost that race (CI on d6649209). After a disturbed tube the result waits for the pilot.
+  const cleanTube=await page.evaluate(()=>{const b=document.querySelector("[data-tube-abort]").getBoundingClientRect();
+    return document.querySelector("[data-tube-retry]").hidden?{x:b.x+b.width/2,y:b.y+b.height/2}:null;});
+  report.tubeResult=cleanTube?"clean":"disturbed";
+  if(cleanTube) await page.mouse.click(cleanTube.x,cleanTube.y);
+  else {
+    await shot(page,"04b-tube-result.png");
+    await page.locator("[data-tube-abort]").click();
+  }
   await page.waitForFunction(()=>!!document.querySelector(".bcm-warp-overlay[hidden]"),null,{timeout:8000});await page.waitForTimeout(350);
  const after=await page.evaluate(()=>{const p=window.BCMiniSimAPI?.getRuntime?.()?.ship?.position,all=new Set([...(window.__BCM_QA_MEDIA||[]),...document.querySelectorAll("audio")]);return{position:p?[p.x,p.y,p.z]:null,audio:[...all].filter(a=>a&&a.tagName==="AUDIO"&&!a.paused&&!a.ended&&!a.muted&&a.volume>0).map(a=>a.currentSrc||a.src||"")};});
  report.afterCancel=after;await shot(page,"05-after-cancel.png");
