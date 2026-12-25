@@ -177,6 +177,27 @@
   // Systems by side, from where their object stands on the deck; pump and shields share their physical deck objects.
   const SYSTEM_SIDE=Object.freeze({helm:null,radar:null,gun:"starboard",shields:"starboard",engine:"port",life:"port",pump:"port"});
   function holdDressing(index){return HOLD_SECTIONS[index]||null;}
+  // BUG-097: every other ship has rooms of its own, by its size and trade from the catalogue. The posts and systems keep their
+  // places on every ship, so the helm is always on the bridge, the gun in the room of the ship's trade and the engine in power.
+  const ROOM_TITLES=Object.freeze({bridge:["мостик","bridge"],medbay:["лазарет","medbay"],turret:["турель","turret"],workshop:["мастерская","workshop"],
+    cargo:["склад","cargo"],power:["машинное отделение","engineering"],quarters:["каюты","quarters"],hydroponics:["оранжерея","greenhouse"],pantry:["кладовая","pantry"]});
+  const ROOM_TRADES=[[/cargo|freight|transport/,["cargo","workshop"]],[/mining/,["workshop","cargo"]],[/fighter|bomber|combat|bounty/,["turret","workshop"]],
+    [/rescue|support|medic/,["medbay","workshop"]],[/multi/,["turret","cargo"]],[/racer/,["workshop","cargo"]]];
+  function holdPlan(ship){
+    const size=String(ship?.size||"").toLowerCase().replace(/[\s-]/g,""),category=String(ship?.category||"").toLowerCase();
+    // The words of the category in their order: "Cargo / combat" is a cargo ship with a gun, "Combat / transport" the reverse.
+    const trades=category.split("/").map(word=>ROOM_TRADES.find(([test])=>test.test(word))?.[1]).filter(Boolean);
+    if(!trades.length||ship?.id==="calico-evac")return HOLD_SECTIONS;
+    const main=trades[0][0],second=trades.slice(1).map(t=>t[0]).find(r=>r!==main)||trades[0][1],aid=[main,second].includes("medbay")?"hydroponics":"medbay";
+    const rooms=size==="xxsmall"?[["bridge"],[main],["power"]]:
+      size==="xsmall"?[["bridge"],["quarters",main],["power"]]:
+      size==="medium"?[["bridge",aid],["quarters",main,second],["pantry","power"]]:
+      size==="large"?[["bridge","quarters"],[aid,main,second],["pantry","power"]]:
+      /^(capital|commander|titan)$/.test(size)?[["bridge",aid],["pantry",main,second],["hydroponics","power"]]:
+      [["bridge","quarters"],[second,main],["power"]];
+    return HOLD_SECTIONS.map((s,i)=>({id:s.id,rooms:rooms[i],
+      ru:s.ru.split(" · ")[0]+" · "+rooms[i].map(r=>ROOM_TITLES[r][0]).join(" / "),en:s.en.split(" · ")[0]+" · "+rooms[i].map(r=>ROOM_TITLES[r][1]).join(" / ")}));
+  }
   function roomDressing(room){return ROOM_DRESSING[room]||ROOM_DRESSING.corridor;}
   function roomTileUV(vertices,fit){
     const uv=[];
@@ -663,7 +684,7 @@
   }
   function propScreenScale(height){return Math.max(1,22/Math.max(1,height));}
   root.BCMCalicoDeckCore = Object.freeze({
-    DECK_FINISH,ROOM_DRESSING,HOLD_SECTIONS,holdDressing,roomDressing,roomTileUV,fitDeckSection,fitHullDeck,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
+    DECK_FINISH,ROOM_DRESSING,HOLD_SECTIONS,holdDressing,holdPlan,roomDressing,roomTileUV,fitDeckSection,fitHullDeck,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
     HOLD_SIDES,holdY,holdSideOf,onHoldSide,SYSTEM_SIDE,get DECK_PROPS(){return deckProps();},DECK_PROP_FILES,BUILD_PROP_FILES,buildPropFile,CARGO_VISUALS,cargoVisual,propBlocked,livingCameraSpan,crewScreenScale,
     WALK_W,get WALK_H(){return WALK_H*rowScale;},WALK_ROOMS,get WALK_DOORS(){return WALK_DOORS.map(([x,y])=>[x,deckRow(y)]);},get rowScale(){return rowScale;},deckRow,legacyRow,legacyCell,refineDeckFit,migratePhysicalDeck,configureSystemProps,get WALK_CELLS(){return WALK_CELLS;},sectionRoomCells,configureDeckSection,walkCell,roomCell,compartment,compartmentDamage,holdReturnCell,hatchIndex,passageOpen,walkPath,createWalkCrew,followedActor,manualDirection,manualStep,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare

@@ -9,7 +9,7 @@ const BEFORE_WALL=[[-4.1,.2025],[-2,.18],[0,.2025],[2,.18],[4.1,.2025]];
 const cabinetBacks=o=>{const p=o.geometry.attributes.position,out=[];for(let i=0;i<p.count;i+=6)if(p.getZ(i)===0)out.push([p.getX(i),p.getX(i+1)]);return out;};
 const hidden=b=>BEFORE_WALL.some(([x,half])=>b[0]<x+half-1e-4&&b[1]>x-half+1e-4);
 const J=new URL("../mini-sim/assets/js/",import.meta.url);
-async function hold({inset=0,pad=null,mode=null,plain=false,side="port",ship=null}={}){
+async function hold({inset=0,pad=null,mode=null,plain=false,side="port",ship=null,info=null}={}){
 const mk=(tag='div')=>{const kids=[];const st={};const e={tagName:tag.toUpperCase(),children:kids,childNodes:kids,dataset:{},style:new Proxy(st,{get:(t,k)=>k==='setProperty'?()=>{}:t[k]??'',set:(t,k,v)=>(t[k]=v,true)}),classList:{add(){},remove(){},toggle(){},contains:()=>false},attrs:{},
  setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]??null},removeAttribute(){},hasAttribute(){return false},append(...x){kids.push(...x)},appendChild(x){kids.push(x);x.parentNode=e;return x},before(){},after(){},replaceChildren(...x){kids.length=0;kids.push(...x)},remove(){},removeChild(){},addEventListener(){},removeEventListener(){},
  getBoundingClientRect:()=>({left:0,top:0,right:1280,bottom:720,width:1280,height:720}),clientWidth:1280,clientHeight:720,focus(){},contains:()=>false,closest:()=>null,querySelectorAll:()=>[],textContent:'',hidden:false,
@@ -32,6 +32,7 @@ const items=C.initialItems();C.ensureToolbox?.(items);const crew=K.createWalkCre
 D.setPartySource(()=>[{id:'navigator',x:-1}]);D.hit({z:-1,power:50,side:'low'});D.hit({z:-1,power:50,side:'low'});D.part('life').condition=30;
 const entry={shipId:'calico-evac',crewId:'pilot',profile:null,name:'x',room:0,padIndex:null,avatarCanvas:null,cargo:C.createHoldCargo(crew[0],items,t,()=>{},()=>sideRef.value),sideRef,cargoEntry:true,world:{props:[],sites:[],crew:[{id:'navigator',side:null,name:'n',url:'http://x/a.glb',height:1.7,x:-1}],hero:{url:'http://x/h.glb',height:1.78,species:'human'}},...(inset?{inset:true,companion:inset===2}:{})};
 if(mode)w.BCMMiniSimSession={mode};const flying=ship?.(w.THREE);if(flying){w.BCMiniSimAPI={getRuntime:()=>({ship:flying})};if(plain)D.setShip({id:"other-ship",size:"medium"});else w.BCMCalicoVoyageHost={...w.BCMCalicoVoyageHost,helmStatus:()=>({ready:true})};}
+if(info)D.setShip(info);
 let closed=0;w.BCMHullDive.open(()=>{closed++;},plain?undefined:entry);assert.ok(root,"the hold is not on the page");
 const frames=async n=>{let now=performance.now();for(let i=0;i<n;i++){const f=w._f;w._f=null;assert.ok(f,"the hold stopped drawing at frame "+i);f(now+=50);if(i%10===9)await new Promise(ok=>setTimeout(ok,0));}};
 await new Promise(ok=>setTimeout(ok,20));await frames(80);
@@ -170,4 +171,39 @@ test("a plain hold has cabinets with things in every room and they go dark witho
  }
  h.D.setPartySource(()=>[]);const c=()=>fit.map(o=>o.material.color.r),set=async v=>{for(let i=0;i<4;i++){h.D.part("engine").condition=v;h.D.ship().rooms.forEach(r=>{r.fire=0;r.water=0;});await h.frames(1);}};
  await set(100);const lit=c();await set(0);c().forEach((v,i)=>assert.ok(v<lit[i]*.4,fit[i].name+" shines in the dark"));
+});
+// BUG-097: every ship but the Calico has rooms of its own, by its size and trade in the real catalogue.
+const FLEET=JSON.parse(fs.readFileSync(new URL("../mesh/ships/catalog.json",J),"utf8")).families;
+const planOf=(()=>{const w={};w.window=w;vm.createContext(w);vm.runInContext(fs.readFileSync(new URL("calico-deck-core.js",J),"utf8"),w);return s=>JSON.parse(JSON.stringify(w.BCMCalicoDeckCore.holdPlan(s)));})();
+const flat=s=>planOf(s).flatMap(z=>z.rooms),ship=id=>FLEET.find(s=>s.id===id);
+test("the room plan of a ship follows its size and trade",()=>{
+ assert.equal(FLEET.length,37);
+ const count={xxsmall:3,xsmall:4,small:5,medium:7,large:7,titan:7};
+ for(const s of FLEET){
+  const zones=planOf(s),all=zones.flatMap(z=>z.rooms);
+  assert.deepEqual(zones.map(z=>z.id),["nose","hold","stern"],s.id);
+  assert.equal(all[0],"bridge",s.id+": the helm is not on the bridge");assert.equal(all.at(-1),"power",s.id+": the engine is not in power");
+  assert.equal(new Set(all).size,all.length,s.id+" has a room twice: "+all);
+  assert.equal(all.length,s.id==="calico-evac"?6:count[s.size.toLowerCase()],s.id+": "+all);
+  for(const z of zones)assert.ok(z.ru&&z.en&&!/undefined/.test(z.ru+z.en),s.id);
+ }
+ assert.deepEqual(flat(ship("calico-evac")),["bridge","medbay","turret","workshop","cargo","power"],"the Calico keeps the rooms of its deck");
+ assert.deepEqual(flat(ship("pearce-x4")),["bridge","turret","power"]);
+ assert.ok(flat(ship("packlite")).includes("cargo")&&flat(ship("packlite")).includes("turret"));
+ assert.ok(flat(ship("meditech")).includes("medbay"));
+ assert.ok(new Set(FLEET.map(s=>flat(s).join())).size>=10,"the ships share too few plans");
+});
+for(const id of ["busan-pulse","pearce-x5","meditech","packlite","imp-tap","armstrong","rainbow-phi"])test("the hold of "+id+" is built by its own plan, with lamps, pipes and cabinets in every room",async()=>{
+ const s=ship(id),h=await hold({mode:"single",plain:true,info:{id:s.id,name:s.name,size:s.size,category:s.category}}),all=[];h.w._scene.traverse(o=>all.push(o));
+ const plan=flat(s),of=p=>all.filter(o=>o.name?.startsWith(p)),box=o=>new h.w.THREE.Box3().setFromBufferAttribute(o.geometry.attributes.position);
+ assert.deepEqual(Array.from(h.w.BCMHullDive.kit().sections,r=>r.room),plan);
+ assert.deepEqual(of("hold-lamp:").map(o=>o.name.split(":")[1]),plan);assert.deepEqual(of("hold-pipes:").map(o=>o.name.split(":")[1]),plan);
+ for(const room of plan){
+  const r=box(of("hold-pipes:"+room)[0]),mine=of("hold-fitting:"+room+":"),cabinet=mine.find(o=>o.name.endsWith(":cabinet"));
+  assert.ok(cabinet&&mine.length>1,room+" has no cabinet with things");
+  for(const o of mine){const b=box(o);assert.ok(b.min.x>=r.min.x+.029&&b.max.x<=r.max.x-.029,o.name+" leaves its room");}
+  const backs=cabinetBacks(cabinet).sort((a,b)=>a[0]-b[0]);backs.forEach((b,i)=>assert.ok(!i||b[0]>=backs[i-1][1],room+": one cabinet stands in another"));
+ }
+ const at=x=>of("hold-pipes:").find(o=>{const b=box(o);return x>=b.min.x&&x<=b.max.x;})?.name.split(":")[1];
+ assert.equal(at(-4.75),"bridge","the helm");assert.equal(at(4.45),"power","the engine");
 });

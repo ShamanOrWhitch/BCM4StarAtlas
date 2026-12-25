@@ -660,7 +660,8 @@
     let shieldFocusLocal = 1;
     const shieldEdge = [false, false];
     const POST_NAMES = { radar: say("радар", "radar"), gun: say("орудие", "gun"), shields: say("щиты", "shields") };
-    const ROOM_NAMES = rooms.map((r,i)=>{const s=window.BCMCalicoDeckCore?.holdDressing(i);return s?say(s.ru,s.en):r.name;});
+    const holdPlan=fromCalico?window.BCMCalicoDeckCore?.HOLD_SECTIONS:window.BCMCalicoDeckCore?.holdPlan(core()?.shipInfo?.());
+    const ROOM_NAMES = rooms.map((r,i)=>{const s=holdPlan?.[i];return s?say(s.ru,s.en):r.name;});
     if(fromCalico){
       const badge=root.querySelector("[data-hull-header] > div > div");
       badge.replaceChildren(document.createElement("span"),document.createElement("span"));
@@ -1289,7 +1290,7 @@
           mat.map=tex;mat.userData.base.setHex(0xffffff);mat.color.setHex(0xffffff);mat.needsUpdate=true;
         });
         rooms.forEach((r,i)=>{
-          const section=sharedDeck.holdDressing(i);if(!section)return;
+          const section=holdPlan?.[i];if(!section)return;
           const width=(r.x1-r.x0)/section.rooms.length;
           section.rooms.forEach((room,n)=>{
             const spec=sharedDeck.roomDressing(room),x=r.x0+(n+.5)*width;
@@ -1353,7 +1354,7 @@
         }
         return mat;
       };
-      const tint={bridge:0x7fc8ff,medbay:0x8ff0e0,turret:0xffb45a,workshop:0xff9a50,cargo:0xffd28a,power:0xff6a3a,corridor:0x9fb3c2};
+      const tint={bridge:0x7fc8ff,medbay:0x8ff0e0,turret:0xffb45a,workshop:0xff9a50,cargo:0xffd28a,power:0xff6a3a,corridor:0x9fb3c2,quarters:0xffb8c8,hydroponics:0x9cff9a,pantry:0xffe0b0};
       // Light of a room (hold-ref-cutaway.webp): a cone from the ceiling lamp with a pool on the floor, and dark corners.
       const lightMap=paint=>{
         const c=document.createElement("canvas");c.width=128;c.height=128;const g=c.getContext("2d");if(g)paint(g);
@@ -1380,7 +1381,8 @@
         g.fillStyle=f;g.fillRect(0,0,128,128);
       });
       const PIPES={bridge:[[.12,.035,0x5f9fc4]],medbay:[[.14,.05,0x5fb3a8],[.3,.03,0xc4d4d8]],turret:[[.14,.05,0xb98a3e]],
-        workshop:[[.14,.06,0xb5703c],[.32,.04,0x7f8d96]],power:[[.16,.085,0xa84632],[.38,.055,0xb5703c]],cargo:[[.12,.045,0x7f8d96]],corridor:[]};
+        workshop:[[.14,.06,0xb5703c],[.32,.04,0x7f8d96]],power:[[.16,.085,0xa84632],[.38,.055,0xb5703c]],cargo:[[.12,.045,0x7f8d96]],corridor:[],
+        quarters:[[.12,.035,0xa08a78]],hydroponics:[[.14,.05,0x4f9f6a],[.3,.03,0x6fb4c8]],pantry:[[.12,.04,0x9a8a6a]]};
       const roomPipes=(room,x0,x1)=>{
         const pos=[],uv=[],col=[],c=new THREE.Color();let layer=0;   // crossing pipes lie one before another, or they flicker
         const strip=(pts,r,color,flip=false)=>{   // flip: the pipe runs right to left, its light side stays on top
@@ -1419,7 +1421,10 @@
         turret:[[.8,[["rifle"],["rifle"],["rifle"]]],[.8,[["rifle"],["rifle"],["rifle"]]],[.56,[["supply-pack","supply-pack"]]]],
         power:[[.62,[["crystal","crystal"]]],[.72,[["gauge","gauge"],["gauge","gauge"]]]],
         workshop:[[.62,[["crt"]]],[.72,[["gauge","gauge"],["supply-pack","ration","supply-pack"]]]],
-        cargo:[[.66,[["ration","supply-pack","ration"],["supply-pack","ration","supply-pack"]]]]};
+        cargo:[[.66,[["ration","supply-pack","ration"],["supply-pack","ration","supply-pack"]]]],
+        quarters:[[.5,[["crt"]]],[.6,[["jar","ration"],["supply-pack","jar"]]]],
+        hydroponics:[[.72,[["jar","jar","jar"],["jar","jar","jar"]]],[.5,[["gauge","gauge"]]]],
+        pantry:[[.66,[["ration","ration","ration"],["jar","ration","jar"]]],[.6,[["jar","jar"],["ration","ration"]]]]};
       const FITTING_ASPECT={console:2,crt:261/301,jar:236/265,ration:226/316,"supply-pack":216/316,rifle:376/168,gauge:261/256,crystal:171/311};
       const FITTING_LOW={console:.5};   // of the console picture only the screens hang here, the chair below is cut off
       // The ladders and the sliding bulkheads stand before the wall: a cabinet takes only the wall between them. Of all the ways to

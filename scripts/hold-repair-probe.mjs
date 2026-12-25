@@ -83,7 +83,9 @@ try {
   if (!report.cabinLayout.controlsHidden || report.cabinLayout.pandaOverlaps ||
       report.cabinLayout.reserved >= report.cabinLayout.height * 0.35)
     throw new Error("Hull gameplay obstructed: " + JSON.stringify(report.cabinLayout));
-  await page.waitForFunction(()=>{const s=window.BCMHullDive?.kit()?.sections;return s?.length===6&&s.every(r=>r.floorLoaded&&r.wallLoaded);});
+  await page.waitForFunction(()=>{const s=window.BCMHullDive?.kit()?.sections;
+    const plan=window.BCMCalicoDeckCore.holdPlan(window.BCMShipDamage.shipInfo()).flatMap(z=>z.rooms);   // each ship has its own rooms
+    return plan.length>=3&&s?.length===plan.length&&s.every((r,i)=>r.room===plan[i]&&r.floorLoaded&&r.wallLoaded);});
   report.sections=await page.evaluate(()=>window.BCMHullDive.kit().sections);
   report.steps.push({ at: "open", ...(await state()) });
   await page.screenshot({ path: resolve(out, "01-breach.png") });
