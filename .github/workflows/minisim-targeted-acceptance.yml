@@ -9,6 +9,7 @@ on:
       - 'scripts/minisim-local-transitions-playwright.mjs'
       - 'scripts/bboy-room-probe.mjs'
       - 'scripts/ring-shockwave-probe.mjs'
+      - 'scripts/ring-flight-panel-probe.mjs'
       - 'mini-sim/first-planet/src/components/desert-island.tsx'
       - 'mini-sim/first-planet/.grok/**'
       - 'scripts/warp-grid-frame-cost-probe.mjs'
@@ -168,6 +169,8 @@ jobs:
             child: scripts/bboy-room-probe.mjs
           - name: ring-shockwave
             child: scripts/ring-shockwave-probe.mjs
+          - name: ring-rooms
+            child: scripts/ring-flight-panel-probe.mjs
           - name: station-frame-cost
             child: scripts/warp-grid-frame-cost-probe.mjs
           - name: station-lod-visual

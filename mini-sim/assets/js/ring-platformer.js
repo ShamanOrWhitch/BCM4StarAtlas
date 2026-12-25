@@ -1544,13 +1544,43 @@
               qaPlayer.jetFuel = 100; qaPlayer.breathReserve = 100;
               return this.flightSnapshot();
             },
+            // QA only: walk the first pilot into a small cell whose panel has the given trap ("pendulum" or "gate").
+            // A maze without one gets the next panel run, as on another visit to the Ring.
+            enterTrapCell(kind) {
+              const path = worldState.cellPath;
+              const qaPlayer = players.find(Boolean);
+              if (!path || !qaPlayer) return null;
+              const nodes = Array.from(path.nodes.values()).filter((n) => !n.large && n !== path.current && n !== path.hydrogenNode &&
+                !path.panelCache?.has(n) && !(n.astral && n.astralMode !== "dense") && !maze.rockPlugBetween?.(qaPlayer.ringCurrent || path.current, n));
+              for (let i = 0; i < 40; i += 1, path.panelRun += 1) {
+                const node = nodes.find((n) => window.BCMRingPanels.buildPanel(path.panelSeed, n,
+                  { half: path.half, height: path.cellHeight, run: path.panelRun }).traps.some((t) => t.kind === kind));
+                if (!node) continue;
+                path.panelNode = null;
+                placeParty(enterRingCell(worldState, node, "left", qaPlayer), qaPlayer);
+                qaPlayer.worldY = 0; qaPlayer.hp = qaPlayer.maxHp;
+                return this.trapSnapshot();
+              }
+              return null;
+            },
+            trapSnapshot() {
+              const path = worldState.cellPath;
+              const p = players.find(Boolean);
+              if (!path || !p) return null;
+              const swing = path.pendulums && path.pendulums[0], gate = path.gate;
+              return { homeX: path.homeX, x: p.worldX - path.homeX, y: p.worldY, grounded: !!p.grounded, hp: p.hp,
+                pendulum: swing ? { angle: swing.arm.rotation.z, swing: swing.trap.swing } : null,
+                gate: gate ? { bottom: gate.state.bottom, drawn: gate.bars.position.y, height: gate.trap.height,
+                  hold: gate.state.hold, pressed: gate.state.pressed.slice(), plates: gate.trap.plates } : null,
+                pops: (worldState.comicPops || []).filter((pop) => pop.sprite.visible).map((pop) => pop.text) };
+            },
             flightSnapshot() {
               const path = worldState.cellPath;
               const fl = path && path.flight;
               const p = players.find(Boolean);
               if (!fl || !p) return { flight: false };
               const t = (performance.now() - fl.startedAt) / 1000;
-              return { flight: true, inPanel: !!p.flightPanel, x: p.worldX - fl.hx, y: p.worldY, vy: p.vy, hp: p.hp, jet: p.jetFuel,
+              return { flight: true, hx: fl.hx, inPanel: !!p.flightPanel, x: p.worldX - fl.hx, y: p.worldY, vy: p.vy, hp: p.hp, jet: p.jetFuel,
                 grounded: !!p.grounded, pit: [fl.F.pit.minX, fl.F.pit.maxX], ceilingY: fl.F.ceilingY,
                 gates: fl.F.gates.map((g) => ({ x: g.x, gap: window.BCMRingPanels.flightGapAt(g, t) })),
                 bubbles: fl.bubbles.filter((b) => b.mesh.visible).length, t,
