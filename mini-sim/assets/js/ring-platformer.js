@@ -1686,7 +1686,7 @@
                 ledges: boss.moves && boss.lastMoveOut ? boss.lastMoveOut.ledges || [] : [],
                 bubbles: (boss.bubbleMeshes || []).filter((mesh) => mesh.visible).length,
                 pilot: (() => { const p = players.find(Boolean); return p ? { x: p.worldX, y: p.worldY, jet: p.jetFuel, air: p.breathReserve,
-                  flame: !!(p.jetFlame && p.jetFlame.visible), bossFlight: !!p.bossFlight, hp: p.hp } : null; })(),
+                  flame: !!(p.jetFlame && p.jetFlame.visible), bossFlight: !!p.bossFlight, hp: p.combat ? p.combat.hp : p.hp } : null; })(),
                 zones: (boss.zoneMeshes || []).filter((mesh) => mesh.visible).map((mesh) => mesh.name) };
             }
           };

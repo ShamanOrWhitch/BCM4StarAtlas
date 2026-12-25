@@ -273,3 +273,104 @@ test("in its last third a form cannot be counted: the series changes every time,
     assert.ok(mean(long) > mean(short) * 1.3, `${form}: ${mean(long)} s open after the longest series, ${mean(short)} s otherwise`);
   }
 });
+
+// 25.12.2026: the Orbiter, the Brawler and the Stalker (hurt and in fury) had no pilot in the tests. This one looks
+// ten times a second at what is drawn, tries a few moves ahead and takes the safest; physics are the Ring's own
+// (ring-platformer.js: g 21 and jump 8.8, in the Orbiter's flight g 6, jump 7.8, jet 13 up to 6.2 m/s, 22 fuel a second).
+const REACH = { drop: 3.95, landing: 1.6, fist: 2.6 }; // how high the strike behind each mark is
+function pilotFight(moves, phase, seed, mood, seconds = 40) {
+  const dt = 1 / 60, flight = phase === 3, g = flight ? 6 : 21, homeX = 18;
+  const boss = moves.create(phase, { homeX, seed });
+  let p = { x: 12, y: 0, vy: 0, ground: true, fuel: 100 }, plan = { d: 0, j: 0 }, before = [];
+  let hits = [], hurting = false, windows = 0, open = false, falls = 0;
+  const move = (q, d, jump) => {
+    if (jump && q.ground) { q.vy = flight ? 7.8 : 8.8; q.ground = false; }
+    else if (jump && flight && q.fuel > 0) { q.vy = Math.min(6.2, q.vy + 13 * dt); q.fuel -= 22 * dt; }
+    q.vy -= g * dt;
+    q.x = Math.max(homeX - 9, Math.min(homeX + 9, q.x + d * 6 * dt));
+    q.y += q.vy * dt;
+    if (q.y > 8) { q.y = 8; q.vy = Math.min(0, q.vy); }
+    const floor = !boss.pitAt(q.x);
+    if (q.y <= 0 && q.y > -0.4 && q.vy <= 0 && floor) { q.y = 0; q.vy = 0; q.ground = true; }
+    else if (!floor) q.ground = false;
+  };
+  for (let i = 0; i < seconds * 60; i += 1) {
+    const out = boss.step(dt, { targetX: p.x, targetY: p.y, hurt: mood > 0, rage: mood > 1 });
+    if (out.vulnerable && !open) windows += 1;
+    open = out.vulnerable;
+    if (flight && boss.collect(p.x, p.y + 0.9)) p.fuel = Math.min(100, p.fuel + 34);
+    const hit = out.hazards.find((h) => p.x + 0.35 > h.x0 && p.x - 0.35 < h.x1 && p.y + 1.7 > h.y0 && p.y < h.y1);
+    if (hit && !hurting) hits.push(`${hit.kind} at ${(i / 60).toFixed(1)} s`);
+    hurting = !!hit;
+    if (p.y < -2.5) { falls += 1; p = { x: boss.nearestLedge(p.x), y: 0, vy: 0, ground: true, fuel: Math.max(50, p.fuel) }; }
+    if (i % 6 === 0) {
+      const danger = out.hazards.map((h) => {
+        const last = before.filter((b) => b.kind === h.kind).map((b) => ({ x: h.x0 - b.x0, y: h.y0 - b.y0 }))
+          .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0];
+        return { h, v: last && Math.hypot(last.x, last.y) < 0.5 ? last : { x: 0, y: 0 } };
+      });
+      const mark = out.tell && REACH[out.tell.kind] ? out.tell : null;
+      let best = Infinity;
+      for (const d of [0, -1, 1]) for (const j of flight ? [0, 8, 20, 40] : [0, 12]) {
+        const q = { ...p }, last = flight ? 66 : 48;
+        let cost = (d ? 0.05 : 0) + j * 0.005;
+        for (let t = 1; t <= last; t += 1) {
+          move(q, d, t <= j);
+          for (const { h, v } of danger) {
+            if (q.x + 0.5 > h.x0 + v.x * t && q.x - 0.5 < h.x1 + v.x * t &&
+                q.y + 1.85 > h.y0 + v.y * t && q.y - 0.1 < h.y1 + v.y * t) cost += 3 * (1 - t / last / 2);
+          }
+          if (mark && t > 12 && q.x + 0.5 > mark.x0 && q.x - 0.5 < mark.x1 && q.y < REACH[mark.kind]) cost += 2;
+          if (flight && q.y < -0.3) cost += 2;
+        }
+        cost += 0.3 * (flight ? Math.min(Math.abs(q.x - homeX + 7), Math.abs(q.x - homeX - 7)) : Math.max(0, 3 - Math.abs(q.x - out.x)));
+        if (cost < best) { best = cost; plan = { d, j }; }
+      }
+      plan.from = i;
+    }
+    move(p, plan.d, i - plan.from < plan.j);
+    before = out.hazards;
+  }
+  return { hits, windows, falls };
+}
+
+// allowed = hits in one fight of 40 s; a pilot has several lives. The Orbiter: only its own strikes (orb and shards) are judged here. The electric clots still catch this pilot now and
+// then; that is not proof either way that a player can always fly past them.
+for (const [phase, allowed] of [[3, 1], [4, 0], [6, 0]]) {
+  test(`${FORMS[phase - 1]}: a pilot who reads the marks gets through it calm, hurt and in fury`, () => {
+    const moves = api();
+    for (const mood of [0, 1, 2]) {
+      const hits = [];
+      for (let seed = 1; seed <= 12; seed += 1) {
+        const r = pilotFight(moves, phase, seed, mood);
+        assert.ok(r.windows >= 4, `${FORMS[phase - 1]} opens only ${r.windows} times in 40 s`);
+        assert.equal(r.falls, 0, "the pilot falls into the pit");
+        const own = r.hits.filter((h) => !h.startsWith("spark"));
+        assert.ok(own.length <= allowed, `${["calm", "hurt", "rage"][mood]}, seed ${seed}: ${own.join(", ")}`);
+        hits.push(...own.map((h) => `seed ${seed}: ${h}`));
+      }
+      if (process.env.RING_PILOT) console.log(FORMS[phase - 1], mood, hits.length, hits.join(", "));
+    }
+  });
+}
+
+test("the Orbiter's shards spread in flight, nothing jumps across the pilot in one frame", () => {
+  const boss = api().create(3, { homeX: 18, seed: 5 });
+  let last = null, widest = 0;
+  for (let i = 0; i < 60 * 30; i += 1) {
+    const out = boss.step(1 / 60, { targetX: 12 });
+    const at = out.hazards.filter((h) => h.kind === "shard").map((h) => [(h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2]);
+    if (last) at.forEach((p, k) => assert.ok(Math.hypot(p[0] - last[k][0], p[1] - last[k][1]) < 0.15, `a shard jumps in ${out.state}`));
+    at.forEach((p) => { widest = Math.max(widest, Math.hypot(p[0] - out.x, p[1] - out.y)); });
+    last = at;
+  }
+  assert.ok(widest > 3.1, `the shards spread only to ${widest.toFixed(2)} m: the core stays covered`);
+});
+
+test("a mark covers its strike: the orb's column up to the Orbiter, the Stalker's spot until it lands", () => {
+  const moves = api();
+  for (const f of play(moves, 3, 30).frames) for (const h of f.hazards) {
+    if (h.kind === "orb") assert.ok(f.tell && f.tell.x0 <= h.x0 && f.tell.x1 >= h.x1 && f.tell.y1 >= h.y1 - 0.01, "the orb falls outside its mark");
+  }
+  for (const f of play(moves, 6, 30).frames) if (f.state === "leap") assert.equal(f.tell && f.tell.kind, "landing", "the mark goes out before the landing");
+});

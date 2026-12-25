@@ -35,14 +35,8 @@ try {
   await page.locator("[data-warp-start]").click();
   await page.locator("[data-tube-abort]").waitFor({ state: "visible", timeout: 90000 });
   await page.waitForTimeout(5000);
-  await page.evaluate(() => {
-    const runtime = window.BCMiniSimAPI.getRuntime();
-    let beacon = null;
-    runtime.scene.traverse((object) => { if (object.name === "return-warp-beacon") beacon = object; });
-    const position = new runtime.ship.position.constructor();
-    beacon.getWorldPosition(position);
-    runtime.ship.position.copy(position);
-  });
+  // The game's own QA relocation: a bare position.copy is swept through the rock plugs and thrown back at random.
+  await page.waitForFunction(() => !!window.BCMDeepSpaceWarpQAApproachRing?.(), null, { timeout: 30000 });
   await page.waitForFunction(() => !!document.getElementById("bcm-ring-platformer"), null, { timeout: 60000 });
   await page.waitForTimeout(1000);
   await page.locator("#bcm-ring-platformer [data-ring-single]").click({ timeout: 10000 });
@@ -64,6 +58,17 @@ try {
     await page.waitForTimeout(560);
   }
   if (!shot) await page.screenshot({ path: resolve(out, "orbiter-flight-ground.png") });
+  // The mark of the orb is a column of light up to the Orbiter, not a strip on a floor that is gone (25.12.2026).
+  for (let i = 0; i < 80 && !report.column; i += 1) {
+    report.column = await page.evaluate(() => {
+      let found = null;
+      const snap = window.__BCM_RING_BOSS_QA__.snapshot();
+      if (snap.zones.includes("ring-boss-tell-drop")) found = { zones: snap.zones.length };
+      return found;
+    });
+    if (report.column) await page.screenshot({ path: resolve(out, "orbiter-column.png") });
+    else await page.waitForTimeout(100);
+  }
   // Pit (owner 23.11.2026 "Пропасть в арене"): put the pilot, jet spent, low over the
   // middle of the arena (below its raised platforms) and let go; the pilot must fall,
   // come back on a ledge and lose HP.
@@ -96,7 +101,7 @@ try {
   report.cameraHigh = high.map((x) => ({ y: x.y, bottom: Math.round(x.camera.bottom * 100) / 100, top: Math.round(x.camera.top * 100) / 100 }));
   report.cameraFrames = high.length > 0 && high.every((x) => x.camera.bottom <= 0.1 && x.camera.top >= x.y + 1.7);
   report.status = report.before.moveForm === "orbiter" && report.before.flight && s.every((x) => x.flight) &&
-    report.maxY > 2.5 && report.minJet < 100 && report.flameSeen && report.sparks &&
+    report.maxY > 2.5 && report.minJet < 100 && report.flameSeen && report.sparks && report.column &&
     s.some((x) => x.bubbles >= 3) && report.cameraFrames && report.fall.fell && report.fall.backOnLedge && report.fall.hurt && report.fall.pitSeen &&
     report.errors.length === 0 ? "PASS" : "FAIL";
 } catch (error) {

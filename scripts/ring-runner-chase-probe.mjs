@@ -35,14 +35,8 @@ try {
   await page.locator("[data-warp-start]").click();
   await page.locator("[data-tube-abort]").waitFor({ state: "visible", timeout: 90000 });
   await page.waitForTimeout(5000);
-  await page.evaluate(() => {
-    const runtime = window.BCMiniSimAPI.getRuntime();
-    let beacon = null;
-    runtime.scene.traverse((object) => { if (object.name === "return-warp-beacon") beacon = object; });
-    const position = new runtime.ship.position.constructor();
-    beacon.getWorldPosition(position);
-    runtime.ship.position.copy(position);
-  });
+  // The game's own QA relocation: a bare position.copy is swept through the rock plugs and thrown back at random.
+  await page.waitForFunction(() => !!window.BCMDeepSpaceWarpQAApproachRing?.(), null, { timeout: 30000 });
   await page.waitForFunction(() => !!document.getElementById("bcm-ring-platformer"), null, { timeout: 60000 });
   await page.waitForTimeout(1000);
   await page.locator("#bcm-ring-platformer [data-ring-single]").click({ timeout: 10000 });

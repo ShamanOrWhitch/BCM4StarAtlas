@@ -52,7 +52,7 @@
     orbiter: { entry: "orbit", entryJitter: false, strikes: 1, hurt: { again: "mark", strikes: 2, cue: "ОРБИТА РАЗОЗЛИЛАСЬ · ДВА СГУСТКА ПОДРЯД" },
       rage: { strikes: [1, 2, 3], longWindow: 1.5, cue: "ОРБИТА В ЯРОСТИ · СГУСТКИ БЕЗ СЧЁТА, СМОТРИ НА МЕТКИ" }, states: {
       orbit: { duration: 1.6, jitter: true, role: "move", hazard: "shard", cue: "ОРБИТА · ЛЕТИ: ПРЫЖОК = ИМПУЛЬС · ПОЛ УХОДИТ — ДЕРЖИСЬ В ВОЗДУХЕ ИЛИ НА УСТУПАХ" },
-      mark: { duration: 0.8, jitter: true, role: "telegraph", tell: "drop", cue: "МЕТКА НА ПОЛУ · УЙДИ" },
+      mark: { duration: 0.8, jitter: true, role: "telegraph", tell: "drop", cue: "СВЕТЛЫЙ СТОЛБ · УЛЕТИ ИЗ НЕГО" },
       drop: { duration: 0.6, role: "attack", hazard: "orb", cue: "СГУСТОК ПАДАЕТ" },
       open: { duration: 1.4, jitter: true, role: "vulnerable", cue: "ОБЛОМКИ РАЗЛЕТЕЛИСЬ · ЯДРО ОТКРЫТО" }
     } },
@@ -131,7 +131,7 @@
       x: homeX, y: 0, facing: -1, state: "", t: 0, dur: 0, clock: 0,
       vulnerable: false, attacking: false, tell: null,
       dir: -1, strikes: 0, drawn: 0, lastDrawn: 0, waves: [], patches: [], lastPatchX: null,
-      mark: null, fromX: 0, orbAngle: 0, orbY: 0, cycle: 0, band: null, balls: [], shotsLeft: 0,
+      mark: null, fromX: 0, orbAngle: 0, orbRadius: 1.8, orbY: 0, cycle: 0, band: null, balls: [], shotsLeft: 0,
       sparks: [], bubbles: []
     };
     // Owner 22.11.2026 "Полёт в фазе Орбиты": the Orbiter is fought in Balloon flight.
@@ -167,6 +167,8 @@
       s.dur = useJitter ? jitter(spec.duration) : spec.duration;
     }
 
+    // The pilots fly and the floor is gone: the mark is the whole column the orb falls through.
+    function dropColumn() { return box("drop", s.mark.x0, s.mark.x1, 0, s.y + 0.45); }
     function markFloor(targetX, half) { var x = clampX(targetX); s.mark = { x0: x - half, x1: x + half }; }
     // After a strike: the form tells and strikes again while its pattern asks for more, then the core opens.
     function strikeDone(open, targetX, c) {
@@ -261,7 +263,10 @@
         s.x = clampX(homeX + Math.sin(s.clock * 0.6) * 3);
         s.y = 3.4;
         s.orbAngle += d * 1.2;
-        var radius = s.state === "open" ? 3.2 : 1.8;
+        // The shards spread and gather in flight: a jump of 1.4 m in one frame hit without a sign.
+        var spread = s.state === "open" ? 3.2 : 1.8;
+        s.orbRadius += Math.max(-2.4 * d, Math.min(2.4 * d, spread - s.orbRadius));
+        var radius = s.orbRadius;
         for (var k = 0; k < 3; k += 1) {
           var a = s.orbAngle + (k * Math.PI * 2) / 3;
           var sx = s.x + Math.cos(a) * radius;
@@ -274,10 +279,11 @@
             go("mark");
           }
         } else if (s.state === "mark") {
-          s.tell = box("drop", s.mark.x0, s.mark.x1, 0, 0.2);
+          s.tell = dropColumn();
           if (done) { s.orbY = s.y; go("drop"); }
         } else if (s.state === "drop") {
           s.attacking = true;
+          s.tell = dropColumn();
           s.orbY = Math.max(0.45, s.y - (s.t / 0.6) * s.y);
           var cx = (s.mark.x0 + s.mark.x1) / 2;
           hazards.push(box("orb", cx - 0.45, cx + 0.45, s.orbY - 0.45, s.orbY + 0.45));
@@ -406,6 +412,8 @@
           if (done) { s.fromX = s.x; go("leap"); }
         } else if (s.state === "leap") {
           s.attacking = true;
+          // The mark stays until the landing: without it a pilot walked back under the leap.
+          s.tell = box("landing", s.mark.x0, s.mark.x1, 0, 0.2);
           var k2 = Math.min(1, s.t / 0.5);
           var to = (s.mark.x0 + s.mark.x1) / 2;
           s.x = s.fromX + (to - s.fromX) * k2;
