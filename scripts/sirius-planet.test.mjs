@@ -278,3 +278,18 @@ test("the map says before the jump that the Sirius school is not built, and mark
   assert.doesNotMatch(core.sectorTitle(-39, 31), /ещё строится/);
   assert.match(warp, /школа ещё не готова\.",status:"planned"/);
 });
+
+test("the rim of air shows from the arrival point and is gone over the yard of a landed ship", () => {
+  const w = page();
+  w.enter({ x: -39, y: 34 });
+  const halo = w.runtime.scene.getObjectByName("sector-halo-sirius"), cam = w.runtime.camera, s = w.ship;
+  const look = () => { cam.position.copy(s.position); cam.updateMatrixWorld(true); w.BCMSectorLook.update(1 / 60); };
+  look();
+  assert.ok(halo.visible && Math.abs(halo.material.opacity - 0.35) < 1e-6, "no rim from far away");
+  flyToPad(w, 31);
+  look();
+  assert.equal(halo.visible, false, "the rim lies as a band across the yard");
+  s.position.set(0, 0, 0);
+  look();
+  assert.equal(halo.visible, true, "the rim does not come back");
+});

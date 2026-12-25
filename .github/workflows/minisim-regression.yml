@@ -232,6 +232,7 @@ jobs:
               scripts/hold-closes.test.mjs
               scripts/open-sector-sky.test.mjs
               scripts/sirius-planet.test.mjs
+              scripts/flight-corner-buttons.test.mjs
               scripts/tower-jump.test.mjs
               scripts/tower-ledge.test.mjs
           - group: runtime-5

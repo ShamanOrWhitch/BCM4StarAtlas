@@ -1300,7 +1300,7 @@ body:has(#bcm-ring-transition) :is([data-ship-panel-toggle],[data-ship-panel],.b
 
 @media (max-width: 760px) {
   .bcm-mini-sim .bcm-warp-launch {
-    top: 55px;
+    top: 60px;
     right: 10px;
     min-height: 35px;
     padding: 7px 12px;

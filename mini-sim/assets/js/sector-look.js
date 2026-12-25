@@ -486,6 +486,7 @@
     return canvas;
   }
 
+  var HALO = 0.35;
   var state = { id: null, group: null, hidden: [], runtime: null, moons: [], planet: null, look: null, gate: null, beacon: null };
 
   function clear() {
@@ -512,6 +513,7 @@
     state.group = null;
     state.moons = [];
     state.planet = null;
+    state.halo = null;
     state.id = null;
     state.look = null;
     state.lightning = null;
@@ -589,10 +591,12 @@
     // Owner's pictures 29.11.2026: a thin blue rim of air. Additive, so it glows instead of darkening the edge.
     var halo = new THREE.Mesh(
       new THREE.SphereGeometry(p.radius * 1.035, 32, 24),
-      new THREE.MeshBasicMaterial({ color: look.atmosphere || "#5aa8ff", transparent: true, opacity: 0.35, side: THREE.BackSide, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })
+      new THREE.MeshBasicMaterial({ color: look.atmosphere || "#5aa8ff", transparent: true, opacity: HALO, side: THREE.BackSide, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })
     );
+    halo.name = "sector-halo-" + id;
     halo.position.copy(planet.position);
     group.add(halo);
+    state.halo = halo;
 
     if (look.ring) {
       var ring = new THREE.Mesh(
@@ -931,6 +935,12 @@
     return { x: centre.x + dx / l * r, y: centre.y + dy / l * r, z: centre.z + dz / l * r };
   }
 
+  /** The rim of air is a picture for the eye far away: close to the ground its thin shell cuts the view in a flat band
+   *  (BUG-085, the yard on Sirius), so it fades out on the way down. d: eye to planet centre. Pure. */
+  function haloOpacity(d, radius) {
+    return HALO * Math.max(0, Math.min(1, (d / radius - 1.12) / 0.4));
+  }
+
   function update(dt) {
     // The radar post was manned or left: the sky shows the new reach.
     if (neighbours.group && neighbours.at && neighbours.runtime && neighbours.span !== radarSpan()) showNeighbours(neighbours.runtime, neighbours.at[0], neighbours.at[1]);
@@ -938,6 +948,12 @@
     if (!state.group || !state.look) return;
     if (state.shell && state.runtime && state.runtime.camera && state.runtime.THREE) {
       state.shell.position.copy(state.runtime.camera.getWorldPosition(state.shellAt || (state.shellAt = new state.runtime.THREE.Vector3())));
+    }
+    if (state.halo && state.runtime && state.runtime.camera) {
+      var eye = state.runtime.camera.getWorldPosition(state.haloEye || (state.haloEye = new state.runtime.THREE.Vector3()));
+      var rim = haloOpacity(eye.distanceTo(state.halo.getWorldPosition(state.haloAt || (state.haloAt = new state.runtime.THREE.Vector3()))), state.look.planet.radius);
+      state.halo.material.opacity = rim;
+      state.halo.visible = rim > 0;
     }
     if (state.planet) state.planet.rotation.y += state.look.planet.spin * dt;
     state.moons.forEach(function (moon) {

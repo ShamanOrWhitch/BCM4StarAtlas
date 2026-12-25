@@ -22,6 +22,14 @@ test("on a wide screen strategy stands left of WARP and above the voyage button"
   assert.ok(num(deck, /\[data-calico-entry="flight"\] \{\s*display: none;\s*position: absolute;\s*right: 16px;\s*top: (\d+)px/) >= 64 + 44);
 });
 
+test("on a phone WARP stands clear below the music button and above the voyage button", () => {
+  const music = /\n\.bcm-mini-sim-music\{([^}]*)\}/.exec(css)[1];
+  const phone = css.slice(css.indexOf("@media (max-width: 760px) {\n  .bcm-mini-sim .bcm-warp-launch {"));
+  const top = num(phone, /\.bcm-warp-launch \{\s*top: (\d+)px/);
+  assert.ok(top >= num(music, /top:(\d+)px/) + num(music, /height:(\d+)px/) + 2, "WARP lies on the music button");
+  assert.ok(top + 44 <= num(deck, /\[data-calico-entry="flight"\] \{ right: 8px; top: (\d+)px/), "WARP lies on the voyage button");
+});
+
 test("on a narrow phone strategy goes below the voyage button", () => {
   const phone = css.slice(css.indexOf("@media (max-width: 480px) {\n  .bcm-mini-sim [data-tactical-toggle]"));
   const top = num(phone, /\[data-tactical-toggle\] \{ top: (\d+)px/);
