@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.740",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.741",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.740",
+      title: "SPACE LABYRINTH — 0.17.741",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -4340,6 +4340,68 @@
     return gate.mesh.getWorldPosition(new THREE.Vector3()).distanceTo(ship.position);
   }
 
+  // IDEA-153 A2: one visible next goal in flight. The mission line of the HUD is hidden while flying, so a newcomer saw
+  // neither where to go nor how far. The mark stands on the landing; off the frame it waits at the edge with an arrow.
+  // x, y: the goal in camera clip space; behind: the goal is behind the camera. Returns pixels and the arrow's turn.
+  function goalMarkPlace(x, y, behind, width, height) {
+    if (behind) { x = -x; y = -y; }
+    const side = Math.min(90, width * 0.24), top = Math.min(170, height * 0.3), bottom = Math.min(110, height * 0.2);
+    const px = (x + 1) * width / 2, py = (1 - y) * height / 2;
+    if (!behind && px >= side && px <= width - side && py >= top && py <= height - bottom) return { x: px, y: py, off: false, turn: 0 };
+    let dx = px - width / 2, dy = py - height / 2;
+    if (Math.hypot(dx, dy) < 1) dy = 1;
+    const k = Math.min((width / 2 - side) / Math.max(1e-6, Math.abs(dx)),
+      (dy < 0 ? height / 2 - top : height / 2 - bottom) / Math.max(1e-6, Math.abs(dy)));
+    return { x: width / 2 + dx * k, y: height / 2 + dy * k, off: true, turn: Math.atan2(dy, dx) * 180 / Math.PI };
+  }
+
+  // The words of the goal. at: "landing" puts the mark on the landing gate, otherwise the line stands under the top edge.
+  function flightGoal(mission, home, landingName, english) {
+    if (mission && mission.medusaUnlocked && !home) {
+      return { at: "warp", text: english ? "HOME: ONI CSS · WARP" : "ДОМОЙ: ONI CSS · WARP" };
+    }
+    if (mission && mission.hydrogenUnlocked && !mission.medusaUnlocked) {
+      return { at: "warp", text: "HYDROGEN " + (mission.hydrogenCount || 0) + "/3 · WARP" };
+    }
+    return { at: "landing", text: (english ? "LAND: " : "ПОСАДКА: ") + (landingName || "ONI CSS") };
+  }
+
+  const goalMark = { node: null, arrow: null, label: null, point: null, key: "" };
+  function updateGoalMark(gate, distance, hide) {
+    if (!goalMark.node) {
+      const node = document.createElement("div");
+      node.className = "bcm-flight-goal";
+      node.hidden = true;
+      node.innerHTML = '<i class="bcm-flight-goal-ring"></i><i class="bcm-flight-goal-arrow">➤</i><span></span>';
+      root.appendChild(node);
+      goalMark.node = node;
+      goalMark.arrow = node.querySelector(".bcm-flight-goal-arrow");
+      goalMark.label = node.querySelector("span");
+      goalMark.point = new THREE.Vector3();
+    }
+    const node = goalMark.node;
+    const sector = window.BCMDeepSpaceWarpGetNetFlightSector?.();
+    const home = !sector || (sector.x === -40 && sector.y === 30);
+    const goal = flightGoal(window.BCMWorldMission || worldMission, home, window.BCMSectorLook?.landingLabel?.(), interfaceLanguage === "en");
+    if (hide || (goal.at === "landing" && !gate?.mesh)) { node.hidden = true; return; }
+    const width = root.clientWidth, height = root.clientHeight;
+    let place = { x: width / 2, y: Math.min(170, height * 0.3), off: false, turn: 0 }, text = goal.text;
+    if (goal.at === "landing") {
+      camera.updateMatrixWorld();
+      const point = gate.mesh.getWorldPosition(goalMark.point).applyMatrix4(camera.matrixWorldInverse);
+      const behind = point.z >= 0;
+      point.applyMatrix4(camera.projectionMatrix);
+      place = goalMarkPlace(point.x, point.y, behind, width, height);
+      text += " · " + Math.round(distance) + (interfaceLanguage === "en" ? " m" : " м");
+    }
+    node.hidden = false;
+    node.dataset.goal = goal.at;
+    node.classList.toggle("is-off", place.off);
+    node.style.transform = "translate(" + place.x.toFixed(1) + "px," + place.y.toFixed(1) + "px)";
+    goalMark.arrow.style.transform = "rotate(" + place.turn.toFixed(0) + "deg)";
+    if (text !== goalMark.key) { goalMark.key = text; goalMark.label.textContent = text; }
+  }
+
   function captureArrivalShipSnapshot() {
     const mission = window.BCMWorldMission;
     if (!mission || !ship || !ship.position || !ship.quaternion) return null;
@@ -7236,6 +7298,8 @@
 
     if (returnGateNeedsExit && gate && gateDistance > 30) returnGateNeedsExit = false;
     if (gate && gateDistance <= 14 && !returnGateNeedsExit && performance.now() > returnGateGraceUntil) beginTowerLanding();
+    updateGoalMark(gate, gateDistance, !!(steps || race.active || cinema.focus || tactics.active || externalHud || hullHelm ||
+      transitionBusy || towerGateTriggered || (simPlace && simPlace.id === "asteroid")));
 
     if (!cinema.focus) {
       const portalCoverageThreshold = Number(config.towerApproach?.portalCoverageThreshold) || 0.60;
@@ -9211,7 +9275,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.740") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.741") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

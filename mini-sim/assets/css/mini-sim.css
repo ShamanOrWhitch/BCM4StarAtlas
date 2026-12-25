@@ -2142,3 +2142,14 @@ body:has(#bcm-hull-dive) .bcm-comic-dialog-operator{top:8px;bottom:auto;left:8px
 /* Settings search: explicit hidden overrides the legacy flex label layout. */
 .bcm-mini-sim-settings-card [hidden]{display:none!important}
 .bcm-mini-sim-settings-card input[data-setting="filter"]{box-sizing:border-box;width:100%;min-height:38px;padding:8px 12px;background:#111b29;color:#eaf6ff;border:1px solid #486477;border-radius:6px;font:inherit}
+
+/* IDEA-153 A2: the one next goal of the flight, on the landing itself or at the edge of the frame with an arrow. */
+.bcm-flight-goal{position:absolute;left:0;top:0;z-index:12;width:0;height:0;pointer-events:none;color:#ffe08a;font:700 13px/1.2 Arial,sans-serif;text-shadow:0 0 4px #000,0 1px 3px #000}
+.bcm-flight-goal[hidden],.bcm-mini-sim:not(.game-active) .bcm-flight-goal,.bcm-mini-sim.bcm-warp-open .bcm-flight-goal{display:none!important}
+.bcm-flight-goal-ring{position:absolute;left:-13px;top:-13px;width:22px;height:22px;border:2px solid #ffe08a;border-radius:50%;box-shadow:0 0 8px rgba(0,0,0,.8)}
+.bcm-flight-goal-arrow{display:none;position:absolute;left:-12px;top:-12px;width:24px;height:24px;font:normal 22px/24px Arial,sans-serif;text-align:center}
+.bcm-flight-goal span{position:absolute;top:18px;left:0;transform:translateX(-50%);white-space:nowrap;padding:3px 8px;border-radius:4px;background:rgba(5,10,18,.72)}
+.bcm-flight-goal.is-off .bcm-flight-goal-arrow{display:block}
+.bcm-flight-goal.is-off .bcm-flight-goal-ring,.bcm-flight-goal[data-goal="warp"] .bcm-flight-goal-ring{display:none}
+/* The flight pad lay over the main menu and the crew screen of a phone. */
+.bcm-mini-sim:not(.game-active) .bcm-mini-sim-mobile{display:none!important}
