@@ -573,8 +573,9 @@
     var dir = o.direction < 0 ? -1 : 1;
     var frontier = [{ x: dir * (-half + 1), y: 0, vx: 0, vy: 0, fuel: o.fuel === undefined ? 100 : o.fuel, taken: 0, presses: 0 }];
     var speeds = [0, 1.5, F.airSpeed];
+    var beam = o.beam || 150; // states kept per step
     for (var step = 0; step < 64; step += 1) {
-      var next = {};
+      var next = new Map();
       for (var si = 0; si < frontier.length; si += 1) {
         var s0 = frontier[si];
         for (var press = 0; press < (o.noJet ? 1 : 2); press += 1) {
@@ -606,6 +607,8 @@
               if (s.y < -0.5 || s.y + H > F.ceilingY - 0.05) { dead = true; break; }
               for (var gi = 0; gi < F.gates.length; gi += 1) {
                 var g = F.gates[gi];
+                // A step that stays clear of the gate's x range cannot touch it.
+                if (Math.min(px, s.x) > g.x + (g.width + W) / 2 + 1e-6 || Math.max(px, s.x) < g.x - (g.width + W) / 2 - 1e-6) continue;
                 if (flightGateHit(g, px, py, s.x, s.y, t-h, t, M)) { dead = true; break; }
               }
               if (!dead && F.balloon && balloonTouch(F.balloon, t-h, t, py, s.x, s.y, 0.1)) { dead = true; break; }
@@ -618,22 +621,31 @@
             }
             if (dead) continue;
             if (dir * s.x >= half - 1) return { ok: true, presses: s.presses };
-            var key = Math.round(s.x / 0.4) + "," + Math.round(s.y / 0.2) + "," + Math.round(s.vy / 0.4) + "," + Math.round(s.vx / 0.75) + "," + s.taken;
-            if (!next[key] || next[key].fuel < s.fuel) next[key] = s;
+            // One number per cell of the search; vy stays inside -32..31 cells (a fall from the ceiling is under 7 m/s).
+            var key = (((Math.round(s.x / 0.4) + 64) * 128 + Math.round(s.y / 0.2) + 8) * 64 + Math.round(s.vy / 0.4) + 32) * 128
+              + (Math.round(s.vx / 0.75) + 8) * 8 + s.taken;
+            var known = next.get(key);
+            if (!known || known.fuel < s.fuel) next.set(key, s);
           }
         }
       }
-      frontier = Object.keys(next).map(function (key) { return next[key]; });
+      frontier = Array.from(next.values());
       if (!frontier.length) return { ok: false, presses: 0 };
-      if (frontier.length > 150) {
+      if (frontier.length > beam) {
         frontier.sort(function (a, b) { return dir * (b.x - a.x) || (b.fuel - a.fuel); });
-        frontier.length = 150;
+        frontier.length = beam;
       }
     }
     return { ok: false, presses: 0 };
   }
 
   var FLIGHT_ENTRIES = [0, 1.1, 2.2, 3.3]; // entry moments checked (the gates are periodic)
+
+  // A crossing found by the narrow search is a real one, and it costs a fifth of the wide search.
+  // Only a room the narrow search cannot cross is searched wide, so no good room is rerolled.
+  function flightOpen(panel, t0, direction) {
+    return flightCrossable(panel, t0, { direction: direction, beam: 30 }).ok || flightCrossable(panel, t0, { direction: direction }).ok;
+  }
 
   function buildFlightPanel(seed, cell, opts) {
     var o = opts || {};
@@ -645,7 +657,7 @@
     // last resort is a calm panel (gates that do not move).
     for (var attempt = 0; attempt < 6 && !panel; attempt += 1) {
       var tryIt = { half: half, flight: makeFlight(rand, half, height, attempt === 5) };
-      if (FLIGHT_ENTRIES.every(function (t0) { return flightCrossable(tryIt, t0, {direction:t0 < 2 ? 1 : -1}).ok; })) panel = tryIt;
+      if (FLIGHT_ENTRIES.every(function (t0) { return flightOpen(tryIt, t0, t0 < 2 ? 1 : -1); })) panel = tryIt;
     }
     if (!panel) panel = { half: half, flight: makeFlight(rand, half, height, true) };
     var F = panel.flight;
