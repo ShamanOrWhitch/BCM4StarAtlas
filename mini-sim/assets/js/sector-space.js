@@ -975,7 +975,7 @@
     var mine = live;
     // The planet itself is drawn by sector-look.js; here it is solid (BUG-085).
     if (info.planet) mine.rocks.push({ kind: "planet", name: info.planet.name, x: info.planet.x, y: info.planet.y, z: info.planet.z, r: info.planet.r, obj: null, spin: 0 });
-    if (site) { mine.site = site; buildSite(THREE, site, group); buildSchoolYard(THREE, site, info.planet, group, mine, SCHOOL_YARD, "sector-school-yard"); buildRings(THREE, site, info.planet, group, mine); buildPlates(THREE, site, info.planet, group, mine); buildHall(THREE, site, info.planet, group, mine); }
+    if (site) { mine.site = site; buildSite(THREE, site, group); buildSchoolYard(THREE, site, info.planet, group, mine, SCHOOL_YARD, "sector-school-yard"); buildRings(THREE, site, info.planet, group, mine); buildPlates(THREE, site, info.planet, group, mine); buildHerd(THREE, site, info.planet, group, mine); buildHall(THREE, site, info.planet, group, mine); }
     plan.rocks.forEach(function (r) {
       var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin, size: r.size, tint: r.tint,
         breakable: !r.boulder && r.size <= SMALL_ROCK, hits: 0 };
@@ -1662,6 +1662,117 @@
       root.BCMDialogue.transit(en ? "CHILDREN OF SIRIUS" : "ДЕТИ СИРИУСА", en ? "You are quick! We hung lanterns over the playground for you." : "Вот это скорость! Мы повесили для тебя фонари над площадкой.");
     }
   }
+  /* TALE-008, the phase "help the children": their little lights ran away round the yard and are shy of steps. A light
+     flies straight away from the pilot, so he goes round behind it and drives it home, into the violet circle by the chest.
+     Only walking is needed and nothing can be lost: a light is slower than the pilot, keeps between the pad and the edge of
+     the yard, and stops when it is left alone. from: where the lights hide, home: the circle; bearing and metres from the
+     pad. shy: metres at which a light takes fright. speed: one for each light, the pilot walks at 6. */
+  var HERD = { from: [[105, 34], [150, 38], [-125, 36]], home: [-74, 26], r: 3, shy: 7, speed: [3.4, 4, 4.6], inner: 16, outer: 46, call: 13, rest: 20, key: "bcm_sirius_herd_v1" };
+  var HERD_PRIZE = [[T3 + "lamp_post.glb", -84, 31, 4, 90, 0], [T3 + "lamp_post.glb", -64, 31, 4, -90, 0], [T3 + "spiral_fern.glb", -74, 33, 4, 60, 0],
+    [T3 + "floating_grass_island.glb", -100, 40, 7, 20, 15], [T3 + "orb_blue.glb", -100, 40, 2.6, 0, 18]];
+  function buildHerd(THREE, site, planet, group, mine) {
+    var wins = 0;
+    try { var v = JSON.parse(root.localStorage.getItem(HERD.key)); if (v && v.wins > 0 && Number.isFinite(v.wins)) wins = Math.floor(v.wins); } catch (_) {}
+    function way(p) { return new THREE.Vector3().setFromMatrixPosition(yardMatrix(THREE, site, planet, [null, p[0], p[1], 0, 0, 0])).sub(planet).normalize(); }
+    var core = new THREE.IcosahedronGeometry(0.32, 1), halo = new THREE.IcosahedronGeometry(0.62, 1), post = new THREE.CylinderGeometry(0.07, 0.07, 9, 6, 1, true);
+    var bright = new THREE.MeshBasicMaterial({ color: "#ffd0f4", fog: false });
+    var soft = new THREE.MeshBasicMaterial({ color: "#ff8ae0", transparent: true, opacity: 0.3, depthWrite: false, fog: false });
+    var home = new THREE.Group(), hoop = new THREE.Mesh(new THREE.TorusGeometry(HERD.r, 0.12, 6, 40), new THREE.MeshBasicMaterial({ color: "#d79bff", fog: false }));
+    var shaft = new THREE.Mesh(new THREE.CylinderGeometry(HERD.r, HERD.r, 6, 32, 1, true),
+      new THREE.MeshBasicMaterial({ color: "#d79bff", transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    home.name = "sector-school-herd-home";
+    yardMatrix(THREE, site, planet, [null, HERD.home[0], HERD.home[1], 0, 0, 0.35]).decompose(home.position, home.quaternion, home.scale);
+    hoop.rotation.x = Math.PI / 2;
+    shaft.position.y = 3;
+    hoop.userData.own = shaft.userData.own = true;
+    home.add(hoop, shaft);
+    home.visible = false;
+    group.add(home);
+    var game = { home: home, goal: way(HERD.home), wins: wins, got: 0, rest: 0, time: 0, called: false,
+      lights: HERD.from.map(function (p, i) {
+        var light = new THREE.Group(), ball = new THREE.Mesh(core, bright), air = new THREE.Mesh(halo, soft), thread = new THREE.Mesh(post, soft);
+        light.name = "sector-school-herd-light";
+        ball.userData.own = air.userData.own = thread.userData.own = true;
+        thread.position.y = 5;
+        light.add(ball, air, thread);
+        light.visible = false;
+        group.add(light);
+        return { mesh: light, start: way(p), n: way(p), v: new THREE.Vector3(), speed: HERD.speed[i], home: false };
+      }),
+      prize: function () { buildSchoolYard(THREE, site, planet, group, mine, HERD_PRIZE, "sector-school-thanks"); } };
+    site.herd = game;
+    if (game.wins) game.prize();
+  }
+  function showHerd(game, shown) {
+    game.home.visible = shown;
+    game.lights.forEach(function (l) { l.mesh.visible = shown; });
+  }
+  function startHerd(game) {
+    game.got = game.rest = 0;
+    game.lights.forEach(function (l) { l.n.copy(l.start); l.v.set(0, 0, 0); l.home = false; });
+  }
+  function updateHerd(THREE, site, planet, dt) {
+    var game = site.herd, feet = site.feet;
+    if (!game) return;
+    var pad = new THREE.Vector3(site.nx, site.ny, site.nz), up = new THREE.Vector3(0, 1, 0), inner = HERD.inner / planet.r, outer = HERD.outer / planet.r;
+    function apart(a, b) { return Math.acos(Math.max(-1, Math.min(1, a.dot(b)))) * planet.r; }
+    if (!game.home.visible) showHerd(game, true);
+    game.time += dt;
+    if (game.rest > 0 && (game.rest -= dt) <= 0) startHerd(game);
+    game.lights.forEach(function (l, i) {
+      var high = 1.1 + 0.18 * Math.sin(game.time * 3 + i * 2);
+      if (l.home) {
+        // At home the lights dance in a ring over the circle.
+        l.n.copy(game.goal).addScaledVector(flatten(new THREE.Vector3(Math.cos(game.time + i * 2.1), Math.sin(game.time + i * 2.1), 0.3), game.goal), 1.5 / planet.r).normalize();
+        high += 1.2;
+      } else {
+        var near = apart(l.n, feet.n), go = new THREE.Vector3();
+        if (near < HERD.shy) {
+          if (!game.called) callHerd(game);
+          // Right under the pilot there is no way away: it goes where he looks.
+          go.copy(near > 0.05 ? l.n : feet.face).addScaledVector(feet.n, near > 0.05 ? -l.n.dot(feet.n) : 0);
+          flatten(go, l.n).multiplyScalar(l.speed * Math.min(1, 2 * (1 - near / HERD.shy)));
+        } else if (!game.called && near < HERD.call) callHerd(game);
+        l.v.lerp(go, 1 - Math.exp(-6 * dt));
+        l.n.addScaledVector(l.v, dt / planet.r).normalize();
+        // It slides along the pad and along the edge of the yard.
+        var c = Math.min(1, l.n.dot(pad)), arc = Math.acos(c), held = Math.max(inner, Math.min(outer, arc));
+        if (held !== arc) l.n.addScaledVector(pad, -c).normalize().multiplyScalar(Math.sin(held)).addScaledVector(pad, Math.cos(held));
+        keepLevel(l.v, l.n);
+        if (apart(l.n, game.goal) <= HERD.r) {
+          l.home = true;
+          game.got += 1;
+          if (game.got < game.lights.length) say((root.BCMDialogue && root.BCMDialogue.language === "en" ? "THE LIGHT IS HOME " : "ОГОНЁК ДОМА ") + game.got + "/" + game.lights.length);
+          else winHerd(game);
+        }
+      }
+      l.mesh.position.set(planet.x, planet.y, planet.z).addScaledVector(l.n, planet.r + high);
+      l.mesh.quaternion.setFromUnitVectors(up, l.n);
+      l.mesh.children[2].visible = !l.home;
+    });
+  }
+  function childrenSay(ru, en) {
+    var D = root.BCMDialogue, e = D && D.language === "en";
+    if (D && D.transit) D.transit(e ? "CHILDREN OF SIRIUS" : "ДЕТИ СИРИУСА", e ? en : ru);
+  }
+  function callHerd(game) {
+    game.called = true;
+    if (game.wins) return;
+    childrenSay("Помоги! Наши огоньки разбежались, они боятся шагов. Зайди огоньку за спину и гони его в лиловый круг у сундука.",
+      "Help us! Our little lights ran away, they are shy of steps. Go round behind a light and drive it into the violet circle by the chest.");
+  }
+  function winHerd(game) {
+    var en = root.BCMDialogue && root.BCMDialogue.language === "en";
+    game.wins += 1;
+    game.rest = HERD.rest;
+    try { root.localStorage.setItem(HERD.key, JSON.stringify({ wins: game.wins })); } catch (_) {}
+    say(en ? "ALL THE LIGHTS ARE HOME" : "ВСЕ ОГОНЬКИ ДОМА");
+    if (game.wins > 1) return;
+    game.prize();
+    childrenSay("Все дома! Спасибо! Теперь у сундука светло, а рядом в небе наш новый остров.", "All home! Thank you! Now it is light by the chest, and our new island floats near it.");
+    // The world of Sirius comes into its phase of help (planet-phases.js): the map says so.
+    if (root.BCMPlanetPhases) root.BCMPlanetPhases.signal("sirius", "help-children", "herd-1");
+  }
   /* TALE-008, the first lesson in the School of magicians. The owner's tale: a guide makes wardrobes and keys appear, then
      the room dissolves. An arch behind the pedestal leads into the room, which stands out of sight on the same round
      ground, so the pilot walks there as in the yard. Every wardrobe carries a sign. The light in the middle turns into a
@@ -2298,7 +2409,7 @@
     if (site.plates) startPlates(site.plates);
     if (site.hall) site.hall.armed = true;
     var en = root.BCMDialogue && root.BCMDialogue.language === "en";
-    say(en ? "ON FOOT · SHINING CIRCLE: A GAME · VIOLET ARCH: THE SCHOOL · TALL LIGHT: THE SHIP" : "ПЕШКОМ · СВЕТЛЫЙ КРУГ — ИГРА · ЛИЛОВАЯ АРКА — ШКОЛА · ВЫСОКИЙ СТОЛБ — КОРАБЛЬ");
+    say(en ? "ON FOOT · SHINING CIRCLE: A GAME · PINK LIGHTS: HELP THE CHILDREN · VIOLET ARCH: THE SCHOOL · TALL LIGHT: THE SHIP" : "ПЕШКОМ · СВЕТЛЫЙ КРУГ — ИГРА · РОЗОВЫЕ ОГОНЬКИ — ПОМОЧЬ ДЕТЯМ · ЛИЛОВАЯ АРКА — ШКОЛА · ВЫСОКИЙ СТОЛБ — КОРАБЛЬ");
     return true;
   }
   function canBoard() {
@@ -2373,7 +2484,7 @@
     feet.high = Math.max(stand, feet.high + feet.fall * dt);
     feet.fall = feet.high > stand ? feet.fall - WALK.gravity * dt : 0;
     feet.ground += (groundAt(site, planet, feet.n) - feet.ground) * (1 - Math.exp(-14 * dt));
-    if (!feet.hall) updatePlates(site, planet, dt);
+    if (!feet.hall) { updatePlates(site, planet, dt); updateHerd(THREE, site, planet, dt); }
     updateHall(site, planet);
   }
   // The same as flatten, with the length kept.
@@ -2400,6 +2511,7 @@
     stepGear(live.runtime.THREE, site, ship, dt);
     // The circles lie on the ground only while somebody walks there.
     if (site.plates && !site.feet && site.plates.hoops[0].visible) setPlates(site.plates, -1, false);
+    if (site.herd && site.herd.home.visible && (!site.feet || site.feet.hall)) showHerd(site.herd, false);
     if (!site.landed) return;
     // Flown up, or straight ahead along the ground: the planet curves away below, the height over the pad does not grow.
     var off = siteOffset(site, ship.position);
@@ -2868,6 +2980,7 @@
         landed: !!(live.site && live.site.landed),
         stand: live.site ? standOf(live.site) : null,
         plates: live.site && live.site.plates ? { next: live.site.plates.next, step: live.site.plates.step, total: PLATES.steps, wins: live.site.plates.wins, best: live.site.plates.best } : null,
+        herd: live.site && live.site.herd ? { got: live.site.herd.got, total: HERD.from.length, wins: live.site.herd.wins, called: live.site.herd.called } : null,
         lesson: live.site && live.site.hall ? { inside: !!(live.site.feet && live.site.feet.hall), hold: live.site.hall.hold, got: live.site.hall.got, need: live.site.hall.tour ? TOUR.rounds.length : live.site.hall.echo ? ECHO.rounds.length : HALL.need,
           echo: live.site.hall.echo ? { at: live.site.hall.echo.at, resting: live.site.hall.echo.rest > 0 } : null,
           tour: live.site.hall.tour ? { path: live.site.hall.tour.path.slice(), step: live.site.hall.tour.step, flying: live.site.hall.tour.time >= 0 && live.site.hall.tour.step < 0 } : null, done: live.site.hall.done,

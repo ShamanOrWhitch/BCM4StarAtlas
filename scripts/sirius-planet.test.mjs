@@ -929,3 +929,73 @@ test("on foot: the third lesson turns the doors of neighbours, can always be sol
   for (let i = 0; i < 240; i += 1) { S.update(1 / 60, s.position.clone()); S.walk(1 / 60, { ahead: 1, side: 0, jump: false }, 0, 0); S.footView(cam); }
   assert.ok(enter()); assert.equal(lesson().tour, null); assert.equal(lesson().echo, null); assert.equal(lesson().need, 4);
 });
+
+test("on foot: the children's shy lights are driven home by walking round behind them, the world comes into its phase of help, and it is kept", () => {
+  const saved = {}, w = page(saved);
+  vm.runInContext(read("planet-phases.js"), w);
+  w.BCMPlanetPhases.visit("sirius");
+  const said = [];
+  w.BCMDialogue = { language: "ru", transit: (who, text) => said.push(String(text)) };
+  const { S, cam, planet } = landed(w), T = w.THREE, scene = w.runtime.scene;
+  const lights = []; scene.traverse((n) => { if (n.name === "sector-school-herd-light") lights.push(n); });
+  const home = scene.getObjectByName("sector-school-herd-home"), r = scene.getObjectByName("sector-planet-sirius").geometry.parameters.radius;
+  assert.equal(lights.length, 3); assert.ok(lights.every((l) => !l.visible), "the lights show to a ship in flight");
+  S.stepOut(); S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, 0, 0); S.footView(cam);
+  assert.ok(home.visible && lights.every((l) => l.visible));
+  const way = (p) => p.clone().sub(planet).normalize(), far = (a, b) => Math.acos(Math.min(1, a.dot(b))) * r;
+  // Nobody near: a light stays where it hides.
+  const rest = way(lights[0].position);
+  for (let i = 0; i < 120; i += 1) S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, 0, 0);
+  assert.ok(far(way(lights[0].position), rest) < 0.3, "a light runs from nobody");
+  const step = (to) => {
+    const right = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), dir = to.clone().multiplyScalar(r).add(planet).sub(cam.position).normalize();
+    const front = dir.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
+    S.walk(1 / 60, { ahead: 1, side: 0, jump: false }, front < 0 ? 4 : -5 * dir.dot(right), 0); S.footView(cam);
+  };
+  const goal = way(home.position);
+  let ran = 0;
+  for (let k = 0; k < 3; k += 1) {
+    let i = 0;
+    for (; i < 60 * 240 && S.current().herd.got === k; i += 1) {
+      const n = way(lights[k].position), me = way(cam.position), out = n.clone().addScaledVector(goal, -n.dot(goal)).normalize();
+      const behind = n.clone().addScaledVector(out, 4 / r).normalize();
+      const between = far(me, goal) < far(n, goal) + 1 && far(me, behind) > 3;
+      if (between) {
+        // Round the light at a distance, not through it.
+        const side = new T.Vector3().crossVectors(n, out).normalize(), left = me.dot(side) >= 0 ? 1 : -1;
+        behind.copy(n).addScaledVector(side, left * 10 / r).addScaledVector(out, 5 / r).normalize();
+      }
+      step(behind);
+      ran = Math.max(ran, far(way(lights[k].position), rest));
+    }
+    assert.equal(S.current().herd.got, k + 1, "light " + k + " cannot be driven home");
+  }
+  assert.ok(ran > 5);
+  assert.match(w.status.textContent, /ВСЕ ОГОНЬКИ ДОМА/);
+  assert.ok(said.some((t) => /разбежались/.test(t)) && said.some((t) => /Все дома/.test(t)), "the children say nothing");
+  assert.equal(w.BCMPlanetPhases.read("sirius").phase, 2, "the map does not hear of the help");
+  assert.deepEqual(JSON.parse(saved.bcm_sirius_herd_v1), { wins: 1 });
+  // After a rest they run away again; in the ship they are out of sight; the win is remembered.
+  for (let i = 0; i < 60 * 21; i += 1) S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, 0, 0);
+  assert.equal(S.current().herd.got, 0);
+  S.board(true); S.update(1 / 60, w.ship.position.clone());
+  assert.ok(!home.visible && lights.every((l) => !l.visible));
+  w.enter({ x: -39, y: 34 }); assert.equal(S.current().herd.wins, 1);
+});
+
+test("a damaged save of the children's lights breaks nothing, and a chased light never leaves the yard", () => {
+  const w = page({ bcm_sirius_herd_v1: "null" }), { S, cam, planet } = landed(w), T = w.THREE;
+  assert.equal(S.current().herd.wins, 0);
+  S.stepOut(); S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, 0, 0); S.footView(cam);
+  const light = w.runtime.scene.getObjectByName("sector-school-herd-light"), site = w.runtime.scene.getObjectByName("sector-landing-site");
+  const r = w.runtime.scene.getObjectByName("sector-planet-sirius").geometry.parameters.radius, pad = site.position.clone().sub(planet).normalize();
+  let last = light.position.clone();
+  for (let i = 0; i < 60 * 90; i += 1) {
+    const to = light.position.clone().sub(cam.position).normalize(), right = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+    S.walk(1 / 60, { ahead: 1, side: 0, jump: false }, to.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)) < 0 ? 4 : -5 * to.dot(right), 0); S.footView(cam);
+    const d = Math.acos(Math.min(1, light.position.clone().sub(planet).normalize().dot(pad))) * r;
+    assert.ok(d > 15.9 && d < 46.1, "the light is " + d + " m from the pad");
+    if (S.current().herd.got === 0) assert.ok(light.position.distanceTo(last) < 0.4, "the light jumps");
+    last = light.position.clone();
+  }
+});

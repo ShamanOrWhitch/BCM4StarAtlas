@@ -533,8 +533,49 @@ try {
       });
       await page.screenshot({ path: resolve(out, "12-sirius-arch-island.png") });
     }
+    // The children's shy lights: the pilot goes round behind each one and drives it into the violet circle.
+    report.herd = await page.evaluate(async () => {
+      const S = window.BCMSectorSpace, T = window.THREE, rt = window.BCMiniSimAPI.getRuntime(), cam = rt.camera, lights = [];
+      if (!S.onFoot() || S.current().lesson.inside) return { yard: false };
+      const herd = () => S.current().herd, body = rt.scene.getObjectByName("sector-planet-sirius"), planet = body.getWorldPosition(new T.Vector3()), r = body.geometry.parameters.radius;
+      rt.scene.traverse((n) => { if (n.name === "sector-school-herd-light") lights.push(n); });
+      const home = rt.scene.getObjectByName("sector-school-herd-home"), way = (p) => p.clone().sub(planet).normalize(), far = (a, b) => Math.acos(Math.min(1, a.dot(b))) * r, goal = way(home.position);
+      const look = (to, ahead) => {
+        const d = to.clone().multiplyScalar(r).add(planet).sub(cam.position).projectOnPlane(way(cam.position)).normalize(), axis = (x, y, z) => d.dot(new T.Vector3(x, y, z).applyQuaternion(cam.quaternion));
+        S.walk(1 / 60, { ahead, side: 0, jump: false }, axis(0, 0, -1) < 0 ? 4 : -5 * axis(1, 0, 0), 3 * axis(0, 1, 0)); S.footView(cam);
+      };
+      const drive = (k, stop) => {
+        for (let i = 0; i < 60 * 240 && herd().got === k && !stop(); i += 1) {
+          const n = way(lights[k].position), me = way(cam.position), away = n.clone().addScaledVector(goal, -n.dot(goal)).normalize(), behind = n.clone().addScaledVector(away, 4 / r).normalize();
+          if (far(me, goal) < far(n, goal) + 1 && far(me, behind) > 3) {
+            const side = new T.Vector3().crossVectors(n, away).normalize();
+            behind.copy(n).addScaledVector(side, (me.dot(side) >= 0 ? 10 : -10) / r).addScaledVector(away, 5 / r).normalize();
+          }
+          look(behind, 1);
+        }
+      };
+      drive(0, () => far(way(lights[0].position), goal) < 12 && far(way(cam.position), goal) > far(way(lights[0].position), goal) + 2);
+      for (let i = 0; i < 60; i += 1) look(goal, 0);
+      for (let n = 0; n < 4; n += 1) await new Promise((q) => requestAnimationFrame(q));
+      window.__qaDrive = drive; window.__qaHerd = { home: goal, look, herd };
+      return { yard: true, shown: home.visible && lights.every((l) => l.visible) };
+    });
+    await page.screenshot({ path: resolve(out, "13-sirius-shy-light.png") });
+    if (report.herd.yard) {
+      Object.assign(report.herd, await page.evaluate(async () => {
+        const q = window.__qaHerd;
+        for (let k = 0; k < 3; k += 1) window.__qaDrive(k, () => false);
+        for (let i = 0; i < 90; i += 1) q.look(q.home, 0);
+        const scene = window.BCMiniSimAPI.getRuntime().scene;
+        for (let i = 0; i < 600 && !scene.getObjectByName("sector-school-thanks"); i += 1) await new Promise((r) => requestAnimationFrame(r));
+        for (let n = 0; n < 4; n += 1) await new Promise((r) => requestAnimationFrame(r));
+        return { ...q.herd(), thanks: !!scene.getObjectByName("sector-school-thanks"), phase: window.BCMPlanetPhases.read("sirius").phase };
+      }));
+      await page.screenshot({ path: resolve(out, "14-sirius-lights-home.png") });
+    }
   }
   report.checks = {
+    siriusLightsHome: report.herd?.shown === true && report.herd.got === 3 && report.herd.wins === 1 && report.herd.thanks && report.herd.phase === 2,
     siriusThirdLesson: report.lesson?.thirdDone?.done === 3 && report.lesson.thirdDone.island && report.lesson.third.done === 2 && report.lesson.third.inside === true && !!report.lesson.third.echo && report.lesson.third.after.every((open, i) => open === (i >= 1 && i <= 3 ? !report.lesson.third.before[i] : report.lesson.third.before[i])),
     siriusSecondLesson: report.lesson?.second?.done === 1 && report.lesson.second.inside === true && report.lesson.second.tour?.path.length === 3 && report.lesson.second.lit === true,
     siriusLesson: report.lesson?.inside === true && report.lesson.signs.every((b) => b.shown) && report.lesson.key?.hold >= 0 && report.lesson.key.signs.every((b) => !b.shown),
