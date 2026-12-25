@@ -1377,8 +1377,8 @@
   }
   /* What of a yard model stands in the way of a walking pilot (BUG-085): the box round the part of it between the knee
      and the head, in the model's own frame, so a tree is its trunk and a fence is a thin wall. top: how high a low thing
-     is to stand on, Infinity for one too tall to jump on. null: nothing at that height. The buttons are stepped on and the
-     bridge is walked over. The big crystals (solid) have their own round body. */
+     is to stand on, Infinity for one too tall to jump on. null: nothing at that height. The buttons are stepped on, the
+     bridge has its own bodies (bridgeBodies). The big crystals (solid) have their own round body. */
   var BODY = { low: 0.4, high: 1.7, jump: 1.75, step: 0.35, side: 0.5, free: /floor_button|wood_bridge/ };
   function footBody(p, k, item) {
     if (BODY.free.test(item[0])) return null;
@@ -1407,6 +1407,43 @@
     box.top = top <= BODY.jump ? top : Infinity;
     return box;
   }
+  /* The bridge to the school (BUG-085) is walked over: its two rails are walls, the floor between them is the top of its
+     planks, read from the model along its middle line. deck: heights of the floor from one end (x0) to the other (x1). */
+  var DECK = { cuts: 24, side: 0.3, ramp: 0.8, step: 0.3 };
+  function bridgeBodies(p, k) {
+    var deck = [], x0 = Infinity, x1 = -Infinity, i, j;
+    for (i = 0; i < p.length; i += 3) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); }
+    for (j = 0; j <= DECK.cuts; j += 1) {
+      // Not at the very ends: a cut on an edge would miss the plank.
+      var x = x0 + (x1 - x0) * (0.01 + 0.98 * j / DECK.cuts), top = -Infinity;
+      for (i = 0; i < p.length; i += 9) {
+        var ax = p[i], az = p[i + 2], bx = p[i + 3], bz = p[i + 5], cx = p[i + 6], cz = p[i + 8];
+        var area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+        if (Math.abs(area) < 1e-9) continue;
+        var v = ((x - ax) * (cz - az) + (cx - ax) * az) / area, w = (-(bx - ax) * az - (x - ax) * (bz - az)) / area;
+        if (v >= 0 && w >= 0 && v + w <= 1) top = Math.max(top, p[i + 1] + v * (p[i + 4] - p[i + 1]) + w * (p[i + 7] - p[i + 1]));
+      }
+      // Between two planks there is a slit: the floor goes on over it.
+      deck.push(top > -Infinity ? top * k : j ? deck[j - 1] : 0);
+    }
+    var above = Math.max.apply(null, deck) + 0.1, walls = [-1, 1].map(function (sign) {
+      var box = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, top: Infinity, side: DECK.side };
+      for (var n = 0; n < p.length; n += 3) {
+        if (p[n + 1] * k < above || p[n + 2] * sign <= 0) continue;
+        box.x0 = Math.min(box.x0, p[n] * k); box.x1 = Math.max(box.x1, p[n] * k);
+        box.z0 = Math.min(box.z0, p[n + 2] * k); box.z1 = Math.max(box.z1, p[n + 2] * k);
+      }
+      return box;
+    }).filter(function (box) { return box.x1 >= box.x0; });
+    if (walls.length < 2) return walls;
+    return walls.concat({ x0: x0 * k, x1: x1 * k, z0: walls[0].z1, z1: walls[1].z0, top: Math.max.apply(null, deck), deck: deck });
+  }
+  // How high over the ground the floor of a bridge is under a pilot at (x, z) of its frame; the ends slope to the ground.
+  function deckHeight(THREE, b, x, z, planet) {
+    var on = Math.max(b.x0, Math.min(b.x1, x)), t = (on - b.x0) / (b.x1 - b.x0) * (b.deck.length - 1), i = Math.min(b.deck.length - 2, Math.floor(t));
+    var foot = new THREE.Vector3(on, b.deck[i] + (b.deck[i + 1] - b.deck[i]) * (t - i), z).applyMatrix4(b.place);
+    return Math.max(0, foot.distanceTo(planet) - planet.r) * Math.max(0, 1 - Math.abs(x - on) / DECK.ramp);
+  }
   // The whole yard is one mesh and one draw call: the models have vertex colours and no textures.
   function buildSchoolYard(THREE, site, planet, group, mine, items, name) {
     items.forEach(function (item) {
@@ -1423,8 +1460,11 @@
         if (!model) return;
         model.geometry.computeBoundingBox();
         var d = model.geometry.boundingBox.getSize(new THREE.Vector3()), k = item[3] / (Math.max(d.x, d.y, d.z) || 1);
-        var place = yardMatrix(THREE, site, planet, item), body = item[6] ? null : footBody(model.geometry.attributes.position.array, k, item);
-        if (body) { body.place = place.clone(); body.back = place.clone().invert(); body.model = item[0]; mine.bodies.push(body); }
+        var place = yardMatrix(THREE, site, planet, item), p = model.geometry.attributes.position.array;
+        var bodies = item[6] ? [] : /wood_bridge/.test(item[0]) ? bridgeBodies(p, k) : [footBody(p, k, item)];
+        bodies.forEach(function (body) {
+          if (body) { body.place = place.clone(); body.back = place.clone().invert(); body.model = item[0]; mine.bodies.push(body); }
+        });
         var g = model.geometry.clone().applyMatrix4(place.scale(new THREE.Vector3(k, k, k)));
         Object.keys(out).forEach(function (name) {
           var from = g.attributes[name].array, to = out[name];
@@ -1453,8 +1493,9 @@
     // Lap 1: a garden and fires at the gate.
     [[T3 + "brazier_fire.glb", -11, 20, 3, 0, 0], [T3 + "brazier_fire.glb", 11, 20, 3, 0, 0], [T3 + "glowing_bud_plant.glb", -34, 24, 5, 0, 0],
       [T3 + "glowing_bud_plant.glb", 34, 24, 5, 90, 0], [T3 + "spiral_fern.glb", -40, 21, 4, 30, 0], [T3 + "spiral_fern.glb", 40, 21, 4, 210, 0]],
-    // Lap 2: a bridge to the school and a blue coral on each side of it.
-    [[T3 + "wood_bridge.glb", 0, 27, 7, 90, 0], [T3 + "coral_blue.glb", -10, 38, 6, 0, 0], [T3 + "coral_blue.glb", 10, 38, 6, 120, 0]],
+    // Lap 2: a bridge to the school and a blue coral on each side of it. Its posts stand in the ground, so that its ends
+    // are low enough to walk up.
+    [[T3 + "wood_bridge.glb", 0, 27, 7, 90, -0.55], [T3 + "coral_blue.glb", -10, 38, 6, 0, 0], [T3 + "coral_blue.glb", 10, 38, 6, 120, 0]],
     // Lap 3: the great crystal of the school, behind the four towers.
     [[CRYSTAL + "violet.glb", 0, 60, 22, 0, 0, 1]]
   ];
@@ -1724,7 +1765,11 @@
     var stand = 0, at = new THREE.Vector3();
     live.bodies.forEach(function (b) {
       at.set(planet.x, planet.y, planet.z).addScaledVector(feet.n, planet.r).applyMatrix4(b.back);
-      var x0 = b.x0 - BODY.side, x1 = b.x1 + BODY.side, z0 = b.z0 - BODY.side, z1 = b.z1 + BODY.side;
+      if (b.deck) {
+        if (at.x > b.x0 - DECK.ramp && at.x < b.x1 + DECK.ramp && at.z > b.z0 && at.z < b.z1 && Math.abs(at.y) < 25) stand = Math.max(stand, deckHeight(THREE, b, at.x, at.z, planet));
+        return;
+      }
+      var side = b.side || BODY.side, x0 = b.x0 - side, x1 = b.x1 + side, z0 = b.z0 - side, z1 = b.z1 + side;
       // The far side of the planet lies under the same box.
       if (at.x <= x0 || at.x >= x1 || at.z <= z0 || at.z >= z1 || Math.abs(at.y) > 25) return;
       if (feet.high >= b.top - BODY.step) { stand = Math.max(stand, b.top); return; }
@@ -1759,6 +1804,8 @@
     }
     flatten(feet.face, feet.n);
     keepLevel(feet.v, feet.n);
+    // Down a slope the feet stay on it instead of hopping.
+    if (!feet.fall && feet.high - stand < DECK.step) feet.high = stand;
     if (want.jump && feet.high <= stand) feet.fall = WALK.jump;
     feet.high = Math.max(stand, feet.high + feet.fall * dt);
     feet.fall = feet.high > stand ? feet.fall - WALK.gravity * dt : 0;

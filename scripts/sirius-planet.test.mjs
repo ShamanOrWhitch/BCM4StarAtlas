@@ -526,3 +526,58 @@ test("on foot: fences, trees and lamps of the yard are solid, low things are jum
   for (let i = 0; i < 180; i += 1) { S.walk(1 / 60, { ahead: 1, side: 0, jump: false }, 0, 0); S.footView(cam); }
   assert.ok(Math.abs(feetHigh()) < 0.05, "still in the air: " + feetHigh());
 });
+
+test("on foot: the bridge the children built is walked up, over and down, and its rails hold", async () => {
+  const w = page({ bcm_sirius_rings_v1: JSON.stringify({ laps: 2, best: 20 }) }); withModels(w);
+  const { S, planet, cam } = landed(w), T = w.THREE;
+  await schoolYard(w);
+  const parts = () => S.footBodies().filter((b) => b.model.includes("wood_bridge"));
+  for (let i = 0; i < 200 && !parts().length; i += 1) await new Promise((r) => setTimeout(r, 25));
+  const deck = parts().find((b) => b.deck), rails = parts().filter((b) => !b.deck);
+  assert.ok(deck, "the bridge has no floor"); assert.equal(rails.length, 2);
+  assert.ok(deck.x1 - deck.x0 > 6 && deck.z1 - deck.z0 > 1.8, "the way over the bridge is " + (deck.z1 - deck.z0) + " m wide");
+  S.stepOut(); S.footView(cam);
+  const p = new T.Vector3(), aim = new T.Vector3();
+  const at = () => p.copy(cam.position).sub(planet).setLength(74).add(planet).applyMatrix4(deck.back);
+  const high = () => cam.position.distanceTo(planet) - 74 - 1.7;
+  const track = [];
+  // Turns on the spot first, then walks.
+  const step = (x, z, want = {}) => {
+    aim.set(x, 0, z).applyMatrix4(deck.place).sub(cam.position);
+    aim.projectOnPlane(cam.position.clone().sub(planet).normalize()).normalize();
+    const right = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), ahead = aim.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
+    S.walk(1 / 60, { ahead: ahead < 0.8 ? 0 : 1, side: 0, jump: false, ...want }, ahead < 0 ? 4 : -5 * aim.dot(right), 0); S.footView(cam);
+    at(); track.push({ x: p.x, z: p.z, h: high() });
+  };
+  const walkTo = (x, z, want, seconds = 12) => {
+    for (let i = 0; i < 60 * seconds; i += 1) { step(x, z, want); if (Math.hypot(p.x - x, p.z - z) < 0.4) return true; }
+    return false;
+  };
+  // The pilot stands before the end nearer to the ship.
+  at(); const near = Math.sign(p.x), mid = (deck.z0 + deck.z1) / 2, end = deck.x1 + 1.2;
+  assert.ok(walkTo(near * end, mid), "cannot come to the bridge");
+  for (const to of [-near, near]) {
+    track.length = 0;
+    assert.ok(walkTo(to * end, mid), "cannot walk over the bridge");
+    const top = Math.max(...track.map((q) => q.h));
+    assert.ok(top > 0.5 && top < 1.2, "the top of the bridge is " + top);
+    const place = track.find((q) => Math.abs(q.x) < 0.1);
+    assert.ok(place && Math.abs(place.h - top) < 0.1, "the highest place is not the middle");
+    for (let i = 1; i < track.length; i += 1) assert.ok(Math.abs(track[i].h - track[i - 1].h) < 0.12, "a jerk of " + (track[i].h - track[i - 1].h) + " at " + track[i].x);
+    assert.ok(Math.abs(high()) < 0.05, "still over the ground after the bridge");
+  }
+  // The feet stand on the planks that are drawn, not over or in them.
+  const mesh = w.runtime.scene.getObjectByName("sector-space").children.filter((o) => o.name === "sector-school-growth");
+  mesh.forEach((m) => m.updateMatrixWorld(true));
+  assert.ok(walkTo(0, mid));
+  for (let i = 0; i < 60; i += 1) { S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, 0, 0); } S.footView(cam);
+  const down = planet.clone().sub(cam.position).normalize(), hit = new T.Raycaster(cam.position.clone(), down, 0, 5).intersectObjects(mesh)[0];
+  assert.ok(hit && Math.abs(hit.distance - 1.7) < 0.08, "the planks are " + hit?.distance + " m under the eye");
+  // The rails hold from the inside, with a jump too, and from the outside.
+  for (const sign of [-1, 1]) for (const jump of [false, true]) {
+    assert.ok(walkTo(0, mid));
+    for (let i = 0; i < 120; i += 1) { step(0, sign * 9, { jump }); assert.ok(p.z > deck.z0 && p.z < deck.z1, "through the rail at " + p.z); }
+  }
+  assert.ok(walkTo(near * end, mid)); assert.ok(walkTo(near * end, 2.6)); assert.ok(walkTo(0, 2.6));
+  for (let i = 0; i < 180; i += 1) { step(0, mid); assert.ok(p.z > deck.z1, "through the rail from outside"); }
+});
