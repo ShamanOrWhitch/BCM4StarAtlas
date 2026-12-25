@@ -437,3 +437,47 @@ test("the rim of air shows from the arrival point and is gone over the yard of a
   look();
   assert.equal(halo.visible, true, "the rim does not come back");
 });
+
+test("on foot: the children's shining buttons are a timed game that is won by walking, and is kept", () => {
+  const saved = {}, w = page(saved), { S, cam } = landed(w), T = w.THREE;
+  const hoops = []; w.runtime.scene.traverse((n) => { if (n.name === "sector-school-plate") hoops.push(n); });
+  assert.equal(hoops.length, 3); assert.ok(hoops.every((h) => !h.visible), "the circles shine for a ship in flight");
+  S.stepOut();
+  assert.ok(hoops.every((h) => h.visible)); assert.equal(S.current().plates.next, 0);
+  const walkTo = (h, want = {}, seconds = 30) => {
+    const step = S.current().plates.step;
+    for (let i = 0; i < 60 * seconds; i += 1) {
+      const right = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), to = h.position.clone().sub(cam.position).normalize();
+      const ahead = to.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
+      S.walk(1 / 60, { ahead: 1, side: 0, jump: false, ...want }, ahead < 0 ? 4 : -5 * to.dot(right), 0); S.footView(cam);
+      if (S.current().plates.step !== step || S.current().plates.next < 0) return true;
+    }
+    return false;
+  };
+  S.footView(cam);
+  // A dark button does nothing.
+  const before = S.current().plates;
+  walkTo(hoops[2], {}, 0.1); assert.equal(S.current().plates.step, before.step);
+  let last = -1;
+  for (let i = 0; i < 9; i += 1) {
+    const { next } = S.current().plates;
+    assert.notEqual(next, last, "the same button shines twice in a row"); last = next;
+    assert.deepEqual(hoops.map((h) => h.children[1].visible), hoops.map((h, k) => k === next));
+    assert.ok(walkTo(hoops[next]), "button " + i + " cannot be reached on foot");
+  }
+  assert.match(w.status.textContent, /ВСЕ ОГОНЬКИ ПОЙМАНЫ/);
+  const won = S.current().plates;
+  assert.equal(won.wins, 1); assert.ok(won.best > 3 && won.best < 60, "the time is " + won.best);
+  assert.deepEqual(JSON.parse(saved.bcm_sirius_plates_v1), { wins: 1, best: won.best });
+  // It is set out again after a rest, and again when left in the middle.
+  for (let i = 0; i < 60 * 5; i += 1) S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, 0, 0);
+  assert.ok(S.current().plates.next >= 0, "one game only");
+  if (!S.current().plates.step) assert.ok(walkTo(hoops[S.current().plates.next]));
+  assert.ok(S.current().plates.step > 0);
+  for (let i = 0; i < 60 * 45; i += 1) S.walk(1 / 60, { ahead: 1, side: 0, jump: false }, 0, 0);
+  assert.ok(S.current().plates.step <= 1, "an abandoned game goes on");
+  // In the ship the circles are gone, and a new visit remembers the win.
+  S.board(true); S.update(1 / 60, w.ship.position.clone());
+  assert.ok(hoops.every((h) => !h.visible));
+  w.enter({ x: -39, y: 34 }); assert.equal(S.current().plates.wins, 1); assert.equal(S.current().plates.best, won.best);
+});

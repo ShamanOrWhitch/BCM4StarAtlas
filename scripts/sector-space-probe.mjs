@@ -359,33 +359,44 @@ try {
   report.schoolYard = await page.waitForFunction(() => !!window.BCMiniSimAPI.getRuntime().scene.getObjectByName("sector-school-yard"), null, { timeout: 60000 }).then(() => true, () => false);
   await page.screenshot({ path: resolve(out, "04-sirius-landed.png") });
   // BUG-085: out of the ship by the button on the screen, forwards with the real key, and back inside.
+  // A headless frame moves the game by 33 ms at most, so the legs settle and the eye moves after frames, not seconds.
+  await page.waitForFunction(() => { const b = document.querySelector("[data-ship-foot]"); return !!b && !b.hidden; }, null, { timeout: 90000 }).catch(() => {});
   report.walk = await page.evaluate(async () => {
     const S = window.BCMSectorSpace, rt = window.BCMiniSimAPI.getRuntime(), b = document.querySelector("[data-ship-foot]");
-    if (!b || b.hidden) return { button: false };
-    const parked = rt.ship.position.clone(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    if (!b || b.hidden) return { button: false, ready: S.footReady(), legs: S.landingDip() };
+    const parked = rt.ship.position.clone(), frames = async (n) => { while (n--) await new Promise((r) => requestAnimationFrame(r)); };
     b.click();
-    await wait(1500);
+    await frames(4);
     return { button: true, out: S.onFoot(), label: b.textContent, eyeFromShip: rt.camera.position.distanceTo(parked), shipMoved: rt.ship.position.distanceTo(parked) };
   });
   await page.screenshot({ path: resolve(out, "05-sirius-on-foot.png") });
   if (report.walk.out) {
+    // The children's shining buttons are to the left of a ship that came down the light.
+    report.walk.plates = await page.evaluate(async () => {
+      const S = window.BCMSectorSpace;
+      for (let i = 0; i < 60; i += 1) S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, 0.9, 0);
+      for (let n = 0; n < 4; n += 1) await new Promise((r) => requestAnimationFrame(r));
+      return S.current().plates;
+    });
+    await page.screenshot({ path: resolve(out, "07-sirius-children-buttons.png") });
     Object.assign(report.walk, await page.evaluate(async () => {
-      const S = window.BCMSectorSpace, rt = window.BCMiniSimAPI.getRuntime(), cam = rt.camera, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const S = window.BCMSectorSpace, rt = window.BCMiniSimAPI.getRuntime(), cam = rt.camera, frames = async (n) => { while (n--) await new Promise((r) => requestAnimationFrame(r)); };
       // Look back at the ship; the pilot stands still.
-      for (let i = 0; i < 60; i += 1) S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, Math.PI, 0);
-      await wait(700);
+      for (let i = 0; i < 60; i += 1) S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, Math.PI - 0.9, 0);
+      await frames(4);
       const n = new window.THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
       return { facesShip: n.dot(rt.ship.position.clone().sub(cam.position).normalize()) };
     }));
     await page.screenshot({ path: resolve(out, "06-sirius-ship-from-outside.png") });
     report.walk.back = await page.evaluate(async () => {
       document.querySelector("[data-ship-foot]")?.click();
-      await new Promise((r) => setTimeout(r, 700));
+      for (let n = 0; n < 4; n += 1) await new Promise((r) => requestAnimationFrame(r));
       const rt = window.BCMiniSimAPI.getRuntime();
       return !window.BCMSectorSpace.onFoot() && rt.camera.position.distanceTo(rt.ship.position) < 1;
     });
   }
   report.checks = {
+    siriusPlatesShine: report.walk.plates?.next >= 0,
     siriusWalk: report.walk.out === true && report.walk.eyeFromShip > 5 && report.walk.shipMoved < 0.01 && report.walk.facesShip > 0.8 && report.walk.back === true,
     cornerButtonsApart: Object.values(report.corner).every((c) => c.over.length === 0 && c.seen.includes("[data-tactical-toggle]") && c.seen.includes(".bcm-warp-launch")),
     siriusLanding: report.siriusPad && report.siriusLanded && report.sirius.space?.landed === true,

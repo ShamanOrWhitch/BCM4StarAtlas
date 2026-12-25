@@ -163,17 +163,26 @@ try {
   });
   await lift();
   await shot("gate-open");
-  // Kept in the middle third: its floor is clear in every gate room.
-  await until("the bars come down again", async () => {
-    const s = await trap();
-    if (Math.abs(s.x + 2) > 0.6) await place(-2);
-    return { ok: s.gate.drawn <= 0.001, s };
-  }, 90000);
-  await page.keyboard.down("ArrowRight");
-  await until("the pilot reaches the bars", async () => { const s = await trap(); if (s.x < -3) await place(-2); return { ok: s.x > -0.8 && s.x < 0.5, s }; });
-  await page.waitForTimeout(1500);
-  await page.keyboard.up("ArrowRight");
-  const stopped = await trap();
+  // CI-6: a roaming creature may throw the pilot back to the door while he pushes the bars; he then walks over the plate
+  // and lifts them, as he should. Such a push says nothing about the bars: it is made again.
+  let stopped = null;
+  for (let i = 0; i < 6; i += 1) {
+    // Kept in the middle third: its floor is clear in every gate room.
+    await until("the bars come down again", async () => {
+      const s = await trap();
+      if (Math.abs(s.x + 2) > 0.6) await place(-2);
+      return { ok: s.gate.drawn <= 0.001, s };
+    }, 90000);
+    await page.keyboard.down("ArrowRight");
+    await until("the pilot reaches the bars", async () => { const s = await trap(); if (s.x < -3) await place(-2); return { ok: s.x > -0.8 && s.x < 0.5, s }; });
+    let thrown = false;
+    for (let n = 0; n < 15; n += 1) { await page.waitForTimeout(100); thrown ||= (await trap()).x < -3; }
+    await page.keyboard.up("ArrowRight");
+    stopped = await trap();
+    thrown ||= stopped.x < -3;
+    report.gateThrown = i + (thrown ? 1 : 0);
+    if (!thrown) break;
+  }
   await shot("gate-shut");
   check("shut bars stop the pilot", stopped.x > -1.5 && stopped.x < 0 && stopped.gate.drawn <= 0.001, stopped);
   await lift();

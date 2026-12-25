@@ -974,7 +974,7 @@
     var mine = live;
     // The planet itself is drawn by sector-look.js; here it is solid (BUG-085).
     if (info.planet) mine.rocks.push({ kind: "planet", name: info.planet.name, x: info.planet.x, y: info.planet.y, z: info.planet.z, r: info.planet.r, obj: null, spin: 0 });
-    if (site) { mine.site = site; buildSite(THREE, site, group); buildSchoolYard(THREE, site, info.planet, group, mine, SCHOOL_YARD, "sector-school-yard"); buildRings(THREE, site, info.planet, group, mine); }
+    if (site) { mine.site = site; buildSite(THREE, site, group); buildSchoolYard(THREE, site, info.planet, group, mine, SCHOOL_YARD, "sector-school-yard"); buildRings(THREE, site, info.planet, group, mine); buildPlates(THREE, site, info.planet, group, mine); }
     plan.rocks.forEach(function (r) {
       var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin, size: r.size, tint: r.tint,
         breakable: !r.boulder && r.size <= SMALL_ROCK, hits: 0 };
@@ -1500,6 +1500,90 @@
         : ["Получилось! Мы посадили сад и зажгли огни у входа.", "Ещё раз! Теперь к школе ведёт мост.", "Три круга! Большой кристалл школы стоит."])[game.laps - 1]);
     }
   }
+  /* BUG-085, TALE-008: a game for the pilot on foot, on the children's three buttons beside the pad. One of them shines:
+     step on it and another one lights. Only walking is needed. The clock runs from the first step; the first game won
+     brings lanterns to the playground. The best time is kept on this device. */
+  var PLATES = { at: [[-52, 19], [-62, 21], [-57, 24]], r: 1.6, steps: 9, rest: 4, idle: 30, key: "bcm_sirius_plates_v1" };
+  var PLATE_PRIZE = [[T3 + "orb_blue.glb", -46, 22, 2, 0, 2.2], [T3 + "orb_blue.glb", -68, 23, 2, 0, 2.2], [T3 + "glowing_bud_plant.glb", -57, 28, 5, 0, 0]];
+  function buildPlates(THREE, site, planet, group, mine) {
+    var save = { wins: 0, best: 0 };
+    try {
+      var v = JSON.parse(root.localStorage.getItem(PLATES.key)) || {};
+      if (v.wins > 0 && Number.isFinite(v.wins)) save.wins = Math.floor(v.wins);
+      if (v.best > 0 && Number.isFinite(v.best)) save.best = v.best;
+    } catch (_) {}
+    var hoop = new THREE.TorusGeometry(PLATES.r, 0.09, 6, 32), shaft = new THREE.CylinderGeometry(PLATES.r, PLATES.r, 5, 24, 1, true);
+    var lit = new THREE.MeshBasicMaterial({ color: "#ffe08a", fog: false });
+    var dim = new THREE.MeshBasicMaterial({ color: "#7fd8ff", transparent: true, opacity: 0.4, depthWrite: false, fog: false });
+    var glow = new THREE.MeshBasicMaterial({ color: "#ffe08a", transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    var game = { hoops: [], ways: [], lit: lit, dim: dim, next: -1, step: 0, time: 0, rest: 0, idle: 0, wins: save.wins, best: save.best,
+      prize: function () { buildSchoolYard(THREE, site, planet, group, mine, PLATE_PRIZE, "sector-school-lanterns"); } };
+    PLATES.at.forEach(function (p) {
+      var stand = new THREE.Group(), ring = new THREE.Mesh(hoop, dim), light = new THREE.Mesh(shaft, glow);
+      stand.name = "sector-school-plate";
+      yardMatrix(THREE, site, planet, [null, p[0], p[1], 0, 0, 0.35]).decompose(stand.position, stand.quaternion, stand.scale);
+      ring.rotation.x = Math.PI / 2;
+      light.position.y = 2.5;
+      ring.userData.own = light.userData.own = true;
+      stand.add(ring, light);
+      stand.visible = false;
+      group.add(stand);
+      game.hoops.push(stand);
+      game.ways.push(new THREE.Vector3(stand.position.x - planet.x, stand.position.y - planet.y, stand.position.z - planet.z).normalize());
+    });
+    site.plates = game;
+    if (game.wins) game.prize();
+  }
+  // next: the button that shines, -1 when none does; shown: the three circles are on the ground.
+  function setPlates(game, next, shown) {
+    game.next = next;
+    game.hoops.forEach(function (h, i) {
+      h.visible = shown;
+      h.children[0].material = i === next ? game.lit : game.dim;
+      h.children[1].visible = i === next;
+    });
+  }
+  function startPlates(game) {
+    game.step = game.time = game.rest = game.idle = 0;
+    setPlates(game, 0, true);
+  }
+  function updatePlates(site, planet, dt) {
+    var game = site.plates, feet = site.feet;
+    if (!game) return;
+    if (game.next < 0) {
+      game.rest -= dt;
+      if (game.rest <= 0) startPlates(game);
+      return;
+    }
+    if (game.step) {
+      game.time += dt;
+      game.idle += dt;
+      // Walked away in the middle of a game: it is set out again.
+      if (game.idle > PLATES.idle) { startPlates(game); return; }
+    }
+    if (feet.high > 0.3 || Math.acos(Math.min(1, feet.n.dot(game.ways[game.next]))) * planet.r > PLATES.r) return;
+    var en = root.BCMDialogue && root.BCMDialogue.language === "en";
+    game.step += 1;
+    game.idle = 0;
+    if (game.step < PLATES.steps) {
+      setPlates(game, (game.next + (Math.random() < 0.5 ? 1 : 2)) % PLATES.at.length, true);
+      say((en ? "LIGHT " : "ОГОНЁК ") + game.step + "/" + PLATES.steps);
+      return;
+    }
+    setPlates(game, -1, true);
+    game.rest = PLATES.rest;
+    var time = Math.round(game.time * 10) / 10, record = !game.best || time < game.best;
+    if (record) game.best = time;
+    game.wins += 1;
+    try { root.localStorage.setItem(PLATES.key, JSON.stringify({ wins: game.wins, best: game.best })); } catch (_) {}
+    say(en ? "ALL LIGHTS CAUGHT · " + time + " s" + (record ? " · BEST" : " · BEST " + game.best + " s")
+      : "ВСЕ ОГОНЬКИ ПОЙМАНЫ · " + time + " с" + (record ? " · ЛУЧШИЙ" : " · ЛУЧШИЙ " + game.best + " с"));
+    if (game.wins > 1) return;
+    game.prize();
+    if (root.BCMDialogue && root.BCMDialogue.transit) {
+      root.BCMDialogue.transit(en ? "CHILDREN OF SIRIUS" : "ДЕТИ СИРИУСА", en ? "You are quick! We hung lanterns over the playground for you." : "Вот это скорость! Мы повесили для тебя фонари над площадкой.");
+    }
+  }
   // Level on the pad: the nose, which came in pointing at the ground, rises to the horizon.
   function levelPose(THREE, site, q) {
     var up = new THREE.Vector3(site.nx, site.ny, site.nz);
@@ -1575,8 +1659,9 @@
     var arc = WALK.out / planet.r, up = n.clone().multiplyScalar(Math.cos(arc)).addScaledVector(face, Math.sin(arc));
     site.feet = { n: up, face: flatten(face, up), pitch: 0, high: 0, fall: 0, v: new THREE.Vector3(), ground: groundAt(site, planet, up) };
     site.beam.visible = true;
+    if (site.plates) startPlates(site.plates);
     var en = root.BCMDialogue && root.BCMDialogue.language === "en";
-    say(en ? "ON FOOT · THE COLUMN OF LIGHT SHOWS THE SHIP" : "ПЕШКОМ · СТОЛБ СВЕТА ПОКАЗЫВАЕТ КОРАБЛЬ");
+    say(en ? "ON FOOT · STEP INTO THE SHINING CIRCLE · THE TALL LIGHT IS THE SHIP" : "ПЕШКОМ · ВСТАНЬ В СВЕТЛЫЙ КРУГ · ВЫСОКИЙ СТОЛБ — КОРАБЛЬ");
     return true;
   }
   function canBoard() {
@@ -1626,6 +1711,7 @@
     feet.high = Math.max(0, feet.high + feet.fall * dt);
     feet.fall = feet.high > 0 ? feet.fall - WALK.gravity * dt : 0;
     feet.ground += (groundAt(site, planet, feet.n) - feet.ground) * (1 - Math.exp(-14 * dt));
+    updatePlates(site, planet, dt);
   }
   // The same as flatten, with the length kept.
   function keepLevel(v, n) { v.addScaledVector(n, -v.dot(n)); }
@@ -1641,6 +1727,8 @@
   }
   function updateSite(site, ship, dt) {
     stepLegs(site, dt);
+    // The circles lie on the ground only while somebody walks there.
+    if (site.plates && !site.feet && site.plates.hoops[0].visible) setPlates(site.plates, -1, false);
     if (!site.landed) return;
     // Flown up, or straight ahead along the ground: the planet curves away below, the height over the pad does not grow.
     var off = siteOffset(site, ship.position);
@@ -2089,6 +2177,7 @@
       return { kind: live.info.kind, rocks: live.rocks.length, placed: live.rocks.filter(function (r) { return r.obj; }).length, pirates: alive.length,
         frames: live.frames || 0, attack: piratesAttack(shipInfo(), alive.length), nearest: near === Infinity ? null : Math.round(near),
         landed: !!(live.site && live.site.landed),
+        plates: live.site && live.site.plates ? { next: live.site.plates.next, step: live.site.plates.step, total: PLATES.steps, wins: live.site.plates.wins, best: live.site.plates.best } : null,
         rings: live.site && live.site.game ? { next: live.site.game.next, total: RINGS.length, laps: live.site.game.laps, best: live.site.game.best } : null,
         near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,
         pirateProjectiles:(live.pirateShots||[]).length,
