@@ -975,7 +975,7 @@
     var mine = live;
     // The planet itself is drawn by sector-look.js; here it is solid (BUG-085).
     if (info.planet) mine.rocks.push({ kind: "planet", name: info.planet.name, x: info.planet.x, y: info.planet.y, z: info.planet.z, r: info.planet.r, obj: null, spin: 0 });
-    if (site) { mine.site = site; buildSite(THREE, site, group); buildSchoolYard(THREE, site, info.planet, group, mine, SCHOOL_YARD, "sector-school-yard"); buildRings(THREE, site, info.planet, group, mine); buildPlates(THREE, site, info.planet, group, mine); }
+    if (site) { mine.site = site; buildSite(THREE, site, group); buildSchoolYard(THREE, site, info.planet, group, mine, SCHOOL_YARD, "sector-school-yard"); buildRings(THREE, site, info.planet, group, mine); buildPlates(THREE, site, info.planet, group, mine); buildHall(THREE, site, info.planet, group, mine); }
     plan.rocks.forEach(function (r) {
       var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin, size: r.size, tint: r.tint,
         breakable: !r.boulder && r.size <= SMALL_ROCK, hits: 0 };
@@ -1662,6 +1662,290 @@
       root.BCMDialogue.transit(en ? "CHILDREN OF SIRIUS" : "ДЕТИ СИРИУСА", en ? "You are quick! We hung lanterns over the playground for you." : "Вот это скорость! Мы повесили для тебя фонари над площадкой.");
     }
   }
+  /* TALE-008, the first lesson in the School of magicians. The owner's tale: a guide makes wardrobes and keys appear, then
+     the room dissolves. An arch behind the pedestal leads into the room, which stands out of sight on the same round
+     ground, so the pilot walks there as in the yard. Every wardrobe carries a sign. The light in the middle turns into a
+     key with one of these signs, and the signs on the wardrobes go out: the pilot has to remember where it was. A wrong
+     wardrobe takes the key back and shows the signs again. Only walking is needed.
+     at: the arch and the room, bearing and metres from the pad; the rest is measured from the middle of the room. */
+  var HALL = { door: [0, 40], at: [180, 140], wall: 10.5, reach: 7.7, start: 3.4, exit: 6.3, stand: 6.7, box: 8.8, near: 1.4, grab: 1.1, need: 4, melt: 2.6,
+    boxes: [-125, -75, -25, 25, 75, 125], colors: ["#ff7a6b", "#ffd45e", "#7be08a", "#6fc8ff", "#c79bff", "#ffffff"], key: "bcm_sirius_lesson_v1" };
+  var HALL_PRIZE = [[T3 + "orb_blue.glb", -8, 41, 2, 0, 2.2], [T3 + "orb_blue.glb", 8, 41, 2, 0, 2.2]];
+  // A direction from the middle of the planet: bearing a in degrees and d metres from the middle of the room.
+  function hallWay(THREE, hall, planet, a, d) {
+    var arc = d / planet.r, b = a * Math.PI / 180;
+    return new THREE.Vector3(Math.sin(b) * Math.sin(arc), Math.cos(arc), -Math.cos(b) * Math.sin(arc)).applyQuaternion(hall.q);
+  }
+  // Circle, triangle, square, star, cross, ring: told apart by shape, not only by colour.
+  function signShape(THREE, i) {
+    if (i === 0) return new THREE.CircleGeometry(0.42, 24);
+    if (i === 1) return new THREE.CircleGeometry(0.5, 3, Math.PI / 2);
+    if (i === 2) return new THREE.PlaneGeometry(0.72, 0.72);
+    if (i === 5) return new THREE.RingGeometry(0.26, 0.45, 24);
+    var shape = new THREE.Shape(), points = [], n;
+    if (i === 3) for (n = 0; n < 10; n += 1) points.push([Math.sin(n * Math.PI / 5) * (n % 2 ? 0.22 : 0.52), Math.cos(n * Math.PI / 5) * (n % 2 ? 0.22 : 0.52)]);
+    else points = [[-0.15, 0.48], [0.15, 0.48], [0.15, 0.15], [0.48, 0.15], [0.48, -0.15], [0.15, -0.15], [0.15, -0.48], [-0.15, -0.48], [-0.15, -0.15], [-0.48, -0.15], [-0.48, 0.15], [-0.15, 0.15]];
+    points.forEach(function (p, k) { if (k) shape.lineTo(p[0], p[1]); else shape.moveTo(p[0], p[1]); });
+    return new THREE.ShapeGeometry(shape);
+  }
+  // One colour for each triangle: a tiled floor and a painted wall in one mesh without a texture.
+  function paintFaces(THREE, geometry, colorAt) {
+    var g = geometry.toNonIndexed(), p = g.attributes.position, colors = [], c = new THREE.Color(), m = new THREE.Vector3(), v = new THREE.Vector3();
+    geometry.dispose();
+    for (var i = 0; i < p.count; i += 3) {
+      m.set(0, 0, 0);
+      for (var j = 0; j < 3; j += 1) m.add(v.fromBufferAttribute(p, i + j));
+      colorAt(c, m.multiplyScalar(1 / 3), i / 3);
+      for (j = 0; j < 3; j += 1) colors.push(c.r, c.g, c.b);
+    }
+    g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    return g;
+  }
+  function buildHall(THREE, site, planet, group, mine) {
+    var done = 0;
+    try { var v = JSON.parse(root.localStorage.getItem(HALL.key)) || {}; if (v.done > 0 && Number.isFinite(v.done)) done = Math.floor(v.done); } catch (_) {}
+    function own(mesh) { mesh.userData.own = true; return mesh; }
+    var q = new THREE.Quaternion(), skip = new THREE.Vector3(), one = new THREE.Vector3();
+    yardMatrix(THREE, site, planet, [null, HALL.at[0], HALL.at[1], 0, 0, 0]).decompose(skip, q, one);
+    // The arch in the yard.
+    var arch = new THREE.Group(), violet = new THREE.MeshBasicMaterial({ color: "#d9b8ff", fog: false });
+    arch.name = "sector-school-door";
+    yardMatrix(THREE, site, planet, [null, HALL.door[0], HALL.door[1], 0, 0, 0.15]).decompose(arch.position, arch.quaternion, arch.scale);
+    var frame = own(new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.16, 8, 36), violet));
+    frame.position.y = 2;
+    var veil = own(new THREE.Mesh(new THREE.CircleGeometry(2.05, 32), new THREE.MeshBasicMaterial({ color: "#a06bff", transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, fog: false })));
+    veil.position.y = 2;
+    // Tall enough to be seen from the ship over the pedestal.
+    var light = own(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 14, 12, 1, true), new THREE.MeshBasicMaterial({ color: "#d9b8ff", transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false })));
+    light.position.y = 11;
+    arch.add(frame, veil, light);
+    group.add(arch);
+    var up = new THREE.Vector3(0, 1, 0);
+    // The room. Its group turns about the middle of the planet, so the same walls can stand round the arch when they melt.
+    var room = new THREE.Group(), inside = new THREE.Group(), R = planet.r;
+    room.name = "sector-school-hall";
+    room.position.set(planet.x, planet.y, planet.z);
+    room.quaternion.copy(q);
+    room.visible = false;
+    var low = new THREE.Color("#6a4bb8"), high = new THREE.Color("#1b1746");
+    var walls = own(new THREE.Mesh(paintFaces(THREE, new THREE.SphereGeometry(HALL.wall, 30, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), function (c, m, i) {
+      c.copy(low).lerp(high, Math.max(0, Math.min(1, m.y / HALL.wall))).multiplyScalar(i % 4 < 2 ? 1 : 0.9);
+    }), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })));
+    walls.name = "sector-school-hall-walls";
+    walls.position.y = R;
+    var floor = own(new THREE.Mesh(paintFaces(THREE, new THREE.SphereGeometry(R + 0.04, 24, 7, 0, Math.PI * 2, 0, HALL.wall / R), function (c, m) {
+      var ring = Math.floor(Math.hypot(m.x, m.z) / HALL.wall * 7), part = Math.floor((Math.atan2(m.x, m.z) / Math.PI + 1) * 12);
+      c.set((ring + part) % 2 ? "#8f7bd0" : "#6d5bb0");
+    }), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })));
+    room.add(walls, inside);
+    inside.add(floor);
+    // A stand on the round floor that faces the middle of the room.
+    function stand(a, d) {
+      var g = new THREE.Group(), b = a * Math.PI / 180, arc = d / R;
+      g.position.set(Math.sin(b) * Math.sin(arc) * R, Math.cos(arc) * R, -Math.cos(b) * Math.sin(arc) * R);
+      g.quaternion.setFromAxisAngle(up, -b).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -arc));
+      inside.add(g);
+      return g;
+    }
+    function solid(color) { return new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 0.35, roughness: 0.7, fog: false }); }
+    function box(parent, material, w, h, d, x, y, z) {
+      var m = own(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material));
+      m.position.set(x, y, z);
+      parent.add(m);
+      return m;
+    }
+    var wood = solid("#8a5a3c"), door = solid("#a9714a"), gold = solid("#e8c060");
+    var warm = new THREE.MeshBasicMaterial({ color: "#fff0b8", fog: false });
+    var hoop = new THREE.TorusGeometry(HALL.near - 0.2, 0.06, 6, 32), dim = new THREE.MeshBasicMaterial({ color: "#7fd8ff", transparent: true, opacity: 0.55, depthWrite: false, fog: false });
+    var signs = HALL.colors.map(function (color, i) { return { geometry: signShape(THREE, i), material: new THREE.MeshBasicMaterial({ color: color, side: THREE.DoubleSide, fog: false }) }; });
+    var hall = { q: q, n: up.clone().applyQuaternion(q), room: room, walls: walls, inside: inside, boxes: [], signs: signs, hold: -1, got: 0, order: [], melt: 0, armed: true, beat: 0, veil: veil, done: done,
+      doorQ: arch.quaternion.clone(), doorWay: up.clone().applyQuaternion(arch.quaternion),
+      prize: function () { buildSchoolYard(THREE, site, planet, group, mine, HALL_PRIZE, "sector-school-lamps"); } };
+    HALL.boxes.forEach(function (a) {
+      var g = stand(a, HALL.box);
+      g.name = "sector-school-wardrobe";
+      box(g, wood, 0.12, 2.7, 0.9, -1, 1.45, 0); box(g, wood, 0.12, 2.7, 0.9, 1, 1.45, 0);
+      box(g, wood, 2.4, 0.18, 1.1, 0, 2.88, 0); box(g, wood, 2.2, 0.2, 1, 0, 0.1, 0);
+      box(g, warm, 1.9, 2.6, 0.06, 0, 1.45, -0.4);
+      var leaves = [-1, 1].map(function (side) {
+        var hinge = new THREE.Group();
+        hinge.position.set(side * 0.95, 1.48, 0.42);
+        box(hinge, door, 0.93, 2.55, 0.08, -side * 0.475, 0, 0);
+        box(hinge, gold, 0.07, 0.4, 0.1, -side * 0.85, -0.45, 0.07);
+        g.add(hinge);
+        return hinge;
+      });
+      var sign = own(new THREE.Mesh(signs[0].geometry, signs[0].material));
+      sign.position.set(0, 1.95, 0.56);
+      g.add(sign);
+      var ring = own(new THREE.Mesh(hoop, dim));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, 0.1, HALL.box - HALL.stand);
+      g.add(ring);
+      hall.boxes.push({ sign: sign, ring: ring, leaves: leaves, kind: 0, open: false, swing: 0, way: hallWay(THREE, hall, planet, a, HALL.stand) });
+    });
+    var out = stand(180, HALL.exit), outRing = own(new THREE.Mesh(hoop, violet)), outVeil = own(new THREE.Mesh(new THREE.PlaneGeometry(2, 3), veil.material));
+    outRing.rotation.x = Math.PI / 2; outRing.position.y = 0.1;
+    outVeil.position.set(0, 1.5, -1.6);
+    out.add(outRing, outVeil);
+    hall.exitWay = hallWay(THREE, hall, planet, 180, HALL.exit);
+    // The key of the middle: a light until it is taken, then a key with its sign before the pilot.
+    hall.orb = own(new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), warm));
+    hall.orb.name = "sector-school-key-light";
+    hall.orb.position.y = R + 1.3;
+    inside.add(hall.orb);
+    hall.key = new THREE.Group();
+    hall.key.name = "sector-school-key";
+    hall.key.visible = false;
+    hall.keySign = own(new THREE.Mesh(signs[0].geometry, signs[0].material));
+    hall.keySign.scale.setScalar(0.4);
+    hall.keySign.position.y = 0.42;
+    hall.key.add(hall.keySign);
+    group.add(room, hall.key);
+    // Asked for at the first lesson, not by every ship that flies by.
+    hall.load = function () {
+      hall.load = null;
+      loadGlb(THREE, T3 + "key_gold_blue.glb").then(function (source) {
+        var model = source && live === mine && bakeAbandonedRelay(THREE, source);
+        if (!model) return;
+        fit(THREE, model, 0.5);
+        hall.key.add(model);
+      });
+    };
+    site.hall = hall;
+    if (done) hall.prize();
+  }
+  function shuffled(n) {
+    var a = [], i;
+    for (i = 0; i < n; i += 1) a.push(i);
+    for (i = n - 1; i > 0; i -= 1) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function dressSign(hall, mesh, kind) { mesh.geometry = hall.signs[kind].geometry; mesh.material = hall.signs[kind].material; }
+  // hold: the sign of the key in the pilot's hand, -1 while it is a light in the middle. The signs show only then.
+  function holdKey(hall, hold) {
+    hall.hold = hold;
+    hall.orb.visible = hold < 0;
+    hall.key.visible = hold >= 0;
+    if (hold >= 0) dressSign(hall, hall.keySign, hold);
+    hall.boxes.forEach(function (b) { b.sign.visible = hold < 0 && !b.open; b.ring.visible = !b.open; });
+  }
+  function guide(ru, en) {
+    var D = root.BCMDialogue, e = D && D.language === "en";
+    if (D && D.transit) D.transit(e ? "GUIDE" : "ПРОВОДНИК", e ? en : ru);
+  }
+  function putFeet(site, planet, way, look) {
+    var feet = site.feet;
+    feet.n.copy(way);
+    feet.face.copy(look).sub(way);
+    flatten(feet.face, feet.n);
+    feet.v.set(0, 0, 0);
+    feet.high = feet.fall = feet.pitch = 0;
+    feet.ground = groundAt(site, planet, feet.n);
+  }
+  function enterHall(site, planet) {
+    var THREE = live.runtime.THREE, hall = site.hall, en = root.BCMDialogue && root.BCMDialogue.language === "en";
+    shuffled(hall.boxes.length).forEach(function (kind, i) {
+      var b = hall.boxes[i];
+      b.kind = kind; b.open = false; b.swing = 0;
+      dressSign(hall, b.sign, kind);
+    });
+    hall.order = shuffled(hall.boxes.length);
+    if (hall.load) hall.load();
+    hall.got = hall.melt = 0;
+    hall.room.quaternion.copy(hall.q);
+    hall.room.visible = hall.inside.visible = true;
+    hall.walls.material.transparent = false;
+    hall.walls.material.opacity = 1;
+    hall.walls.material.needsUpdate = true;
+    holdKey(hall, -1);
+    site.feet.hall = true;
+    if (site.plates) setPlates(site.plates, -1, false);
+    putFeet(site, planet, hallWay(THREE, hall, planet, 180, HALL.start), hall.n);
+    say(en ? "SCHOOL OF MAGICIANS · REMEMBER THE SIGNS, THEN TAKE THE LIGHT" : "ШКОЛА МАГОВ · ЗАПОМНИ ЗНАКИ И ВОЗЬМИ СВЕТ В СЕРЕДИНЕ");
+    guide("Первый урок. У каждого шкафа свой знак, запомни их. Возьмёшь свет, он станет ключом, а знаки погаснут. Отнеси ключ к его шкафу. Светлый круг за спиной ведёт обратно во двор.",
+      "The first lesson. Every wardrobe has its own sign: remember them. Take the light, it turns into a key and the signs go out. Bring the key to its wardrobe. The bright circle behind you leads back to the yard.");
+  }
+  // Back in the yard, in the arch, with the eyes on the ship. melted: the walls stand round the pilot and dissolve.
+  function leaveHall(site, planet, melted) {
+    var hall = site.hall, pad = live.runtime.THREE.Vector3;
+    site.feet.hall = false;
+    hall.armed = false;
+    hall.orb.visible = hall.key.visible = false;
+    hall.hold = -1;
+    hall.inside.visible = false;
+    hall.room.visible = !!melted;
+    if (melted) {
+      hall.melt = HALL.melt;
+      hall.room.quaternion.copy(hall.doorQ);
+      hall.walls.material.transparent = true;
+      hall.walls.material.needsUpdate = true;
+    }
+    putFeet(site, planet, hall.doorWay, new pad(site.nx, site.ny, site.nz));
+    if (site.plates) startPlates(site.plates);
+  }
+  function updateHall(site, planet) {
+    var hall = site.hall, feet = site.feet, en = root.BCMDialogue && root.BCMDialogue.language === "en";
+    if (!hall) return;
+    function within(way, metres) { return Math.acos(Math.min(1, feet.n.dot(way))) * planet.r <= metres; }
+    if (!feet.hall) {
+      // The pilot who comes out of the arch stands in it: it works again after a few steps.
+      if (!hall.armed) { hall.armed = !within(hall.doorWay, 3); return; }
+      if (within(hall.doorWay, HALL.near)) enterHall(site, planet);
+      return;
+    }
+    if (within(hall.exitWay, HALL.near)) {
+      leaveHall(site, planet, false);
+      say(en ? "SCHOOL YARD · THE TALL LIGHT IS THE SHIP" : "ДВОР ШКОЛЫ · ВЫСОКИЙ СТОЛБ — КОРАБЛЬ");
+      return;
+    }
+    if (hall.hold < 0) {
+      if (!within(hall.n, HALL.grab)) return;
+      holdKey(hall, hall.order[hall.got]);
+      say((en ? "KEY " : "КЛЮЧ ") + (hall.got + 1) + "/" + HALL.need + (en ? " · WHERE WAS THIS SIGN?" : " · ГДЕ БЫЛ ЭТОТ ЗНАК?"));
+      return;
+    }
+    var box = hall.boxes.find(function (b) { return !b.open && within(b.way, HALL.near); });
+    if (!box) return;
+    if (box.kind !== hall.hold) {
+      holdKey(hall, -1);
+      say(en ? "NOT THIS ONE · LOOK AT THE SIGNS AGAIN" : "НЕ ТОТ ШКАФ · ПОСМОТРИ НА ЗНАКИ ЕЩЁ РАЗ");
+      return;
+    }
+    box.open = true;
+    hall.got += 1;
+    if (hall.got < HALL.need) {
+      holdKey(hall, -1);
+      say((en ? "OPEN " : "ОТКРЫТО ") + hall.got + "/" + HALL.need + (en ? " · TAKE THE NEXT KEY" : " · ВОЗЬМИ СЛЕДУЮЩИЙ КЛЮЧ"));
+      return;
+    }
+    hall.done += 1;
+    try { root.localStorage.setItem(HALL.key, JSON.stringify({ done: hall.done })); } catch (_) {}
+    leaveHall(site, planet, true);
+    say(en ? "LESSON LEARNED · THE ROOM DISSOLVES" : "УРОК ПРОЙДЕН · КОМНАТА РАСТВОРЯЕТСЯ");
+    guide("Все ключи нашли свои шкафы. Комната больше не нужна: смотри, стены тают.", "Every key has found its wardrobe. The room is not needed any more: look, the walls melt away.");
+    if (hall.done === 1) hall.prize();
+  }
+  // The picture only: the light in the middle, the wardrobe doors, the walls that melt.
+  function stepHall(site, dt) {
+    var hall = site.hall;
+    if (!hall) return;
+    hall.beat += dt;
+    hall.veil.material.opacity = 0.45 + 0.12 * Math.sin(hall.beat * 2);
+    if (hall.melt > 0) {
+      hall.melt = site.feet ? Math.max(0, hall.melt - dt) : 0;
+      hall.walls.material.opacity = hall.melt / HALL.melt;
+      hall.room.visible = hall.melt > 0;
+      return;
+    }
+    if (!site.feet || !site.feet.hall) { hall.room.visible = hall.key.visible = false; return; }
+    hall.orb.scale.setScalar(1 + 0.15 * Math.sin(hall.beat * 4));
+    hall.boxes.forEach(function (b) {
+      b.swing += ((b.open ? 1 : 0) - b.swing) * (1 - Math.exp(-5 * dt));
+      b.leaves[0].rotation.y = -1.9 * b.swing;
+      b.leaves[1].rotation.y = 1.9 * b.swing;
+    });
+  }
   // Level on the pad: the nose, which came in pointing at the ground, rises to the horizon.
   function levelPose(THREE, site, q) {
     var up = new THREE.Vector3(site.nx, site.ny, site.nz);
@@ -1707,7 +1991,7 @@
   /* BUG-108: every ship used to stop with its eye 3 m over the pad, and the belly of a big one, 4-27 m under the eye,
      sank into the ground. The eye now stops as high as this hull needs. A hull that reaches over the walking pilot
      leaves room for his head. Measured again when another hull is flown or the model has only now arrived. */
-  var CLEAR = { low: 0.6, walk: 2.2 };
+  var HULL_GAP = { low: 0.6, walk: 2.2 };
   function measureStand(THREE, site, ship) {
     var visual = ship.visual;
     if (!visual) { site.hull = null; site.stand = SITE.stand; return; }
@@ -1734,7 +2018,7 @@
       for (var i = 0; i < o.at.count; i += 1) low = Math.min(low, v.set(o.at.getX(i), o.at.getY(i), o.at.getZ(i)).multiplyScalar(unit).applyMatrix4(o.m).y);
     });
     var wide = Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) > WALK.ship;
-    site.stand = Number.isFinite(low) ? Math.max(SITE.stand, GEAR.pad + (wide ? CLEAR.walk : CLEAR.low) - low) : SITE.stand;
+    site.stand = Number.isFinite(low) ? Math.max(SITE.stand, GEAR.pad + (wide ? HULL_GAP.walk : HULL_GAP.low) - low) : SITE.stand;
     if (site.landed) liftHull(site, ship);
   }
   // Touched lower than the hull stands (from the side, or before its model came): it is pushed up on its legs.
@@ -1872,8 +2156,9 @@
     site.beam.visible = true;
     placeBeam(THREE, site, ship);
     if (site.plates) startPlates(site.plates);
+    if (site.hall) site.hall.armed = true;
     var en = root.BCMDialogue && root.BCMDialogue.language === "en";
-    say(en ? "ON FOOT · STEP INTO THE SHINING CIRCLE · THE TALL LIGHT IS THE SHIP" : "ПЕШКОМ · ВСТАНЬ В СВЕТЛЫЙ КРУГ · ВЫСОКИЙ СТОЛБ — КОРАБЛЬ");
+    say(en ? "ON FOOT · SHINING CIRCLE: A GAME · VIOLET ARCH: THE SCHOOL · TALL LIGHT: THE SHIP" : "ПЕШКОМ · СВЕТЛЫЙ КРУГ — ИГРА · ЛИЛОВАЯ АРКА — ШКОЛА · ВЫСОКИЙ СТОЛБ — КОРАБЛЬ");
     return true;
   }
   function canBoard() {
@@ -1934,8 +2219,8 @@
       if (r.kind === "school") pushOut(THREE, feet, new THREE.Vector3(r.x - planet.x, r.y - planet.y, r.z - planet.z).normalize(), r.r * 0.8 + 0.6, planet);
     });
     var stand = meetBodies(THREE, feet, planet);
-    // The school grounds end here; the light must stay in sight.
-    var pad = new THREE.Vector3(site.nx, site.ny, site.nz), c = Math.min(1, feet.n.dot(pad)), edge = WALK.reach / planet.r;
+    // The school grounds end here; the light must stay in sight. In the school the walls end the way.
+    var pad = feet.hall ? site.hall.n.clone() : new THREE.Vector3(site.nx, site.ny, site.nz), c = Math.min(1, feet.n.dot(pad)), edge = (feet.hall ? HALL.reach : WALK.reach) / planet.r;
     if (Math.acos(c) > edge) {
       var out = feet.n.clone().addScaledVector(pad, -c).normalize();
       feet.n.copy(pad).multiplyScalar(Math.cos(edge)).addScaledVector(out, Math.sin(edge));
@@ -1948,7 +2233,8 @@
     feet.high = Math.max(stand, feet.high + feet.fall * dt);
     feet.fall = feet.high > stand ? feet.fall - WALK.gravity * dt : 0;
     feet.ground += (groundAt(site, planet, feet.n) - feet.ground) * (1 - Math.exp(-14 * dt));
-    updatePlates(site, planet, dt);
+    if (!feet.hall) updatePlates(site, planet, dt);
+    updateHall(site, planet);
   }
   // The same as flatten, with the length kept.
   function keepLevel(v, n) { v.addScaledVector(n, -v.dot(n)); }
@@ -1960,10 +2246,17 @@
     camera.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, feet.n, feet.face.clone().negate()))
       .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), feet.pitch));
     camera.position.set(planet.x, planet.y, planet.z).addScaledVector(feet.n, feet.ground + feet.high + WALK.eye);
+    var hall = live.site.hall;
+    if (hall && hall.key.visible) {
+      // In the pilot's right hand, in every picture shape.
+      hall.key.quaternion.copy(camera.quaternion);
+      hall.key.position.set(0.28, -0.3, -1.3).applyQuaternion(camera.quaternion).add(camera.position);
+    }
     return true;
   }
   function updateSite(site, ship, dt) {
     stepLegs(site, dt);
+    stepHall(site, dt);
     stepGear(live.runtime.THREE, site, ship, dt);
     // The circles lie on the ground only while somebody walks there.
     if (site.plates && !site.feet && site.plates.hoops[0].visible) setPlates(site.plates, -1, false);
@@ -2435,6 +2728,8 @@
         landed: !!(live.site && live.site.landed),
         stand: live.site ? standOf(live.site) : null,
         plates: live.site && live.site.plates ? { next: live.site.plates.next, step: live.site.plates.step, total: PLATES.steps, wins: live.site.plates.wins, best: live.site.plates.best } : null,
+        lesson: live.site && live.site.hall ? { inside: !!(live.site.feet && live.site.feet.hall), hold: live.site.hall.hold, got: live.site.hall.got, need: HALL.need, done: live.site.hall.done,
+          signs: live.site.hall.boxes.map(function (b) { return { kind: b.kind, open: b.open, shown: b.sign.visible }; }), melt: live.site.hall.melt } : null,
         rings: live.site && live.site.game ? { next: live.site.game.next, total: RINGS.length, laps: live.site.game.laps, best: live.site.game.best } : null,
         near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,
         pirateProjectiles:(live.pirateShots||[]).length,

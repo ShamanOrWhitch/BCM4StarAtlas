@@ -397,7 +397,47 @@ try {
       return !window.BCMSectorSpace.onFoot() && rt.camera.position.distanceTo(rt.ship.position) < 1;
     });
   }
+  // TALE-008: out again, round the pedestal, through the arch into the room of the first lesson, and the light taken.
+  if (report.walk.back) {
+    report.lesson = await page.evaluate(async () => {
+      const S = window.BCMSectorSpace, T = window.THREE, rt = window.BCMiniSimAPI.getRuntime(), cam = rt.camera, scene = rt.scene;
+      const frames = async (n) => { while (n--) await new Promise((r) => requestAnimationFrame(r)); };
+      for (let i = 0; i < 60 && !S.footReady(); i += 1) await frames(1);
+      document.querySelector("[data-ship-foot]")?.click();
+      await frames(4);
+      if (!S.onFoot()) return { out: false };
+      const planet = scene.getObjectByName("sector-planet-sirius").getWorldPosition(new T.Vector3()), at = new T.Vector3();
+      const place = (name, x, y, z) => { const o = scene.getObjectByName(name); o.updateWorldMatrix(true, false); return o.localToWorld(new T.Vector3(x, y, z)); };
+      window.__qaWalk = (target, done) => {
+        for (let i = 0; i < 60 * 30 && !done(); i += 1) {
+          at.copy(target).sub(cam.position).projectOnPlane(cam.position.clone().sub(planet).normalize());
+          if (at.length() < 0.2) break;
+          at.normalize();
+          const side = at.dot(new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion)), ahead = at.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
+          S.walk(1 / 60, { ahead: ahead < 0.7 ? 0 : 1, side: 0, jump: false }, ahead < 0 ? 4 : -5 * side, 0); S.footView(cam);
+        }
+        return done();
+      };
+      const beside = place("sector-school-door", 5, 0, 1);
+      window.__qaWalk(beside, () => cam.position.distanceTo(beside) < 3);
+      window.__qaWalk(place("sector-school-door", 0, 0, 0), () => S.current().lesson.inside);
+      await frames(6);
+      return { out: true, ...S.current().lesson };
+    });
+    await page.screenshot({ path: resolve(out, "08-sirius-lesson.png") });
+    if (report.lesson.inside) {
+      report.lesson.key = await page.evaluate(async () => {
+        const S = window.BCMSectorSpace, scene = window.BCMiniSimAPI.getRuntime().scene, room = scene.getObjectByName("sector-school-hall");
+        room.updateWorldMatrix(true, false);
+        window.__qaWalk(room.localToWorld(new window.THREE.Vector3(0, 74, 0)), () => S.current().lesson.hold >= 0);
+        for (let n = 0; n < 30; n += 1) await new Promise((r) => requestAnimationFrame(r));
+        return S.current().lesson;
+      });
+      await page.screenshot({ path: resolve(out, "09-sirius-lesson-key.png") });
+    }
+  }
   report.checks = {
+    siriusLesson: report.lesson?.inside === true && report.lesson.signs.every((b) => b.shown) && report.lesson.key?.hold >= 0 && report.lesson.key.signs.every((b) => !b.shown),
     siriusPlatesShine: report.walk.plates?.next >= 0,
     siriusWalk: report.walk.out === true && report.walk.eyeFromShip > 5 && report.walk.shipMoved < 0.01 && report.walk.facesShip > 0.8 && report.walk.back === true,
     cornerButtonsApart: Object.values(report.corner).every((c) => c.over.length === 0 && c.seen.includes("[data-tactical-toggle]") && c.seen.includes(".bcm-warp-launch")),

@@ -46,8 +46,14 @@ test("open space lays out its rocks the same each visit, clear of the arrival po
     let found = null;
     for (let x = -50; x <= 50 && !found; x += 1) for (let y = -50; y <= 50 && !found; y += 3) { const s = K.at(x, y); if (s.kind === kind) found = s; }
     assert.ok(found, "no sector of kind " + kind);
-    assert.ok(S.layout(found).rocks.length > 0 || found.features.giant, kind + " lays out nothing");
+    const rocks = S.layout(found).rocks;
+    assert.ok(rocks.length > 0 || found.features.giant, kind + " lays out nothing");
+    // BUG-109: a second constant of the same name put every rock of every sector into one heap.
+    const places = new Set(rocks.map((r) => [r.x, r.y, r.z].map(Math.round).join()));
+    assert.ok(places.size > rocks.length * 0.9, kind + ": " + rocks.length + " rocks stand in " + places.size + " places");
   }
+  const names = [...read("mini-sim/assets/js/sector-space.js").matchAll(/^  (?:var|function) (\w+)/gm)].map((m) => m[1]);
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], "two things of the module share a name");
 });
 
 test("pirates (IDEA-040) attack only an armed ship weaker than them; a rescue ship they leave alone", () => {

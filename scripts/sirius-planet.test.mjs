@@ -173,8 +173,11 @@ test("on foot: the ship and the crystal towers are solid, the grounds have an en
   const towers = S.tacticalSnapshot().objects.filter((o) => o.kind === "school").map((o) => new T.Vector3(o.x, o.y, o.z).sub(planet).normalize());
   assert.equal(towers.length, 4);
   const shipWay = s.position.clone().sub(planet).normalize(), arc = (a, b) => Math.acos(Math.min(1, a.dot(b))) * 74;
+  // Turned aside first: straight ahead stands the arch of the school.
+  go(1, {}, 0.8);
   let far = 0;
-  for (let k = 0; k < 12; k += 1) for (const p of go(8, { ahead: 1 }, k % 3 ? 0.22 : 0)) {
+  for (let k = 0; k < 12; k += 1) for (const p of go(8, { ahead: 1 }, k % 3 ? 0.26 : 0)) {
+    assert.equal(S.current().lesson.inside, false, "this walk leads into the school: choose another one");
     const d = p.clone().sub(planet).normalize();
     assert.ok([d.x, d.y, d.z].every(Number.isFinite));
     assert.ok(arc(d, shipWay) > 5.9, "through the ship");
@@ -691,4 +694,84 @@ test("a ship that touches low is pushed up on its legs without a jump, also when
     assert.equal(S.current().landed, true);
     assert.equal(S.footReady(), true);
   }
+});
+
+// TALE-008: the owner's tale has a guide, wardrobes, keys and a room that dissolves.
+test("on foot: the first lesson in the school is entered by the arch, won by memory, and the room melts into the yard", async () => {
+  const saved = {}, w = page(saved); withModels(w);
+  const { S, s, site, planet, cam, go } = landed(w), T = w.THREE, scene = w.runtime.scene;
+  await schoolYard(w);
+  const arch = scene.getObjectByName("sector-school-door"), room = scene.getObjectByName("sector-school-hall"), walls = scene.getObjectByName("sector-school-hall-walls");
+  const key = scene.getObjectByName("sector-school-key"), boxes = []; room.traverse((n) => { if (n.name === "sector-school-wardrobe") boxes.push(n); });
+  assert.equal(boxes.length, 6); assert.equal(room.visible, false, "the room is drawn for a ship in flight");
+  S.stepOut(); S.footView(cam);
+  const lesson = () => S.current().lesson, at = new T.Vector3();
+  // Turns to a point and walks there until done() or the time is over.
+  const walkTo = (target, done, seconds = 40) => {
+    for (let i = 0; i < 60 * seconds; i += 1) {
+      if (done()) return true;
+      at.copy(target).sub(cam.position).projectOnPlane(cam.position.clone().sub(planet).normalize());
+      if (at.length() < 0.2) return done();
+      at.normalize();
+      const right = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), ahead = at.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
+      S.update(1 / 60, s.position.clone());
+      S.walk(1 / 60, { ahead: ahead < 0.7 ? 0 : 1, side: 0, jump: false }, ahead < 0 ? 4 : -5 * at.dot(right), 0); S.footView(cam);
+    }
+    return done();
+  };
+  const place = (o, x = 0, y = 0, z = 0) => { scene.updateMatrixWorld(true); return o.localToWorld(new T.Vector3(x, y, z)); };
+  // Round the pedestal, which stands before the arch, and in.
+  const enter = () => { const side = place(arch, 5, 0, 1); return walkTo(side, () => cam.position.distanceTo(side) < 3) && walkTo(place(arch), () => lesson().inside); };
+  assert.ok(enter(), "the arch cannot be reached on foot");
+  assert.equal(room.visible, true); assert.equal(S.canBoard(), false);
+  assert.deepEqual([...lesson().signs.map((b) => b.kind)].sort(), [0, 1, 2, 3, 4, 5]); assert.ok(lesson().signs.every((b) => b.shown));
+  // The first look: a wall behind everything, wardrobes in the picture, upright, their doors towards the pilot.
+  const middle = place(room, 0, 74, 0);
+  cam.updateMatrixWorld(true); scene.updateMatrixWorld(true);
+  const seen = boxes.map((b) => b.localToWorld(new T.Vector3(0, 1.5, 0.5))).map((p) => p.project(cam)).filter((p) => p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1);
+  assert.ok(seen.length >= 2, "only " + seen.length + " wardrobes in the first picture");
+  for (const b of boxes) {
+    const foot = place(b), front = place(b, 0, 0, 1).sub(foot), up = place(b, 0, 1, 0).sub(foot);
+    assert.ok(front.dot(middle.clone().sub(foot).normalize()) > 0.95, "a wardrobe stands with its back to the room");
+    assert.ok(up.dot(foot.clone().sub(planet).normalize()) > 0.999); assert.ok(Math.abs(foot.distanceTo(planet) - 74) < 0.01);
+  }
+  for (let i = 0; i < 24; i += 1) for (const tilt of [0, 0.7]) {
+    const dir = new T.Vector3(Math.sin(i / 24 * 6.283), tilt, Math.cos(i / 24 * 6.283)).normalize().applyQuaternion(room.quaternion);
+    assert.ok(new T.Raycaster(cam.position.clone(), dir, 0, 30).intersectObject(walls).length, "a hole in the wall at " + i);
+  }
+  // The walls hold.
+  for (let k = 0; k < 6; k += 1) for (const p of go(3, { ahead: 1, side: 0.3 }, 0.8)) if (lesson().inside) assert.ok(p.distanceTo(middle) < 9, "through the wall: " + p.distanceTo(middle));
+  if (!lesson().inside) { go(1, { ahead: 1 }); assert.ok(enter()); }
+  const spot = (i) => place(boxes[i], 0, 0, 2.1), take = () => walkTo(middle, () => lesson().hold >= 0);
+  if (lesson().hold < 0) assert.ok(take(), "the light cannot be taken");
+  assert.equal(key.visible, true); assert.ok(lesson().signs.every((b) => !b.shown), "the signs stay: nothing to remember");
+  cam.updateMatrixWorld(true);
+  const hand = key.position.clone().project(cam);
+  assert.ok(Math.abs(hand.x) < 0.9 && Math.abs(hand.y) < 0.9 && hand.z < 1, "the key is outside the picture");
+  // The way to a wardrobe goes through the middle, never past another one.
+  const bring = (i) => { walkTo(middle, () => cam.position.distanceTo(middle) < 2.2, 10); return walkTo(spot(i), () => lesson().hold < 0, 12); };
+  // The walk along the walls may have opened a wardrobe by luck.
+  const had = lesson().got, wrong = lesson().signs.findIndex((b) => !b.open && b.kind !== lesson().hold);
+  assert.ok(bring(wrong)); assert.equal(lesson().got, had); assert.ok(lesson().signs.every((b) => b.shown !== b.open), "the signs do not come back after a mistake");
+  for (let n = had + 1; n <= 4; n += 1) {
+    assert.ok(take()); const hold = lesson().hold;
+    assert.ok(bring(lesson().signs.findIndex((b) => b.kind === hold)), "key " + n);
+    if (n < 4) { assert.equal(lesson().got, n); assert.equal(lesson().signs.filter((b) => b.open).length, n); }
+  }
+  // The room dissolves round the pilot, who stands in the arch and looks at the ship.
+  assert.equal(lesson().inside, false); assert.equal(lesson().done, 1); assert.match(w.status.textContent, /КОМНАТА РАСТВОРЯЕТСЯ/);
+  assert.deepEqual(JSON.parse(saved.bcm_sirius_lesson_v1), { done: 1 });
+  S.footView(cam); assert.equal(room.visible, true);
+  assert.ok(place(walls).distanceTo(cam.position) < 3, "the walls that melt are elsewhere");
+  assert.ok(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).dot(site.position.clone().sub(cam.position).normalize()) > 0.8, "the pilot does not look at the ship");
+  go(1); const half = walls.material.opacity; assert.ok(half > 0.3 && half < 0.9, "the walls do not fade: " + half);
+  go(3); assert.equal(room.visible, false); assert.equal(lesson().inside, false, "the arch takes the pilot in again at once");
+  // It is played again, left by the circle, and a pilot taken into the ship leaves no room behind.
+  go(1.5, { ahead: 1 });
+  assert.ok(enter(), "one lesson only"); assert.equal(lesson().got, 0); assert.equal(walls.material.opacity, 1);
+  assert.ok(walkTo(place(room, 0, 74 * Math.cos(6.3 / 74), 74 * Math.sin(6.3 / 74)), () => !lesson().inside), "no way out");
+  assert.equal(room.visible && lesson().melt <= 0, false);
+  go(1.5, { ahead: 1 }); assert.ok(enter());
+  S.board(true); S.update(1 / 60, s.position.clone()); assert.equal(room.visible, false);
+  w.enter({ x: -39, y: 34 }); assert.equal(S.current().lesson.done, 1);
 });
