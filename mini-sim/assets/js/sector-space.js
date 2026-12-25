@@ -1513,10 +1513,33 @@
     var back = ahead.clone().negate(), right = new THREE.Vector3().crossVectors(up, back);
     return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, back));
   }
+  /* IDEA-079: the legs take the weight. One push from the speed of the touch: the hull dips, rises a little too far and
+     comes to rest, the pilot's head follows a moment later. Only the picture moves, never ship.position. */
+  var LEGS = { hull: { stiffness: 60, damping: 5 }, head: { stiffness: 90, damping: 11 }, least: 2.5, most: 8 };
+  function pressLegs(site, speed) {
+    var S = root.BCMSpringCore;
+    if (!S) return;
+    try { if (root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches) return; } catch (e) {}
+    site.legs = { hull: S.push(S.create(LEGS.hull), -Math.max(LEGS.least, Math.min(LEGS.most, speed))), head: S.create(LEGS.head) };
+  }
+  function stepLegs(site, dt) {
+    var S = root.BCMSpringCore, legs = site.legs;
+    if (!legs || !S) return;
+    S.step(legs.hull, dt);
+    S.follow(legs.head, legs.hull, dt);
+    if (legs.hull.atRest && legs.head.atRest) site.legs = null;
+  }
+  // Metres along the pad's own up for the hull and for the eye, or null when nothing moves.
+  function landingDip() {
+    var site = live && live.site;
+    return site && site.legs ? { x: site.nx, y: site.ny, z: site.nz, hull: site.legs.hull.value, eye: site.legs.head.value } : null;
+  }
   function touchSite(THREE, site, ship) {
-    if (ship.velocity) ship.velocity.set(0, 0, 0);
+    var v = ship.velocity, speed = v ? -(v.x * site.nx + v.y * site.ny + v.z * site.nz) : 0;
+    if (v) v.set(0, 0, 0);
     if (site.landed) return;
     site.landed = true;
+    pressLegs(site, speed);
     site.beam.visible = false;
     if (site.game) setRings(site.game, 0);
     if (ship.quaternion) { site.pose = levelPose(THREE, site, ship.quaternion); site.turn = SITE.level; }
@@ -1528,6 +1551,7 @@
     }
   }
   function updateSite(site, ship, dt) {
+    stepLegs(site, dt);
     if (!site.landed) return;
     // Flown up, or straight ahead along the ground: the planet curves away below, the height over the pad does not grow.
     var off = siteOffset(site, ship.position);
@@ -1959,6 +1983,7 @@
     build: build,
     clear: clear,
     update: update,
+    landingDip: landingDip,
     current: function () {
       if (!live) return null;
       var alive = live.pirates.filter(function (p) { return p.hp > 0; });

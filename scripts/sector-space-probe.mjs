@@ -346,16 +346,22 @@ try {
     rt.ship.position.copy(pad.position).addScaledVector(up, 70);
     rt.ship.quaternion.setFromUnitVectors(new window.THREE.Vector3(0, 0, -1), up.clone().negate());
     rt.ship.velocity.copy(up).multiplyScalar(-18);
+    // IDEA-079: how deep the eye dips on the legs after the touch.
+    window.__dip = 0;
+    const watch = () => { window.__dip = Math.min(window.__dip, window.BCMSectorSpace.landingDip()?.eye ?? 0); requestAnimationFrame(watch); };
+    watch();
     return true;
   });
   report.siriusLanded = await page.waitForFunction(() => window.BCMSectorSpace.current()?.landed === true, null, { timeout: 90000 }).then(() => true, () => false);
   await page.waitForTimeout(6000);
   report.sirius = await state();
+  report.landingDip = await page.evaluate(() => window.__dip);
   report.schoolYard = await page.waitForFunction(() => !!window.BCMiniSimAPI.getRuntime().scene.getObjectByName("sector-school-yard"), null, { timeout: 60000 }).then(() => true, () => false);
   await page.screenshot({ path: resolve(out, "04-sirius-landed.png") });
   report.checks = {
     cornerButtonsApart: Object.values(report.corner).every((c) => c.over.length === 0 && c.seen.includes("[data-tactical-toggle]") && c.seen.includes(".bcm-warp-launch")),
     siriusLanding: report.siriusPad && report.siriusLanded && report.sirius.space?.landed === true,
+    siriusLegsGive: report.landingDip < -0.05,
     siriusSchoolYard: report.schoolYard,
     siriusRingsSetOut: report.sirius.space?.rings?.next === 0,
     farIsOpenSpace: !!report.far.space && !report.far.maze && report.far.space.placed > 0,

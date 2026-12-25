@@ -19,7 +19,7 @@ function page(saved = {}) {
     document: { createElement: () => ({ width: 0, height: 0, getContext() { return this.width === 640 ? null : g2d; } }), querySelector: (q) => q === ".bcm-mini-sim-status" ? status : null },
     localStorage: { getItem: (k) => saved[k] ?? null, setItem(k, v) { saved[k] = v; } }, addEventListener() {}, dispatchEvent() {}, CustomEvent: class {} });
   w.window = w; w.self = w;
-  for (const f of ["three.min.js", "sage-map-data.js", "sage-map-core.js", "sector-kinds.js", "sector-look.js", "sector-space.js"]) {
+  for (const f of ["three.min.js", "spring-core.js", "sage-map-data.js", "sage-map-core.js", "sector-kinds.js", "sector-look.js", "sector-space.js"]) {
     try { vm.runInContext(read(f), w, { filename: f }); } catch (e) { if (e.code !== "ENOENT") throw e; }
   }
   const T = w.THREE;
@@ -95,6 +95,42 @@ test("the ship lands on the pad at every speed setting without damage, stands le
     assert.equal(w.BCMSectorSpace.current().landed, false, "the ship cannot leave");
     assert.ok(s.position.distanceTo(site.position) > 20);
   }
+});
+
+// IDEA-079: the dip is only a picture. The lines of the real frame that move the eye and the hull run here too.
+test("the ship gives on its legs at the touch, rises past level and comes to rest without moving the ship itself", () => {
+  const w = page(), S = w.BCMSectorSpace;
+  w.enter({ x: -39, y: 34 });
+  assert.equal(S.landingDip(), null, "the legs move before any landing");
+  const { site } = flyToPad(w, 31), s = w.ship, parked = s.position.clone();
+  const up = new w.THREE.Vector3(0, 1, 0).applyQuaternion(site.quaternion);
+  const main = read("mini-sim.js"), from = main.indexOf("const landingDip = "), to = main.indexOf("portal.coverage = portalCoverage()", from);
+  assert.ok(from > 0 && to > from, "the frame no longer applies the dip");
+  w.camera = w.runtime.camera; s.visual = new w.THREE.Object3D();
+  const frame = vm.runInContext("(() => {" + main.slice(from, to) + "})", w);
+  const hull = [], eye = [];
+  for (let i = 0; i < 60 * 6; i += 1) {
+    S.update(1 / 60, s.position.clone());
+    w.camera.position.copy(s.position); s.visual.position.copy(s.position);
+    frame();
+    hull.push(s.visual.position.clone().sub(s.position).dot(up)); eye.push(w.camera.position.clone().sub(s.position).dot(up));
+  }
+  const low = Math.min(...hull), eyeLow = Math.min(...eye);
+  assert.ok(low < -0.12 && low > -1, "the hull dips by " + low);
+  assert.ok(eyeLow < -0.08 && eyeLow > -1.2, "the eye dips by " + eyeLow);
+  assert.ok(Math.max(...hull) > 0.03, "no rebound");
+  assert.ok(eye.indexOf(eyeLow) > hull.indexOf(low), "the head does not lag behind the hull");
+  assert.equal(S.landingDip(), null, "the legs never come to rest");
+  assert.ok(s.position.distanceTo(parked) < 1e-6, "the dip moved the ship");
+});
+
+test("reduced motion lands without the dip", () => {
+  const w = page();
+  w.matchMedia = () => ({ matches: true });
+  w.enter({ x: -39, y: 34 });
+  flyToPad(w, 31);
+  assert.equal(w.BCMSectorSpace.current().landed, true);
+  assert.equal(w.BCMSectorSpace.landingDip(), null);
 });
 
 // The real models through the real loader of the game; only the file reading is replaced.
