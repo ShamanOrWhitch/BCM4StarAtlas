@@ -7,7 +7,7 @@
  * bounded hitbox and leaves a window when the core is open.
  *
  *   const boss = BCMRingBossMoves.create(phase 1..6, { homeX, seed });
- *   const out = boss.step(dt, { targetX, targetY });
+ *   const out = boss.step(dt, { targetX, targetY, hurt });
  *   out = { form, state, x, y, facing, vulnerable, attacking, tell, hazards, cue }
  *     tell / hazard = { kind, x0, x1, y0, y1 } in world metres (y from the floor)
  *   boss.canBeHit(fromX) — the Brawler takes shots in the back at any time.
@@ -19,6 +19,8 @@
  *   brawler — advances, winds up a fist zone, punches, fist stuck: open; back always.
  *   runner  — revs, dashes across leaving exhaust, overheats after two passes: open.
  *   stalker — marks a landing zone, leaps, lands in it, recovers: open.
+ * A form down to half its health (ctx.hurt) changes its pattern: it strikes more times in a
+ * row, each strike after its own tell, before the core opens (PATTERNS[form].hurt).
  * Numbers are first-pass values for playtest, not final tuning.
  */
 (function (root) {
@@ -31,25 +33,25 @@
   // Durations are seconds. jitter:true preserves the original seeded ±8% variation at the same transition.
   // role/tell/hazard/cue are consumable phase metadata for QA, HUD and future tuning.
   var PATTERNS = {
-    roller: { entry: "idle", entryJitter: false, states: {
+    roller: { entry: "idle", entryJitter: false, strikes: 1, hurt: { again: "windup", strikes: 2, cue: "КАТОК РАЗОЗЛИЛСЯ · КАТИТСЯ ТУДА И ОБРАТНО" }, states: {
       idle: { duration: 0.6, jitter: true, role: "idle", cue: "КАТОК КРУТИТСЯ" },
       windup: { duration: 0.8, jitter: true, role: "telegraph", tell: "lane", cue: "КАТОК РАЗГОНЯЕТСЯ · ПРЫГАЙ ЧЕРЕЗ НЕГО" },
       roll: { duration: 9, role: "attack", hazard: "roll", cue: "КАТОК КАТИТСЯ" },
       stunned: { duration: 1.5, jitter: true, role: "vulnerable", cue: "КАТОК В СТЕНЕ · ЯДРО ОТКРЫТО" }
     } },
-    walker: { entry: "walk", entryJitter: false, states: {
+    walker: { entry: "walk", entryJitter: false, strikes: 1, hurt: { again: "lift", strikes: 2, cue: "ШАГОХОД РАЗОЗЛИЛСЯ · ТОПАЕТ ДВАЖДЫ" }, states: {
       walk: { duration: 1.4, jitter: true, role: "move", cue: "ШАГОХОД ИДЁТ" },
       lift: { duration: 0.7, jitter: true, role: "telegraph", tell: "stomp", cue: "ШАГОХОД ПОДНЯЛ НОГУ · ГОТОВЬСЯ ПРЫГАТЬ" },
       stomp: { duration: 0.15, role: "attack", hazard: "wave", cue: "ТОПОТ · ПРЫГАЙ ЧЕРЕЗ ВОЛНУ" },
       planted: { duration: 1.1, jitter: true, role: "vulnerable", cue: "НОГА УВЯЗЛА · ЯДРО ОТКРЫТО" }
     } },
-    orbiter: { entry: "orbit", entryJitter: false, states: {
+    orbiter: { entry: "orbit", entryJitter: false, strikes: 1, hurt: { again: "mark", strikes: 2, cue: "ОРБИТА РАЗОЗЛИЛАСЬ · ДВА СГУСТКА ПОДРЯД" }, states: {
       orbit: { duration: 1.6, jitter: true, role: "move", hazard: "shard", cue: "ОРБИТА · ЛЕТИ: ПРЫЖОК = ИМПУЛЬС · ПОЛ УХОДИТ — ДЕРЖИСЬ В ВОЗДУХЕ ИЛИ НА УСТУПАХ" },
       mark: { duration: 0.8, jitter: true, role: "telegraph", tell: "drop", cue: "МЕТКА НА ПОЛУ · УЙДИ" },
       drop: { duration: 0.6, role: "attack", hazard: "orb", cue: "СГУСТОК ПАДАЕТ" },
       open: { duration: 1.4, jitter: true, role: "vulnerable", cue: "ОБЛОМКИ РАЗЛЕТЕЛИСЬ · ЯДРО ОТКРЫТО" }
     } },
-    brawler: { entry: "advance", entryJitter: false, states: {
+    brawler: { entry: "advance", entryJitter: false, strikes: 1, hurt: { again: "windup", strikes: 2, cue: "БОЕЦ РАЗОЗЛИЛСЯ · БЬЁТ ДВАЖДЫ" }, states: {
       advance: { duration: 1.8, jitter: true, role: "move", cue: "БОЕЦ ИДЁТ · ЗАЙДИ СО СПИНЫ" },
       back: { duration: 3, role: "move", cue: "БОЕЦ ОТХОДИТ К СТЕНЕ" },
       charge: { duration: 1.6, role: "telegraph", tell: "aim", cue: "ПУШКА ЗАРЯЖАЕТСЯ · ЛИНИЯ НА ТВОЁМ ЯРУСЕ — ПРЫГАЙ НА ДРУГОЙ" },
@@ -62,13 +64,13 @@
       punch: { duration: 0.25, role: "attack", hazard: "fist", cue: "УДАР" },
       stuck: { duration: 1.2, jitter: true, role: "vulnerable", cue: "КУЛАК ЗАСТРЯЛ · ЯДРО ОТКРЫТО" }
     } },
-    runner: { entry: "rev", entryJitter: false, states: {
+    runner: { entry: "rev", entryJitter: false, strikes: 2, hurt: { again: "turn", strikes: 3, cue: "ГОНЩИК РАЗОЗЛИЛСЯ · ТРИ ЗАЕЗДА ПОДРЯД" }, states: {
       rev: { duration: 0.7, jitter: true, role: "telegraph", tell: "lane", cue: "ГОНЩИК РЕВЁТ · ПРЫГАЙ ЧЕРЕЗ НЕГО" },
       dash: { duration: 9, role: "attack", hazard: "chassis", cue: "ГОНЩИК ЛЕТИТ" },
       turn: { duration: 0.5, role: "move", cue: "РАЗВОРОТ" },
       overheat: { duration: 1.8, jitter: true, role: "vulnerable", cue: "ПЕРЕГРЕВ · ЯДРО ОТКРЫТО" }
     } },
-    stalker: { entry: "stalk", entryJitter: false, states: {
+    stalker: { entry: "stalk", entryJitter: false, strikes: 1, hurt: { again: "mark", strikes: 2, cue: "ТЕНЬ РАЗОЗЛИЛАСЬ · ДВА ПРЫЖКА ПОДРЯД" }, states: {
       stalk: { duration: 1.2, jitter: true, role: "move", cue: "ТЕНЬ КРАДЁТСЯ" },
       mark: { duration: 0.9, jitter: true, role: "telegraph", tell: "landing", cue: "ТЕНЬ МЕТИТ МЕСТО · УЙДИ ИЗ МЕТКИ" },
       leap: { duration: 0.5, role: "attack", hazard: "leap", cue: "ТЕНЬ ПРЫГАЕТ" },
@@ -82,6 +84,7 @@
     var states = PATTERNS[form].states;
     Object.keys(states).forEach(function (state) { Object.freeze(states[state]); });
     Object.freeze(states);
+    Object.freeze(PATTERNS[form].hurt);
     Object.freeze(PATTERNS[form]);
   });
   Object.freeze(PATTERNS);
@@ -115,7 +118,7 @@
     var s = {
       x: homeX, y: 0, facing: -1, state: "", t: 0, dur: 0, clock: 0,
       vulnerable: false, attacking: false, tell: null,
-      dir: -1, passes: 0, waves: [], patches: [], lastPatchX: null,
+      dir: -1, strikes: 0, waves: [], patches: [], lastPatchX: null,
       mark: null, fromX: 0, orbAngle: 0, orbY: 0, cycle: 0, band: null, balls: [], shotsLeft: 0,
       sparks: [], bubbles: []
     };
@@ -150,6 +153,21 @@
       s.t = 0;
       var useJitter = typeof jitterOverride === "boolean" ? jitterOverride : !!spec.jitter;
       s.dur = useJitter ? jitter(spec.duration) : spec.duration;
+    }
+
+    function markFloor(targetX, half) { var x = clampX(targetX); s.mark = { x0: x - half, x1: x + half }; }
+    // After a strike: the form tells and strikes again while its pattern asks for more, then the core opens.
+    function strikeDone(open, targetX, hurt) {
+      s.strikes += 1;
+      if (s.strikes < (hurt ? pattern.hurt.strikes : pattern.strikes)) {
+        if (form === "brawler") s.facing = targetX < s.x ? -1 : 1;
+        if (form === "orbiter") markFloor(targetX, 0.8);
+        if (form === "stalker") markFloor(targetX, 1.2);
+        go(pattern.hurt.again);
+        return;
+      }
+      s.strikes = 0;
+      go(open);
     }
 
     // Entry state is data-driven. A form starts at its exact base duration; only later loops apply jitter.
@@ -194,7 +212,10 @@
           s.attacking = true;
           s.x = clampX(s.x + s.dir * 13 * d);
           hazards.push(box("roll", s.x - 0.8, s.x + 0.8, 0, 1.3));
-          if (s.x <= minX + 1e-6 || s.x >= maxX - 1e-6) go("stunned");
+          if (s.x <= minX + 1e-6 || s.x >= maxX - 1e-6) {
+            s.dir = -s.dir;
+            strikeDone("stunned", targetX, c.hurt);
+          }
         } else if (s.state === "stunned") {
           s.vulnerable = true;
           if (done) go("idle");
@@ -211,7 +232,7 @@
           }
         } else if (s.state === "stomp") {
           s.attacking = true;
-          if (done) go("planted");
+          if (done) strikeDone("planted", targetX, c.hurt);
         } else if (s.state === "planted") {
           s.vulnerable = true;
           if (done) go("walk");
@@ -229,8 +250,7 @@
         }
         if (s.state === "orbit") {
           if (done) {
-            var mx = clampX(targetX);
-            s.mark = { x0: mx - 0.8, x1: mx + 0.8 };
+            markFloor(targetX, 0.8);
             go("mark");
           }
         } else if (s.state === "mark") {
@@ -241,7 +261,7 @@
           s.orbY = Math.max(0.45, s.y - (s.t / 0.6) * s.y);
           var cx = (s.mark.x0 + s.mark.x1) / 2;
           hazards.push(box("orb", cx - 0.45, cx + 0.45, s.orbY - 0.45, s.orbY + 0.45));
-          if (done) go("open");
+          if (done) strikeDone("open", targetX, c.hurt);
         } else if (s.state === "open") {
           s.vulnerable = true;
           if (done) go("orbit");
@@ -323,7 +343,7 @@
         } else if (s.state === "punch") {
           s.attacking = true;
           hazards.push(reach());
-          if (done) go("stuck");
+          if (done) strikeDone("stuck", targetX, c.hurt);
         } else if (s.state === "stuck") {
           s.vulnerable = true;
           if (done) go("advance");
@@ -342,10 +362,8 @@
             s.lastPatchX = s.x;
           }
           if (s.x <= minX + 1e-6 || s.x >= maxX - 1e-6) {
-            s.passes += 1;
             s.dir = -s.dir;
-            if (s.passes >= 2) { s.passes = 0; go("overheat"); }
-            else go("turn");
+            strikeDone("overheat", targetX, c.hurt);
           }
         } else if (s.state === "turn") {
           s.facing = s.dir;
@@ -360,8 +378,7 @@
           s.y = 0;
           towardTarget(targetX, 1.2, d);
           if (done) {
-            var lx = clampX(targetX);
-            s.mark = { x0: lx - 1.2, x1: lx + 1.2 };
+            markFloor(targetX, 1.2);
             go("mark");
           }
         } else if (s.state === "mark") {
@@ -380,7 +397,7 @@
         } else if (s.state === "land") {
           s.attacking = true;
           hazards.push(box("landing", s.mark.x0, s.mark.x1, 0, 1.6));
-          if (done) go("recover");
+          if (done) strikeDone("recover", targetX, c.hurt);
         } else if (s.state === "recover") {
           s.vulnerable = true;
           if (done) go("stalk");

@@ -181,3 +181,71 @@ test("HARD-004: the data-led boss script has its own WordPress cache marker", ()
   const php = read("mini-sim/bcm-mini-sim.php");
   assert.match(php, /wp_enqueue_script\('bcm-ring-boss-moves'[^;]*BCM_MINI_SIM_VERSION \. '-ring-patterns-1'/);
 });
+
+// IDEA-056 step 7: a form that has lost half its health changes its pattern instead of repeating the same one.
+function strikesBeforeWindow(moves, phase, hurt, seconds = 60) {
+  const boss = moves.create(phase, { homeX: 18, seed: 11 });
+  const counts = [], frames = [];
+  let strikes = 0, was = null, shots = false;
+  for (let i = 0; i < seconds * 60; i += 1) {
+    const out = JSON.parse(JSON.stringify(boss.step(1 / 60, { targetX: 14 + Math.sin(i / 90) * 3, targetY: 0, hurt })));
+    frames.push(out);
+    if (out.state !== was) {
+      if (["roll", "stomp", "drop", "punch", "dash", "leap"].includes(out.state)) strikes += 1;
+      if (out.state === "fire") shots = true;
+      if (out.vulnerable) { if (!shots) counts.push(strikes); strikes = 0; shots = false; }
+      was = out.state;
+    }
+  }
+  return { counts, frames };
+}
+
+test("a hurt form strikes more times in a row, every strike is told first and the core still opens", () => {
+  const moves = api();
+  for (let phase = 1; phase <= 6; phase += 1) {
+    const form = FORMS[phase - 1], calm = form === "runner" ? 2 : 1;
+    const whole = strikesBeforeWindow(moves, phase, false).counts;
+    assert.ok(whole.length >= 3 && whole.every((n) => n === calm), `${form} unhurt: ${whole}`);
+    const { counts, frames } = strikesBeforeWindow(moves, phase, true);
+    assert.ok(counts.length >= 3 && counts.every((n) => n === calm + 1), `${form} hurt: ${counts}`);
+    for (let i = 1; i < frames.length; i += 1) {
+      if (!frames[i].attacking || frames[i - 1].attacking) continue;
+      let told = 0;
+      for (let k = i - 1; k >= 0 && frames[k].tell; k -= 1) told += 1;
+      assert.ok(told / 60 >= 0.5, `${form}: a hurt strike after ${(told / 60).toFixed(2)} s of tell`);
+    }
+    assert.ok(frames.every((f) => f.x >= 9 - 0.01 && f.x <= 27.01), `${form} leaves the arena`);
+  }
+});
+
+test("the double strikes can be survived: a pilot who jumps by the tells is never hit by roll and stomp", () => {
+  const moves = api();
+  for (const phase of [1, 2]) for (let seed = 1; seed <= 12; seed += 1) {
+    const boss = moves.create(phase, { homeX: 18, seed });
+    let x = 14;
+    let y = 0, vy = 0, hits = 0, windows = 0, open = false;
+    for (let i = 0; i < 60 * 40; i += 1) {
+      const out = boss.step(1 / 60, { targetX: phase === 2 ? 18 : x, targetY: y, hurt: true });
+      if (out.state === "walk") x = out.x - 3.5; // keeps his distance from the Walker, then stands
+      if (out.vulnerable && !open) windows += 1;
+      open = out.vulnerable;
+      // Jumps when the danger on the floor is a fifth of a second away.
+      const near = out.hazards.some((h) => {
+        const gap = h.x0 > x ? h.x0 - x - 0.35 : x - h.x1 - 0.35;
+        return gap > 0 && gap < (h.kind === "roll" ? 13 : 9) * 0.2;
+      });
+      if (near && y === 0) vy = 8.8;
+      vy -= 21 / 60; y = Math.max(0, y + vy / 60);
+      if (y === 0) vy = 0;
+      if (out.hazards.some((h) => x + 0.35 > h.x0 && x - 0.35 < h.x1 && y < h.y1)) hits += 1;
+    }
+    assert.ok(windows >= 4, `${FORMS[phase - 1]} opens only ${windows} times`);
+    assert.equal(hits, 0, `${FORMS[phase - 1]} seed ${seed}: ${hits} frames of damage`);
+  }
+});
+
+test("the Ring tells the form that it is hurt and the player that the pattern changed", () => {
+  const ring = read("mini-sim/assets/js/ring-platformer.js");
+  assert.match(ring, /const hurt = boss\.hp <= boss\.maxHp \/ 2;\s*const out = boss\.moves\.step\(dt, \{[^}]*hurt \}\)/);
+  for (const form of FORMS) assert.ok(api().PATTERNS[form].hurt.cue, `${form} changes silently`);
+});
