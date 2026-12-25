@@ -26,6 +26,12 @@ test("the pendulum blade needs no lamp to be seen and its teeth end at the hit r
     assert.match(ring, new RegExp('for\\(const key of \\[[^\\]]*"' + key + '"'), key + " is never disposed");
 });
 
+test("the asteroid's exit button is hidden while the Ring or its entry is on the screen", () => {
+  const css = read("css/mini-sim.css");
+  for (const id of ["platformer", "transition"])
+    assert.match(css, new RegExp("body:has\\(#bcm-ring-" + id + "\\) \\.bcm-mini-sim \\.bcm-warp-exit[^{}]*\\{ display: none !important; \\}"));
+});
+
 test("the jump button has a wider column than the arrows; a wide screen keeps the message off the room", () => {
   assert.match(ring, /grid-template-columns:46px 58px 46px/);
   assert.match(read("css/mini-sim.css"), /@media \(min-width:900px\)\{\s*body:has\(#bcm-ring-platformer\) \.bcm-comic-dialog-operator\{left:184px;right:322px/);

@@ -97,6 +97,7 @@ try {
   check("a flight room with gates and a balloon", room?.flight && room.gates.length >= 2 && !!room.balloon, room);
   await until("the pilot is in the flight room", async () => { const s = await flight(); return { ok: s.inPanel && s.grounded, s }; });
   await shot("flight-enter");
+  check("the asteroid's exit button does not show through the Ring", await page.locator(".bcm-warp-exit").isHidden());
   await clear();
   await page.keyboard.down("ArrowRight");
   await until("the pilot walks off the pad and falls", async () => { const s = await log(); return { ok: s.lowY < -0.3, s }; });
