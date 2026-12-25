@@ -79,6 +79,18 @@
     return {dx:dx*.55,dy:Math.max(-1,Math.min(1,Number(input.dy)||0))*.55};
   }
 
+  /* BUG-110 (owner 26.12.2026: «в трюме вообще ничего ни на что не реагировало»): the player sat in an unconscious pilot,
+     in a ship without air for ever, while the other Crew stood beside him. Playing alone, the player is always the one
+     who can walk: the seats change places, with the posts they hold. True when they have changed. */
+  function wakeSeat(players,posts){
+    const out=p=>!!(p.recovering||p.survival?.read()?.incapacitated);
+    if(players.length<2||!out(players[0]))return false;
+    const next=players.findIndex(p=>!out(p));if(next<1)return false;
+    [players[0],players[next]]=[players[next],players[0]];
+    for(const name of Object.keys(posts))posts[name]=posts[name]===0?next:posts[name]===next?0:posts[name];
+    return true;
+  }
+
   // Owner 30.11.2026 (IDEA-045, mini-sim/SHIP_REPAIR.md): the hold works on the ship's own damage, one state for
   // every game (window.BCMShipDamage, ship-damage-core.js). BCMHullRepairState stays as a view of it by compartment,
   // so the Warp, the asteroid and the return snapshot that speak compartments keep working.
@@ -630,7 +642,7 @@
     let shotCooldown = 0;
     const reloadProgress = [0, 0];
     const reloadHeld = [false, false];
-    let actionStatus = "",hintSeat=0,actionDescription="";
+    let actionStatus = "",hintSeat=0,actionDescription="",aidLeft=6;
     let actionStatusUntil = 0;
     // Crew 1 starts at the helm. Ownership can move to any Crew at the helm station.
     // X releases/reclaims it; the helm icon and gamepad LB use the same handoff.
@@ -2301,6 +2313,19 @@
         const input=inputs[index];
         Object.assign(input,{dx:0,dy:0,pump:false,shoot:false,reload:false,repair:false,helm:false});
       });
+      if(window.BCMMiniSimSession?.mode!=="multi"&&!companion){
+        const down=players[0],posts={...postOwner,helm:helmOwner};
+        if(wakeSeat(players,posts)){
+          helmOwner=posts.helm;delete posts.helm;Object.assign(postOwner,posts);cargoOrder=null;clearHeldKeys();
+          notifyStatus(say((down.name||"Пилот")+" без сознания · теперь ты "+(players[0].name||"второй Crew")+" · подойди и уведи его туда, где есть воздух",
+            (down.name||"The pilot")+" is unconscious · you are "+(players[0].name||"the other Crew")+" now · walk him to a room with air"),9000);
+        }
+        if(players.every(p=>p.survival?.read()?.incapacitated)){
+          aidLeft-=dt;
+          notifyStatus(say("Без сознания · аптечка скафандра поднимет через "+Math.max(1,Math.ceil(aidLeft))+" с","Unconscious · the suit's kit wakes you in "+Math.max(1,Math.ceil(aidLeft))+" s"),900);
+          if(aidLeft<=0){players[0].survival.firstAid?.();aidLeft=6;notifyStatus(say("Ты снова на ногах · воздуха на 30 с · беги к пробоине или в отсек с воздухом","You are on your feet · air for 30 s · run to the breach or to a room with air"),8000);}
+        }else aidLeft=6;
+      }
       // Resolve assistance only after every pilot's survival update. A helper
       // must actually be present, free of a post and moving toward safety.
       const conditions=rooms.map((_,i)=>({air:air[i],water:water[i],fire:fire[i],smoke:smoke[i],temperatureC:D?.ship().rooms[i].temperatureC,co2:D?.ship().rooms[i].co2,gasUnsafe:D?.gasAt?.(i,.65)?.unsafe}));
@@ -2549,7 +2574,7 @@
       oxEl.textContent=survival.map((v,i)=>"P"+(i+1)+" O2 "+(v?Math.ceil(v.airSeconds)+"s · HP "+Math.ceil(v.health):"—")).join(" / ")+" · "+air.map(a=>Math.round(a*100)).join("/");
       oxEl.style.color=survival.some(v=>v&&(v.airSeconds<10||v.incapacitated))||air.some(a=>a<.3)?"#ffad83":"#c4d2d9";
       if(!mending.length){
-        if(players.some(p=>p.recovering))status.textContent=say("Эвакуация экипажа — нужен безопасный отсек","Crew evacuation — find a safe compartment");
+        if(players.some(p=>p.recovering))status.textContent=players[0].recovering?say("Герой приходит в себя","The hero is coming round"):say((players.find(p=>p.recovering).name||"Crew")+" лежит · подойди и уведи в отсек с воздухом",(players.find(p=>p.recovering).name||"Crew")+" is down · walk him to a room with air");
         else if(survival.some(v=>v&&v.airSeconds<=0))status.textContent=say("Воздух кончился. Уйди в отсек с воздухом и заделай пробоину.", "Oxygen depleted. Get to a compartment with air and close the breach.");
       }
       const walletLeft = D ? Math.max(0, D.cargo().wallet - D.cargo().walletSpent) : 0;

@@ -509,8 +509,14 @@
       read:()=>valid()?crewSurvival(id):null,
       advance:(ms,room,resting,submerged,height)=>valid()&&advanceCrewSurvival(id,ms,room,resting,token,submerged,height),
       surface:(ms,unsafe,recovery,airMode)=>valid()&&advanceSurfaceSurvival(id,ms,unsafe,recovery,token,airMode),
+      firstAid:()=>valid()&&firstAid(id),
       release:()=>{if(valid())survivalClaims.delete(id);}
     };
+  }
+  // BUG-110: nobody is left to help. The suit's own kit puts an unconscious Crew on his feet with some air to get away.
+  function firstAid(id){
+    const old=state.crewSurvival[id];if(!old||old.hpMilli>0)return false;
+    state.crewSurvival[id]={reserveMs:Math.max(old.reserveMs,30000),hpMilli:25000};dirty=true;return true;
   }
   function advanceCrewSurvival(id, elapsedMs, roomId, resting, token, submerged=false,height=.5) {
     if(survivalClaims.has(id)&&survivalClaims.get(id)!==token)return false;
