@@ -52,7 +52,7 @@ export function open(bytes) {
     const w = mul(m, local(node));
     if (node.mesh !== undefined) json.meshes[node.mesh].primitives.forEach((p, k) => {
       if ((p.mode ?? 4) !== 4 || p.targets?.length || node.skin !== undefined) return;
-      prims.push({ key: node.mesh + ":" + k, m: w, pos: view(p.attributes.POSITION), idx: view(p.indices), color: p.attributes.COLOR_0 === undefined ? null : view(p.attributes.COLOR_0), material: p.material ?? -1, name: node.name ?? "" });
+      prims.push({ key: node.mesh + ":" + k, m: w, pos: view(p.attributes.POSITION), idx: view(p.indices), color: p.attributes.COLOR_0 === undefined ? null : view(p.attributes.COLOR_0), material: p.material ?? -1, name: node.name ?? "", node });
     });
     (node.children ?? []).forEach((c) => walk(c, w, [...path, i]));
   };
@@ -90,8 +90,27 @@ export function survey(model) {
   return { tris, size, tol, pairs, doubles, area: pairs.reduce((n, p) => n + p.area, 0) };
 }
 
+/** Whole parts that lie exactly on an earlier part (Rainbow Om: eight armour plates in one spot). Lifting cannot part them. */
+export function copies(model, found) {
+  const shapes = new Map(), out = [], parts = model.prims.map(() => []);
+  const spot = (q) => q.map((x) => Math.round(x / found.tol)).join();
+  for (const t of found.tris) { // the winding stays, only its start may differ
+    const s = t.P.map(spot), k = s.indexOf([...s].sort()[0]); parts[t.pi].push([s[k], s[(k + 1) % 3], s[(k + 2) % 3]].join(" "));
+  }
+  model.prims.forEach((p, i) => {
+    if (!parts[i].length) return;
+    const shape = parts[i].sort().join("|");
+    // The node lets go of its mesh, so the mesh must be that one part.
+    if (!shapes.has(shape)) shapes.set(shape, i); else if (model.json.meshes[p.node.mesh].primitives.length === 1) out.push(p);
+  });
+  return out;
+}
+
 export function repair(bytes) {
-  const model = open(bytes), first = survey(model); let now = first, moved = 0, dropped = 0;
+  const model = open(bytes), found = survey(model), spare = copies(model, found); let moved = 0, dropped = 0;
+  for (const p of spare) { delete p.node.mesh; dropped += p.idx.count / 3; }
+  model.prims = model.prims.filter((p) => !spare.includes(p));
+  const first = spare.length ? survey(model) : found; let now = first;
   const lift = first.size * 3.2e-4; // well over what a depth buffer needs at flight distance, too thin to see
   for (const i of first.doubles) { const t = first.tris[i], p = model.prims[t.pi]; const v = p.idx.get(t.k); p.idx.set(t.k + 1, v); p.idx.set(t.k + 2, v); dropped++; }
   for (let round = 0; round < 6; round++) {
@@ -120,7 +139,7 @@ export function repair(bytes) {
   }
   now = survey(model);
   for (const p of model.prims) if (p.pos.a.min) { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let k = 0; k < p.pos.count; k++) p.pos.get(k).forEach((x, j) => { lo[j] = Math.min(lo[j], x); hi[j] = Math.max(hi[j], x); }); p.bounds = { lo, hi }; }
-  return { model, before: first, after: now, moved, dropped, lift };
+  return { model, before: found, spare: spare.map((p) => p.name), after: now, moved, dropped, lift };
 }
 
 /** The accessor bounds changed with the vertices: write them back, the JSON chunk may grow. */
@@ -141,10 +160,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     try {
       const bytes = readFileSync(f), r = repair(bytes); if (!r.before.pairs.length && !r.before.doubles.size) continue;
       bad++; if (r.after.pairs.length) left++;
-      console.log(f.replaceAll("\\", "/").split("/ships/").pop(), `tris ${r.before.tris.length} fights ${r.before.pairs.length} -> ${r.after.pairs.length} area ${(100 * r.before.area / r.before.size ** 2).toFixed(2)}% -> ${(100 * r.after.area / r.before.size ** 2).toFixed(3)}% twins ${r.dropped} moved ${r.moved}`);
+      console.log(f.replaceAll("\\", "/").split("/ships/").pop(), `tris ${r.before.tris.length} fights ${r.before.pairs.length} -> ${r.after.pairs.length} area ${(100 * r.before.area / r.before.size ** 2).toFixed(2)}% -> ${(100 * r.after.area / r.before.size ** 2).toFixed(3)}% twins ${r.dropped}${r.spare.length ? ` copies ${r.spare.join()}` : ""} moved ${r.moved}`);
       // A hull that would be moved nearly whole, or stays dirty, needs its own look: it is reported, never rewritten.
       const vertices = [...new Map(r.model.prims.map((p) => [p.key, p.pos.count])).values()].reduce((n, c) => n + c, 0);
-      if (r.moved > vertices * .4 || r.after.area > r.before.area * .05) { console.log("  LEFT ALONE", f); alone++; continue; }
+      if (r.moved > vertices * .6 || r.after.area > r.before.area * .05) { console.log("  LEFT ALONE", f); alone++; continue; }
       if (write) writeFileSync(f, pack(bytes, r.model));
     } catch (e) { console.log("SKIP", f, e.message); }
   }
