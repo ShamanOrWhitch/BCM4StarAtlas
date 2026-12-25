@@ -918,6 +918,19 @@
 
         '<div class="bcm-warp-result" data-tube-result hidden><h2 data-tube-result-title></h2><p data-tube-result-text></p><div class="bcm-warp-actions"><button type="button" data-tube-retry>ПОВТОРИТЬ WARP</button><button type="button" data-tube-abort class="bcm-warp-secondary">ОТМЕНА</button></div></div>' +
       '</section>';
+    /* BUG-111 (owner 26.12.2026: «кнопка старт пропала, все пункты сбиты в одну секцию»): the whole menu was one column
+       2.5 screens long. Now the map stands by itself, beside it what is chosen and the big start; the rest is folded. */
+    {
+      const card = overlay.querySelector(".bcm-warp-card"), panel = overlay.querySelector(".bcm-warp-galaxy-panel"), more = document.createElement("details");
+      if (typeof card?.before === "function" && panel) {
+      card.before(panel);
+      card.querySelector("[data-warp-current]").after(overlay.querySelector(".bcm-warp-local-area"));
+      more.className = "bcm-warp-more";
+      more.innerHTML = '<summary data-warp-more>Ещё</summary>';
+      for (const part of ["[data-warp-tier-preview]", "[data-warp-source]", "[data-warp-grid]", "[data-warp-sectors]", "[data-warp-manual]", "[data-warp-key-hint]", "[data-warp-pad-hint]", "[data-warp-footnote]"]) { const node = card.querySelector(part); if (node) more.append(node); }
+      card.append(more);
+      }
+    }
     root.appendChild(overlay);
 
     const backdrop = overlay.querySelector(".bcm-warp-backdrop");
@@ -2344,11 +2357,13 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       footnoteElement.textContent = state.nav.live
         ? "Имена известных секторов берёт SAGE-адаптер. Сетка не режется до 4 сторон: открыты 8 соседей и следующее кольцо. Сам Warp локальный и не двигает корабль в SAGE."
         : "ONI CSS, X -40, Y 30: станция над Akenat, родиной Punaab. Fable — к северо-востоку, X -39, Y 31. Пустыня Twinsun — сосед на севере, X -40, Y 31. На карте 8 соседей и следующее кольцо. Warp локальный и не двигает флот в блокчейне.";
+      // The sectors in reach are one dot in the overview: the map opens at the pilot, close enough to press them (BUG-111).
+      galaxyMapZoom = GALAXY_MAP_ZOOM_LEVELS[GALAXY_MAP_ZOOM_LEVELS.length - 1];
       listSectorTargets();
       renderSectorGrid();
       renderGalaxyMap();
       releaseSectorLocationsHeight();
-      selectedElement.textContent = "DESTINATION NOT SELECTED · " + warpFuelNote();
+      selectedElement.textContent = (window.BCMDialogue?.language === "en" ? "No destination · " : "Куда летим? · ") + warpFuelNote();
       startButton.disabled = true;
       mapView.hidden = false;
       tubeView.hidden = true;
@@ -7194,7 +7209,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
     window.BCMDeepSpaceWarpSetFuel = (value) => {
       const amount = Number(value);
       state.fuel = isFinite(amount) ? Math.max(0, Math.min(WARP_FUEL.max, Math.round(amount))) : warpFuelNow();
-      if (selectedElement) selectedElement.textContent = "DESTINATION NOT SELECTED · " + warpFuelNote();
+      if (selectedElement) selectedElement.textContent = (window.BCMDialogue?.language === "en" ? "No destination · " : "Куда летим? · ") + warpFuelNote();
       return state.fuel;
     };
     window.BCMDeepSpaceWarpRefuel = (amount) => warpRefuel(amount);
@@ -7433,6 +7448,14 @@ return axialRoll + swayRoll + ahead * 0.12 +
       }
     }
     startButton.addEventListener("click", startTubeSafely);
+    // The start says in words what it waits for.
+    const nameStart = () => {
+      const en = window.BCMDialogue?.language === "en", text = !startButton.disabled ? (en ? "START WARP" : "СТАРТ") : state.target ? (en ? "NOT ENOUGH FUEL" : "НЕ ХВАТАЕТ ТОПЛИВА") : (en ? "CHOOSE A SECTOR" : "ВЫБЕРИ СЕКТОР НА КАРТЕ");
+      if (startButton.textContent !== text) startButton.textContent = text;
+    };
+    if (typeof MutationObserver === "function" && startButton.nodeType) new MutationObserver(nameStart).observe(startButton, { attributes: true, attributeFilter: ["disabled"] });
+    if (typeof MutationObserver === "function" && selectedElement.nodeType) new MutationObserver(nameStart).observe(selectedElement, { childList: true, characterData: true, subtree: true });
+    nameStart();
     tubeRetry.addEventListener("click", startTubeSafely);
     tubeAbort.addEventListener("click", () => closeOverlay(true));
     exitButton.addEventListener("click", returnToWarpMap);

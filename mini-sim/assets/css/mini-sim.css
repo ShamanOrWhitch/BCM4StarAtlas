@@ -2116,6 +2116,34 @@ body:has(#bcm-ring-transition) :is([data-ship-panel-toggle],[data-ship-panel],.b
   }
 }
 
+/* BUG-111: Warp in two columns, the map is as big as the screen lets it, the start is always in sight. */
+.bcm-mini-sim .bcm-warp-topbar{padding-left:52px}
+.bcm-mini-sim .bcm-warp-more>summary{cursor:pointer;padding:10px 0;color:#a9cbd7;font:700 13px system-ui}
+.bcm-mini-sim .bcm-warp-more:not([open])>:not(summary){display:none!important}
+.bcm-mini-sim .bcm-warp-command [data-warp-start]{font:800 17px/1.2 system-ui;letter-spacing:.04em;background:#12a36f;color:#04140d;border-color:#6bf0bd}
+.bcm-mini-sim .bcm-warp-command [data-warp-start]:disabled{background:#1b2b35;color:#c6d8e0;border-color:#4d6b7a;opacity:1}
+.bcm-mini-sim .bcm-warp-galaxy-legend small{display:none}
+.bcm-mini-sim .bcm-warp-map-view>*{box-sizing:border-box;max-width:100%}
+@media (min-width:900px){
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-map-view:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) min(400px,34vw);grid-template-rows:auto minmax(0,1fr);gap:8px 10px;padding-left:14px;padding-right:14px;padding-bottom:12px}
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-galaxy-panel{grid-area:1/1/3/2;margin:0;min-height:0;display:flex;flex-direction:column}
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-galaxy-map{flex:1 1 0;height:auto;min-height:0}
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-command{grid-area:1/2;width:auto;margin:0;flex-direction:column;align-items:stretch;padding:12px}
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-command .bcm-warp-selected{font-size:14px;line-height:1.35}
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-command .bcm-warp-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-command [data-warp-start]{grid-column:1/-1;min-height:62px;font-size:21px}
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-map-view>.bcm-warp-card{grid-area:2/2;width:auto;margin:0;padding:12px 14px}
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-local-locations{grid-template-columns:1fr}
+}
+@media (max-width:899px){
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-galaxy-panel{flex:0 0 auto;margin:0 0 6px}
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-galaxy-map{height:min(46vh,92vw)}
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-galaxy-legend{display:none}
+  .bcm-mini-sim .bcm-warp-command [data-warp-start]{flex:1 1 100%;min-height:50px}
+  .bcm-mini-sim .bcm-warp-command .bcm-warp-actions{width:100%;flex-wrap:wrap}
+  .bcm-mini-sim .bcm-warp-command .bcm-warp-actions button:not([data-warp-start]){flex:1 1 0}
+}
+
 /* Hull Dive: reclaim the physical cabin view. #409 */
 #bcm-hull-dive [data-hull-header]{top:4px!important;left:6px!important;right:6px!important;gap:5px!important;align-items:flex-start}
 #bcm-hull-dive [data-hull-header]>div{min-width:0;flex:1}
