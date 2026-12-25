@@ -1462,6 +1462,12 @@
                 beams: weaponShots.map(s=>({id:s.mesh.uuid,life:s.life}))
               };
             },
+            // QA only: leave the live form with this much health, so a probe can look at its angry patterns.
+            wound(hp) {
+              const boss = worldState.bosses.find((item) => item.alive && item.phaseIndex > 0);
+              if (boss) boss.hp = Math.max(1, Math.min(boss.maxHp, hp));
+              return boss ? boss.hp + "/" + boss.maxHp : null;
+            },
             fightPig() {
               const boss = worldState.bosses.find((item) => item.alive);
               const qaPlayer = players.find(Boolean);
@@ -1672,6 +1678,7 @@
                   phase: worldState.chase.out.phase, gap: worldState.chase.out.gap, lane: worldState.chase.out.player.lane,
                   y: worldState.chase.out.player.y, bossState: worldState.chase.out.boss.state, vulnerable: worldState.chase.out.boss.vulnerable,
                   obstacles: worldState.chase.out.obstacles.length, hits: worldState.chase.hitCount, shots: worldState.chase.shotCount,
+                  mood: worldState.chase.out.mood, marked: worldState.chase.tellStrips.filter((strip) => strip.visible).length,
                   landed: worldState.chase.landedCount, jetjetModel: worldState.chase.models.flight, runnerModel: worldState.chase.models.runner,
                   cameraBehind: worldState.chase.camera.position.z > worldState.chase.jetjet.position.z } : null,
                 homeX: boss.homeX ?? boss.x,
@@ -4397,11 +4404,14 @@
           group.add(streak);
           streaks.push(streak);
         }
-        // The lane the Runner marks for a mine.
-        const tellStrip = mesh(new THREE.PlaneGeometry(1.6, 30), basic(0xffcc6a, { transparent: true, opacity: 0.4, depthWrite: false }), "ring-chase-tell");
-        tellStrip.rotation.x = -Math.PI / 2;
-        tellStrip.visible = false;
-        group.add(tellStrip);
+        // The lanes the Runner marks for a mine: one, in fury two.
+        const tellStrips = [0, 1].map(() => {
+          const strip = mesh(new THREE.PlaneGeometry(1.6, 30), basic(0xffcc6a, { transparent: true, opacity: 0.4, depthWrite: false }), "ring-chase-tell");
+          strip.rotation.x = -Math.PI / 2;
+          strip.visible = false;
+          group.add(strip);
+          return strip;
+        });
         // Opal Jetjet: a box until the GLB comes; parked while boarding, then flight.
         const jetjet = new THREE.Group();
         jetjet.name = "ring-chase-jetjet";
@@ -4427,8 +4437,8 @@
         worldState.group.add(group);
         const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 260);
         const chase = {
-          boss, rules, group, geoms, mats, camera, jetjet, jetProxy, runner, runnerProxy, windowRing, tellStrip, laser,
-          dashes, streaks, obstacleMeshes: new Map(), out: null, lastCue: "", laserLife: 0,
+          boss, rules, group, geoms, mats, camera, jetjet, jetProxy, runner, runnerProxy, windowRing, tellStrips, laser, mood: "calm",
+          dashes, streaks, obstacleMeshes: new Map(), out: null, lastCue: "", cueHeldUntil: 0, laserLife: 0,
           shotReadyAt: [0, 0], hitCount: 0, shotCount: 0, landedCount: 0, boardedAt: now,
           models: { flight: false, parked: false, runner: false }, parts: {}
         };
@@ -4505,7 +4515,8 @@
         const p2 = players[1] ? getInput(players[1]) : null;
         const gunner = p2 || p1;
         const steer = Math.abs(p1.moveX) > 0.5 ? Math.sign(p1.moveX) : 0;
-        const out = chase.rules.step(dt, { steer, jumpEdge: p1.jumpEdge, boost: !!gunner.dash });
+        const out = chase.rules.step(dt, { steer, jumpEdge: p1.jumpEdge, boost: !!gunner.dash,
+          hurt: boss.hp <= boss.maxHp / 2, rage: boss.hp <= boss.maxHp / 3 });
         chase.out = out;
         boss.vulnerable = out.boss.vulnerable;
         // Hits: the Jetjet carries the whole crew.
@@ -4530,7 +4541,17 @@
           }
           if (!worldState.chase) return; // the shot ended the form
         }
-        if (out.cue !== chase.lastCue) {
+        updateComicPops(dt); // the loop of the arena, which ages the words, does not run here
+        if (out.mood !== chase.mood) {
+          chase.mood = out.mood;
+          chase.cueHeldUntil = now + 1500; // the warning is read before the next cue replaces it
+          const english = window.BCMDialogue?.language === "en", rage = out.mood === "rage";
+          updateHud(english ? (rage ? "RUNNER IS FURIOUS · MINES ON TWO LANES, ONE IS FREE" : "RUNNER IS ANGRY · THREE MINES IN A ROW") : out.moodCue);
+          const pop = comicPop(rage ? (english ? "FURY!" : "ЯРОСТЬ!") : (english ? "ANGRY!" : "ЗЛОЙ!"), 0, 0);
+          chase.group.add(pop.sprite);
+          pop.sprite.position.set(out.boss.x * 0.5, 2.6, -5);
+        }
+        if (out.cue !== chase.lastCue && now >= chase.cueHeldUntil) {
           chase.lastCue = out.cue;
           const english = window.BCMDialogue?.language === "en";
           updateHud(english
@@ -4557,13 +4578,15 @@
         chase.runner.rotation.z = out.boss.state === "skid" ? Math.sin(performance.now() * 0.02) * 0.25 : 0;
         chase.windowRing.visible = out.boss.vulnerable;
         chase.windowRing.rotation.z += dt * 2;
-        const tell = out.boss.tell && out.boss.tell.kind === "lane";
-        chase.tellStrip.visible = !!tell;
-        if (tell) {
-          chase.tellStrip.position.set((out.boss.tell.lane - 1) * 1.8, 0.03, -out.gap / 2 - 2);
-          chase.tellStrip.scale.y = Math.max(0.2, out.gap / 30);
-          chase.tellStrip.material.opacity = 0.25 + Math.abs(Math.sin(performance.now() * 0.012)) * 0.35;
-        }
+        const marked = out.boss.tell && out.boss.tell.kind === "lane" ? out.boss.tell.lanes : [];
+        chase.tellStrips.forEach((strip, index) => {
+          strip.visible = index < marked.length;
+          if (!strip.visible) return;
+          strip.position.set((marked[index] - 1) * 1.8, 0.03, -out.gap / 2 - 2);
+          strip.scale.y = Math.max(0.2, out.gap / 30);
+          strip.material.color.setHex(out.mood === "rage" ? 0xff4a4a : 0xffcc6a);
+          strip.material.opacity = 0.25 + Math.abs(Math.sin(performance.now() * 0.012)) * 0.35;
+        });
         // Obstacles: low wall, gate, mine.
         const seen = new Set();
         out.obstacles.forEach((ob) => {

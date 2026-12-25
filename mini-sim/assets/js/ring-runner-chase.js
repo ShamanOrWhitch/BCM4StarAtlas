@@ -6,7 +6,7 @@
  * ring-platformer.js draws it in the same scene and WebGL context.
  *
  *   BCMRingRunnerChase.create({ seed }) -> {
- *     step(dt, { steer: -1|0|1, jumpEdge, boost }) -> out,
+ *     step(dt, { steer: -1|0|1, jumpEdge, boost, hurt, rage }) -> out,
  *     canBeHit() -> bool   // the laser lands: open window and within range
  *   }
  *   out = { phase: "board"|"chase", speed, distance, gap, range, maxGap,
@@ -17,6 +17,10 @@
  * Low walls are hopped, gates (two lanes) are steered around, mines are dropped by
  * the Runner into the lane it marked. The Runner is armoured except in its windows:
  * a skid after a failed turn, or an overheat.
+ * Down to half its health (hurt) it drops three mines in a row, closer together. At its last third
+ * (rage) the number is drawn anew every time, 2, 3 or 4, and it marks two lanes at once: one lane
+ * always stays free; after the longest series the window is longer. The moment its mood changes
+ * it breaks out of its window, so no mood can be shot through in one opening.
  */
 (function (root) {
   "use strict";
@@ -30,6 +34,12 @@
   var JUMP_V = 6.5, GRAVITY = 20;
   var LANE_REPEAT = 0.2;   // s between lane steps while steer is held
   var PATTERN = ["g01", "l2", "g12", "l0", "l1", "g12", "l0", "g01", "l2", "l1"];
+
+  var MOODS = {
+    calm: { drops: [2], run: 1.9, lanes: 1 },
+    hurt: { drops: [3], run: 1.2, lanes: 1, cue: "ГОНЩИК РАЗОЗЛИЛСЯ · ТРИ МИНЫ ПОДРЯД" },
+    rage: { drops: [2, 3, 4], run: 1.0, lanes: 2, longWindow: 1.5, cue: "ГОНЩИК В ЯРОСТИ · МИНЫ НА ДВУХ ПОЛОСАХ, ОДНА СВОБОДНА" }
+  };
 
   var CUES = {
     run: "ГОНЩИК УХОДИТ · РЫВОК — ДОГНАТЬ",
@@ -54,6 +64,14 @@
     var o = opts || {};
     var rand = seeded(((Number(o.seed) >>> 0) ^ 0x51ed27) >>> 0);
     var jitter = function (v) { return v * (0.9 + rand() * 0.2); };
+    // The draws of the angry Runner have their own stream: the road stays the same for a seed.
+    var randMood = seeded(((Number(o.seed) >>> 0) ^ 0x2f6e2b1) >>> 0);
+    var mood = "calm", wanted = 2, lastWanted = 0;
+    function drawWanted() {
+      var list = MOODS[mood].drops;
+      var choice = list.length > 1 ? list.filter(function (n) { return n !== lastWanted; }) : list;
+      wanted = lastWanted = choice[Math.floor(randMood() * choice.length)];
+    }
     var s = {
       phase: "board", t: 0, clock: 0, distance: 0, gap: START_GAP,
       player: { lane: 1, x: 0, y: 0, vy: 0, lastSteer: 0, repeat: 0, safe: 0 },
@@ -80,6 +98,24 @@
       }
     }
 
+    function setMood(next) {
+      if (next === mood) return;
+      mood = next;
+      drawWanted();
+      // It shakes the shots off: the window shuts and the new pattern starts from its first mine.
+      if (mood !== "calm" && (s.boss.state === "skid" || s.boss.state === "overheat")) {
+        s.boss.drops = 0;
+        bossGo("run", MOODS[mood].run);
+      }
+    }
+    // The pilot's lane; in fury one more beside it. Never all three.
+    function markLanes() {
+      var own = s.player.lane;
+      if (MOODS[mood].lanes < 2) return [own];
+      var others = [0, 1, 2].filter(function (l) { return l !== own; });
+      return [own, others[Math.floor(randMood() * others.length)]];
+    }
+
     function stepBoss(d) {
       var b = s.boss;
       b.t += d;
@@ -91,29 +127,33 @@
         // Swerve between lanes now and then; wait for gates to pass before an attack.
         if (rand() < d * 0.9) b.lane = Math.max(0, Math.min(2, b.lane + (rand() < 0.5 ? -1 : 1)));
         if (done && !gateAhead()) {
-          if (b.drops >= 2) {
+          if (b.drops >= wanted) {
             b.drops = 0;
-            if (b.ends % 2 === 0) bossGo("turn", 1.0); else bossGo("overheat", jitter(2.2));
+            b.long = mood === "rage" && wanted === 4 ? MOODS.rage.longWindow : 1;
+            if (b.ends % 2 === 0) bossGo("turn", 1.0); else bossGo("overheat", jitter(2.2) * b.long);
             b.ends += 1;
+            drawWanted();
           } else {
-            b.markLane = s.player.lane;
+            b.markLanes = markLanes();
             bossGo("rev", 0.8);
           }
         }
       } else if (b.state === "rev") {
-        b.lane = b.markLane;
-        b.tell = { kind: "lane", lane: b.markLane };
+        b.lane = b.markLanes[0];
+        b.tell = { kind: "lane", lane: b.markLanes[0], lanes: b.markLanes };
         if (done) {
           bossGo("drop", 0.3);
           b.drops += 1;
-          s.obstacles.push({ id: s.nextId++, kind: "mine", lane: b.markLane, x: laneX(b.markLane), z: s.gap });
+          b.markLanes.forEach(function (lane) {
+            s.obstacles.push({ id: s.nextId++, kind: "mine", lane: lane, x: laneX(lane), z: s.gap });
+          });
         }
       } else if (b.state === "drop") {
         b.attacking = true;
-        if (done) bossGo("run", jitter(1.9));
+        if (done) bossGo("run", jitter(MOODS[mood].run));
       } else if (b.state === "turn") {
         b.tell = { kind: "turn" };
-        if (done) bossGo("skid", jitter(1.8)); // the turn fails: the Runner skids
+        if (done) bossGo("skid", jitter(1.8) * (b.long || 1)); // the turn fails: the Runner skids
       } else if (b.state === "skid" || b.state === "overheat") {
         b.vulnerable = !done;
         if (done) bossGo("run", jitter(1.9));
@@ -151,6 +191,7 @@
 
       if (s.phase === "chase") {
         s.distance += SPEED * d;
+        setMood(c.rage ? "rage" : c.hurt ? "hurt" : "calm");
         stepBoss(d);
         // The Runner keeps about 14 m ahead (after a hit it drops back there); in its
         // window it loses speed and comes into laser range.
@@ -184,7 +225,8 @@
         gap: s.gap, range: RANGE, maxGap: MAX_GAP, boosting: s.boost > 0,
         player: { lane: p.lane, x: p.x, y: p.y, safe: p.safe > 0 },
         boss: { lane: b.lane, x: b.x, state: b.state, vulnerable: s.phase === "chase" && b.vulnerable, attacking: b.attacking,
-          tell: b.tell ? { kind: b.tell.kind, lane: b.tell.lane } : null },
+          tell: b.tell ? { kind: b.tell.kind, lane: b.tell.lane, lanes: b.tell.lanes ? b.tell.lanes.slice() : [] } : null },
+        mood: mood, moodCue: MOODS[mood].cue || "",
         obstacles: s.obstacles.map(function (ob) { return { id: ob.id, kind: ob.kind, lane: ob.lane, x: ob.x, z: ob.z }; }),
         hits: hits,
         cue: s.phase === "board" ? "ПОСАДКА · OPAL JETJET" : (CUES[b.state] || "")
