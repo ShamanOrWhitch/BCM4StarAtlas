@@ -4885,7 +4885,9 @@
       function runBossMoves(boss, phaseGroup, target, living, dt, now) {
         // Half its health gone: the form changes its pattern (HARD-004), and says so once.
         const hurt = boss.hp <= boss.maxHp / 2;
-        const out = boss.moves.step(dt, { targetX: target.worldX, targetY: target.worldY, hurt });
+        // At its last third the length of the series is drawn anew each time.
+        const rage = boss.hp <= boss.maxHp / 3;
+        const out = boss.moves.step(dt, { targetX: target.worldX, targetY: target.worldY, hurt, rage });
         boss.lastMoveOut = out;
         boss.x = out.x;
         boss.group.position.x = out.x;
@@ -4937,11 +4939,12 @@
           boss.lastMoveState = out.state;
           const english = window.BCMDialogue?.language === "en";
           if (out.cue) updateHud(english ? (out.form.toUpperCase() + " · " + out.state.toUpperCase()) : out.cue);
-          if (hurt && !out.vulnerable && boss.angryForm !== out.form) {
-            const plan = window.BCMRingBossMoves.PATTERNS[out.form].hurt;
-            boss.angryForm = out.form;
-            comicPop(english ? "ANGRY!" : "ЗЛОЙ!", out.x, ((phaseGroup && phaseGroup.userData.bcmGroundY) || 2.0) * 2 + out.y);
-            updateHud(english ? out.form.toUpperCase() + " IS ANGRY · " + plan.strikes + " STRIKES IN A ROW" : plan.cue);
+          const mood = rage ? "rage" : "hurt", moodKey = out.form + ":" + mood;
+          if (hurt && !out.vulnerable && boss.angryForm !== moodKey && !(mood === "hurt" && boss.angryForm === out.form + ":rage")) {
+            const plan = window.BCMRingBossMoves.PATTERNS[out.form][mood];
+            boss.angryForm = moodKey;
+            comicPop(rage ? (english ? "FURY!" : "ЯРОСТЬ!") : (english ? "ANGRY!" : "ЗЛОЙ!"), out.x, ((phaseGroup && phaseGroup.userData.bcmGroundY) || 2.0) * 2 + out.y);
+            updateHud(english ? out.form.toUpperCase() + (rage ? " IS FURIOUS · DO NOT COUNT, WATCH THE MARKS" : " IS ANGRY · " + plan.strikes + " STRIKES IN A ROW") : plan.cue);
           }
         }
         // Balloon flight: an airborne pilot drifts forward and takes the bubbles it flies through.

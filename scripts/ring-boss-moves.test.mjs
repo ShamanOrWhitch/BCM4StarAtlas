@@ -179,16 +179,16 @@ test("HARD-004: replaying a boss with the same seed reproduces its phase timings
 
 test("HARD-004: the data-led boss script has its own WordPress cache marker", () => {
   const php = read("mini-sim/bcm-mini-sim.php");
-  assert.match(php, /wp_enqueue_script\('bcm-ring-boss-moves'[^;]*BCM_MINI_SIM_VERSION \. '-ring-patterns-1'/);
+  assert.match(php, /wp_enqueue_script\('bcm-ring-boss-moves'[^;]*BCM_MINI_SIM_VERSION \. '-ring-patterns-2'/);
 });
 
 // IDEA-056 step 7: a form that has lost half its health changes its pattern instead of repeating the same one.
-function strikesBeforeWindow(moves, phase, hurt, seconds = 60) {
+function strikesBeforeWindow(moves, phase, hurt, seconds = 60, rage = false) {
   const boss = moves.create(phase, { homeX: 18, seed: 11 });
   const counts = [], frames = [];
   let strikes = 0, was = null, shots = false;
   for (let i = 0; i < seconds * 60; i += 1) {
-    const out = JSON.parse(JSON.stringify(boss.step(1 / 60, { targetX: 14 + Math.sin(i / 90) * 3, targetY: 0, hurt })));
+    const out = JSON.parse(JSON.stringify(boss.step(1 / 60, { targetX: 14 + Math.sin(i / 90) * 3, targetY: 0, hurt, rage })));
     frames.push(out);
     if (out.state !== was) {
       if (["roll", "stomp", "drop", "punch", "dash", "leap"].includes(out.state)) strikes += 1;
@@ -220,12 +220,12 @@ test("a hurt form strikes more times in a row, every strike is told first and th
 
 test("the double strikes can be survived: a pilot who jumps by the tells is never hit by roll and stomp", () => {
   const moves = api();
-  for (const phase of [1, 2]) for (let seed = 1; seed <= 12; seed += 1) {
+  for (const rage of [false, true]) for (const phase of [1, 2]) for (let seed = 1; seed <= 12; seed += 1) {
     const boss = moves.create(phase, { homeX: 18, seed });
     let x = 14;
     let y = 0, vy = 0, hits = 0, windows = 0, open = false;
     for (let i = 0; i < 60 * 40; i += 1) {
-      const out = boss.step(1 / 60, { targetX: phase === 2 ? 18 : x, targetY: y, hurt: true });
+      const out = boss.step(1 / 60, { targetX: phase === 2 ? 18 : x, targetY: y, hurt: true, rage });
       if (out.state === "walk") x = out.x - 3.5; // keeps his distance from the Walker, then stands
       if (out.vulnerable && !open) windows += 1;
       open = out.vulnerable;
@@ -240,12 +240,36 @@ test("the double strikes can be survived: a pilot who jumps by the tells is neve
       if (out.hazards.some((h) => x + 0.35 > h.x0 && x - 0.35 < h.x1 && y < h.y1)) hits += 1;
     }
     assert.ok(windows >= 4, `${FORMS[phase - 1]} opens only ${windows} times`);
-    assert.equal(hits, 0, `${FORMS[phase - 1]} seed ${seed}: ${hits} frames of damage`);
+    assert.equal(hits, 0, `${FORMS[phase - 1]} seed ${seed}${rage ? " in fury" : ""}: ${hits} frames of damage`);
   }
 });
 
 test("the Ring tells the form that it is hurt and the player that the pattern changed", () => {
   const ring = read("mini-sim/assets/js/ring-platformer.js");
-  assert.match(ring, /const hurt = boss\.hp <= boss\.maxHp \/ 2;\s*const out = boss\.moves\.step\(dt, \{[^}]*hurt \}\)/);
-  for (const form of FORMS) assert.ok(api().PATTERNS[form].hurt.cue, `${form} changes silently`);
+  assert.match(ring, /const hurt = boss\.hp <= boss\.maxHp \/ 2;[\s\S]{0,200}?const out = boss\.moves\.step\(dt, \{[^}]*hurt, rage \}\)/);
+  assert.match(ring, /const rage = boss\.hp <= boss\.maxHp \/ 3;/);
+  for (const form of FORMS) assert.ok(api().PATTERNS[form].hurt.cue && api().PATTERNS[form].rage.cue, `${form} changes silently`);
+});
+
+test("in its last third a form cannot be counted: the series changes every time, each strike is still told", () => {
+  const moves = api();
+  for (let phase = 1; phase <= 6; phase += 1) {
+    const form = FORMS[phase - 1], allowed = [...moves.PATTERNS[form].rage.strikes];
+    const { counts, frames } = strikesBeforeWindow(moves, phase, true, 180, true);
+    assert.deepEqual([...new Set(counts)].sort(), allowed, `${form} in fury: ${counts}`);
+    // The Brawler's volleys are cut out of its counts, so neighbours there need not be neighbours.
+    if (form !== "brawler") for (let i = 1; i < counts.length; i += 1) assert.notEqual(counts[i], counts[i - 1], `${form} repeats: ${counts}`);
+    let told = 0, windowLength = 0;
+    const windows = [];
+    frames.forEach((f, i) => {
+      if (f.attacking && !frames[i - 1].attacking) assert.ok(told / 60 >= 0.5, `${form}: a furious strike after ${(told / 60).toFixed(2)} s of tell`);
+      told = f.tell ? told + 1 : 0;
+      if (f.vulnerable) windowLength += 1;
+      else if (windowLength) { windows.push(windowLength / 60); windowLength = 0; }
+    });
+    if (form === "brawler") continue; // its laugh after the volley is a window of its own length
+    const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+    const long = windows.filter((_, i) => counts[i] === allowed[2]), short = windows.filter((_, i) => counts[i] !== allowed[2]);
+    assert.ok(mean(long) > mean(short) * 1.3, `${form}: ${mean(long)} s open after the longest series, ${mean(short)} s otherwise`);
+  }
 });
