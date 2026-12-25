@@ -1286,7 +1286,9 @@
   /* BUG-085: the landing ground of a story planet (info.planet.site = pad radius, m). It lies on the side the ship
      arrives from, under a column of light. Flying down the column the ship brakes by itself, so any device can land:
      no key, no exact speed. It stands level on the pad, and thrust lifts it off. Elsewhere the planet is hard rock. */
-  var SITE = { reach: 90, touch: 3, slope: 0.5, soft: 9, leave: 7, level: 1.4 };
+  var SITE = { reach: 90, touch: 3, slope: 0.5, soft: 9, stand: 3, leave: 4, level: 1.4 };
+  // How high the landed ship's eye stands over the pad (BUG-108): see measureStand.
+  function standOf(site) { return site.stand || SITE.stand; }
   function siteFor(planet) {
     if (!planet || !(planet.site > 0)) return null;
     var x = ARRIVAL.x - planet.x, y = ARRIVAL.y - planet.y, z = ARRIVAL.z - planet.z, n = Math.hypot(x, y, z);
@@ -1303,7 +1305,7 @@
   function siteDescent(site, p) {
     var o = siteOffset(site, p);
     if (o.out > site.r * 1.5 || o.up > SITE.reach || o.up < -site.r) return Infinity;
-    return SITE.touch + Math.max(0, o.up - 3) * SITE.slope;
+    return SITE.touch + Math.max(0, o.up - standOf(site)) * SITE.slope;
   }
   function brakeOverSite(site, ship) {
     var v = ship.velocity, limit = siteDescent(site, ship.position);
@@ -1693,15 +1695,71 @@
      after lift-off. Ships differ, so each leg looks for the hull straight above its foot; a belly that lies on the pad
      gets none. The legs belong to the ship's picture (ship.visual); their feet stay on the pad when the hull dips. */
   var GEAR = { spread: [0.6, 0.4, 0.25, 0.1], half: 5, least: 0.3, into: 0.15, foot: 0.12, pad: 0.25 };
-  function buildGear(THREE, site, ship) {
-    var visual = ship.visual, high = siteOffset(site, ship.position).up - GEAR.pad, meshes = [], box = new THREE.Box3();
-    visual.updateMatrixWorld(true);
-    var world = visual.matrixWorld, back = world.clone().invert();
+  // The solid parts of the ship's picture, without the legs themselves.
+  function hullMeshes(visual) {
+    var meshes = [];
     visual.traverseVisible(function (o) {
-      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || [].concat(o.material).some(function (m) { return !m || m.transparent; })) return;
+      if (!o.isMesh || o.userData.landingGear || !o.geometry || !o.geometry.attributes.position || [].concat(o.material).some(function (m) { return !m || m.transparent; })) return;
+      meshes.push(o);
+    });
+    return meshes;
+  }
+  /* BUG-108: every ship used to stop with its eye 3 m over the pad, and the belly of a big one, 4-27 m under the eye,
+     sank into the ground. The eye now stops as high as this hull needs. A hull that reaches over the walking pilot
+     leaves room for his head. Measured again when another hull is flown or the model has only now arrived. */
+  var CLEAR = { low: 0.6, walk: 2.2 };
+  function measureStand(THREE, site, ship) {
+    var visual = ship.visual;
+    if (!visual) { site.hull = null; site.stand = SITE.stand; return; }
+    // Every part counts here, seen or not: a blinking lamp or the camouflage is not another hull.
+    var key = visual.uuid;
+    visual.traverse(function (o) { if (o.isMesh && !o.userData.landingGear) key += "," + o.id; });
+    if (site.hull === key) return;
+    var meshes = hullMeshes(visual);
+    if (!meshes.length) return;
+    site.hull = key;
+    if (site.gear) dropGear(site);
+    visual.updateMatrixWorld(true);
+    var back = visual.matrixWorld.clone().invert(), box = new THREE.Box3(), v = new THREE.Vector3(), low = Infinity;
+    meshes.map(function (o) {
+      var m = new THREE.Matrix4().multiplyMatrices(back, o.matrixWorld);
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      var b = o.geometry.boundingBox.clone().applyMatrix4(m);
+      box.union(b);
+      return { at: o.geometry.attributes.position, m: m, low: b.min.y };
+    }).sort(function (a, b) { return a.low - b.low; }).forEach(function (o) {
+      // The box of a turned part hangs lower than the part: its points decide, and only where they can.
+      if (o.low >= low) return;
+      var a = o.at.array || o.at.data.array, unit = o.at.normalized ? 1 / (Math.pow(2, 8 * a.BYTES_PER_ELEMENT - (a instanceof Int8Array || a instanceof Int16Array ? 1 : 0)) - 1) : 1;
+      for (var i = 0; i < o.at.count; i += 1) low = Math.min(low, v.set(o.at.getX(i), o.at.getY(i), o.at.getZ(i)).multiplyScalar(unit).applyMatrix4(o.m).y);
+    });
+    var wide = Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) > WALK.ship;
+    site.stand = Number.isFinite(low) ? Math.max(SITE.stand, GEAR.pad + (wide ? CLEAR.walk : CLEAR.low) - low) : SITE.stand;
+    if (site.landed) liftHull(site, ship);
+  }
+  // Touched lower than the hull stands (from the side, or before its model came): it is pushed up on its legs.
+  function liftHull(site, ship) {
+    var left = standOf(site) - siteOffset(site, ship.position).up;
+    site.lift = Math.abs(left) > 0.01 ? { left: left, time: SITE.level } : null;
+  }
+  // The way down ends on a flat floor over the pad, at the height this hull stands.
+  function padContact(site, from, to, velocity) {
+    var a = siteOffset(site, from), b = siteOffset(site, to), high = standOf(site);
+    if (a.up < high - 0.01 || b.up >= high) return null;
+    if (velocity && -(velocity.x * site.nx + velocity.y * site.ny + velocity.z * site.nz) > SITE.soft) return null;
+    var t = Math.max(0, Math.min(1, (a.up - high) / (a.up - b.up)));
+    var p = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t };
+    var at = siteOffset(site, p), up = high + 0.001 - at.up;
+    if (at.out > site.r) return null;
+    return { x: p.x + site.nx * up, y: p.y + site.ny * up, z: p.z + site.nz * up };
+  }
+  function buildGear(THREE, site, ship) {
+    var visual = ship.visual, high = standOf(site) - GEAR.pad, box = new THREE.Box3();
+    visual.updateMatrixWorld(true);
+    var world = visual.matrixWorld, back = world.clone().invert(), meshes = hullMeshes(visual);
+    meshes.forEach(function (o) {
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
       box.union(o.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, o.matrixWorld)));
-      meshes.push(o);
     });
     var gear = { visual: visual, group: new THREE.Group(), high: high, out: 0, legs: [] };
     gear.group.name = "sector-landing-gear";
@@ -1722,7 +1780,7 @@
           var top = hit.point.clone().applyMatrix4(back).y;
           if (top + high < GEAR.least) return;
           var leg = { top: top, parts: [new THREE.Mesh(sleeve, metal), new THREE.Mesh(rod, metal), new THREE.Mesh(foot, metal)] };
-          leg.parts.forEach(function (m) { m.position.set(x, 0, z); gear.group.add(m); });
+          leg.parts.forEach(function (m) { m.userData.landingGear = true; m.position.set(x, 0, z); gear.group.add(m); });
           gear.legs.push(leg);
           return;
         }
@@ -1775,6 +1833,7 @@
     if (v) v.set(0, 0, 0);
     if (site.landed) return;
     site.landed = true;
+    liftHull(site, ship);
     pressLegs(site, speed);
     site.beam.visible = false;
     if (site.game) setRings(site.game, 0);
@@ -1797,7 +1856,7 @@
   function flatten(v, n) { return v.addScaledVector(n, -v.dot(n)).normalize(); }
   function footReady() {
     var site = live && live.site;
-    return !!(site && site.landed && !site.feet && !(site.turn > 0) && !site.legs);
+    return !!(site && site.landed && !site.feet && !(site.turn > 0) && !site.lift && !site.legs);
   }
   function onFoot() { return !!(live && live.site && live.site.feet); }
   function shipDirection(THREE, ship, planet) {
@@ -1911,14 +1970,22 @@
     if (!site.landed) return;
     // Flown up, or straight ahead along the ground: the planet curves away below, the height over the pad does not grow.
     var off = siteOffset(site, ship.position);
-    if (off.up > SITE.leave || off.out > site.r * 1.5) {
+    if (off.up > standOf(site) + (site.lift ? Math.max(0, -site.lift.left) : 0) + SITE.leave || off.out > site.r * 1.5) {
       site.landed = false;
       site.feet = null;
       placeBeam(live.runtime.THREE, site, null);
       site.turn = 0;
+      site.lift = null;
       site.beam.visible = true;
       say(root.BCMDialogue && root.BCMDialogue.language === "en" ? "LIFT-OFF · FLY THROUGH THE BRIGHT RING" : "ВЗЛЁТ · ЛЕТИТЕ В ЯРКОЕ КОЛЬЦО");
       return;
+    }
+    if (site.lift) {
+      var rise = site.lift.left * Math.min(1, dt / site.lift.time);
+      ship.position.x += site.nx * rise; ship.position.y += site.ny * rise; ship.position.z += site.nz * rise;
+      site.lift.left -= rise;
+      site.lift.time -= dt;
+      if (!(site.lift.time > 0)) site.lift = null;
     }
     if (!(site.turn > 0) || !ship.quaternion) return;
     ship.quaternion.slerp(site.pose, Math.min(1, dt / site.turn));
@@ -2055,9 +2122,17 @@
       var rock=live.rocks[ri];
       if (rock.obj && rock.spin) rock.obj.rotation.y += rock.spin * dt;
     }
-    var contact = firstRockContact(previousPosition || ship.position, ship.position, live.rocks, 3, ship.velocity);
+    var pad = null;
+    if (live.site) {
+      if (siteDescent(live.site, ship.position) < Infinity) measureStand(THREE, live.site, ship);
+      pad = padContact(live.site, previousPosition || ship.position, ship.position, ship.velocity);
+    }
+    var contact = pad ? null : firstRockContact(previousPosition || ship.position, ship.position, live.rocks, 3, ship.velocity);
     var over = contact && live.site && contact.rock.kind === "planet" ? siteOffset(live.site, contact) : null;
-    if (over && over.out <= live.site.r && (!ship.velocity || rockResponse(ship.velocity, contact).speed <= SITE.soft)) {
+    if (pad) {
+      ship.position.set(pad.x, pad.y, pad.z);
+      touchSite(THREE, live.site, ship);
+    } else if (over && over.out <= live.site.r && (!ship.velocity || rockResponse(ship.velocity, contact).speed <= SITE.soft)) {
       ship.position.set(contact.x, contact.y, contact.z);
       touchSite(THREE, live.site, ship);
     } else if (contact) {
@@ -2358,6 +2433,7 @@
       return { kind: live.info.kind, rocks: live.rocks.length, placed: live.rocks.filter(function (r) { return r.obj; }).length, pirates: alive.length,
         frames: live.frames || 0, attack: piratesAttack(shipInfo(), alive.length), nearest: near === Infinity ? null : Math.round(near),
         landed: !!(live.site && live.site.landed),
+        stand: live.site ? standOf(live.site) : null,
         plates: live.site && live.site.plates ? { next: live.site.plates.next, step: live.site.plates.step, total: PLATES.steps, wins: live.site.plates.wins, best: live.site.plates.best } : null,
         rings: live.site && live.site.game ? { next: live.site.game.next, total: RINGS.length, laps: live.site.game.laps, best: live.site.game.best } : null,
         near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,

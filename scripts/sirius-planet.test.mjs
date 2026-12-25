@@ -620,3 +620,75 @@ test("the landed ship stands on legs that reach from its own hull to the pad, an
   assert.equal(S.current().landed, false);
   assert.equal(rig.getObjectByName("sector-landing-gear"), undefined, "the legs still hang under a flying ship");
 });
+
+// BUG-108: the eye of every ship stopped 3 m over the pad, and the belly of a big one was metres under the ground.
+function hullOf(w, belly, long) {
+  const T = w.THREE, rig = new T.Group(), hull = new T.Mesh(new T.BoxGeometry(long * 0.6, 4, long), new T.MeshStandardMaterial());
+  hull.position.set(0, 2 - belly, long * 0.4); rig.add(hull);
+  // A turned box, as in the real models: its outline hangs lower than the part itself.
+  const ball = new T.Mesh(new T.SphereGeometry(1, 16, 12), new T.MeshStandardMaterial());
+  ball.position.set(0, 1 - belly, 0); ball.rotation.set(0.7, 0, 0.7); rig.add(ball);
+  w.runtime.scene.add(rig);
+  return rig;
+}
+function watchHull(w, rig) {
+  const T = w.THREE, s = w.ship, site = w.runtime.scene.getObjectByName("sector-landing-site"), up = new T.Vector3(0, 1, 0).applyQuaternion(site.quaternion);
+  const height = (p) => p.clone().sub(site.position).dot(up);
+  const place = () => { rig.position.copy(s.position); rig.quaternion.copy(s.quaternion); rig.updateMatrixWorld(true); };
+  return { up, height, place, belly: () => { place(); let low = Infinity; const v = new T.Vector3();
+    rig.children.filter((o) => o.isMesh).forEach((o) => { const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i += 1) low = Math.min(low, height(v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld))); }); return low - 0.25; } };
+}
+
+test("a big ship lands with its belly over the pad, on legs, the pilot walks out under it, and it lifts off", () => {
+  for (const [belly, long] of [[0.9, 6], [6.8, 24], [11.8, 40], [27, 90]]) {
+    const w = page(), S = w.BCMSectorSpace, s = w.ship;
+    w.enter({ x: -39, y: 34 });
+    const rig = hullOf(w, belly, long), see = watchHull(w, rig);
+    s.visual = rig; see.place();
+    const { hits } = flyToPad(w, 31);
+    assert.equal(S.current().landed, true, "never landed: belly " + belly);
+    assert.deepEqual(hits, [], "the landing damaged the ship: belly " + belly);
+    for (let i = 0; i < 60 * 8; i += 1) { see.place(); S.update(1 / 60, s.position.clone()); }
+    assert.ok(see.belly() > 0.5 && see.belly() < 2.6, "belly " + belly + " is " + see.belly() + " m over the pad");
+    assert.ok(rig.getObjectByName("sector-landing-gear").children.length >= 6, "no legs: belly " + belly);
+    const parked = s.position.clone();
+    assert.equal(S.stepOut(), true, "no way out: belly " + belly);
+    for (let i = 0; i < 120; i += 1) { S.walk(1 / 60, { ahead: 1, side: 0, jump: false }, 0, 0); S.update(1 / 60, s.position.clone()); }
+    assert.ok(S.footView(w.runtime.camera) && see.height(w.runtime.camera.position) < 2.5, "the pilot is not on the ground");
+    assert.equal(S.board(true), true);
+    assert.ok(s.position.distanceTo(parked) < 0.01, "the parked ship moved");
+    for (let i = 0; i < 120; i += 1) {
+      const before = s.position.clone();
+      s.velocity.addScaledVector(see.up, 18 / 30); s.position.addScaledVector(s.velocity, 1 / 30);
+      see.place(); S.update(1 / 30, before);
+    }
+    assert.equal(S.current().landed, false, "cannot leave: belly " + belly);
+    assert.ok(see.height(s.position) > see.height(parked) + 20);
+  }
+});
+
+test("a ship that touches low is pushed up on its legs without a jump, also when its model comes after the landing", () => {
+  for (const late of [false, true]) {
+    const w = page(), S = w.BCMSectorSpace, s = w.ship;
+    w.enter({ x: -39, y: 34 });
+    const rig = hullOf(w, 11.8, 40), see = watchHull(w, rig);
+    if (!late) s.visual = rig;
+    const step = (dt) => { const before = s.position.clone(); s.position.addScaledVector(s.velocity, dt); see.place(); S.update(dt, before); return s.position.distanceTo(before); };
+    if (late) flyToPad(w, 31);
+    else {
+      // From the side, under the height at which this hull stands.
+      s.position.copy(w.runtime.scene.getObjectByName("sector-landing-site").position).addScaledVector(see.up, 6);
+      s.velocity.copy(see.up).multiplyScalar(-2);
+      for (let i = 0; i < 400 && !S.current().landed; i += 1) step(1 / 60);
+    }
+    assert.equal(S.current().landed, true);
+    assert.ok(Math.abs(see.height(s.position) - 3) < 0.2, "not a low touch: " + see.height(s.position));
+    s.visual = rig;
+    let most = 0;
+    for (let i = 0; i < 60 * 8; i += 1) most = Math.max(most, step(1 / 60));
+    assert.ok(see.belly() > 0.5 && see.belly() < 2.6, "the belly is " + see.belly() + " m over the pad");
+    assert.ok(most < 0.3, "the ship jumped by " + most + " m in a frame");
+    assert.equal(S.current().landed, true);
+    assert.equal(S.footReady(), true);
+  }
+});

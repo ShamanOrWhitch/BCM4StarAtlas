@@ -385,7 +385,9 @@ try {
       for (let i = 0; i < 60; i += 1) S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, Math.PI - 0.9, 0);
       await frames(4);
       const n = new window.THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
-      return { gear: rt.ship.visual?.getObjectByName("sector-landing-gear")?.children.length || 0, facesShip: n.dot(rt.ship.position.clone().sub(cam.position).normalize()) };
+      return { gear: rt.ship.visual?.getObjectByName("sector-landing-gear")?.children.length || 0, stand: S.current().stand, high: rt.ship.position.clone().sub(rt.scene.getObjectByName("sector-landing-site").position).dot(new window.THREE.Vector3(0, 1, 0).applyQuaternion(rt.scene.getObjectByName("sector-landing-site").quaternion)),
+        // Along the ground: a big hull stands high over the pilot (BUG-108).
+        facesShip: n.dot(rt.ship.position.clone().sub(cam.position).projectOnPlane(new window.THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion)).normalize()) };
     }));
     await page.screenshot({ path: resolve(out, "06-sirius-ship-from-outside.png") });
     report.walk.back = await page.evaluate(async () => {
@@ -402,6 +404,7 @@ try {
     siriusLanding: report.siriusPad && report.siriusLanded && report.sirius.space?.landed === true,
     siriusLegsGive: report.landingDip < -0.05,
     siriusShipOnLegs: report.walk.gear >= 6,
+    siriusHullOverPad: report.walk.stand >= 3 && Math.abs(report.walk.high - report.walk.stand) < 0.05,
     siriusSchoolYard: report.schoolYard,
     siriusRingsSetOut: report.sirius.space?.rings?.next === 0,
     farIsOpenSpace: !!report.far.space && !report.far.maze && report.far.space.placed > 0,
