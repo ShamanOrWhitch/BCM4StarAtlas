@@ -32,6 +32,16 @@ test("the asteroid's exit button is hidden while the Ring or its entry is on the
     assert.match(css, new RegExp("body:has\\(#bcm-ring-" + id + "\\) \\.bcm-mini-sim \\.bcm-warp-exit[^{}]*\\{ display: none !important; \\}"));
 });
 
+test("the ship's gear, its panel and the crystal are hidden in the Ring and marked for it by the host", () => {
+  const css = read("css/mini-sim.css");
+  for (const id of ["platformer", "transition"])
+    assert.match(css, new RegExp("body:has\\(#bcm-ring-" + id + "\\) :is\\(\\[data-ship-panel-toggle\\],\\[data-ship-panel\\],\\.bcm-mini-sim-crystal-main\\)[^{}]*\\{ display: none !important; \\}"));
+  const host = read("js/mini-sim.js");
+  assert.match(host, /toggle\.setAttribute\("data-ship-panel-toggle", ""\)/);
+  assert.match(host, /element\.setAttribute\("data-ship-panel", ""\)/);
+  assert.match(readFileSync(new URL("../mini-sim/bcm-mini-sim.php", import.meta.url), "utf8"), /class="bcm-mini-sim-crystal bcm-mini-sim-crystal-main"/);
+});
+
 test("the jump button has a wider column than the arrows; a wide screen keeps the message off the room", () => {
   assert.match(ring, /grid-template-columns:46px 58px 46px/);
   assert.match(read("css/mini-sim.css"), /@media \(min-width:900px\)\{\s*body:has\(#bcm-ring-platformer\) \.bcm-comic-dialog-operator\{left:184px;right:322px/);

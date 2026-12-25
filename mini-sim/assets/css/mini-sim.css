@@ -943,6 +943,9 @@
 /* The Ring is transparent over the asteroid; its key V does nothing there, so the asteroid's exit must not show through. */
 body:has(#bcm-ring-platformer) .bcm-mini-sim .bcm-warp-exit,
 body:has(#bcm-ring-transition) .bcm-mini-sim .bcm-warp-exit { display: none !important; }
+/* Nor may the ship's own buttons: the gear with its panel lay on the room's title, the crystal under the dash button. */
+body:has(#bcm-ring-platformer) :is([data-ship-panel-toggle],[data-ship-panel],.bcm-mini-sim-crystal-main),
+body:has(#bcm-ring-transition) :is([data-ship-panel-toggle],[data-ship-panel],.bcm-mini-sim-crystal-main) { display: none !important; }
 .bcm-mini-sim .bcm-warp-overlay[hidden],
 .bcm-mini-sim [data-warp-view][hidden],
 .bcm-mini-sim [data-tube-result][hidden],

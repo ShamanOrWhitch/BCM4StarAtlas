@@ -98,6 +98,8 @@ try {
   await until("the pilot is in the flight room", async () => { const s = await flight(); return { ok: s.inPanel && s.grounded, s }; });
   await shot("flight-enter");
   check("the asteroid's exit button does not show through the Ring", await page.locator(".bcm-warp-exit").isHidden());
+  check("the ship's gear and crystal are not on the Ring's screen", await page.evaluate(() =>
+    [...document.querySelectorAll("[data-ship-panel-toggle],[data-ship-panel],.bcm-mini-sim-crystal-main")].every((node) => !node.getClientRects().length)));
   await clear();
   await page.keyboard.down("ArrowRight");
   await until("the pilot walks off the pad and falls", async () => { const s = await log(); return { ok: s.lowY < -0.3, s }; });
