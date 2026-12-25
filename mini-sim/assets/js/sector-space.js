@@ -1550,6 +1550,95 @@
         : "Корабль стоит на площадке. Впереди строят Школу магов. Дети зовут играть: взлетите и пройдите кольца света по порядку."));
     }
   }
+  /* BUG-085: the pilot leaves the landed ship and walks over the round ground of the school. The ship stays where it
+     stands; only the eye walks. feet: n - straight up from the planet under the pilot, face - the way ahead along the ground. */
+  var WALK = { speed: 6, eye: 1.7, out: 10, ship: 6, board: 13, reach: 70, jump: 6, gravity: 12, look: 1.3 };
+  // How far the ground under this direction is from the middle of the planet: the pad stands a little proud of it.
+  function groundAt(site, planet, n) {
+    var c = n.x * site.nx + n.y * site.ny + n.z * site.nz, top = c > 0 ? (planet.r + 0.25) / c : 0;
+    return c > 0 && top * Math.sqrt(Math.max(0, 1 - c * c)) <= site.r ? Math.max(planet.r, top) : planet.r;
+  }
+  function flatten(v, n) { return v.addScaledVector(n, -v.dot(n)).normalize(); }
+  function footReady() {
+    var site = live && live.site;
+    return !!(site && site.landed && !site.feet && !(site.turn > 0) && !site.legs);
+  }
+  function onFoot() { return !!(live && live.site && live.site.feet); }
+  function shipDirection(THREE, ship, planet) {
+    return new THREE.Vector3(ship.position.x - planet.x, ship.position.y - planet.y, ship.position.z - planet.z).normalize();
+  }
+  function stepOut() {
+    if (!footReady()) return false;
+    var THREE = live.runtime.THREE, ship = live.runtime.ship, site = live.site, planet = live.info.planet;
+    var n = shipDirection(THREE, ship, planet), face = flatten(new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion), n);
+    // Down in front of the nose, looking at the school as the ship does.
+    var arc = WALK.out / planet.r, up = n.clone().multiplyScalar(Math.cos(arc)).addScaledVector(face, Math.sin(arc));
+    site.feet = { n: up, face: flatten(face, up), pitch: 0, high: 0, fall: 0, v: new THREE.Vector3(), ground: groundAt(site, planet, up) };
+    site.beam.visible = true;
+    var en = root.BCMDialogue && root.BCMDialogue.language === "en";
+    say(en ? "ON FOOT · THE COLUMN OF LIGHT SHOWS THE SHIP" : "ПЕШКОМ · СТОЛБ СВЕТА ПОКАЗЫВАЕТ КОРАБЛЬ");
+    return true;
+  }
+  function canBoard() {
+    if (!onFoot()) return false;
+    var planet = live.info.planet, d = shipDirection(live.runtime.THREE, live.runtime.ship, planet);
+    return Math.acos(Math.min(1, d.dot(live.site.feet.n))) * planet.r <= WALK.board;
+  }
+  function board(anywhere) {
+    if (!onFoot() || (!anywhere && !canBoard())) return false;
+    live.site.feet = null;
+    live.site.beam.visible = !live.site.landed;
+    return true;
+  }
+  // Keep the pilot out of a round thing that stands on the ground in direction d.
+  function pushOut(THREE, feet, d, metres, planet) {
+    var c = Math.min(1, feet.n.dot(d)), arc = metres / planet.r;
+    if (Math.acos(c) >= arc) return;
+    var away = feet.n.clone().addScaledVector(d, -c);
+    if (away.lengthSq() < 1e-10) away.copy(feet.face).addScaledVector(d, -feet.face.dot(d));
+    away.normalize();
+    feet.n.copy(d).multiplyScalar(Math.cos(arc)).addScaledVector(away, Math.sin(arc));
+  }
+  // want: ahead, side -1..1, jump; turn, tilt: radians per second, left and up.
+  function walk(dt, want, turn, tilt) {
+    if (!onFoot()) return;
+    var THREE = live.runtime.THREE, site = live.site, feet = site.feet, planet = live.info.planet;
+    feet.face.applyAxisAngle(feet.n, (turn || 0) * dt);
+    feet.pitch = Math.max(-WALK.look, Math.min(WALK.look, feet.pitch + (tilt || 0) * dt));
+    var right = new THREE.Vector3().crossVectors(feet.face, feet.n);
+    var go = new THREE.Vector3().addScaledVector(feet.face, want.ahead || 0).addScaledVector(right, want.side || 0);
+    if (go.lengthSq() > 1) go.normalize();
+    feet.v.lerp(go.multiplyScalar(WALK.speed), 1 - Math.exp(-10 * dt));
+    feet.n.addScaledVector(feet.v, dt / planet.r).normalize();
+    pushOut(THREE, feet, shipDirection(THREE, live.runtime.ship, planet), WALK.ship, planet);
+    live.rocks.forEach(function (r) {
+      if (r.kind === "school") pushOut(THREE, feet, new THREE.Vector3(r.x - planet.x, r.y - planet.y, r.z - planet.z).normalize(), r.r * 0.8 + 0.6, planet);
+    });
+    // The school grounds end here; the light must stay in sight.
+    var pad = new THREE.Vector3(site.nx, site.ny, site.nz), c = Math.min(1, feet.n.dot(pad)), edge = WALK.reach / planet.r;
+    if (Math.acos(c) > edge) {
+      var out = feet.n.clone().addScaledVector(pad, -c).normalize();
+      feet.n.copy(pad).multiplyScalar(Math.cos(edge)).addScaledVector(out, Math.sin(edge));
+    }
+    flatten(feet.face, feet.n);
+    keepLevel(feet.v, feet.n);
+    if (want.jump && feet.high <= 0) feet.fall = WALK.jump;
+    feet.high = Math.max(0, feet.high + feet.fall * dt);
+    feet.fall = feet.high > 0 ? feet.fall - WALK.gravity * dt : 0;
+    feet.ground += (groundAt(site, planet, feet.n) - feet.ground) * (1 - Math.exp(-14 * dt));
+  }
+  // The same as flatten, with the length kept.
+  function keepLevel(v, n) { v.addScaledVector(n, -v.dot(n)); }
+  // The eye of the walking pilot into a camera; false when the pilot sits in the ship.
+  function footView(camera) {
+    if (!onFoot()) return false;
+    var THREE = live.runtime.THREE, feet = live.site.feet, planet = live.info.planet;
+    var right = new THREE.Vector3().crossVectors(feet.face, feet.n);
+    camera.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, feet.n, feet.face.clone().negate()))
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), feet.pitch));
+    camera.position.set(planet.x, planet.y, planet.z).addScaledVector(feet.n, feet.ground + feet.high + WALK.eye);
+    return true;
+  }
   function updateSite(site, ship, dt) {
     stepLegs(site, dt);
     if (!site.landed) return;
@@ -1557,6 +1646,7 @@
     var off = siteOffset(site, ship.position);
     if (off.up > SITE.leave || off.out > site.r * 1.5) {
       site.landed = false;
+      site.feet = null;
       site.turn = 0;
       site.beam.visible = true;
       say(root.BCMDialogue && root.BCMDialogue.language === "en" ? "LIFT-OFF · FLY THROUGH THE BRIGHT RING" : "ВЗЛЁТ · ЛЕТИТЕ В ЯРКОЕ КОЛЬЦО");
@@ -1984,6 +2074,13 @@
     clear: clear,
     update: update,
     landingDip: landingDip,
+    footReady: footReady,
+    onFoot: onFoot,
+    stepOut: stepOut,
+    canBoard: canBoard,
+    board: board,
+    walk: walk,
+    footView: footView,
     current: function () {
       if (!live) return null;
       var alive = live.pirates.filter(function (p) { return p.hp > 0; });

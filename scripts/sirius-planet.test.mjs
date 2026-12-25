@@ -124,6 +124,114 @@ test("the ship gives on its legs at the touch, rises past level and comes to res
   assert.ok(s.position.distanceTo(parked) < 1e-6, "the dip moved the ship");
 });
 
+// BUG-085: the pilot leaves the landed ship. The frame of mini-sim.js calls walk() and then footView().
+function landed(w) {
+  w.enter({ x: -39, y: 34 });
+  const { site } = flyToPad(w, 31), s = w.ship, S = w.BCMSectorSpace;
+  assert.equal(S.stepOut(), false, "the pilot leaves a ship that still settles");
+  for (let i = 0; i < 60 * 6; i += 1) S.update(1 / 60, s.position.clone());
+  const planet = w.runtime.scene.getObjectByName("sector-planet-sirius").position, cam = w.runtime.camera;
+  const go = (seconds, want = {}, turn = 0) => {
+    const seen = [];
+    for (let i = 0; i < seconds * 60; i += 1) { S.update(1 / 60, s.position.clone()); S.walk(1 / 60, { ahead: 0, side: 0, jump: false, ...want }, turn, 0); assert.equal(S.footView(cam), true); seen.push(cam.position.clone()); }
+    return seen;
+  };
+  return { site, s, S, planet, cam, go };
+}
+
+test("the pilot steps out in front of the nose, walks over the round ground upright, and the ship stays", () => {
+  const w = page(), { site, s, S, planet, cam, go } = landed(w), T = w.THREE, parked = s.position.clone(), way = new T.Vector3(0, 0, -1).applyQuaternion(s.quaternion);
+  assert.equal(S.footReady(), true);
+  assert.equal(S.footView(cam), false, "the eye leaves the ship before the pilot");
+  assert.equal(S.stepOut(), true);
+  assert.equal(S.footReady(), false); assert.equal(S.canBoard(), true);
+  assert.equal(w.runtime.scene.getObjectByName("sector-landing-beam").visible, true, "no light to find the ship by");
+  go(1);
+  assert.ok(cam.position.clone().sub(parked).normalize().dot(way) > 0.9, "the pilot does not stand ahead of the nose");
+  assert.ok(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).dot(way) > 0.95, "the pilot does not look where the ship looks");
+  // Sideways: straight ahead of the pad stands the school.
+  const from = cam.position.clone(), track = go(4, { side: 1 });
+  assert.ok(from.distanceTo(cam.position) > 18 && from.distanceTo(cam.position) < 26, "walked " + from.distanceTo(cam.position));
+  for (const p of track) { const h = p.distanceTo(planet) - 74; assert.ok(h > 1.6 && h < 3.3, "the eye is " + h + " m over the ground"); }
+  const up = new T.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+  assert.ok(up.dot(cam.position.clone().sub(planet).normalize()) > 0.999, "the pilot does not stand upright");
+  assert.equal(S.canBoard(), false); assert.equal(S.board(), false, "boarded from afar");
+  assert.ok(s.position.distanceTo(parked) < 1e-6, "the ship moved");
+  // A turn to the left turns left.
+  const right = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+  go(0.5, {}, 1);
+  assert.ok(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).dot(right) < -0.3);
+  // Up and down again.
+  const high = go(1.5, {}).at(-1).distanceTo(planet), jump = [...go(0.1, { jump: true }), ...go(2)].map((p) => p.distanceTo(planet) - high);
+  assert.ok(Math.max(...jump) > 1 && Math.max(...jump) < 2.5, "the jump is " + Math.max(...jump)); assert.ok(Math.abs(jump.at(-1)) < 0.01, "the pilot does not come down");
+});
+
+test("on foot: the ship and the crystal towers are solid, the grounds have an end, and the pilot can board again", () => {
+  const w = page(), { site, s, S, planet, cam, go } = landed(w), T = w.THREE;
+  S.stepOut();
+  // Round about, straight on for a long time: never through the ship or a tower, never lost behind the planet.
+  const towers = S.tacticalSnapshot().objects.filter((o) => o.kind === "school").map((o) => new T.Vector3(o.x, o.y, o.z).sub(planet).normalize());
+  assert.equal(towers.length, 4);
+  const shipWay = s.position.clone().sub(planet).normalize(), arc = (a, b) => Math.acos(Math.min(1, a.dot(b))) * 74;
+  let far = 0;
+  for (let k = 0; k < 12; k += 1) for (const p of go(8, { ahead: 1 }, k % 3 ? 0.22 : 0)) {
+    const d = p.clone().sub(planet).normalize();
+    assert.ok([d.x, d.y, d.z].every(Number.isFinite));
+    assert.ok(arc(d, shipWay) > 5.9, "through the ship");
+    for (const t of towers) assert.ok(arc(d, t) > 3, "through a tower");
+    far = Math.max(far, arc(d, site.position.clone().sub(planet).normalize()));
+  }
+  assert.ok(far > 40 && far < 70.5, "farthest " + far);
+  // Straight at the ship from anywhere: turn to it and walk.
+  for (let i = 0; i < 60 * 40 && !S.canBoard(); i += 1) {
+    const right = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), to = s.position.clone().sub(cam.position).normalize();
+    const ahead = to.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
+    S.walk(1 / 60, { ahead: 1, side: 0, jump: false }, ahead < 0 ? 3 : -3 * to.dot(right), 0); S.footView(cam);
+  }
+  assert.equal(S.canBoard(), true, "never got back to the ship");
+  assert.equal(S.board(), true); assert.equal(S.onFoot(), false); assert.equal(S.footView(cam), false); assert.equal(S.footReady(), true);
+  // The ship still lifts off, and a ship moved away takes the pilot with it.
+  S.stepOut(); s.position.addScaledVector(shipWay, 60); S.update(1 / 60, s.position.clone());
+  assert.equal(S.onFoot(), false); assert.equal(S.current().landed, false); assert.equal(S.footReady(), false);
+  s.position.addScaledVector(shipWay, -60);
+  flyToPad(w, 31); for (let i = 0; i < 400; i += 1) S.update(1 / 60, s.position.clone());
+  assert.equal(S.stepOut(), true);
+  w.enter({ x: -10, y: 12 });
+  assert.equal(S.onFoot(), false, "the walk goes on in another sector");
+});
+
+// The real button of mini-sim.js: one press is one step out or in, on the pad and on the keyboard; it is not a shot.
+test("A and Enter leave the ship and board it, once per press, and only when nothing else is open", () => {
+  const w = page(), { S } = landed(w), main = read("mini-sim.js");
+  const from = main.indexOf("const foot={button:null"), to = main.indexOf("let calicoHelmNote", from), shot = main.indexOf("function pilotShot()"), shotEnd = main.indexOf("window.BCMiniSimPilotShot", shot);
+  assert.ok(from > 0 && to > from && shot > 0 && shotEnd > shot);
+  const a = { pressed: false }, keys = [], shots = [];
+  Object.assign(w, { a, shots, navigator: { getGamepads: () => [{ buttons: [a] }] }, addEventListener: (type, f) => { if (type === "keydown") keys.push(f); } });
+  const plain = w.document.createElement;
+  w.document.createElement = () => ({ dataset: {}, style: {}, addEventListener(t, f) { this[t] = f; }, blur() {} });
+  vm.runInContext(`var running = true, settings = { open: false }, tactics = { active: false }, transitionBusy = false, externalPause = false, hold = null, tow = {}, pad = { index: 0 }, pilotShotCd = 0;
+    ship.angularVelocity = new THREE.Vector3();
+    (() => { const holdHasFlight = () => hold, root = { append() {}, classList: { contains: () => false } }, shipBolt = () => shots.push(1);
+      ${main.slice(from, to)}
+      ${main.slice(shot, shotEnd)}
+      window.frameFoot = footButton; window.footBtn = foot; window.shoot = pilotShot; })();`, w);
+  const press = () => { a.pressed = true; for (let i = 0; i < 20; i += 1) w.frameFoot(); a.pressed = false; w.frameFoot(); };
+  w.frameFoot();
+  assert.equal(w.footBtn.button.hidden, false); assert.match(w.footBtn.button.textContent, /ВЫЙТИ ИЗ КОРАБЛЯ/);
+  press(); assert.equal(S.onFoot(), true, "A held for 20 frames went out and in again");
+  assert.match(w.footBtn.button.textContent, /СЕСТЬ В КОРАБЛЬ/);
+  w.shoot(); assert.equal(shots.length, 0, "the pilot on foot fires the ship's gun");
+  press(); assert.equal(S.onFoot(), false);
+  w.shoot(); assert.equal(shots.length, 0);
+  const enter = () => { let used = 0; keys.forEach((f) => f({ code: "Enter", preventDefault() { used += 1; }, stopImmediatePropagation() {} })); return used; };
+  assert.equal(enter(), 1); assert.equal(S.onFoot(), true);
+  w.settings.open = true; assert.equal(enter(), 0, "Enter is taken from the settings"); w.frameFoot(); assert.equal(w.footBtn.button.hidden, true);
+  w.settings.open = false; w.frameFoot(); w.footBtn.button.click(); assert.equal(S.onFoot(), false);
+  w.document.createElement = plain;
+  w.enter({ x: -10, y: 12 }); w.frameFoot();
+  assert.equal(w.footBtn.button.hidden, true); w.shoot(); assert.equal(shots.length, 1, "the gun is dead in open space");
+});
+
 test("reduced motion lands without the dip", () => {
   const w = page();
   w.matchMedia = () => ({ matches: true });

@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.725",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.726",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.725",
+      title: "SPACE LABYRINTH — 0.17.726",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -5878,6 +5878,8 @@
   let pilotShotCd = 0;
   function pilotShot() {
     if (tactics.active || tactics.padBlocked || pilotShotCd > 0 || !running) return false;
+    // On the pad A is the door of the ship, and nobody shoots at a school.
+    if (window.BCMSectorSpace?.footReady?.() || window.BCMSectorSpace?.onFoot?.()) return false;
     const D = window.BCMShipDamage;
     const guns = D && typeof D.effects === "function" ? D.effects().guns * (D.electricalPower?.() ?? 1) : 1;
     if(guns<=.15)return false;
@@ -7037,8 +7039,43 @@
   }
   window.addEventListener("keydown",e=>{if(e.code==="Enter"&&tow.button&&!tow.button.hidden&&!e.repeat){e.preventDefault();e.stopImmediatePropagation();refitShip();}},true);
 
+  // BUG-085: out of a landed ship and back into it. One button for a finger, a mouse, Enter and A.
+  const foot={button:null,padWas:true};
+  function footCan() {
+    const S=window.BCMSectorSpace;
+    if(!S?.footReady||!running||settings.open||tactics.active||transitionBusy||externalPause||holdHasFlight()||
+      root.classList.contains("bcm-warp-open")||(tow.button&&!tow.button.hidden))return "";
+    return S.footReady()?"out":S.canBoard()?"in":"";
+  }
+  function footPress() {
+    const can=footCan(),S=window.BCMSectorSpace;
+    if(!can||!(can==="out"?S.stepOut():S.board()))return false;
+    ship.angularVelocity.set(0,0,0);foot.padWas=true;
+    return true;
+  }
+  function footButton() {
+    const can=footCan();
+    if(!can){if(foot.button)foot.button.hidden=true;foot.padWas=true;return;}
+    if(!foot.button){
+      const b=foot.button=document.createElement("button");b.type="button";b.dataset.shipFoot="";
+      b.style.cssText="position:absolute;left:50%;bottom:16%;transform:translateX(-50%);z-index:23;min-height:52px;max-width:60vw;padding:10px 22px;border:2px solid #ffe08a;border-radius:12px;background:#0d2230e0;color:#fff3d6;font:700 17px/1.3 system-ui;cursor:pointer";
+      b.addEventListener("click",()=>{footPress();b.blur();});root.append(b);
+    }
+    const en=window.BCMDialogue?.language==="en",kind=window.BCMInputDevice?.kind||"pointer";
+    const text=(can==="out"?(en?"LEAVE THE SHIP":"ВЫЙТИ ИЗ КОРАБЛЯ"):(en?"BOARD THE SHIP":"СЕСТЬ В КОРАБЛЬ"))+(kind==="pad"?" · A":kind==="touch"?"":" · Enter");
+    if(foot.button.textContent!==text)foot.button.textContent=text;
+    foot.button.hidden=false;
+    let down=false;try{down=!!navigator.getGamepads?.()?.[pad.index]?.buttons?.[0]?.pressed;}catch(e){}
+    if(down&&!foot.padWas)footPress();else foot.padWas=down;
+  }
+  window.addEventListener("keydown",e=>{
+    if(e.code!=="Enter"||e.repeat||!foot.button||foot.button.hidden||e.target?.matches?.("input,textarea,select,[contenteditable=true]"))return;
+    if(footPress()){e.preventDefault();e.stopImmediatePropagation();}
+  },true);
+
   let calicoHelmNote=""; // why Calico does not answer the thrust, for the strategy panel
   function updatePhysics(dt) {
+    footButton();
     if (transitionBusy || externalPause) return;
     updateDoor(dt);
     updateBacksideDoors(dt, performance.now());
@@ -7054,6 +7091,10 @@
       inn.lookYaw = 0;
       inn.yaw = hullHelm.engaged ? Number(hullHelm.yaw) || 0 : 0;
     }
+    // The legs of a pilot on foot take the sticks; the ship stands.
+    if (window.BCMSectorSpace?.onFoot?.() && (hullHelm || tactics.active)) window.BCMSectorSpace.board(true);
+    const steps = window.BCMSectorSpace?.onFoot?.() ? { ahead: inn.thrust, side: inn.strafe, jump: inn.vertical > 0.5 } : null;
+    if (steps) inn.thrust = inn.strafe = inn.vertical = inn.roll = 0;
     const localAcc = tactics.active ? tacticalAcceleration(dt) : new THREE.Vector3(
       inn.strafe * ship.strafeThrust,
       inn.vertical * ship.verticalThrust,
@@ -7135,7 +7176,9 @@
       ship.angularVelocity.z += inn.roll * 2.6 * dt;
       ship.angularVelocity.multiplyScalar(Math.exp(-ship.angularDrag * dt));
     }
-    if (ship.angularVelocity.lengthSq() > 1e-8) {
+    if (steps) {
+      window.BCMSectorSpace.walk(dt, steps, ship.angularVelocity.y, ship.angularVelocity.x);
+    } else if (ship.angularVelocity.lengthSq() > 1e-8) {
       const ang = ship.angularVelocity.length() * dt;
       const q = new THREE.Quaternion().setFromAxisAngle(ship.angularVelocity.clone().normalize(), ang);
       ship.quaternion.multiply(q).normalize();
@@ -7160,6 +7203,7 @@
       camera.position.addScaledVector(padUp, landingDip.eye);
       if (ship.visual) ship.visual.position.addScaledVector(padUp, landingDip.hull);
     }
+    window.BCMSectorSpace?.footView?.(camera);
 
     portal.coverage = portalCoverage();
     const gate = getTowerGateZone();
@@ -7208,7 +7252,9 @@
     const zoneNow = getSpaceZone(ship.position.z);
     let room;
     const dock = nearestDock();
-    if (dock && !race.active) {
+    if (steps) {
+      room = window.BCMDialogue?.language === "en" ? "ON FOOT" : "ПЕШКОМ";
+    } else if (dock && !race.active) {
       room = "E — ПЕРЕСЕСТЬ · " + dock.name;
     } else if (simPlace && simPlace.id === "asteroid" && simPlace.label) {
       room = simPlace.label;
@@ -9165,7 +9211,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.725") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.726") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
