@@ -2,8 +2,9 @@
 // Probe: every planet sector has its own space (owner 24.11.2026). Start at ONI CSS (Fable look),
 // warp to Opus and to Twinsun, take a frame in each; check that the sector look changed, that the
 // ONI station sphere hides outside ONI CSS, and that there are no page errors.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/sector-look-probe.mjs \
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/sector-look-probe.mjs \
 //     node scripts/minisim-standalone-qa.mjs --transitions-only
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -14,7 +15,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/sector-look");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
+const browser = await chromium.launch({ ...qaBrowser(), args: ["--autoplay-policy=no-user-gesture-required"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], sectors: [], status: "FAIL" };
 page.on("pageerror", (e) => report.errors.push(e.message));

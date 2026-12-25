@@ -2,7 +2,8 @@
 // Crew Lab screenshots: every race, cut out and posed by crew-core, at fixed
 // walk phases and both directions. Output: .qa-artifacts/crew-lab/
 //   node tools/crew-lab/shoot.mjs
-// BCM_QA_BROWSER_CHANNEL=msedge uses an installed Edge instead of Playwright's Chromium.
+// BCM_QA_BROWSER_CHANNEL=brave uses the installed Brave instead of Playwright's Chromium.
+import { qaBrowser } from "../qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
@@ -26,7 +27,7 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}/tools/crew-lab/index.html`;
 await mkdir(out, { recursive: true });
 
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const report = { shots: [], measurements: null, failed: [], consoleErrors: [] };
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 560 } });

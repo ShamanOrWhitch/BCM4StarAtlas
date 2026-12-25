@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // BUG-065 A3, component-level Chromium witness. The full flight/hold probe
 // separately asserts the real Panda hint; this fixture only isolates the input module.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(new URL("../tools/minisim-qa/package.json",import.meta.url))("playwright");
 const source=fileURLToPath(new URL("../mini-sim/assets/js/input-device.js",import.meta.url));
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+const browser=await chromium.launch({...qaBrowser()});
 try {
   for (const corrected of [false,true]) {
     const page=await browser.newPage({viewport:{width:1024,height:740}});

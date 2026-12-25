@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Planet Lab, places: the settlement of a planet seen from beside each of its houses and the castle
 // (layout.ts). Output: .qa-artifacts/planet-lab/places/
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/planet-lab/places.mjs [planet ...]
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/planet-lab/places.mjs [planet ...]
+import { qaBrowser } from "../qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
@@ -30,7 +31,7 @@ const base = `http://127.0.0.1:${server.address().port}/tools/planet-lab/index.h
 await mkdir(out, { recursive: true });
 
 const planets = process.argv.slice(2).length ? process.argv.slice(2) : ["opus"];
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const report = { pageErrors: [], planets: {} };
 try {
   for (const planet of planets) {

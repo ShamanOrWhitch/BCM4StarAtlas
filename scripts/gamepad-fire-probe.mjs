@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // BUG-076: use a standard synthetic gamepad, hold RT and break an actual tube rock; never send T.
 // Run with MINISIM_QA_CHILD=scripts/gamepad-fire-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -11,7 +12,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/gamepad-fire");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 // A smaller page: CI draws in software at a few frames per second, and the game clamps its time step (#244).
 const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
 const report = { errors: [], status: "FAIL", checks: [] };

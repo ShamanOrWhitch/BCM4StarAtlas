@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
@@ -10,7 +11,7 @@ const index = process.argv.indexOf("--url");
 const url = new URL(index >= 0 ? process.argv[index + 1] : "http://127.0.0.1:8080/");
 assert.equal(url.hostname, "127.0.0.1", "Run the probe against the standalone fixture");
 
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.setDefaultTimeout(60_000);

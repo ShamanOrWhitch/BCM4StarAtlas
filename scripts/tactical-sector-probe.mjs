@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Play the actual ONI CSS scene with keyboard, pointer and standard gamepad input.
 // Fixture positioning is the only teleport; the order itself must use real flight physics.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -12,7 +13,7 @@ const {chromium}=createRequire(resolve(root,"tools/minisim-qa/package.json"))("p
 const url=process.argv[process.argv.indexOf("--url")+1];
 const out=resolve(root,".qa-artifacts/tactical-sector");
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+const browser=await chromium.launch({...qaBrowser()});
 const page=await browser.newPage({viewport:{width:1280,height:720}});
 // The plain hold of the other ships, mended by the player alone; Calico has its own window and its own Crew.
 await page.addInitScript(() => Object.defineProperty(window, "BCMCalicoCockpitHold", { get: () => null, set() {} }));

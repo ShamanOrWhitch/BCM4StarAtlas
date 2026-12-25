@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // IDEA-068: fire with the pilot's T key in the Warp grid, then leave and return to the broken rock's cell.
 // Also check the existing open-sector and maze laser targets.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/rock-laser-probe.mjs node scripts/minisim-standalone-qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/rock-laser-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -12,7 +13,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/rock-laser");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 // A smaller page: CI draws in software at a few frames per second, and the game clamps its time step (#244).
 const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
 const report = { errors: [], status: "FAIL", checks: [] };

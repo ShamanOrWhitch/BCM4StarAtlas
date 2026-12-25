@@ -4,7 +4,8 @@
 // pad, the takeoff button brings space back. Queue O1: by default the sleeping scene must wake with NO page reload and
 // a second landing must work; BCM_QA_DEVICE=small-memory checks the old saved-reload road for weak machines. Accepts only if space comes back
 // with the same hull GLB loaded and dressed, the Orbis sector restored, the flight running and no page errors.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/orbis-ship-return-probe.mjs node scripts/minisim-standalone-qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/orbis-ship-return-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdir } from "node:fs/promises";
@@ -17,7 +18,7 @@ await mkdir(out, { recursive: true });
 const PHONE = process.env.BCM_QA_DEVICE === "phone"; // a touch screen: the stick on it flies, takeoff takes the reload road
 const RELOAD = PHONE || process.env.BCM_QA_DEVICE === "small-memory";
 const HULL = process.env.BCM_QA_ORBIS_HULL || "jetjet";
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const errors = [];
 let page;
 try {

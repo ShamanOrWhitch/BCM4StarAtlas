@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // T27: exercise the actual old-lap race world, not an isolated model viewer.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {mkdirSync,writeFileSync} from "node:fs";
@@ -13,7 +14,7 @@ let browser;
 try {
  const {chromium}=createRequire(resolve(root,"tools/minisim-qa/package.json"))("playwright");
  const url=process.argv[process.argv.indexOf("--url")+1];assert.ok(url);
- browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+ browser=await chromium.launch({...qaBrowser()});
  for(const missing of [false,true]){
   const r={missing,requests:[],errors:[],decorRequests:[],shoreRequests:[]};report.cases.push(r);
   const page=await browser.newPage({viewport:{width:800,height:450}});

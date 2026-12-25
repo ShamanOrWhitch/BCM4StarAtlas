@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Real mounted terminal. Use the game's seeded boards and legal replay to reach
 // the exact known deadlock; only the final recovery is the actual input under test.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {mkdir,writeFile} from "node:fs/promises";
@@ -18,7 +19,7 @@ for(let world=1;world<=200&&!fixture;world++){
   if(room)fixture={world,seed,k:room.k};
 }
 assert.ok(fixture,"no deterministic g3-26036 room");
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+const browser=await chromium.launch({...qaBrowser()});
 const report={fixture,checks:[],errors:[]};
 try{
  for(const method of ["tap","A","Start"]){

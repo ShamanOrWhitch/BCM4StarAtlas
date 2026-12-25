@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Ring movement feel, in the real Ring (owner 04.12.2026: "что по движениям, что по паркуру … PoP classic намного лучше").
 // A pilot in a cell: a tapped jump rises less than a held one; the run-up takes a few frames; a running jump goes further.
-// Run: MINISIM_QA_CHILD=scripts/ring-feel-probe.mjs BCM_QA_BROWSER_CHANNEL=msedge node scripts/minisim-standalone-qa.mjs
+// Run: MINISIM_QA_CHILD=scripts/ring-feel-probe.mjs BCM_QA_BROWSER_CHANNEL=brave node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -12,7 +13,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/ring-feel");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
+const browser = await chromium.launch({ ...qaBrowser(), args: ["--autoplay-policy=no-user-gesture-required"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], failedRequests: [], httpErrors: [], checks: {}, status: "FAIL" };
 page.on("pageerror", (error) => report.errors.push(error.message));

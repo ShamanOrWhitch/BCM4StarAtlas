@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,7 +68,7 @@ await mkdir(outputDir, { recursive: true });
 let browser;
 let page;
 try {
-  browser = await chromium.launch({ headless: !argv.includes("--headed"), channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+  browser = await chromium.launch({ headless: !argv.includes("--headed"), ...qaBrowser() });
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     ignoreHTTPSErrors: false

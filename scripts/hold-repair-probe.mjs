@@ -4,7 +4,8 @@
 // leaves the helm (X) and holds repair (F) at the breach. The breach must close and the plate be welded, one toolkit
 // per HP (a whole plate of a small ship is 30 HP); the plate be
 // welded up; the nose must lose air while the breach is open; the page must load the ship core.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/hold-repair-probe.mjs node scripts/minisim-standalone-qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/hold-repair-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -15,7 +16,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/hold-repair");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 // The plain hold of the other ships, mended by the player alone; Calico has its own window and its own Crew.
 await page.addInitScript(() => Object.defineProperty(window, "BCMCalicoCockpitHold", { get: () => null, set() {} }));

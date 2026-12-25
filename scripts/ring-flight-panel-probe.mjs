@@ -3,6 +3,7 @@
 // the abyss, the jet and the hostile balloon of a flight room, then the pendulum and the gate with its plates.
 // Every step waits for the state it needs, not for a fixed time: CI draws the scene in software, a few frames a second.
 //   MINISIM_QA_CHILD=scripts/ring-flight-panel-probe.mjs node scripts/minisim-standalone-qa.mjs --transitions-only
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -13,7 +14,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/ring-flight-panel");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], status: "FAIL", checks: [] };
 page.on("pageerror", (error) => report.errors.push(error.message));

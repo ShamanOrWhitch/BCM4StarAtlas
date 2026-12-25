@@ -1,3 +1,4 @@
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -9,7 +10,7 @@ assert.equal(address.hostname, "127.0.0.1");
 const catalog = JSON.parse(readFileSync(new URL("../mini-sim/assets/mesh/ships/catalog.json", import.meta.url), "utf8"));
 const postsOf = (id) => catalog.families.find((ship) => ship.id === id).crewPosts;
 const SEAT_CARDS = 12;
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 
 async function checkShip(ship, category, stations) {
   const profile = postsOf(ship);

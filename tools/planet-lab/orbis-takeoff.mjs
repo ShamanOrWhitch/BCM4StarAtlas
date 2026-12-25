@@ -4,7 +4,8 @@
 // the hack starts, the "Отменить взлом" button ends it and the flight HUD is back; the takeoff click sends
 // bcm:planet:space-return (the loader's road from there to space is checked in scripts/orbis-takeoff.test.mjs).
 // Output: .qa-artifacts/planet-lab/orbis-takeoff/   (needs a fresh `npm run build:wordpress` in mini-sim/first-planet)
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/planet-lab/orbis-takeoff.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/planet-lab/orbis-takeoff.mjs
+import { qaBrowser } from "../qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
@@ -23,7 +24,7 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}/tools/planet-lab/index.html`;
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const report = { pageErrors: [], checks: {} };
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });

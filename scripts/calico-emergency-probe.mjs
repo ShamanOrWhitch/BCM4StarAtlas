@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Owner 24.12.2026: visible gases by height, the portable pump, the Crew that runs to the damage by itself. Keyboard play, frames kept.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import {fileURLToPath} from "node:url";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
@@ -8,7 +9,7 @@ const root=new URL("../",import.meta.url);
 const {chromium}=createRequire(new URL("tools/minisim-qa/package.json",root))("playwright");
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
 const out=new URL(".qa-artifacts/calico-emergency/",root);await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
+const browser=await chromium.launch({...qaBrowser(),args:["--enable-unsafe-swiftshader"]});
 const report={status:"FAIL"};let page;const errors=[];
 const shot=name=>page.screenshot({path:fileURLToPath(new URL(name+".png",out))});
 try{

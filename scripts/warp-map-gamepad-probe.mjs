@@ -6,6 +6,7 @@
 //   north → the picked sector is lit on the map and in view → A starts the Warp (the tube opens) → B closes a map.
 // Red before the fix: the D-pad walked the panel's buttons one by one and picked no sector.
 //   node scripts/minisim-standalone-qa.mjs  with MINISIM_QA_CHILD=scripts/warp-map-gamepad-probe.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -26,7 +27,7 @@ const check = (name, ok, actual) => {
 
 let browser;
 try {
-  browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
+  browser = await chromium.launch({ ...qaBrowser(), args: ["--autoplay-policy=no-user-gesture-required"] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on("pageerror", (e) => report.errors.push("page: " + e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/favicon|404/.test(m.text())) report.errors.push("console: " + m.text()); });

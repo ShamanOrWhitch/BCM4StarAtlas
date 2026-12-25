@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {mkdir,writeFile} from "node:fs/promises";
@@ -8,7 +9,7 @@ const full=process.env.BCM_QA_EVA_FULL==="1";
 const pad2=process.env.BCM_QA_EVA_DEVICE==="pad2";
 const gamepad=pad2||process.env.BCM_QA_EVA_DEVICE==="gamepad";
 const out=".qa-artifacts/calico-eva"+(pad2?"-pad2":gamepad?"-gamepad":"")+(full?"-full":"");await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
+const browser=await chromium.launch({...qaBrowser(),args:["--enable-unsafe-swiftshader"]});
 const report={status:"FAIL",stages:[]};let page;
 try{
  page=await browser.newPage(gamepad?{viewport:{width:1280,height:820}}:{viewport:{width:375,height:812},hasTouch:true,isMobile:true});page.setDefaultTimeout(90000);

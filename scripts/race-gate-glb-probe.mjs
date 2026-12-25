@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // T28: real slalom gate GLBs, unchanged gate transforms and render budget, missing assets fallback.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import {createRequire} from "node:module";
 import {mkdirSync,writeFileSync} from "node:fs";
 import {dirname,resolve} from "node:path";
@@ -16,7 +17,7 @@ try {
   const {chromium}=createRequire(resolve(root,"tools/minisim-qa/package.json"))("playwright");
   const url=process.argv[process.argv.indexOf("--url")+1];
   assert.ok(url,"standalone URL required");
-  browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+  browser=await chromium.launch({...qaBrowser()});
   for(const missing of [false,true]) {
     const result={missing,requests:[],errors:[]};report.cases.push(result);persist();
     const page=await browser.newPage({viewport:{width:800,height:450}});

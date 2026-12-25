@@ -4,7 +4,8 @@
 // each pig is removed by a flood fill from the cell border (white inside a pig stays), edges soft.
 // Prints each pig's rectangle in the atlas, [x0, y0, x1, y1] in fractions with y from the top:
 // the table RING_MOB_ART in ring-platformer.js. Order = the sheet, row by row.
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/ring-mobs/cut.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/ring-mobs/cut.mjs
+import { qaBrowser } from "../qa-browser.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +14,7 @@ import { createRequire } from "node:module";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"))("playwright");
 const sheet = await readFile(resolve(root, "art/ring-bosses/pig-mobs-sheet.png"));
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 try {
   const page = await browser.newPage();
   const result = await page.evaluate(async (src) => {

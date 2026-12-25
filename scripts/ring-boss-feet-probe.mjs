@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // BUG-028 browser probe: through six real boss transitions, measure the lowest vertex of the visible
 // form in its animated pose against the arena floor. Walking forms must stand on it.
-// Run: MINISIM_QA_CHILD=scripts/ring-boss-feet-probe.mjs BCM_QA_BROWSER_CHANNEL=msedge node scripts/minisim-standalone-qa.mjs
+// Run: MINISIM_QA_CHILD=scripts/ring-boss-feet-probe.mjs BCM_QA_BROWSER_CHANNEL=brave node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -12,7 +13,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/ring-boss-feet");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
+const browser = await chromium.launch({ ...qaBrowser(), args: ["--autoplay-policy=no-user-gesture-required"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], failedRequests: [], httpErrors: [], models: [], status: "FAIL" };
 page.on("pageerror", (error) => report.errors.push(error.message));

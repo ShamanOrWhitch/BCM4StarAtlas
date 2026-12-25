@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // BUG-028 browser probe: at the end of each transform clip the figure in the clip (its bounds measured
 // from the clip by tools/ring-bosses/video-bounds.mjs) must stand where the new form stands as it takes over.
-// Run: MINISIM_QA_CHILD=scripts/ring-boss-video-fit-probe.mjs BCM_QA_BROWSER_CHANNEL=msedge node scripts/minisim-standalone-qa.mjs
+// Run: MINISIM_QA_CHILD=scripts/ring-boss-video-fit-probe.mjs BCM_QA_BROWSER_CHANNEL=brave node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -12,7 +13,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/ring-boss-video-fit");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
+const browser = await chromium.launch({ ...qaBrowser(), args: ["--autoplay-policy=no-user-gesture-required"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], failedRequests: [], httpErrors: [], models: [], status: "FAIL" };
 page.on("pageerror", (error) => report.errors.push(error.message));

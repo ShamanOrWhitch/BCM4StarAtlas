@@ -2,6 +2,7 @@
 // BUG-020: diagnostic, not a regression gate. Only the local QA fixture is tested.
 // Native Brave: BCM_QA_BRAVE_EXECUTABLE=/path/to/brave (or BCM_QA_BROWSER_CHANNEL).
 // BCM_QA_BRAVE_MODES=baseline,privacy,readback-error (last mode is deliberate fault injection).
+import {qaBrowser} from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {mkdirSync,writeFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -12,8 +13,7 @@ const {chromium}=createRequire(resolve(root,"tools/minisim-qa/package.json"))("p
 const target=new URL(process.argv[process.argv.indexOf("--url")+1]);
 assert.equal(target.hostname,"127.0.0.1","local fixture only");
 target.searchParams.set("bcm_qa_warp_nodamage","1");
-const executablePath=process.env.BCM_QA_BRAVE_EXECUTABLE||undefined;
-const channel=executablePath?undefined:process.env.BCM_QA_BROWSER_CHANNEL||undefined;
+const {executablePath,channel}=process.env.BCM_QA_BRAVE_EXECUTABLE?{executablePath:process.env.BCM_QA_BRAVE_EXECUTABLE}:qaBrowser();
 const modes=(process.env.BCM_QA_BRAVE_MODES||"baseline,privacy").split(",");
 assert.ok(modes.length&&modes.every(m=>["baseline","privacy","readback-error"].includes(m)));
 const out=resolve(root,".qa-artifacts/brave-animation");mkdirSync(out,{recursive:true});

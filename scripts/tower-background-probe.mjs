@@ -2,8 +2,9 @@
 // Owner 19.11.2026: "background в Tower — основа ощущения планеты". Browser
 // probe: for each planet open the game with ?bcm_planet=<id>, let the Tower
 // take its landing state, and read the Tower backdrop it shows.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/tower-background-probe.mjs \
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/tower-background-probe.mjs \
 //     node scripts/minisim-standalone-qa.mjs --transitions-only
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -14,7 +15,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/tower-background");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const report = { planets: {}, errors: [] };
 try {
   for (const planet of ["first", "fable", "opus"]) {

@@ -3,7 +3,8 @@
 // к выбору нужно справа бы ещё модельку отобразить". One small 3/4 picture per ship family of the
 // catalogue (384x216 WebP), rendered once here, so the crew menu shows it without a second WebGL
 // context in the game. Output: mini-sim/assets/mesh/ships/previews/<id>.webp
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/ship-previews/render.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/ship-previews/render.mjs
+import { qaBrowser } from "../qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
@@ -24,7 +25,7 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 await mkdir(out, { recursive: true });
 const catalog = JSON.parse(await readFile(resolve(root, "mini-sim/assets/mesh/ships/catalog.json"), "utf8"));
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const done = [], failed = [];
 try {
   const page = await browser.newPage({ viewport: { width: 400, height: 240 } });

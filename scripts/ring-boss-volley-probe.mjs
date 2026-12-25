@@ -2,8 +2,9 @@
 // Browser probe of the Brawler volley (owner 23.11.2026: the big Brawler fires itself and the
 // pilot jumps between the ledges to get out of the line): the probe pilot changes tier
 // whenever the aim line lies on its tier.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/ring-boss-volley-probe.mjs \
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/ring-boss-volley-probe.mjs \
 //     node scripts/minisim-standalone-qa.mjs --transitions-only
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -14,7 +15,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/ring-boss-volley");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
+const browser = await chromium.launch({ ...qaBrowser(), args: ["--autoplay-policy=no-user-gesture-required"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], samples: [], status: "FAIL" };
 page.on("pageerror", (error) => report.errors.push(error.message));

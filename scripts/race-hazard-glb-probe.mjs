@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // ARENA-WIRE-2 T26: actual source build, same-scene before/after render and missing-GLB fallback.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import {createRequire} from "node:module";
 import {mkdirSync,writeFileSync} from "node:fs";
 import {dirname,resolve} from "node:path";
@@ -16,7 +17,7 @@ try {
   const {chromium}=createRequire(resolve(root,"tools/minisim-qa/package.json"))("playwright");
   const url=process.argv[process.argv.indexOf("--url")+1];
   assert.ok(url,"standalone URL required");
-  browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+  browser=await chromium.launch({...qaBrowser()});
   for(const [planet,family,missing] of [["first","first",false],["opus","opus",false],["fable","fable_akenat",false],["pearce","other",false],["first","first",true]]) {
     const result={planet,family,missing,requests:[],errors:[]};
     report.cases.push(result);persist();

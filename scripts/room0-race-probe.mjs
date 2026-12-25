@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Browser probe of the Room 0 race (IDEA-021): fly back through the capdoor,
 // enter the race, and record the course, the rivals and the status line.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/room0-race-probe.mjs \
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/room0-race-probe.mjs \
 //     node scripts/minisim-standalone-qa.mjs --transitions-only
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -14,7 +15,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/room0-race");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], frames: [] };
 page.on("pageerror", (e) => report.errors.push(e.message));

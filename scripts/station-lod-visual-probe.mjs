@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Actual Chromium/Three renderer, exact loaded yard hulls. Capture the rejected
 // Mik candidate for comparison only; the accepted sweep is the actual yard child.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { mkdir,writeFile,readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -27,7 +28,7 @@ const expected=new Map([
 ]);
 const received=new Map();
 const gitBlob=bytes=>createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+const browser=await chromium.launch({...qaBrowser()});
 const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1});
 page.on("pageerror",e=>report.errors.push(e.message));
 page.on("response",response=>{

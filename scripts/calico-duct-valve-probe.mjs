@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import {fileURLToPath} from "node:url";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
@@ -7,7 +8,7 @@ const root=new URL("../",import.meta.url);
 const {chromium}=createRequire(new URL("tools/minisim-qa/package.json",root))("playwright");
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
 const out=new URL(".qa-artifacts/calico-ducts/",root);await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
+const browser=await chromium.launch({...qaBrowser(),args:["--enable-unsafe-swiftshader"]});
 const requested=process.env.BCM_QA_DUCT_DEVICE||"all";
 const devices=["mouse","touch","gamepad"];
 assert.ok(requested==="all"||devices.includes(requested),"invalid BCM_QA_DUCT_DEVICE");

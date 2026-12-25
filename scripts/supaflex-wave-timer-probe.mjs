@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // IDEA-054a: actual Orbis source bundle, real terminal button, simulation dt, touch and gamepad result.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -11,7 +12,7 @@ const url = process.argv[process.argv.indexOf("--url") + 1];
 assert.equal(new URL(url).hostname, "127.0.0.1");
 const out = resolve(root, ".qa-artifacts/supaflex-wave");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const report = { checks: [], errors: [] };
 const inside = async loc => {
   const b = await loc.boundingBox();

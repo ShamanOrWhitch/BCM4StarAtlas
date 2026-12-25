@@ -1,3 +1,4 @@
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdir } from "node:fs/promises";
@@ -9,7 +10,7 @@ const target = new URL(process.argv[process.argv.indexOf("--url") + 1]);
 target.searchParams.set("bcm_qa_tower_glb", "1");
 const out = new URL("../.qa-artifacts/tower-lifts/", import.meta.url);
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 720 } });
   const errors = [];

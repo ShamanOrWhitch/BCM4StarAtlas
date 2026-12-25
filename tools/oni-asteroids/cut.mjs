@@ -6,7 +6,8 @@
 //   mini-sim/assets/js/oni-zone-atlas.js          window.BCMOniZoneAtlas = { file, size, decals: [...], growths: [...] }
 //   .qa-artifacts/oni-asteroids/<sheet>-index.png each region's items numbered, to choose them (PICK below)
 // The sheets' ground is black: it is taken off by a flood from each region's border through dark pixels.
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/oni-asteroids/cut.mjs [--index]
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/oni-asteroids/cut.mjs [--index]
+import { qaBrowser } from "../qa-browser.mjs";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,7 +31,7 @@ const REGIONS = [
 const PICK = JSON.parse(await readFile(resolve(root, "tools/oni-asteroids/pick.json"), "utf8").catch(() => "{}"));
 const indexOnly = process.argv.includes("--index") || !Object.keys(PICK).length;
 
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const cut = {};
 try {
   const page = await browser.newPage();

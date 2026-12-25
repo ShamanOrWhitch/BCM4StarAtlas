@@ -1,5 +1,6 @@
 // Owner 16.12.2026: «как сделать тауры разными? Да оболочку поменять и башни … не обязательно кирпичная
 // кладка … приземляемся сверху на гору и по ней спускаемся». Each planet's Tower wears its own shell.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -18,7 +19,7 @@ const expected = {
   opus: { shell: "ice", mountain: true, map: /shell-ice/ },
   akenat: { shell: "metal", mountain: false, map: /shell-metal/ }
 };
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 720 } });
   const errors = [];

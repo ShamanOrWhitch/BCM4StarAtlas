@@ -1,0 +1,23 @@
+// Which browser a local check opens. Owner 25.12.2026: never Microsoft Edge; Brave, the browser the owner runs.
+//   BCM_QA_BROWSER_CHANNEL=brave  the installed Brave, with Playwright's own temporary profile (the owner's windows stay as they are)
+//   not set                       Playwright's own Chromium (GitHub Actions)
+//   BCM_QA_CHROMIUM_EXECUTABLE    a path to any other Chromium
+import { existsSync } from "node:fs";
+
+export function bravePath(env = process.env, exists = existsSync) {
+  const tail = "/BraveSoftware/Brave-Browser/Application/brave.exe";
+  const places = [env.BCM_QA_BRAVE_EXECUTABLE, ...[env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA].map((d) => d && d + tail),
+    "/usr/bin/brave-browser", "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"];
+  const found = places.find((p) => p && exists(p));
+  if (!found) throw new Error("Brave is not installed here: set BCM_QA_BRAVE_EXECUTABLE to its path");
+  return found;
+}
+
+// Spread into chromium.launch({ ...qaBrowser(), ... }).
+export function qaBrowser(env = process.env, exists = existsSync) {
+  const channel = env.BCM_QA_BROWSER_CHANNEL || "";
+  if (/edge/i.test(channel)) throw new Error("Microsoft Edge is not used in this project (owner 25.12.2026): BCM_QA_BROWSER_CHANNEL=brave");
+  if (env.BCM_QA_CHROMIUM_EXECUTABLE) return { executablePath: env.BCM_QA_CHROMIUM_EXECUTABLE };
+  if (channel === "brave") return { executablePath: bravePath(env, exists) };
+  return channel ? { channel } : {};
+}

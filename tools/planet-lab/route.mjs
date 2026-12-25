@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Planet Lab, the route on the Fable planet map (D-141): the player car set down at 12 points along the route, a
 // shot at each, looking ahead (owner 30.11.2026: "текстуры в воздухе"). Output: .qa-artifacts/planet-lab/route/
-//   BCM_QA_BROWSER_CHANNEL=msedge [BCM_PLANET=akenat] node tools/planet-lab/route.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave [BCM_PLANET=akenat] node tools/planet-lab/route.mjs
+import { qaBrowser } from "../qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
@@ -29,7 +30,7 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}/tools/planet-lab/index.html`;
 await mkdir(out, { recursive: true });
 
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const report = { pageErrors: [], consoleErrors: [], shots: [] };
 const shot = async (page, name) => { await page.screenshot({ path: resolve(out, name + ".png") }); report.shots.push(name); };
 try {

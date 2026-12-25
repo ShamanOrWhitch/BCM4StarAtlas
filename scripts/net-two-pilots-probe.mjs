@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -189,7 +190,7 @@ async function approachOrbis(page) {
 
 const distance = (a, b) => Math.hypot(...a.map((value, i) => value - b[i]));
 try {
-  browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+  browser = await chromium.launch({ ...qaBrowser() });
   stage("Offline startup");
   const offline = await open("offline", url);
   await offline.waitForTimeout(1200);

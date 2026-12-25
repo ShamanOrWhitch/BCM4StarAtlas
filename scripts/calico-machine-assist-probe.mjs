@@ -2,6 +2,7 @@
 // Owner 19.12 (H4): a blueprint lacks scrap -> idle Crew works ore at the bench, then the rack is built;
 // with nothing left to build, the spare ore is studied at the bench. No orders.
 // BCM_QA_DEVICE=phone runs the same at 375x812.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {mkdir} from "node:fs/promises";
@@ -9,7 +10,7 @@ const {chromium}=createRequire(new URL("../tools/minisim-qa/package.json",import
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
 const device=process.env.BCM_QA_DEVICE==="phone"?"phone":"desktop";
 const out=".qa-artifacts/calico-machine-assist-"+device;await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
+const browser=await chromium.launch({...qaBrowser(),args:["--enable-unsafe-swiftshader"]});
 try{
   const context=await browser.newContext(device==="phone"?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:800,height:500}}),errors=[];
   context.setDefaultTimeout(60000);

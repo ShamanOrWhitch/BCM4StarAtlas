@@ -2,7 +2,8 @@
 // Probe (owner 30.11.2026: "ставь нормальные текстуры, а не подсветки … листы для оформления трюмов разных
 // кораблей"): the hold opened in each of the six kits (?bcm_hold_kit=), its window shot up close; every post and
 // system must stand as a picture of the kit and the old box placeholders must be gone.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/hold-kits-probe.mjs node scripts/minisim-standalone-qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/hold-kits-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -13,7 +14,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/hold-kits");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const report = { errors: [], kits: {}, status: "FAIL" };
 const ROLES = ["helm", "radar", "gun", "shields", "pump", "life", "engine"];
 try {

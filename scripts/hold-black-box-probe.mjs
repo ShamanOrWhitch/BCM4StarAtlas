@@ -2,7 +2,8 @@
 // Probe (owner 30.11.2026: "ещё я вижу чёрный квадрат, закрывающий экран, иногда это часть картинки с видео при
 // перелёте с открытым трюмом — это баг"). With the hold open, what covers the top right of the screen; and every
 // visible video/canvas/iframe on the page with its box, so the black square can be named.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/hold-black-box-probe.mjs node scripts/minisim-standalone-qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/hold-black-box-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -13,7 +14,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/hold-black-box");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 // The plain hold of the other ships, mended by the player alone; Calico has its own window and its own Crew.
 await page.addInitScript(() => Object.defineProperty(window, "BCMCalicoCockpitHold", { get: () => null, set() {} }));

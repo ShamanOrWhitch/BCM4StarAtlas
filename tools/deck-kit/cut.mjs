@@ -4,7 +4,8 @@
 //   mini-sim/assets/textures/deck/<name>.webp   longest side ≤512 px
 //   mini-sim/assets/textures/deck/deck-kit.json  { name: { file, sheet, rect, use, w, h } }
 // Style reference only: the sheets are the owner's; the raccoon heads on sheet 2 are not cut (not ours to copy).
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/deck-kit/cut.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/deck-kit/cut.mjs
+import { qaBrowser } from "../qa-browser.mjs";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -75,7 +76,7 @@ const CUTS = [
   ["floor-honeycomb", 6, 1192, 4, 1413, 378, "floor: сотовая решётка (чужие)"],
   ["wall-dark-hex", 6, 1422, 4, 1653, 378, "wall: тёмные шестигранники (чужие)"]
 ];
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const manifest = {};
 try {
   const page = await browser.newPage();

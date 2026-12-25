@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -14,7 +15,7 @@ const sample = fileURLToPath(new URL("mini-sim/assets/Wall.mp4", root));
 const out = new URL(".qa-artifacts/story-tape/", root);
 await mkdir(out, { recursive: true });
 const report = { status: "FAIL", checks: [], errors: [], videoRequests: 0 };
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined,
+const browser = await chromium.launch({ ...qaBrowser(),
   args: ["--autoplay-policy=no-user-gesture-required"] });
 const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
 page.on("pageerror", (error) => report.errors.push(error.message));

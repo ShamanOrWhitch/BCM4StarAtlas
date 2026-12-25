@@ -2,6 +2,7 @@
 // Strict standalone browser gate for BUG-019.
 // Current post-D-069 map: Fable = ONI CSS [-40,30], Opus = [-41,30],
 // Twinsun = [-40,31]. The previous probe still treated [-40,31] as Fable.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -158,7 +159,7 @@ async function jump(n, expected, pickHome = false) {
 try {
   if (!url) throw new Error("Standalone QA runner did not pass --url");
   browser = await chromium.launch({
-    channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined,
+    ...qaBrowser(),
     args: ["--autoplay-policy=no-user-gesture-required"]
   });
   page = await browser.newPage({ viewport: { width: 1280, height: 720 } });

@@ -3,7 +3,8 @@
 // нормальные переходные … не надо простейшие анимации перед тем проигрывать"). Every frame from the hit to the first
 // frame of the owner's clip: the old form stands as it is (no particles, no fading, no transform clip), the new one
 // is not shown, and the clip comes soon after the hit (it is loaded while the form before it fights).
-// Run: MINISIM_QA_CHILD=scripts/ring-boss-transition-order-probe.mjs BCM_QA_BROWSER_CHANNEL=msedge node scripts/minisim-standalone-qa.mjs
+// Run: MINISIM_QA_CHILD=scripts/ring-boss-transition-order-probe.mjs BCM_QA_BROWSER_CHANNEL=brave node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -15,7 +16,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/ring-boss-transition-order");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
+const browser = await chromium.launch({ ...qaBrowser(), args: ["--autoplay-policy=no-user-gesture-required"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], failedRequests: [], httpErrors: [], models: [], status: "FAIL" };
 page.on("pageerror", (error) => report.errors.push(error.message));

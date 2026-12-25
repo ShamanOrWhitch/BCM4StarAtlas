@@ -3,13 +3,14 @@
 // stick drives the hero, and any stick touch cancels the hero's build order;
 // the blueprint then waited forever. The hero who comes back to the blueprint
 // must go on building by himself (scrap already there) or on A.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {mkdir} from "node:fs/promises";
 const {chromium}=createRequire(new URL("../tools/minisim-qa/package.json",import.meta.url))("playwright");
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
 const out=".qa-artifacts/calico-build-resume";await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
+const browser=await chromium.launch({...qaBrowser(),args:["--enable-unsafe-swiftshader"]});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:820}});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(90000);

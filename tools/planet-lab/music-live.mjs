@@ -3,7 +3,8 @@
 // Mounts the real wp-dist First Planet live at once, as the Mini-Sim does, with the FP.mp3 the Tower config
 // hands it, and records every HTMLMediaElement.play() of that track. Autoplay is allowed in the browser,
 // so a silent result means the game never asked for the music — not the browser's policy.
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/planet-lab/music-live.mjs [planet ...]
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/planet-lab/music-live.mjs [planet ...]
+import { qaBrowser } from "../qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
@@ -32,7 +33,7 @@ await mkdir(out, { recursive: true });
 
 const planets = process.argv.slice(2).length ? process.argv.slice(2) : ["first", "twinsun"];
 const browser = await chromium.launch({
-  channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined,
+  ...qaBrowser(),
   args: ["--autoplay-policy=no-user-gesture-required"],
 });
 const report = { planets: {}, pageErrors: [] };

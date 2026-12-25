@@ -2,6 +2,7 @@
 // Owner 19.12 (H4): idle Crew tends the hydroponic bed without orders.
 // BCM_QA_CROP_PART=sow (default): empty bed, food short -> sown, watered, helper leaves it to grow.
 // BCM_QA_CROP_PART=harvest: nearly ripe bed -> harvested and stored in the hold.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {mkdir} from "node:fs/promises";
@@ -9,7 +10,7 @@ const {chromium}=createRequire(new URL("../tools/minisim-qa/package.json",import
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
 const part=process.env.BCM_QA_CROP_PART||"sow";assert.ok(["sow","harvest"].includes(part));
 const out=".qa-artifacts/calico-crop-assist-"+part;await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
+const browser=await chromium.launch({...qaBrowser(),args:["--enable-unsafe-swiftshader"]});
 try{
   const context=await browser.newContext({viewport:{width:800,height:500}}),errors=[];
   context.setDefaultTimeout(60000);

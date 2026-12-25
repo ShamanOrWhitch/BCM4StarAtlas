@@ -1,7 +1,8 @@
 /* global THREE */
 // Breakdance Lab: a DeepMotion take (assets/breakdance/moves/<name>.glb) played beside the source video, frame for frame.
-// Usage: BCM_QA_BROWSER_CHANNEL=msedge node tools/breakdance-lab/shoot.mjs 99 "G:/StarAtlas Movie/break dance/99 720p.mp4"
+// Usage: BCM_QA_BROWSER_CHANNEL=brave node tools/breakdance-lab/shoot.mjs 99 "G:/StarAtlas Movie/break dance/99 720p.mp4"
 // Output: .qa-artifacts/breakdance-lab/<name>.jpg (top row video, bottom row the mocap, 8 moments) and <name>.json (foot/hand heights).
+import { qaBrowser } from "../qa-browser.mjs";
 import { createServer } from "node:http";
 import { createReadStream, statSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join, extname, resolve } from "node:path";
@@ -36,7 +37,7 @@ const server = createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ ...qaBrowser(), args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
 page.on("pageerror", (e) => console.error("page:", e.message));
 await page.goto(base + "/");

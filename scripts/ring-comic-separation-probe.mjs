@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Run via minisim-standalone-qa.mjs with MINISIM_QA_CHILD=scripts/ring-comic-separation-probe.mjs.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -11,7 +12,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/autopilot/ring-comic-separation");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
+const browser = await chromium.launch({ ...qaBrowser(), args: ["--autoplay-policy=no-user-gesture-required"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], failedRequests: [], httpErrors: [], checks: {}, status: "FAIL" };
 page.on("pageerror", (error) => report.errors.push(error.message));

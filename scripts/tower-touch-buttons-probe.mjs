@@ -2,8 +2,9 @@
 // Owner 09.12.2026: the on-screen ПРЫЖОК button in Tower is not needed when the player uses keyboard + mouse or a
 // gamepad. Browser probe: a narrow desktop window (540 px, under the 900 px phone layout) played with the mouse shows
 // no touch buttons; the first touch brings them back; a gamepad hides them again.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/tower-touch-buttons-probe.mjs \
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/tower-touch-buttons-probe.mjs \
 //     node scripts/minisim-standalone-qa.mjs --transitions-only
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -14,7 +15,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/tower-touch-buttons");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const report = { checks: [], errors: [] };
 const check = (name, ok, actual) => report.checks.push({ name, ok: !!ok, actual });
 

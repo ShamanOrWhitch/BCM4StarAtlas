@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -23,7 +24,7 @@ const FIELD_LIMIT = 120000;
 const STATION_LIMIT = 40000;
 const DENSE_SECTOR = { x: -19, y: -25, name: "Frame cost probe" };
 const report = { mode, viewport: [1280, 720], scenes: {}, checks: [], errors: [] };
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 const rockRequests = new Set();
 page.on("request", (request) => {

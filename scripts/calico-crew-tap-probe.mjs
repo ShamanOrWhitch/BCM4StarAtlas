@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Colony view: a tap on any crew member's body selects that crew member, seated operators included.
 // BCM_QA_TAP_DEVICE=phone (default) or desktop.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {mkdir} from "node:fs/promises";
@@ -8,7 +9,7 @@ const {chromium}=createRequire(new URL("../tools/minisim-qa/package.json",import
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
 const phone=(process.env.BCM_QA_TAP_DEVICE||"phone")==="phone",out=".qa-artifacts/calico-crew-tap-"+(phone?"phone":"desktop");
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
+const browser=await chromium.launch({...qaBrowser(),args:["--enable-unsafe-swiftshader"]});
 try{
   const page=await browser.newPage(phone?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820}}),errors=[];
   page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(60000);

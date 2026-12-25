@@ -1,3 +1,4 @@
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createRequire } from "node:module";
@@ -110,7 +111,7 @@ async function land(page) {
 }
 
 try {
-  browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+  browser = await chromium.launch({ ...qaBrowser() });
   const a = await open(), b = await open();
   console.log("[net-tower] two independent flights");
   if (!surfaceOnly) {

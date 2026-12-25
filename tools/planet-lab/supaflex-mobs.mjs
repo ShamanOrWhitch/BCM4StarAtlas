@@ -4,7 +4,8 @@
 // mob of each kind round the ball, and shoots them standing and in their modes (the кусач hunting, the шар-бот rolling,
 // the червь up). Reports which mobs drew a model and which kept the simple shape, and any 404.
 // Output: .qa-artifacts/planet-lab/supaflex-mobs/   (needs a fresh `npm run build:wordpress` in mini-sim/first-planet)
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/planet-lab/supaflex-mobs.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/planet-lab/supaflex-mobs.mjs
+import { qaBrowser } from "../qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
@@ -24,7 +25,7 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}/tools/planet-lab/index.html`;
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
+const browser = await chromium.launch({ ...qaBrowser(), args: ["--autoplay-policy=no-user-gesture-required"] });
 const report = { pageErrors: [], consoleErrors: [], missing: [], served, checks: {} };
 try {
   // Twice the pixels: the close-up of the mobs (03) stays sharp.

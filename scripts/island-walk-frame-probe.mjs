@@ -1,3 +1,4 @@
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
@@ -9,7 +10,7 @@ assert.ok(Number.isInteger(frameCount) && frameCount >= 10);
 const deviceScaleFactor = Number(process.env.BCM_QA_PIXEL_RATIO || 1);
 assert.ok(deviceScaleFactor >= 0.5 && deviceScaleFactor <= 1);
 const browser = await chromium.launch({
-  channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined,
+  ...qaBrowser(),
   args: process.env.BCM_QA_WARP === "1" ? ["--use-gl=angle", "--use-angle=d3d11-warp-webgl"] : ["--enable-unsafe-swiftshader"],
 });
 try {

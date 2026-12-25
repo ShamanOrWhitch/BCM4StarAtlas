@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // BUG-057 + IDEA-069 (#248): fly out of the station, move 2 km sideways and return.
 // Rocks within REACH must all return to the same world position within 1 mm.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/rock-field-return-probe.mjs node scripts/minisim-standalone-qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/rock-field-return-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -12,7 +13,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/rock-field-return");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 // A smaller page: CI draws in software at a few frames per second, and the game clamps its time step (#244).
 const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
 const report = { errors: [], status: "FAIL", checks: [] };

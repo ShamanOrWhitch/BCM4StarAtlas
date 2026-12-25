@@ -2,7 +2,8 @@
 // Owner 07.12.2026: "у ONI CSS должен быть другой задник… задний фон на Fable должен быть тот, который сейчас в ONI CSS…
 // все должны быть разные". Tower is entered on each planet; the backdrop it shows must be that planet's own picture,
 // and no two planets share one. Pictures land in .qa-artifacts/tower-backdrops/.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/tower-backdrops-probe.mjs node scripts/minisim-standalone-qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/tower-backdrops-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -14,7 +15,7 @@ const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/tower-backdrops");
 await mkdir(out, { recursive: true });
 const expected = { akenat: "tower-bg-akenat", fable: "tower-bg-fable", opus: "tower-bg-opus", first: "tower-bg-twinsun", pearce: "tower-bg-pearce", ioki: "tower-bg-ioki" };
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const report = { errors: [], planets: {}, status: "FAIL" };
 try {
   for (const planet of Object.keys(expected)) {

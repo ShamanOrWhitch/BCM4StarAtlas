@@ -2,7 +2,8 @@
 // Breakdance Lab, the hall: First Planet (wp-dist bundle, the Planet Lab page) on a planet, the pilot set at the
 // training hall door, walked in with W, a battle started with 2 and played with the hall keys. Screenshots of the
 // pilot's toprock, the 99, the freeze and player 2's turn → .qa-artifacts/breakdance-lab/hall-<planet>-*.png
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/breakdance-lab/hall.mjs [planet] [species]   (needs npm run build:wordpress)
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/breakdance-lab/hall.mjs [planet] [species]   (needs npm run build:wordpress)
+import { qaBrowser } from "../qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
@@ -21,7 +22,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const errors = [];
 const log = [];
 try {

@@ -5,7 +5,8 @@
 // shields and takes the post with X (the bubble shows round the ship), covers the stern, leaves, walks to the gun,
 // takes it, aims right and fires (the bolt leaves the ship turned from its nose); the pilot's own shot (T) goes
 // straight ahead.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/hold-posts-probe.mjs node scripts/minisim-standalone-qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/hold-posts-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -16,7 +17,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/hold-posts");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], console: [], status: "FAIL", repositoryCommit: process.env.GITHUB_SHA || null, stationActions: [] };
 page.on("pageerror", (e) => report.errors.push(e.message));

@@ -2,8 +2,9 @@
 // Planet Lab, race: the Shoal Race opened directly. Frames on the grid (engine
 // off), a moment after the start and at speed: the road look taken from the
 // track piece and the two forms of the ship.
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/planet-lab/race.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/planet-lab/race.mjs
 // BCM_PLANETS=fable — one planet only. Output: .qa-artifacts/planet-lab/race-<planet>-*.png (needs a fresh `npm run build:wordpress`)
+import { qaBrowser } from "../qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
@@ -28,7 +29,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const errors = [];
 const planets = (process.env.BCM_PLANETS || "first,fable,opus").split(",").map((p) => p.trim()).filter(Boolean);
 const report = [];

@@ -6,4 +6,4 @@
   - Источник: `G:\StarAtlas Movie\break dance\99 720p.mp4` (зелёный фон). Заход → 99 на одной руке → выход в стойку.
 - `backgrounds/` — фоны залов (тренировочные залы больших кораблей и планет). Пока пусто: ждём картинки владельца. Правило: ≤1024 px, JPG/WebP.
 
-Проверка дорожки рядом с видео: `BCM_QA_BROWSER_CHANNEL=msedge node tools/breakdance-lab/shoot.mjs 99 "<путь к видео>"` → `.qa-artifacts/breakdance-lab/`.
+Проверка дорожки рядом с видео: `BCM_QA_BROWSER_CHANNEL=brave node tools/breakdance-lab/shoot.mjs 99 "<путь к видео>"` → `.qa-artifacts/breakdance-lab/`.

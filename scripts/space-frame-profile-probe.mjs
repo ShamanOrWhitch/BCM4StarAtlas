@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // PERF-SPACE: local fixture only. Actual portal and flight input, no teleport.
 // Instrumentation is injected into the served test copy, not production runtime.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {instrumentOrdinaryDraw} from "./lib/space-profile-anchor.mjs";
 import {readFileSync} from "node:fs";
@@ -51,7 +52,7 @@ const inject=function(s){
 };
 
 const instrumented=inject(getSource("mini-sim.js"));
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+const browser=await chromium.launch({...qaBrowser()});
 const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1});
 page.on("pageerror",e=>report.errors.push({message:e.message,stack:e.stack||null}));
 const persist=()=>writeFile(new URL("report.json",out),JSON.stringify(report,null,2));

@@ -3,7 +3,8 @@
 // ring-platformer.js moved it with the player's `motionDt`, read outside the player loop: the first wave threw a
 // ReferenceError, the rest of the frame (beam shots among it) stopped, and fired beams stayed on screen. The probe enters
 // the Ring as scripts/ring-boss-fight-probe.mjs does, turns the pilot before the live Pig with the QA hook while it attacks, fires, and checks that waves were thrown, no page error occurred and the beams clear.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/ring-shockwave-probe.mjs node scripts/minisim-standalone-qa.mjs --transitions-only
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/ring-shockwave-probe.mjs node scripts/minisim-standalone-qa.mjs --transitions-only
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -14,7 +15,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/ring-shockwave");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], status: "FAIL", checks: [] };
 page.on("pageerror", (error) => report.errors.push(error.message));

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {mkdir,writeFile} from "node:fs/promises";
@@ -7,7 +8,7 @@ const root=new URL("../",import.meta.url);
 const {chromium}=createRequire(new URL("tools/minisim-qa/package.json",root))("playwright");
 const target=new URL(process.argv[process.argv.indexOf("--url")+1]);
 assert.equal(target.hostname,"127.0.0.1");
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+const browser=await chromium.launch({...qaBrowser()});
 const report={status:"FAIL",errors:[],checks:[]};
 const check=(name,ok,actual)=>{report.checks.push({name,ok:!!ok,actual});assert.ok(ok,name+": "+JSON.stringify(actual));};
 

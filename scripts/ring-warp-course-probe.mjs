@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Standalone checkout only. No production requests, no audio changes.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -19,7 +20,7 @@ function check(name, ok, actual) {
   assert.ok(ok, name + ': ' + JSON.stringify(actual));
 }
 try {
-  browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+  browser = await chromium.launch({ ...qaBrowser() });
   page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error' && /Error/i.test(message.text())) report.errors.push(message.text().slice(0, 500)); });

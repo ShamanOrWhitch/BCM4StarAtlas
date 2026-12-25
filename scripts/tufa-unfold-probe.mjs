@@ -3,7 +3,8 @@
 // разворачиваться … некоторые астероиды должны быть скрытой угрозой"). In a Tufa sector reached by the Warp's own
 // arrival: a hidden Tufa lies as a rock (no ship part shows); the ship comes within the wake range; the rock flows into
 // the Feist's core and its parts come out in order; awake, it turns to the ship and shoots; shots bring it down (+1 toolkit).
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/tufa-unfold-probe.mjs node scripts/minisim-standalone-qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/tufa-unfold-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -14,7 +15,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/tufa-unfold");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], frames: [], status: "FAIL" };
 page.on("pageerror", (e) => report.errors.push(e.message));

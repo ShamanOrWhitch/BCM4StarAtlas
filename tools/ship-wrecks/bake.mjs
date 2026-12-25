@@ -2,7 +2,8 @@
 // Bakes the wreck GLB of every family of the ship catalogue (owner 29.11.2026: "для каждого корабля его
 // дохлый вариант GLB") into mini-sim/assets/mesh/ships/wrecks/<id>.glb and writes "wreck" into catalog.json.
 // Pictures for the check by eye go to .qa-artifacts/ship-wrecks/.
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/ship-wrecks/bake.mjs [id ...]
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/ship-wrecks/bake.mjs [id ...]
+import { qaBrowser } from "../qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
@@ -32,7 +33,7 @@ await mkdir(pics, { recursive: true });
 
 const catalog = JSON.parse(await readFile(catalogFile, "utf8"));
 const only = process.argv.slice(2);
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const report = [];
 try {
   const page = await browser.newPage();

@@ -8,8 +8,9 @@
 //   - the menu's map link is #/sectors;
 //   - a star of the SAGE plane opens its sector in 3D: planets and flying ships, the ships from the repository's GLBs;
 //   - the market shows every ship; the fleet has an "all" list.
-//   BCM_QA_BROWSER_CHANNEL=msedge node scripts/galia-map.qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave node scripts/galia-map.qa.mjs
 // Not in CI: it needs a browser, network (the catalogue) and a Vite build.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdtemp, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -60,7 +61,7 @@ ${hook}</script>
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const report = { failures: [] };
 const fail = (m) => report.failures.push(m);
 try {

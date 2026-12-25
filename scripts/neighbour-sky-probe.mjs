@@ -5,7 +5,8 @@
 // scene origin, where every Warp arrival puts the ship. The probe notes that home at ONI CSS (everything drawn near the
 // ship but the ship, the stars and the sky), arrives through the Warp's own arrival in the sectors around ONI CSS and
 // far away, and checks none of it is drawn there; back at ONI CSS the home is there again.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/neighbour-sky-probe.mjs node scripts/minisim-standalone-qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/neighbour-sky-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -16,7 +17,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/neighbour-sky");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], sectors: [], status: "FAIL" };
 page.on("pageerror", (e) => report.errors.push(e.message));

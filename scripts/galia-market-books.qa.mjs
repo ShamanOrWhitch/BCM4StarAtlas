@@ -4,8 +4,9 @@
 // он есть"). Browser check on the built Galia app (the WordPress Desk's own build, into a temp folder): on the market
 // page every resource bubble with an ATLAS seller and no USDC seller shows its ATLAS price and opens the ATLAS book;
 // one with a USDC seller shows USDC. The books are read live from Solana (read only).
-//   BCM_QA_BROWSER_CHANNEL=msedge node scripts/galia-market-books.qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave node scripts/galia-market-books.qa.mjs
 // Not in CI: it needs a browser, network and a Vite build.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdtemp, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -83,7 +84,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const url = `http://127.0.0.1:${server.address().port}/#/market`;
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const report = { bubbles: [], failures: [] };
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });

@@ -3,8 +3,9 @@
 // невозможно пролистать ниже". Browser check on the built Galia app (the same
 // build the WordPress Desk ships): on a short window every crew card must be
 // reachable by scrolling.
-//   BCM_QA_BROWSER_CHANNEL=msedge node scripts/galia-crew-scroll.qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave node scripts/galia-crew-scroll.qa.mjs
 // Not in CI: it needs a browser and a Vite build (about 10 s).
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,7 +34,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const url = `http://127.0.0.1:${server.address().port}/`;
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const failures = [];
 try {
   // The owner's pane (about 1050 x 520), a phone in landscape, a wide but short window, and a normal desktop.

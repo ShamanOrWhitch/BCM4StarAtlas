@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // PLANET-CORE-1 — real loader arrival, touch/keyboard/gamepad orbit and landed coordinates.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {mkdirSync,writeFileSync} from "node:fs";
@@ -13,7 +14,7 @@ const watchdog=setTimeout(()=>{report.failure="watchdog";persist();process.exit(
 try{
  const {chromium}=createRequire(resolve(root,"tools/minisim-qa/package.json"))("playwright");
  const url=process.argv[process.argv.indexOf("--url")+1];assert.ok(url);
- browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+ browser=await chromium.launch({...qaBrowser()});
  for(const method of ["touch","mouse","A","Start"]){
   const phone=method==="touch";
   const page=await browser.newPage({viewport:phone?{width:375,height:812}:{width:960,height:720},hasTouch:phone,isMobile:phone});

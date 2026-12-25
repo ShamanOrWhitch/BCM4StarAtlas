@@ -3,7 +3,8 @@
 // (16 columns x 8 rows of square tiles, 96 px apart) into one 512x512 atlas of
 // 4x4 tiles, 128 px each: mini-sim/assets/textures/ring-tiles.webp.
 // The order of TILES is the contract with deep-space-warp.js (RING_TILE_INDEX).
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/ring-tiles/cut.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/ring-tiles/cut.mjs
+import { qaBrowser } from "../qa-browser.mjs";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,7 +34,7 @@ export const TILES = [
 ];
 
 const sheet = await readFile(resolve(root, "art/tower-ring-kits/textures-grid.webp"));
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 try {
   const page = await browser.newPage();
   const dataUrl = await page.evaluate(async ({ src, tiles }) => {

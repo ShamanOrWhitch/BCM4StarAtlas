@@ -2,7 +2,8 @@
 // Owner 09.12.2026 "Да, как в Star Atlas": crew seats follow Star Atlas crewSlots (catalog.json, checked in
 // scripts/ship-crew-star-atlas.test.mjs). Browser probe of the flight menu: Calico Evac shows seven seat pickers with
 // Star Atlas duties; Rainbow Phi (255 seats) shows twelve pickers and one line for the rest, and the page stays usable.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/ship-crew-seats-probe.mjs node scripts/minisim-standalone-qa.mjs --transitions-only
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/ship-crew-seats-probe.mjs node scripts/minisim-standalone-qa.mjs --transitions-only
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -13,7 +14,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/ship-crew-seats");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const report = { checks: [], errors: [] };
 const check = (name, ok, actual) => report.checks.push({ name, ok: !!ok, actual });
 

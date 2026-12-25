@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { createRequire } from "node:module";
@@ -50,8 +51,8 @@ try{
 report.handleAliases=[...handleMap.entries()].map(([requested,file])=>({requested,file}));
 let browser,page;
 try{
- // BCM_QA_BROWSER_CHANNEL=msedge uses an installed Edge when Playwright's Chromium cannot be downloaded (local Windows).
- browser=await chromium.launch({headless:!headed,channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+ // BCM_QA_BROWSER_CHANNEL=brave uses the installed Brave when Playwright's Chromium cannot be downloaded (local Windows).
+ browser=await chromium.launch({headless:!headed,...qaBrowser()});
  const context=await browser.newContext({viewport:{width:1440,height:900},ignoreHTTPSErrors:true});
  await context.addInitScript(()=>{
    window.__BCM_QA_MEDIA=new Set();window.__BCM_QA_MEDIA_EVENTS=[];

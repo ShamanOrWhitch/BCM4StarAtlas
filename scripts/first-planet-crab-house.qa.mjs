@@ -14,6 +14,7 @@
  *
  * Usage: node scripts/first-planet-crab-house.qa.mjs [--url http://localhost:8080/]
  */
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -42,7 +43,7 @@ const check = (ok, message) => {
   if (!ok) throw new Error(message);
 };
 
-const browser = await chromium.launch({ headless: true, channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ headless: true, ...qaBrowser() });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 0.5 });
 const page = await context.newPage();
 page.on("console", (message) => {

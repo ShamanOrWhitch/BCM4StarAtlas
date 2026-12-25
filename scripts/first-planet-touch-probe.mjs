@@ -2,8 +2,9 @@
 // Phone probe of First Planet and Shoal Race touch controls (owner 23.11.2026: "у нас нет
 // никакого управления у телефонов ни у First Planet, ни у гонок"). A landscape Android
 // phone (Pixel 7, touch): mount First Planet, walk with the stick, then race on the pad.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/first-planet-touch-probe.mjs \
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/first-planet-touch-probe.mjs \
 //     node scripts/minisim-standalone-qa.mjs --transitions-only
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -14,7 +15,7 @@ const { chromium, devices } = createRequire(resolve(root, "tools/minisim-qa/pack
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/first-planet-touch");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const ctx = await browser.newContext({ ...devices["Pixel 7"], viewport: { width: 915, height: 412 } });
 const page = await ctx.newPage();
 const report = { errors: [], status: "FAIL" };

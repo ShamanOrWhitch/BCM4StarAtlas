@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // IDEA-037: ordered crew continues moving and charging while dialog is closed.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 const {chromium}=createRequire(new URL("../tools/minisim-qa/package.json",import.meta.url))("playwright");
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);
 url.searchParams.set("bcm_qa_warp_nodamage","1");
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+const browser=await chromium.launch({...qaBrowser()});
 try{
  const page=await browser.newPage({viewport:{width:1280,height:820}});
  const errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(60000);

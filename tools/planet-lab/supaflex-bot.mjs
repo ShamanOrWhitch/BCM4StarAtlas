@@ -4,7 +4,8 @@
 // diskette, R for the room again — at the game's own pace (no key held: the board ticks on, as for a person who thinks).
 // Reads the board after each real keyboard input; never replays a stored solution. Stops at the time limit, capture, or exhausted attempts. Output: .qa-artifacts/planet-lab/supaflex-bot/ (report.json, a shot per room reached, catches)
 // (needs a fresh `npm run build:wordpress` in mini-sim/first-planet)
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/planet-lab/supaflex-bot.mjs [--minutes 10] [--profile medium]
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/planet-lab/supaflex-bot.mjs [--minutes 10] [--profile medium]
+import { qaBrowser } from "../qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile, rm } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
@@ -37,7 +38,7 @@ const base = `http://127.0.0.1:${server.address().port}/tools/planet-lab/index.h
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 const KEY = { U: "ArrowUp", D: "ArrowDown", L: "ArrowLeft", R: "ArrowRight", B: "Space" };
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const report = { profile: prof.name, minutes, worldSeed, paceMs:pace, input:"real keyboard and visible buttons", noPeek:true, pageErrors: [], rooms: [], captured: false, inputEvents:0, replans:0, elapsedMs:0, completed:[] };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 try {

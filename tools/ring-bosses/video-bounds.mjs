@@ -3,7 +3,8 @@
 // The clips are drawn on white; a pixel counts as figure where the Ring's white key keeps it
 // (distance from white > 0.21, the middle of smoothstep(0.10, 0.32)). Prints frame fractions,
 // y from the top: [x0, y0, x1, y1] — the table RING_BOSS_VIDEO_FIGURE in ring-platformer.js.
-// Run: BCM_QA_BROWSER_CHANNEL=msedge node tools/ring-bosses/video-bounds.mjs
+// Run: BCM_QA_BROWSER_CHANNEL=brave node tools/ring-bosses/video-bounds.mjs
+import { qaBrowser } from "../qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -25,7 +26,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const origin = "http://127.0.0.1:" + server.address().port;
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const page = await browser.newPage();
 await page.goto(origin + "/");
 const out = {};

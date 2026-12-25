@@ -2,7 +2,8 @@
 // Probe (owner 01.12.2026: "чем дальше от onicss, тем меньше медведей и звёзд … туманность … нужно больше
 // разновидностей"). Through the Warp's own arrival: a sector next to ONI CSS shows ONI stencils on its rocks, a far one
 // shows none; a crystal field grows crystal druses; every open sector has its nebula clouds. Frames for the eye.
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/oni-zones-probe.mjs node scripts/minisim-standalone-qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/oni-zones-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -13,7 +14,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/oni-zones");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], sectors: {}, status: "FAIL" };
 page.on("pageerror", (e) => report.errors.push(e.message));

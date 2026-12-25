@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Actual Tower browser runtime: same seed, camera and renderer, before/after
 // loading Arena kit, with a separate forced-404 session for the fallback.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import {createRequire} from "node:module";
 import {mkdirSync,writeFileSync} from "node:fs";
 import {dirname,resolve} from "node:path";
@@ -33,7 +34,7 @@ async function snapshot(page,name){
 }
 try{
   const {chromium}=createRequire(resolve(root,"tools/minisim-qa/package.json"))("playwright");
-  browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,timeout:20000});
+  browser=await chromium.launch({...qaBrowser(),timeout:20000});
   // Owner acceptance: normal gameplay must retain original geometry and
   // distinct surface art. Preview tests below are diagnostic only.
   mark("default-owner-visual-baseline");

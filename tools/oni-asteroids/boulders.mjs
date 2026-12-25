@@ -8,7 +8,8 @@
 //   .qa-artifacts/oni-asteroids/boulders-<region>-index.png  items numbered (choose in boulders-pick.json)
 // outline[k]: how far the boulder reaches from its box centre at the angle 2πk/64 (0 = +x, counter-clockwise, y up),
 // in box half-sizes (1 = the box edge along x or y).
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/oni-asteroids/boulders.mjs [--index]
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/oni-asteroids/boulders.mjs [--index]
+import { qaBrowser } from "../qa-browser.mjs";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,7 +40,7 @@ const REGIONS = [
 const PICK = JSON.parse(await readFile(resolve(root, "tools/oni-asteroids/boulders-pick.json"), "utf8").catch(() => "{}"));
 const indexOnly = process.argv.includes("--index") || !Object.keys(PICK).length;
 
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const cut = {};
 try {
   const page = await browser.newPage();

@@ -2,8 +2,9 @@
 // Planet Lab, ships: every island-drivable ship from the catalogue, boarded and
 // driven forward, seen from the chase camera. One contact sheet shows at a
 // glance which hull drives sideways or backwards (BUG-015).
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/planet-lab/ships.mjs [id ...]
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/planet-lab/ships.mjs [id ...]
 // Output: .qa-artifacts/planet-lab/ships/<id>.png and ships-sheet.png
+import { qaBrowser } from "../qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
 import { readFileSync } from "node:fs";
@@ -35,7 +36,7 @@ const catalog = JSON.parse(readFileSync(resolve(root, "mini-sim/assets/mesh/ship
 const wanted = process.argv.slice(2);
 const ships = catalog.filter((s) => (wanted.length ? wanted.includes(s.id) : s.planetDrive));
 const mode = process.env.BCM_SHIP_MODE || "drive"; // drive | hover
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const errors = [];
 const shots = [];
 try {

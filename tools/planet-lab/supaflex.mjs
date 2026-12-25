@@ -3,7 +3,8 @@
 // H starts the hack; the ball moves by the real keys on board 1; each board is shot; the rest are played by their
 // solutions (supaflex/levels.ts) through the game; the tower is captured (blue crown) and spills loot.
 // Output: .qa-artifacts/planet-lab/supaflex/   (needs a fresh `npm run build:wordpress` in mini-sim/first-planet)
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/planet-lab/supaflex.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/planet-lab/supaflex.mjs
+import { qaBrowser } from "../qa-browser.mjs";
 import "../../scripts/lib/first-planet-sim.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -24,7 +25,7 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}/tools/planet-lab/index.html`;
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
+const browser = await chromium.launch({ ...qaBrowser(), args: ["--autoplay-policy=no-user-gesture-required"] });
 const report = { pageErrors: [], consoleErrors: [], checks: {} };
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });

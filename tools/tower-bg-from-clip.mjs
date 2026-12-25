@@ -2,7 +2,8 @@
 // Owner 19.11.2026: "ориентируйся по видео". The Tower backdrop of a planet is
 // the last frame of its landing film, so the film ends on the picture the
 // Tower stands in front of. Light JPEG (the owner wants the lightest textures).
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/tower-bg-from-clip.mjs landing-fable.mp4=tower-bg-fable.jpg ...
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/tower-bg-from-clip.mjs landing-fable.mp4=tower-bg-fable.jpg ...
+import { qaBrowser } from "./qa-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -19,7 +20,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 try {
   const page = await browser.newPage();
   await page.goto(base);

@@ -2,7 +2,8 @@
 // Probe (BUG-054, owner 30.11.2026: "всегда одни и те же gummy asteroid … пиратских секторов я не обнаружил"): arrive
 // through the Warp's own arrival in a far empty sector (open space of its kind, rocks placed, no maze), near ONI CSS
 // (the test asteroid), and in a sector with pirates (they come, shoot, and the pilot's straight shot hits them).
-//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/sector-space-probe.mjs node scripts/minisim-standalone-qa.mjs
+//   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/sector-space-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -14,7 +15,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/sector-space");
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], status: "FAIL" };
 // Read the exact renderer source served by the standalone fixture. No runtime test hooks.

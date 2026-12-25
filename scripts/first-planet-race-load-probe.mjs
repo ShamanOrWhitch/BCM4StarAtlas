@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // BUG-068 / CI-RACE-LOAD: test actual GLBs, first rendered frame, and the direct mount contract.
 // The Node watchdog also bounds evaluate(), page/browser startup and teardown.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import {createRequire} from "node:module";
 import {mkdirSync,writeFileSync} from "node:fs";
 import {dirname,resolve} from "node:path";
@@ -40,7 +41,7 @@ try{
   const url=process.argv[process.argv.indexOf("--url")+1];
   assert.ok(url,"standalone URL required");
   stage("launch");
-  browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,timeout:20000});
+  browser=await chromium.launch({...qaBrowser(),timeout:20000});
   page=await browser.newPage({viewport:{width:800,height:450}});
   page.setDefaultTimeout(20000);
   page.on("pageerror",e=>{report.errors.push(e.message);persist();console.error("[race-load] pageerror",e.message);});

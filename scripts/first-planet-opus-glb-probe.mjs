@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Actual WebGL Opus: held requests reproduce the primitive state, then release real Arena assets.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import {createRequire} from "node:module";
 import {mkdir,writeFile} from "node:fs/promises";
 import {dirname,resolve} from "node:path";
@@ -9,7 +10,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const {chromium}=createRequire(resolve(root,"tools/minisim-qa/package.json"))("playwright");
 const url=process.argv[process.argv.indexOf("--url")+1];
 const out=resolve(root,".qa-artifacts/first-planet-opus-glb");await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+const browser=await chromium.launch({...qaBrowser()});
 const report={status:"FAIL",errors:[],requests:[]};
 let release;
 const gate=new Promise(ok=>{release=ok;});

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
@@ -7,7 +8,7 @@ const { chromium } = createRequire(new URL("../tools/minisim-qa/package.json", i
 const address = new URL(process.argv[process.argv.indexOf("--url") + 1]);
 assert.equal(address.hostname, "127.0.0.1");
 address.searchParams.set("bcm_qa_warp_nodamage", "1");
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const results = [];
 const settle = () => delay(360);
 

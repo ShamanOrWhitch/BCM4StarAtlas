@@ -4,8 +4,9 @@
 // game fleet a separate number. Browser check of the Desk wallet panel as the
 // plugin prints it (the PHP inserts are replaced by test values, the network
 // by a fixed wallet).
-//   BCM_QA_BROWSER_CHANNEL=msedge node scripts/galia-desk-fleet.qa.mjs [path/to/galia-desk.php]
+//   BCM_QA_BROWSER_CHANNEL=brave node scripts/galia-desk-fleet.qa.mjs [path/to/galia-desk.php]
 // Default: the repository file. Not in CI (needs a browser).
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,7 +36,7 @@ const WALLET = {
   ],
 };
 
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const failures = [];
 const check = (ok, text) => { console.log((ok ? "ok   " : "FAIL ") + text); if (!ok) failures.push(text); };
 try {

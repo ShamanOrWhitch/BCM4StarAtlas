@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // IDEA-059a: sample actual rendered island materials at three times, with the same geometry.
+import { qaBrowser } from "../tools/qa-browser.mjs";
 import {createRequire} from "node:module";
 import {mkdir,writeFile} from "node:fs/promises";
 import {dirname,resolve} from "node:path";
@@ -9,7 +10,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const {chromium}=createRequire(resolve(root,"tools/minisim-qa/package.json"))("playwright");
 const url=process.argv[process.argv.indexOf("--url")+1];
 const out=resolve(root,".qa-artifacts/island-day-night");await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+const browser=await chromium.launch({...qaBrowser()});
 const page=await browser.newPage({viewport:{width:800,height:450}});
 const report={errors:[],status:"FAIL"};page.on("pageerror",e=>report.errors.push(e.message));
 try{

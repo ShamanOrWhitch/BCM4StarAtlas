@@ -6,7 +6,8 @@
 //   .qa-artifacts/hold-kits/<sheet>-index.png the sheet with each item's number, to map items to stations
 // The sheet's flat grey ground is taken off by a flood fill from the border (grey inside an item stays); parts closer
 // than a few pixels are one item (a hologram's sparks stay with it). Runs in Edge, like tools/ring-mobs/cut.mjs.
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/hold-kits/cut.mjs [sheet ...]
+//   BCM_QA_BROWSER_CHANNEL=brave node tools/hold-kits/cut.mjs [sheet ...]
+import { qaBrowser } from "../qa-browser.mjs";
 import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { resolve, dirname, extname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,7 +24,7 @@ const wanted = process.argv.slice(2);
 const sheets = (await readdir(src)).filter((f) => /\.(png|webp|jpe?g)$/i.test(f) && (!wanted.length || wanted.includes(f)));
 const MIME = { ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg" };
 
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ ...qaBrowser() });
 const summary = [];
 try {
   const page = await browser.newPage();
