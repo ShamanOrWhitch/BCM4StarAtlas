@@ -304,6 +304,13 @@ try {
   const releaseAtHeap = await holdForward();
   const reached = await alongAtLeast(1.4);
   const toHeap = Date.now() - t0;
+  // Why the ship did not move: is the mouse held, is the thrust key accepted, does the engine work (BUG-104).
+  report.maze.flight = await page.evaluate(() => {
+    const api = window.BCMiniSimAPI, rt = api.getRuntime();
+    return { pointer: api.getFlightPointerState(), focus: document.hasFocus(), running: rt.running, damageClock: rt.damageClockActive,
+      thrust: window.BCMShipDamage?.effects?.().thrust, speed: rt.ship.velocity.length(), 
+      status: document.querySelector(".bcm-mini-sim-status")?.textContent || "" };
+  });
   await page.waitForTimeout(Math.max(3000, toHeap * 4));
   await releaseAtHeap();
   const blocked = await along();
@@ -311,7 +318,7 @@ try {
   report.maze.toHeapMs = toHeap;
   report.maze.inputDrops = await page.evaluate(() => window.__qaInputDrops);
   await page.screenshot({ path: resolve(out, "4b-maze-against-heap.png") });
-  check("the heap blocks the passage: thrust takes the ship to it, not past it", reached && blocked < 3.4, { reached, at: report.maze.blockedAt, toHeapMs: toHeap, inputDrops: report.maze.inputDrops });
+  check("the heap blocks the passage: thrust takes the ship to it, not past it", reached && blocked < 3.4, { reached, at: report.maze.blockedAt, toHeapMs: toHeap, inputDrops: report.maze.inputDrops, flight: report.maze.flight });
   await standBefore();
   await page.waitForTimeout(300);
   await page.evaluate(() => { window.__qaNotices = []; });
