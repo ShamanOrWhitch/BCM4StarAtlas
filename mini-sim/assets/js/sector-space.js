@@ -1670,7 +1670,15 @@
      at: the arch and the room, bearing and metres from the pad; the rest is measured from the middle of the room. */
   var HALL = { door: [0, 40], at: [180, 140], wall: 10.5, reach: 7.7, start: 3.4, exit: 6.3, stand: 6.7, box: 8.8, near: 1.4, grab: 1.1, need: 4, melt: 2.6,
     boxes: [-125, -75, -25, 25, 75, 125], colors: ["#ff7a6b", "#ffd45e", "#7be08a", "#6fc8ff", "#c79bff", "#ffffff"], key: "bcm_sirius_lesson_v1" };
-  var HALL_PRIZE = [[T3 + "orb_blue.glb", -8, 41, 2, 0, 2.2], [T3 + "orb_blue.glb", 8, 41, 2, 0, 2.2]];
+  /* The second lesson, in the same room: the light flies from wardrobe to wardrobe, and the pilot walks round them in the
+     same order. Three rounds, each one wardrobe longer; a mistake shows the same way again. The signs stay on, so the way
+     can be kept as a row of signs. start: before the first flight, fly and stay: seconds for each wardrobe. */
+  var TOUR = { rounds: [3, 4, 5], start: 0.5, fly: 0.9, stay: 0.7 };
+  // What the children set up beside the arch after the first and the second lesson.
+  var HALL_PRIZE = [
+    { name: "sector-school-lamps", items: [[T3 + "orb_blue.glb", -8, 41, 2, 0, 2.2], [T3 + "orb_blue.glb", 8, 41, 2, 0, 2.2]] },
+    { name: "sector-school-buds", items: [[T3 + "glowing_bud_plant.glb", -20, 37, 5, 0, 0], [T3 + "glowing_bud_plant.glb", 20, 37, 5, 90, 0]] }
+  ];
   // A direction from the middle of the planet: bearing a in degrees and d metres from the middle of the room.
   function hallWay(THREE, hall, planet, a, d) {
     var arc = d / planet.r, b = a * Math.PI / 180;
@@ -1760,7 +1768,10 @@
     var signs = HALL.colors.map(function (color, i) { return { geometry: signShape(THREE, i), material: new THREE.MeshBasicMaterial({ color: color, side: THREE.DoubleSide, fog: false }) }; });
     var hall = { q: q, n: up.clone().applyQuaternion(q), room: room, walls: walls, inside: inside, boxes: [], signs: signs, hold: -1, got: 0, order: [], melt: 0, armed: true, beat: 0, veil: veil, done: done,
       doorQ: arch.quaternion.clone(), doorWay: up.clone().applyQuaternion(arch.quaternion),
-      prize: function () { buildSchoolYard(THREE, site, planet, group, mine, HALL_PRIZE, "sector-school-lamps"); } };
+      tour: null, home: new THREE.Vector3(0, R + 1.3, 0),
+      // In the second lesson it hangs over the head of the pilot who meets it, so that it never flies through his eyes.
+      high: new THREE.Vector3(0, R + 2.8, 0),
+      prize: function (n) { if (HALL_PRIZE[n]) buildSchoolYard(THREE, site, planet, group, mine, HALL_PRIZE[n].items, HALL_PRIZE[n].name); } };
     HALL.boxes.forEach(function (a) {
       var g = stand(a, HALL.box);
       g.name = "sector-school-wardrobe";
@@ -1782,7 +1793,9 @@
       ring.rotation.x = Math.PI / 2;
       ring.position.set(0, 0.1, HALL.box - HALL.stand);
       g.add(ring);
-      hall.boxes.push({ sign: sign, ring: ring, leaves: leaves, kind: 0, open: false, swing: 0, way: hallWay(THREE, hall, planet, a, HALL.stand) });
+      hall.boxes.push({ sign: sign, ring: ring, leaves: leaves, kind: 0, open: false, swing: 0, way: hallWay(THREE, hall, planet, a, HALL.stand),
+        // Over the wardrobe, where the light of the second lesson stops: its sign stays in sight.
+        top: g.position.clone().multiplyScalar((R + 3.5) / R) });
     });
     var out = stand(180, HALL.exit), outRing = own(new THREE.Mesh(hoop, violet)), outVeil = own(new THREE.Mesh(new THREE.PlaneGeometry(2, 3), veil.material));
     outRing.rotation.x = Math.PI / 2; outRing.position.y = 0.1;
@@ -1792,7 +1805,7 @@
     // The key of the middle: a light until it is taken, then a key with its sign before the pilot.
     hall.orb = own(new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), warm));
     hall.orb.name = "sector-school-key-light";
-    hall.orb.position.y = R + 1.3;
+    hall.orb.position.copy(hall.home);
     inside.add(hall.orb);
     hall.key = new THREE.Group();
     hall.key.name = "sector-school-key";
@@ -1813,7 +1826,7 @@
       });
     };
     site.hall = hall;
-    if (done) hall.prize();
+    for (var p = 0; p < Math.min(done, HALL_PRIZE.length); p += 1) hall.prize(p);
   }
   function shuffled(n) {
     var a = [], i;
@@ -1830,6 +1843,15 @@
     if (hold >= 0) dressSign(hall, hall.keySign, hold);
     hall.boxes.forEach(function (b) { b.sign.visible = hold < 0 && !b.open; b.ring.visible = !b.open; });
   }
+  // The second lesson waits for the pilot in the middle. path: the numbers of the wardrobes in their order.
+  function restTour(hall, path) {
+    hall.tour = { path: path, time: -1, step: -1, free: false };
+    hall.orb.position.copy(hall.high);
+    hall.boxes.forEach(function (b) { b.open = b.lit = false; });
+    holdKey(hall, -1);
+    hall.boxes.forEach(function (b) { b.ring.visible = false; });
+  }
+  function newTour(hall) { restTour(hall, shuffled(hall.boxes.length).slice(0, TOUR.rounds[hall.got])); }
   function guide(ru, en) {
     var D = root.BCMDialogue, e = D && D.language === "en";
     if (D && D.transit) D.transit(e ? "GUIDE" : "ПРОВОДНИК", e ? en : ru);
@@ -1847,7 +1869,7 @@
     var THREE = live.runtime.THREE, hall = site.hall, en = root.BCMDialogue && root.BCMDialogue.language === "en";
     shuffled(hall.boxes.length).forEach(function (kind, i) {
       var b = hall.boxes[i];
-      b.kind = kind; b.open = false; b.swing = 0;
+      b.kind = kind; b.open = b.lit = false; b.swing = 0;
       dressSign(hall, b.sign, kind);
     });
     hall.order = shuffled(hall.boxes.length);
@@ -1858,10 +1880,20 @@
     hall.walls.material.transparent = false;
     hall.walls.material.opacity = 1;
     hall.walls.material.needsUpdate = true;
+    hall.tour = null;
+    hall.orb.position.copy(hall.home);
     holdKey(hall, -1);
+    // The lessons take turns, so that both can be played again.
+    if (hall.done % 2) newTour(hall);
     site.feet.hall = true;
     if (site.plates) setPlates(site.plates, -1, false);
     putFeet(site, planet, hallWay(THREE, hall, planet, 180, HALL.start), hall.n);
+    if (hall.tour) {
+      say(en ? "SCHOOL OF MAGICIANS · STEP TO THE LIGHT, THEN WATCH WHERE IT FLIES" : "ШКОЛА МАГОВ · ПОДОЙДИ К СВЕТУ И СМОТРИ, КУДА ОН ПОЛЕТИТ");
+      guide("Второй урок. Подойди к свету, и он облетит шкафы. Поворачивайся за ним и запоминай. Потом обойди те же шкафы в том же порядке. Светлый круг за спиной ведёт обратно во двор.",
+        "The second lesson. Step to the light and it will fly round the wardrobes. Turn after it and remember. Then walk to the same wardrobes in the same order. The bright circle behind you leads back to the yard.");
+      return;
+    }
     say(en ? "SCHOOL OF MAGICIANS · REMEMBER THE SIGNS, THEN TAKE THE LIGHT" : "ШКОЛА МАГОВ · ЗАПОМНИ ЗНАКИ И ВОЗЬМИ СВЕТ В СЕРЕДИНЕ");
     guide("Первый урок. У каждого шкафа свой знак, запомни их. Возьмёшь свет, он станет ключом, а знаки погаснут. Отнеси ключ к его шкафу. Светлый круг за спиной ведёт обратно во двор.",
       "The first lesson. Every wardrobe has its own sign: remember them. Take the light, it turns into a key and the signs go out. Bring the key to its wardrobe. The bright circle behind you leads back to the yard.");
@@ -1899,6 +1931,7 @@
       say(en ? "SCHOOL YARD · THE TALL LIGHT IS THE SHIP" : "ДВОР ШКОЛЫ · ВЫСОКИЙ СТОЛБ — КОРАБЛЬ");
       return;
     }
+    if (hall.tour) { updateTour(site, planet, within, en); return; }
     if (hall.hold < 0) {
       if (!within(hall.n, HALL.grab)) return;
       holdKey(hall, hall.order[hall.got]);
@@ -1919,14 +1952,70 @@
       say((en ? "OPEN " : "ОТКРЫТО ") + hall.got + "/" + HALL.need + (en ? " · TAKE THE NEXT KEY" : " · ВОЗЬМИ СЛЕДУЮЩИЙ КЛЮЧ"));
       return;
     }
+    passHall(site, planet, "Все ключи нашли свои шкафы. Комната больше не нужна: смотри, стены тают.", "Every key has found its wardrobe. The room is not needed any more: look, the walls melt away.");
+  }
+  function updateTour(site, planet, within, en) {
+    var hall = site.hall, tour = hall.tour;
+    if (tour.step < 0) {
+      // The light is on its way (stepHall), or waits in the middle.
+      if (tour.time >= 0 || !within(hall.n, HALL.grab)) return;
+      tour.time = 0;
+      say((en ? "ROUND " : "КРУГ ") + (hall.got + 1) + "/" + TOUR.rounds.length + (en ? " · WATCH THE LIGHT" : " · СЛЕДИ ЗА СВЕТОМ"));
+      return;
+    }
+    var i = hall.boxes.findIndex(function (b) { return !b.open && within(b.way, HALL.near); });
+    // A pilot who followed the light may stand before a wardrobe already: it counts once he walks up to one.
+    if (i < 0) { tour.free = true; return; }
+    if (!tour.free) return;
+    if (i !== tour.path[tour.step]) {
+      restTour(hall, tour.path);
+      say(en ? "NOT THIS ONE · THE LIGHT WILL SHOW THE WAY AGAIN" : "НЕ ТОТ ШКАФ · СВЕТ В СЕРЕДИНЕ ПОКАЖЕТ ПУТЬ ЕЩЁ РАЗ");
+      return;
+    }
+    var box = hall.boxes[i];
+    box.open = true;
+    box.sign.visible = box.ring.visible = false;
+    tour.step += 1;
+    if (tour.step < tour.path.length) { say((en ? "RIGHT " : "ВЕРНО ") + tour.step + "/" + tour.path.length); return; }
+    hall.got += 1;
+    if (hall.got < TOUR.rounds.length) {
+      newTour(hall);
+      say((en ? "ROUND DONE " : "КРУГ ПРОЙДЕН ") + hall.got + "/" + TOUR.rounds.length + (en ? " · BACK TO THE LIGHT" : " · ВЕРНИСЬ К СВЕТУ"));
+      return;
+    }
+    passHall(site, planet, "Ты прошёл весь путь света. Возле арки зацвели светлые цветы. Смотри, стены снова тают.", "You have walked the whole way of the light. Shining flowers have opened by the arch. Look, the walls melt again.");
+  }
+  function passHall(site, planet, ru, english) {
+    var hall = site.hall, en = root.BCMDialogue && root.BCMDialogue.language === "en";
     hall.done += 1;
     try { root.localStorage.setItem(HALL.key, JSON.stringify({ done: hall.done })); } catch (_) {}
     leaveHall(site, planet, true);
     say(en ? "LESSON LEARNED · THE ROOM DISSOLVES" : "УРОК ПРОЙДЕН · КОМНАТА РАСТВОРЯЕТСЯ");
-    guide("Все ключи нашли свои шкафы. Комната больше не нужна: смотри, стены тают.", "Every key has found its wardrobe. The room is not needed any more: look, the walls melt away.");
-    if (hall.done === 1) hall.prize();
+    guide(ru, english);
+    hall.prize(hall.done - 1);
+    // The world of Sirius comes into its school phase (planet-phases.js): the map says so. Lessons played again do not count.
+    if (root.BCMPlanetPhases && hall.done <= HALL_PRIZE.length) root.BCMPlanetPhases.signal("sirius", "school-lesson", "lesson-" + hall.done);
   }
-  // The picture only: the light in the middle, the wardrobe doors, the walls that melt.
+  // The light of the second lesson flies over the pilot's head to one wardrobe after another; each opens while it is there.
+  function flyTour(hall, dt) {
+    var tour = hall.tour, leg = TOUR.fly + TOUR.stay;
+    tour.time += dt;
+    var t = tour.time - TOUR.start, i = Math.floor(t / leg);
+    hall.boxes.forEach(function (b) { b.lit = false; });
+    if (t < 0) return;
+    if (i < tour.path.length) {
+      var to = hall.boxes[tour.path[i]], from = i ? hall.boxes[tour.path[i - 1]].top : hall.high, k = Math.min(1, (t - i * leg) / TOUR.fly);
+      hall.orb.position.copy(from).lerp(to.top, ease(k));
+      hall.orb.position.y += Math.sin(k * Math.PI) * 0.8;
+      to.lit = k >= 1;
+      return;
+    }
+    tour.step = 0;
+    hall.orb.visible = false;
+    hall.boxes.forEach(function (b) { b.ring.visible = true; });
+    say(root.BCMDialogue && root.BCMDialogue.language === "en" ? "NOW YOU · THE SAME WARDROBES IN THE SAME ORDER" : "ТЕПЕРЬ ТЫ · ТЕ ЖЕ ШКАФЫ В ТОМ ЖЕ ПОРЯДКЕ");
+  }
+  // The light, the wardrobe doors, the walls that melt.
   function stepHall(site, dt) {
     var hall = site.hall;
     if (!hall) return;
@@ -1940,8 +2029,9 @@
     }
     if (!site.feet || !site.feet.hall) { hall.room.visible = hall.key.visible = false; return; }
     hall.orb.scale.setScalar(1 + 0.15 * Math.sin(hall.beat * 4));
+    if (hall.tour && hall.tour.time >= 0 && hall.tour.step < 0) flyTour(hall, dt);
     hall.boxes.forEach(function (b) {
-      b.swing += ((b.open ? 1 : 0) - b.swing) * (1 - Math.exp(-5 * dt));
+      b.swing += ((b.open || b.lit ? 1 : 0) - b.swing) * (1 - Math.exp(-5 * dt));
       b.leaves[0].rotation.y = -1.9 * b.swing;
       b.leaves[1].rotation.y = 1.9 * b.swing;
     });
@@ -2728,7 +2818,8 @@
         landed: !!(live.site && live.site.landed),
         stand: live.site ? standOf(live.site) : null,
         plates: live.site && live.site.plates ? { next: live.site.plates.next, step: live.site.plates.step, total: PLATES.steps, wins: live.site.plates.wins, best: live.site.plates.best } : null,
-        lesson: live.site && live.site.hall ? { inside: !!(live.site.feet && live.site.feet.hall), hold: live.site.hall.hold, got: live.site.hall.got, need: HALL.need, done: live.site.hall.done,
+        lesson: live.site && live.site.hall ? { inside: !!(live.site.feet && live.site.feet.hall), hold: live.site.hall.hold, got: live.site.hall.got, need: live.site.hall.tour ? TOUR.rounds.length : HALL.need,
+          tour: live.site.hall.tour ? { path: live.site.hall.tour.path.slice(), step: live.site.hall.tour.step, flying: live.site.hall.tour.time >= 0 && live.site.hall.tour.step < 0 } : null, done: live.site.hall.done,
           signs: live.site.hall.boxes.map(function (b) { return { kind: b.kind, open: b.open, shown: b.sign.visible }; }), melt: live.site.hall.melt } : null,
         rings: live.site && live.site.game ? { next: live.site.game.next, total: RINGS.length, laps: live.site.game.laps, best: live.site.game.best } : null,
         near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,

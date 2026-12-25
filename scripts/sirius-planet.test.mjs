@@ -775,3 +775,100 @@ test("on foot: the first lesson in the school is entered by the arch, won by mem
   S.board(true); S.update(1 / 60, s.position.clone()); assert.equal(room.visible, false);
   w.enter({ x: -39, y: 34 }); assert.equal(S.current().lesson.done, 1);
 });
+
+// TALE-008, the second lesson: the light flies round the wardrobes, the pilot walks after it from memory.
+test("on foot: the second lesson shows a way by the light, wants it in the same order, grows, and is kept", async () => {
+  const saved = { bcm_sirius_lesson_v1: JSON.stringify({ done: 1 }) }, w = page(saved); withModels(w);
+  for (const f of ["planet-ids.js", "planet-phases.js"]) vm.runInContext(read(f), w, { filename: f });
+  w.BCMPlanetPhases.visit("sirius");
+  const { S, s, planet, cam } = landed(w), T = w.THREE, scene = w.runtime.scene;
+  await schoolYard(w);
+  const arch = scene.getObjectByName("sector-school-door"), room = scene.getObjectByName("sector-school-hall"), light = scene.getObjectByName("sector-school-key-light");
+  const boxes = []; room.traverse((n) => { if (n.name === "sector-school-wardrobe") boxes.push(n); });
+  assert.ok(scene.getObjectByName("sector-school-lamps"), "the lamps of the first lesson are gone");
+  assert.equal(scene.getObjectByName("sector-school-buds"), undefined, "the prize stands before the lesson");
+  S.stepOut(); S.footView(cam);
+  const lesson = () => S.current().lesson, at = new T.Vector3(), still = { ahead: 0, side: 0, jump: false };
+  const step = (want, turn) => { S.update(1 / 60, s.position.clone()); S.walk(1 / 60, want, turn, 0); S.footView(cam); };
+  const walkTo = (target, done, seconds = 40) => {
+    for (let i = 0; i < 60 * seconds && !done(); i += 1) {
+      at.copy(target).sub(cam.position).projectOnPlane(cam.position.clone().sub(planet).normalize());
+      if (at.length() < 0.2) break;
+      at.normalize();
+      const right = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), ahead = at.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
+      step({ ahead: ahead < 0.7 ? 0 : 1, side: 0, jump: false }, ahead < 0 ? 4 : -5 * at.dot(right));
+    }
+    return done();
+  };
+  const place = (o, x = 0, y = 0, z = 0) => { scene.updateMatrixWorld(true); return o.localToWorld(new T.Vector3(x, y, z)); };
+  const enter = () => { const side = place(arch, 5, 0, 1); return walkTo(side, () => cam.position.distanceTo(side) < 3) && walkTo(place(arch), () => lesson().inside); };
+  assert.ok(enter());
+  const middle = place(room, 0, 74, 0), spot = (i) => place(boxes[i], 0, 0, 2.1);
+  assert.equal(lesson().tour.path.length, 3); assert.equal(lesson().need, 3); assert.equal(light.visible, true);
+  assert.ok(lesson().signs.every((b) => b.shown), "the signs are out: the way cannot be kept as a row of signs");
+  // Before the light is met the wardrobes ask for nothing.
+  walkTo(spot(lesson().tour.path[1]), () => false, 8); assert.equal(lesson().tour.step, -1); assert.equal(lesson().tour.flying, false);
+  // Watches the light from the middle. Gives the wardrobes it stopped over, by where it really was.
+  const watch = () => {
+    assert.ok(walkTo(middle, () => lesson().tour.flying), "the light does not fly");
+    const seen = []; let last = place(light);
+    for (let i = 0; i < 60 * 20 && lesson().tour.flying; i += 1) {
+      step(still, 0);
+      if (!lesson().tour.flying) break;
+      const now = place(light), near = boxes.findIndex((b) => now.distanceTo(place(b, 0, 3.5, 0)) < 0.4);
+      assert.ok(now.distanceTo(last) < 0.6, "the light jumps " + now.distanceTo(last)); last = now;
+      assert.ok(now.distanceTo(cam.position) > 0.3, "the light flies through the eye");
+      if (near >= 0 && seen[seen.length - 1] !== near) seen.push(near);
+    }
+    assert.equal(lesson().tour.step, 0); assert.equal(light.visible, false);
+    return seen;
+  };
+  const bring = (i) => { const was = JSON.stringify(lesson()); walkTo(middle, () => cam.position.distanceTo(middle) < 2.2, 10); return walkTo(spot(i), () => JSON.stringify(lesson()) !== was, 12); };
+  let way = watch();
+  assert.deepEqual(way, [...lesson().tour.path]); assert.equal(new Set(way).size, 3);
+  // A mistake after a right one: everything closes and the same way is shown again.
+  assert.ok(bring(way[0])); assert.equal(lesson().tour.step, 1); assert.equal(lesson().signs[way[0]].open, true);
+  assert.ok(bring(way[2])); assert.equal(lesson().tour.step, -1); assert.ok(lesson().signs.every((b) => !b.open && b.shown)); assert.equal(light.visible, true);
+  assert.deepEqual(watch(), way);
+  for (let round = 1; round <= 3; round += 1) {
+    if (round > 1) way = watch();
+    assert.equal(way.length, round + 2);
+    way.forEach((i, k) => { assert.ok(bring(i), "round " + round + ", wardrobe " + k); if (k < way.length - 1) assert.equal(lesson().tour.step, k + 1); });
+    if (round < 3) assert.equal(lesson().got, round);
+  }
+  assert.equal(lesson().inside, false); assert.equal(lesson().done, 2); assert.deepEqual(JSON.parse(saved.bcm_sirius_lesson_v1), { done: 2 });
+  assert.equal(w.BCMPlanetPhases.read("sirius").phase, 3, "the map does not hear of the lesson");
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(scene.getObjectByName("sector-school-buds"), "no flowers by the arch");
+  // The third time it is the lesson of the keys again.
+  for (let i = 0; i < 240; i += 1) step({ ahead: 1, side: 0, jump: false }, 0);
+  assert.ok(enter()); assert.equal(lesson().tour, null); assert.equal(lesson().need, 4);
+});
+
+test("on foot: a pilot who followed the light and stands at a wardrobe when it ends is not judged for it", async () => {
+  const w = page({ bcm_sirius_lesson_v1: JSON.stringify({ done: 1 }) }); withModels(w);
+  const { S, s, planet, cam } = landed(w), T = w.THREE, scene = w.runtime.scene;
+  await schoolYard(w);
+  const arch = scene.getObjectByName("sector-school-door"), room = scene.getObjectByName("sector-school-hall"), boxes = [];
+  room.traverse((n) => { if (n.name === "sector-school-wardrobe") boxes.push(n); });
+  S.stepOut(); S.footView(cam);
+  const lesson = () => S.current().lesson, at = new T.Vector3();
+  const place = (o, x = 0, y = 0, z = 0) => { scene.updateMatrixWorld(true); return o.localToWorld(new T.Vector3(x, y, z)); };
+  const walkTo = (target, done, seconds) => {
+    for (let i = 0; i < 60 * seconds && !done(); i += 1) {
+      at.copy(target).sub(cam.position).projectOnPlane(cam.position.clone().sub(planet).normalize());
+      const near = at.length() < 0.2; at.normalize();
+      const right = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), ahead = at.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
+      S.update(1 / 60, s.position.clone()); S.walk(1 / 60, { ahead: near || ahead < 0.7 ? 0 : 1, side: 0, jump: false }, near ? 0 : ahead < 0 ? 4 : -5 * at.dot(right), 0); S.footView(cam);
+    }
+    return done();
+  };
+  const side = place(arch, 5, 0, 1); walkTo(side, () => cam.position.distanceTo(side) < 3, 40); assert.ok(walkTo(place(arch), () => lesson().inside, 40));
+  const middle = place(room, 0, 74, 0), path = [...lesson().tour.path];
+  assert.ok(walkTo(middle, () => lesson().tour.flying, 10));
+  const last = place(boxes[path[2]], 0, 0, 2.1);
+  assert.ok(walkTo(last, () => !lesson().tour.flying, 20)); walkTo(last, () => false, 1);
+  assert.equal(lesson().tour.step, 0, "judged for standing still");
+  walkTo(middle, () => cam.position.distanceTo(middle) < 2.2, 10);
+  assert.ok(walkTo(place(boxes[path[0]], 0, 0, 2.1), () => lesson().tour.step === 1, 12));
+});

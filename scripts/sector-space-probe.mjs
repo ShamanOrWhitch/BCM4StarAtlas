@@ -435,9 +435,45 @@ try {
         return S.current().lesson;
       });
       await page.screenshot({ path: resolve(out, "09-sirius-lesson-key.png") });
+      // The rest of the first lesson, then the second one: the light on its way, and the pilot's turn after it.
+      report.lesson.second = await page.evaluate(async () => {
+        const S = window.BCMSectorSpace, T = window.THREE, cam = window.BCMiniSimAPI.getRuntime().camera, scene = window.BCMiniSimAPI.getRuntime().scene;
+        const frames = async (n) => { while (n--) await new Promise((r) => requestAnimationFrame(r)); }, lesson = () => S.current().lesson;
+        const room = scene.getObjectByName("sector-school-hall"), boxes = [];
+        room.traverse((o) => { if (o.name === "sector-school-wardrobe") boxes.push(o); });
+        const spot = (o, x, y, z) => { o.updateWorldMatrix(true, false); return o.localToWorld(new T.Vector3(x, y, z)); };
+        const middle = spot(room, 0, 74, 0);
+        for (let n = 0; n < 4 && lesson().inside; n += 1) {
+          window.__qaWalk(middle, () => lesson().hold >= 0);
+          const hold = lesson().hold, i = lesson().signs.findIndex((b) => b.kind === hold);
+          window.__qaWalk(middle, () => cam.position.distanceTo(middle) < 2.2);
+          window.__qaWalk(spot(boxes[i], 0, 0, 2.1), () => lesson().hold < 0);
+        }
+        const first = lesson(), door = scene.getObjectByName("sector-school-door");
+        // Out of the arch and in again.
+        const ahead = spot(door, 0, 0, 6);
+        window.__qaWalk(ahead, () => false);
+        const side = spot(door, 5, 0, 1);
+        window.__qaWalk(side, () => cam.position.distanceTo(side) < 3);
+        window.__qaWalk(spot(door, 0, 0, 0), () => lesson().inside);
+        const middleAgain = spot(room, 0, 74, 0);
+        window.__qaWalk(middleAgain, () => !!lesson().tour?.flying);
+        // Eyes on the first wardrobe of the way.
+        const path = lesson().tour?.path || [];
+        if (path.length) for (let i = 0; i < 240; i += 1) {
+          const to = spot(boxes[path[0]], 0, 1.5, 0).sub(cam.position).normalize(), right = to.dot(new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion)), front = to.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
+          S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, front < 0 ? 4 : -5 * right, 0); S.footView(cam);
+        }
+        const light = room.getObjectByName("sector-school-key-light");
+        let lit = false;
+        for (let n = 0; n < 200 && !lit; n += 1) { await frames(1); lit = light.position.y > 77 && light.position.length() > 77.4; }
+        return { done: first.done, tour: lesson().tour, inside: lesson().inside, lit };
+      });
+      await page.screenshot({ path: resolve(out, "10-sirius-second-lesson.png") });
     }
   }
   report.checks = {
+    siriusSecondLesson: report.lesson?.second?.done === 1 && report.lesson.second.inside === true && report.lesson.second.tour?.path.length === 3 && report.lesson.second.lit === true,
     siriusLesson: report.lesson?.inside === true && report.lesson.signs.every((b) => b.shown) && report.lesson.key?.hold >= 0 && report.lesson.key.signs.every((b) => !b.shown),
     siriusPlatesShine: report.walk.plates?.next >= 0,
     siriusWalk: report.walk.out === true && report.walk.eyeFromShip > 5 && report.walk.shipMoved < 0.01 && report.walk.facesShip > 0.8 && report.walk.back === true,
