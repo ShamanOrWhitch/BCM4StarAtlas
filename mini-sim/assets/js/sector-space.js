@@ -960,7 +960,7 @@
     group.userData.kind = info.kind;
     scene.add(group);
     var cam = runtime.camera;
-    live = { group: group, info: info, plan: plan, rocks: [], pirates: [], bolts: [], fades: [], lurkers: [], runtime: runtime,
+    live = { group: group, info: info, plan: plan, rocks: [], bodies: [], pirates: [], bolts: [], fades: [], lurkers: [], runtime: runtime,
       prev: { background: scene.background, fog: scene.fog, far: cam ? cam.far : 0 }, hitCd: 0 };
     if (cam && cam.far < VIEW_FAR) { cam.far = VIEW_FAR; cam.updateProjectionMatrix(); }
     var P = info.palette || {};
@@ -1375,6 +1375,38 @@
     var at = up.clone().multiplyScalar(planet.r - 0.15 + item[5]);
     return new THREE.Matrix4().compose(at.add(new THREE.Vector3(planet.x, planet.y, planet.z)), q, new THREE.Vector3(1, 1, 1));
   }
+  /* What of a yard model stands in the way of a walking pilot (BUG-085): the box round the part of it between the knee
+     and the head, in the model's own frame, so a tree is its trunk and a fence is a thin wall. top: how high a low thing
+     is to stand on, Infinity for one too tall to jump on. null: nothing at that height. The buttons are stepped on and the
+     bridge is walked over. The big crystals (solid) have their own round body. */
+  var BODY = { low: 0.4, high: 1.7, jump: 1.75, step: 0.35, side: 0.5, free: /floor_button|wood_bridge/ };
+  function footBody(p, k, item) {
+    if (BODY.free.test(item[0])) return null;
+    // The models stand 0.15 m deep in the ground (yardMatrix).
+    var lift = item[5] - 0.15, low = (BODY.low - lift) / k, high = (BODY.high - lift) / k, top = -Infinity;
+    var box = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, top: 0 };
+    function take(x, z) {
+      box.x0 = Math.min(box.x0, x * k); box.x1 = Math.max(box.x1, x * k);
+      box.z0 = Math.min(box.z0, z * k); box.z1 = Math.max(box.z1, z * k);
+    }
+    for (var i = 0; i < p.length; i += 9) {
+      for (var j = 0; j < 3; j += 1) {
+        var a = i + j * 3, b = i + (j + 1) % 3 * 3, ya = p[a + 1], yb = p[b + 1];
+        top = Math.max(top, ya);
+        if (ya >= low && ya <= high) take(p[a], p[a + 2]);
+        // A long side may cross the whole height without a corner in it.
+        [low, high].forEach(function (y) {
+          if ((ya - y) * (yb - y) >= 0) return;
+          var t = (y - ya) / (yb - ya);
+          take(p[a] + (p[b] - p[a]) * t, p[a + 2] + (p[b + 2] - p[a + 2]) * t);
+        });
+      }
+    }
+    if (!(box.x1 >= box.x0)) return null;
+    top = top * k + lift;
+    box.top = top <= BODY.jump ? top : Infinity;
+    return box;
+  }
   // The whole yard is one mesh and one draw call: the models have vertex colours and no textures.
   function buildSchoolYard(THREE, site, planet, group, mine, items, name) {
     items.forEach(function (item) {
@@ -1391,7 +1423,9 @@
         if (!model) return;
         model.geometry.computeBoundingBox();
         var d = model.geometry.boundingBox.getSize(new THREE.Vector3()), k = item[3] / (Math.max(d.x, d.y, d.z) || 1);
-        var g = model.geometry.clone().applyMatrix4(yardMatrix(THREE, site, planet, item).scale(new THREE.Vector3(k, k, k)));
+        var place = yardMatrix(THREE, site, planet, item), body = item[6] ? null : footBody(model.geometry.attributes.position.array, k, item);
+        if (body) { body.place = place.clone(); body.back = place.clone().invert(); body.model = item[0]; mine.bodies.push(body); }
+        var g = model.geometry.clone().applyMatrix4(place.scale(new THREE.Vector3(k, k, k)));
         Object.keys(out).forEach(function (name) {
           var from = g.attributes[name].array, to = out[name];
           for (var j = 0; j < from.length; j += 1) to.push(from[j]);
@@ -1684,6 +1718,23 @@
     away.normalize();
     feet.n.copy(d).multiplyScalar(Math.cos(arc)).addScaledVector(away, Math.sin(arc));
   }
+  // Fences, trees, lamps and the rest of the yard: out by the nearest side, or up on top of a low one. Gives the height
+  // there is to stand on under the pilot.
+  function meetBodies(THREE, feet, planet) {
+    var stand = 0, at = new THREE.Vector3();
+    live.bodies.forEach(function (b) {
+      at.set(planet.x, planet.y, planet.z).addScaledVector(feet.n, planet.r).applyMatrix4(b.back);
+      var x0 = b.x0 - BODY.side, x1 = b.x1 + BODY.side, z0 = b.z0 - BODY.side, z1 = b.z1 + BODY.side;
+      // The far side of the planet lies under the same box.
+      if (at.x <= x0 || at.x >= x1 || at.z <= z0 || at.z >= z1 || Math.abs(at.y) > 25) return;
+      if (feet.high >= b.top - BODY.step) { stand = Math.max(stand, b.top); return; }
+      var out = [at.x - x0, x1 - at.x, at.z - z0, z1 - at.z], least = out.indexOf(Math.min.apply(null, out));
+      if (least < 2) at.x = least ? x1 : x0; else at.z = least === 3 ? z1 : z0;
+      at.applyMatrix4(b.place);
+      feet.n.set(at.x - planet.x, at.y - planet.y, at.z - planet.z).normalize();
+    });
+    return stand;
+  }
   // want: ahead, side -1..1, jump; turn, tilt: radians per second, left and up.
   function walk(dt, want, turn, tilt) {
     if (!onFoot()) return;
@@ -1699,6 +1750,7 @@
     live.rocks.forEach(function (r) {
       if (r.kind === "school") pushOut(THREE, feet, new THREE.Vector3(r.x - planet.x, r.y - planet.y, r.z - planet.z).normalize(), r.r * 0.8 + 0.6, planet);
     });
+    var stand = meetBodies(THREE, feet, planet);
     // The school grounds end here; the light must stay in sight.
     var pad = new THREE.Vector3(site.nx, site.ny, site.nz), c = Math.min(1, feet.n.dot(pad)), edge = WALK.reach / planet.r;
     if (Math.acos(c) > edge) {
@@ -1707,9 +1759,9 @@
     }
     flatten(feet.face, feet.n);
     keepLevel(feet.v, feet.n);
-    if (want.jump && feet.high <= 0) feet.fall = WALK.jump;
-    feet.high = Math.max(0, feet.high + feet.fall * dt);
-    feet.fall = feet.high > 0 ? feet.fall - WALK.gravity * dt : 0;
+    if (want.jump && feet.high <= stand) feet.fall = WALK.jump;
+    feet.high = Math.max(stand, feet.high + feet.fall * dt);
+    feet.fall = feet.high > stand ? feet.fall - WALK.gravity * dt : 0;
     feet.ground += (groundAt(site, planet, feet.n) - feet.ground) * (1 - Math.exp(-14 * dt));
     updatePlates(site, planet, dt);
   }
@@ -2168,6 +2220,7 @@
     canBoard: canBoard,
     board: board,
     walk: walk,
+    footBodies: function () { return live ? live.bodies.slice() : []; },
     footView: footView,
     current: function () {
       if (!live) return null;

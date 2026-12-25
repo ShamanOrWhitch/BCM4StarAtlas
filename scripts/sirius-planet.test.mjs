@@ -481,3 +481,48 @@ test("on foot: the children's shining buttons are a timed game that is won by wa
   assert.ok(hoops.every((h) => !h.visible));
   w.enter({ x: -39, y: 34 }); assert.equal(S.current().plates.wins, 1); assert.equal(S.current().plates.best, won.best);
 });
+
+test("on foot: fences, trees and lamps of the yard are solid, low things are jumped on, the buttons stay free", async () => {
+  const w = page(); withModels(w);
+  const { S, planet, cam } = landed(w), T = w.THREE;
+  await schoolYard(w);
+  S.stepOut(); S.footView(cam);
+  const bodies = S.footBodies(), of = (name) => bodies.filter((b) => b.model.includes(name));
+  assert.equal(of("wood_fence").length, 4); assert.equal(of("lamp_post").length, 2); assert.equal(of("tree_teal").length, 6, "the tree of the sky island blocks the ground, or a tree has no trunk");
+  assert.equal(of("floor_button").length + of("floating_grass").length, 0, "a button or a sky island blocks the way");
+  for (const b of bodies) assert.ok(b.x1 - b.x0 < 7 && b.z1 - b.z0 < 7 && b.top > 0.4, b.model);
+  const p = new T.Vector3(), aim = new T.Vector3();
+  const at = (b) => p.copy(cam.position).sub(planet).setLength(74).add(planet).applyMatrix4(b.back);
+  const inside = (b) => { at(b); return p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1; };
+  const feetHigh = () => cam.position.distanceTo(planet) - 74 - 1.7;
+  const toward = (b, want, seconds, each) => {
+    for (let i = 0; i < 60 * seconds; i += 1) {
+      aim.set((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2).applyMatrix4(b.place).sub(cam.position).normalize();
+      const right = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), ahead = aim.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
+      S.walk(1 / 60, { ahead: 1, side: 0, jump: false, ...want }, ahead < 0 ? 4 : -5 * aim.dot(right), 0); S.footView(cam);
+      assert.ok([cam.position.x, cam.position.y, cam.position.z].every(Number.isFinite));
+      each?.();
+    }
+  };
+  const tall = bodies.filter((b) => b.top === Infinity), low = bodies.filter((b) => b.top !== Infinity);
+  let met = 0;
+  for (const b of tall) for (const jump of [false, true]) {
+    toward(b, { jump }, 14, () => { for (const t of tall) assert.ok(!inside(t), "through " + t.model); });
+    at(b); if (p.x > b.x0 - 1 && p.x < b.x1 + 1 && p.z > b.z0 - 1 && p.z < b.z1 + 1) met += 1;
+  }
+  assert.ok(met >= tall.length, "the pilot reached only " + met + " of " + tall.length * 2);
+  // A low thing stops a walk; a jump puts the pilot on top of it, walking off brings the feet back to the ground.
+  assert.ok(low.length, "nothing to jump on");
+  const b = low[0];
+  toward(b, {}, 20, () => assert.ok(!inside(b), "walked through " + b.model));
+  const idle = (seconds) => { for (let i = 0; i < 60 * seconds; i += 1) { S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, 0, 0); S.footView(cam); } };
+  // One jump at its side, the button let go in the air, the stick let go over the lid.
+  toward(b, {}, 3);
+  toward(b, { jump: true }, 0.1);
+  for (let i = 0; i < 60 && !inside(b); i += 1) toward(b, {}, 1 / 60);
+  idle(2);
+  const top = feetHigh();
+  assert.ok(Math.abs(top - b.top) < 0.05, "stands at " + top + " on a thing " + b.top + " high");
+  for (let i = 0; i < 180; i += 1) { S.walk(1 / 60, { ahead: 1, side: 0, jump: false }, 0, 0); S.footView(cam); }
+  assert.ok(Math.abs(feetHigh()) < 0.05, "still in the air: " + feetHigh());
+});
