@@ -3,7 +3,7 @@
 // ahead of the ship, it is solid, the ship lands on its pad and lifts off, and the map says before the jump that the school is not built yet.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import vm from "node:vm";
 
 const read = (f) => readFileSync(new URL("../mini-sim/assets/js/" + f, import.meta.url), "utf8");
@@ -95,6 +95,71 @@ test("the ship lands on the pad at every speed setting without damage, stands le
     assert.equal(w.BCMSectorSpace.current().landed, false, "the ship cannot leave");
     assert.ok(s.position.distanceTo(site.position) > 20);
   }
+});
+
+// The real models through the real loader of the game; only the file reading is replaced.
+function withModels(w) {
+  w.TextDecoder = TextDecoder; w.URL = URL; w.Blob = Blob;
+  vm.runInContext(read("GLTFLoader.js"), w);
+  const asked = [];
+  w.THREE.GLTFLoader.prototype.load = function (url, done, _progress, fail) {
+    asked.push(url);
+    let b;
+    try { b = readFileSync(new URL("../mini-sim/" + url, import.meta.url)); } catch (e) { fail(e); return; }
+    this.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), "", done, fail);
+  };
+  return asked;
+}
+async function schoolYard(w) {
+  for (let i = 0; i < 400; i += 1) {
+    const yard = w.runtime.scene.getObjectByName("sector-school-yard");
+    if (yard) return yard;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  assert.fail("no school yard was built");
+}
+
+test("the building site of the school stands round the pad: one mesh, on the ground, clear of the way down, ahead of the landed ship", async () => {
+  const w = page(), asked = withModels(w);
+  w.enter({ x: -39, y: 34 });
+  const yard = await schoolYard(w), T = w.THREE, site = w.runtime.scene.getObjectByName("sector-landing-site");
+  const wanted = new Set(asked.filter((u) => /twinsun_pack/.test(u)));
+  assert.equal(wanted.size, 17, "models asked for: " + [...wanted].join(", "));
+  const planet = w.runtime.scene.getObjectByName("sector-planet-sirius").position, pos = yard.geometry.attributes.position;
+  assert.ok(pos.count / 3 > 8000 && pos.count / 3 < 25000, "triangles: " + pos.count / 3);
+  assert.ok([...yard.geometry.attributes.normal.array].every(Number.isFinite), "broken normals");
+  const paint = [...yard.geometry.attributes.color.array];
+  assert.ok(Math.max(...[0, 1, 2].map((k) => paint.reduce((m, v, i) => i % 3 === k ? Math.max(m, v) : m, 0))) <= 1, "colours out of range: the yard is plain white");
+  if (process.env.SIRIUS_DUMP) writeFileSync(process.env.SIRIUS_DUMP, JSON.stringify({ p: [...pos.array], n: [...yard.geometry.attributes.normal.array], c: [...yard.geometry.attributes.color.array], site: site.position.toArray(), q: site.quaternion.toArray(), planet: planet.toArray() }));
+  const up = new T.Vector3(0, 1, 0).applyQuaternion(site.quaternion), p = new T.Vector3();
+  let low = Infinity, near = Infinity;
+  for (let i = 0; i < pos.count; i += 1) {
+    p.fromBufferAttribute(pos, i);
+    low = Math.min(low, p.distanceTo(planet) - 74);
+    const o = p.clone().sub(site.position), h = o.dot(up);
+    near = Math.min(near, o.addScaledVector(up, -h).length());
+  }
+  assert.ok(low > -1.5 && low < 0.2, "the yard hangs in the air or is buried: " + low);
+  assert.ok(near > 13, "a model stands on the pad: " + near);
+  // The towers are solid and in front of a ship that landed; straight ahead of it the way is free.
+  const { hits } = flyToPad(w, 31), s = w.ship;
+  for (let i = 0; i < 90; i += 1) w.BCMSectorSpace.update(1 / 30, s.position.clone());
+  const towers = w.BCMSectorSpace.tacticalSnapshot().objects.filter((o) => o.kind === "school");
+  assert.equal(towers.length, 4);
+  const ahead = new T.Vector3(0, 0, -1).applyQuaternion(s.quaternion);
+  for (const t of towers) assert.ok(new T.Vector3(t.x, t.y, t.z).sub(s.position).normalize().dot(ahead) > 0.8, "a tower is not ahead of the landed ship");
+  for (let i = 0; i < 120; i += 1) {
+    const before = s.position.clone();
+    s.velocity.addScaledVector(ahead, 18 / 30); if (s.velocity.length() > 31) s.velocity.setLength(31);
+    s.position.addScaledVector(s.velocity, 1 / 30); w.BCMSectorSpace.update(1 / 30, before);
+  }
+  assert.deepEqual(hits, [], "a ship that lifts off forwards hits the school");
+  assert.equal(w.BCMSectorSpace.current().landed, false);
+  // The next sector takes the yard away.
+  let freed = 0; yard.geometry.addEventListener("dispose", () => { freed += 1; });
+  w.enter({ x: -10, y: 12 });
+  assert.equal(w.runtime.scene.getObjectByName("sector-school-yard"), undefined);
+  assert.equal(freed, 1, "the yard stays in memory");
 });
 
 test("the way down is open and the light is in the picture on arrival; beside the pad the planet still hurts", () => {

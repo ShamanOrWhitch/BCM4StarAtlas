@@ -333,9 +333,11 @@ try {
   report.siriusLanded = await page.waitForFunction(() => window.BCMSectorSpace.current()?.landed === true, null, { timeout: 90000 }).then(() => true, () => false);
   await page.waitForTimeout(6000);
   report.sirius = await state();
+  report.schoolYard = await page.waitForFunction(() => !!window.BCMiniSimAPI.getRuntime().scene.getObjectByName("sector-school-yard"), null, { timeout: 60000 }).then(() => true, () => false);
   await page.screenshot({ path: resolve(out, "04-sirius-landed.png") });
   report.checks = {
     siriusLanding: report.siriusPad && report.siriusLanded && report.sirius.space?.landed === true,
+    siriusSchoolYard: report.schoolYard,
     farIsOpenSpace: !!report.far.space && !report.far.maze && report.far.space.placed > 0,
     noOniStationFarAway: !report.far.station,
     // Since 0.16.86 the test asteroid has its near zone (graffiti boulders, owner 02.12.2026), not an open sector.

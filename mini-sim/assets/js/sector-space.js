@@ -771,22 +771,31 @@
       if(!g||!material||Array.isArray(material)||!g.attributes.position){valid=false;return;}
       var pos=g.attributes.position,norm=g.attributes.normal,vc=g.attributes.color,index=g.index;
       var count=index?index.count:pos.count;
-      if(count%3!==0||!norm||triangles+count/3>2048){valid=false;return;}
+      // r128 hands back the raw bytes of a normalized colour: 0..255 or 0..65535, not 0..1.
+      var unit=vc&&vc.normalized?1/(vc.array.BYTES_PER_ELEMENT===1?255:65535):1;
+      if(count%3!==0||triangles+count/3>2048){valid=false;return;}
       triangles+=count/3;
       normalMatrix.getNormalMatrix(obj.matrixWorld);
       for(var i=0;i<count;i++){
         var n=index?index.getX(i):i;
         point.fromBufferAttribute(pos,n).applyMatrix4(obj.matrixWorld);
-        normal.fromBufferAttribute(norm,n).applyMatrix3(normalMatrix).normalize();
+        if(norm)normal.fromBufferAttribute(norm,n).applyMatrix3(normalMatrix).normalize();
         color.copy(material.color||new THREE.Color(0xffffff));
-        if(vc){color.r*=vc.getX(n);color.g*=vc.getY(n);color.b*=vc.getZ(n);}
+        if(vc){color.r*=vc.getX(n)*unit;color.g*=vc.getY(n)*unit;color.b*=vc.getZ(n)*unit;}
         if(material.emissive){
           color.r=Math.min(1,color.r+material.emissive.r*.35);
           color.g=Math.min(1,color.g+material.emissive.g*.35);
           color.b=Math.min(1,color.b+material.emissive.b*.35);
         }
         positions.push(point.x,point.y,point.z);
-        normals.push(normal.x,normal.y,normal.z);
+        if(norm)normals.push(normal.x,normal.y,normal.z);
+        else if(i%3===2){
+          // A model without normals (the Twinsun packs) is flat-shaded: one normal for the whole triangle.
+          var e=positions.length-9;
+          normal.set(positions[e+3]-positions[e],positions[e+4]-positions[e+1],positions[e+5]-positions[e+2])
+            .cross(new THREE.Vector3(positions[e+6]-positions[e],positions[e+7]-positions[e+1],positions[e+8]-positions[e+2])).normalize();
+          for(var f=0;f<3;f++)normals.push(normal.x,normal.y,normal.z);
+        }
         colors.push(color.r,color.g,color.b);
       }
     });
@@ -965,7 +974,7 @@
     var mine = live;
     // The planet itself is drawn by sector-look.js; here it is solid (BUG-085).
     if (info.planet) mine.rocks.push({ kind: "planet", name: info.planet.name, x: info.planet.x, y: info.planet.y, z: info.planet.z, r: info.planet.r, obj: null, spin: 0 });
-    if (site) { mine.site = site; buildSite(THREE, site, group); }
+    if (site) { mine.site = site; buildSite(THREE, site, group); buildSchoolYard(THREE, site, info.planet, group, mine); }
     plan.rocks.forEach(function (r) {
       var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin, size: r.size, tint: r.tint,
         breakable: !r.boulder && r.size <= SMALL_ROCK, hits: 0 };
@@ -1309,6 +1318,7 @@
     function part(geometry, material, x, y, z) {
       var m = new THREE.Mesh(geometry, material);
       m.position.set(x, y, z);
+      m.userData.own = true;
       pad.add(m);
       return m;
     }
@@ -1327,6 +1337,75 @@
       new THREE.MeshBasicMaterial({ color: "#ffe08a", transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, fog: false }), 0, SITE.reach / 2, 0);
     site.beam.name = "sector-landing-beam";
     group.add(pad);
+  }
+  /* BUG-085, TALE-008: the building site of the School of magicians round the pad. The owner: Sirius is a world of
+     children and games, in places like Twinsun, with sky islands; so it is made of the Twinsun models of the repo.
+     [model, bearing in degrees, metres from the middle of the pad along the ground, size, turn, height, solid].
+     Bearing 0 is world up along the ground: a ship that came down the light looks there once it stands level. The way
+     straight ahead has nothing solid in it, so a ship can lift off forwards. */
+  var CRYSTAL = "twinsun_pack01/twinsun_pack01/assembled/crystal_rock_", T2 = "twinsun_pack02/", T3 = "twinsun_pack03/";
+  var SCHOOL_YARD = [
+    // Four crystal towers, one for each corner of the school; the ground between them is laid out and fenced.
+    [CRYSTAL + "violet.glb", -27, 30, 11, 20, 0, 1], [CRYSTAL + "cyan.glb", 27, 30, 11, 0, 0, 1],
+    [CRYSTAL + "amber.glb", -15, 45, 16, 10, 0, 1], [CRYSTAL + "green.glb", 15, 45, 16, 0, 0, 1],
+    [T2 + "crystal_pedestal.glb", 0, 34, 5, 0, 0], [T2 + "rune_stone.glb", -9, 31, 4, 15, 0], [T2 + "rune_stone.glb", 9, 31, 4, -15, 0],
+    [T3 + "wood_fence.glb", -14, 24, 4, -14, 0], [T3 + "wood_fence.glb", 14, 24, 4, 14, 0],
+    [T3 + "wood_fence.glb", -24, 23, 4, -24, 0], [T3 + "wood_fence.glb", 24, 23, 4, 24, 0],
+    [T3 + "lamp_post.glb", -7, 20, 4, 90, 0], [T3 + "lamp_post.glb", 7, 20, 4, -90, 0],
+    // The children's games, on both sides.
+    [T2 + "floor_button.glb", -52, 19, 2.4, 0, 0], [T2 + "floor_button.glb", -62, 21, 2.4, 0, 0], [T2 + "floor_button.glb", -57, 24, 2.4, 0, 0],
+    [T3 + "fan_shell.glb", 55, 21, 3, 60, 0], [T3 + "orb_blue.glb", 64, 19, 2.6, 0, 0], [T3 + "bench_teal.glb", 72, 21, 2.8, 70, 0],
+    [T2 + "treasure_chest.glb", -74, 21, 2.6, -70, 0], [T2 + "mushrooms_teal.glb", -90, 24, 6, 0, 0], [T2 + "mushrooms_violet.glb", 92, 24, 6, 40, 0],
+    // Trees all round.
+    [T3 + "tree_teal.glb", -44, 27, 8, 0, 0], [T3 + "tree_teal.glb", 45, 28, 8, 130, 0], [T3 + "tree_teal.glb", 118, 25, 7, 70, 0],
+    [T3 + "tree_teal.glb", -122, 26, 8, 210, 0], [T3 + "tree_teal.glb", 160, 27, 7, 300, 0], [T3 + "tree_teal.glb", -165, 24, 6, 20, 0],
+    // Sky islands; a tree stands on the big one.
+    [T3 + "floating_grass_island.glb", -38, 40, 9, 0, 15], [T3 + "tree_teal.glb", -38, 40, 5, 50, 18.5],
+    [T3 + "floating_grass_island.glb", 40, 44, 7, 80, 19]
+  ];
+  // Where a thing stands on the round ground: its foot, straight up from the planet, turned about that.
+  function yardMatrix(THREE, site, planet, item) {
+    var n = new THREE.Vector3(site.nx, site.ny, site.nz), ahead = new THREE.Vector3(0, 1, 0).addScaledVector(n, -site.ny).normalize();
+    var dir = ahead.applyAxisAngle(n, -item[1] * Math.PI / 180), arc = item[2] / planet.r;
+    var up = n.clone().multiplyScalar(Math.cos(arc)).addScaledVector(dir, Math.sin(arc));
+    var back = n.multiplyScalar(-Math.sin(arc)).addScaledVector(dir, Math.cos(arc)).negate();
+    var q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, back), up, back));
+    q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), item[4] * Math.PI / 180));
+    var at = up.clone().multiplyScalar(planet.r - 0.15 + item[5]);
+    return new THREE.Matrix4().compose(at.add(new THREE.Vector3(planet.x, planet.y, planet.z)), q, new THREE.Vector3(1, 1, 1));
+  }
+  // The whole yard is one mesh and one draw call: the models have vertex colours and no textures.
+  function buildSchoolYard(THREE, site, planet, group, mine) {
+    SCHOOL_YARD.forEach(function (item) {
+      if (!item[6]) return;
+      var c = new THREE.Vector3(0, item[3] * 0.4, 0).applyMatrix4(yardMatrix(THREE, site, planet, item));
+      mine.rocks.push({ kind: "school", name: "Школа магов", x: c.x, y: c.y, z: c.z, r: item[3] * 0.36, obj: null, spin: 0 });
+    });
+    return Promise.all(SCHOOL_YARD.map(function (item) { return loadGlb(THREE, item[0]); })).then(function (sources) {
+      if (live !== mine) return;
+      var baked = Object.create(null), out = { position: [], normal: [], color: [] };
+      SCHOOL_YARD.forEach(function (item, i) {
+        if (!sources[i]) return;
+        var model = baked[item[0]] || (baked[item[0]] = bakeAbandonedRelay(THREE, sources[i]));
+        if (!model) return;
+        model.geometry.computeBoundingBox();
+        var d = model.geometry.boundingBox.getSize(new THREE.Vector3()), k = item[3] / (Math.max(d.x, d.y, d.z) || 1);
+        var g = model.geometry.clone().applyMatrix4(yardMatrix(THREE, site, planet, item).scale(new THREE.Vector3(k, k, k)));
+        Object.keys(out).forEach(function (name) {
+          var from = g.attributes[name].array, to = out[name];
+          for (var j = 0; j < from.length; j += 1) to.push(from[j]);
+        });
+      });
+      Object.keys(baked).forEach(function (key) { if (baked[key]) { baked[key].geometry.dispose(); baked[key].material.dispose(); } });
+      if (!out.position.length) return;
+      var geo = new THREE.BufferGeometry();
+      Object.keys(out).forEach(function (name) { geo.setAttribute(name, new THREE.Float32BufferAttribute(out[name], 3)); });
+      geo.computeBoundingSphere();
+      var yard = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, fog: false }));
+      yard.name = "sector-school-yard";
+      yard.userData.own = true;
+      group.add(yard);
+    });
   }
   // Level on the pad: the nose, which came in pointing at the ground, rises to the horizon.
   function levelPose(THREE, site, q) {
@@ -1350,13 +1429,15 @@
     var en = root.BCMDialogue && root.BCMDialogue.language === "en", name = live.info.planet.name;
     say(en ? "LANDED · " + name.toUpperCase() + " · THRUST TO LIFT OFF" : "ПОСАДКА · " + name.toUpperCase() + " · ТЯГА — ВЗЛЁТ");
     if (root.BCMDialogue && root.BCMDialogue.transit) {
-      root.BCMDialogue.transit(en ? "RADIO" : "РАДИО", name + " · " + (en ? "The ship is down. The school is still being built."
-        : "Корабль стоит на площадке. Школа магов ещё строится."));
+      root.BCMDialogue.transit(en ? "RADIO" : "РАДИО", name + " · " + (en ? "The ship is down. The school is being built ahead: four crystals and a fence so far."
+        : "Корабль стоит на площадке. Впереди строят Школу магов: пока готовы четыре кристалла и ограда."));
     }
   }
   function updateSite(site, ship, dt) {
     if (!site.landed) return;
-    if (siteOffset(site, ship.position).up > SITE.leave) {
+    // Flown up, or straight ahead along the ground: the planet curves away below, the height over the pad does not grow.
+    var off = siteOffset(site, ship.position);
+    if (off.up > SITE.leave || off.out > site.r * 1.5) {
       site.landed = false;
       site.turn = 0;
       site.beam.visible = true;
@@ -1515,7 +1596,7 @@
           if (ship.quaternion) local.applyQuaternion(ship.quaternion.clone().invert());
           D.hit({ z:local.z, x:local.x, side:local.y>0?"high":"low", power:Math.min(40,response.speed*1.6) });
           root.BCMHullRepairState?.sync?.();
-          say((contact.rock.kind === "planet" ? (live.site ? "УДАР О ПЛАНЕТУ · садитесь на свет · корпус " : "УДАР О ПЛАНЕТУ · корпус ") : "УДАР О КАМЕНЬ · корпус ") + Math.round(D.effects().hull) + "%");
+          say((contact.rock.kind === "planet" ? (live.site ? "УДАР О ПЛАНЕТУ · садитесь на свет · корпус " : "УДАР О ПЛАНЕТУ · корпус ") : contact.rock.kind === "school" ? "УДАР О КРИСТАЛЛ ШКОЛЫ · корпус " : "УДАР О КАМЕНЬ · корпус ") + Math.round(D.effects().hull) + "%");
         }
       }
     }
@@ -1625,7 +1706,7 @@
   }
   function strikeRock(r) {
     if (!live || r.broken || live.rocks.indexOf(r) < 0) return;
-    if (r.kind === "planet") return;
+    if (r.kind === "planet" || r.kind === "school") return;
     if (!r.breakable) { say("ГЛЫБА · ЛАЗЕРУ НЕ ПО СИЛАМ"); return; }
     var need = rockHitsToBreak(r.size);
     r.hits += 1;
