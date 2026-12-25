@@ -42,6 +42,8 @@ export function Overlay({ expanse = false }: { expanse?: boolean }) {
 
   const system = SYSTEMS.find((s) => s.id === systemId) ?? SYSTEMS[0];
   const marker = system.markers.find((m) => m.id === markerId) ?? null;
+  // On the site the Desk has its own heading; the Galaxy map itself has its own list and its own card.
+  const framed = typeof document !== "undefined" && !!document.getElementById("galia-root");
   const css = SAGE_CSS.find((row) => row.id === system.id);
   const near = css ? nearestStars(css.x, css.y) : [];
   const favKey = marker ? markerKey(system.id, marker.id) : "";
@@ -66,7 +68,7 @@ export function Overlay({ expanse = false }: { expanse?: boolean }) {
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10 text-fg">
-      <header className="pointer-events-auto absolute top-0 right-0 left-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-bg/85 px-3 backdrop-blur-md md:h-16 md:px-4">
+      {framed ? null : <header className="pointer-events-auto absolute top-0 right-0 left-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-bg/85 px-3 backdrop-blur-md md:h-16 md:px-4">
         <div className="min-w-0 flex-1">
           <p className="font-display text-[10px] tracking-[0.22em] text-brass uppercase">Star Atlas · Galia</p>
           <p className="truncate font-display text-base font-semibold leading-tight md:text-lg">
@@ -85,9 +87,9 @@ export function Overlay({ expanse = false }: { expanse?: boolean }) {
           <Orbit className="size-4 text-brass" />
           <span className="hidden md:inline">{autoRotate ? "Авто" : "Стоп"}</span>
         </button>
-      </header>
+      </header>}
 
-      <aside className="pointer-events-auto absolute top-16 bottom-40 left-3 hidden w-56 flex-col gap-2 md:flex md:left-4">
+      {expanse ? null : <aside className="pointer-events-auto absolute top-16 bottom-40 left-3 hidden w-56 flex-col gap-2 md:flex md:left-4">
         <Panel title="Системы">
           <ul className="flex flex-col gap-0.5">
             {SYSTEMS.map((s) => {
@@ -111,9 +113,9 @@ export function Overlay({ expanse = false }: { expanse?: boolean }) {
             })}
           </ul>
         </Panel>
-      </aside>
+      </aside>}
 
-      <aside className="pointer-events-auto absolute top-16 right-3 bottom-40 hidden w-64 flex-col gap-2 md:flex md:right-4">
+      {expanse ? null : <aside className="pointer-events-auto absolute top-16 right-3 bottom-40 hidden w-64 flex-col gap-2 md:flex md:right-4">
         <Panel title="Локации">
           <ul className="flex flex-col gap-0.5">
             {system.markers.map((m) => (
@@ -147,9 +149,9 @@ export function Overlay({ expanse = false }: { expanse?: boolean }) {
             )}
           </div>
         </div>
-      </aside>
+      </aside>}
 
-      <div className="pointer-events-auto absolute top-16 right-3 left-3 z-20 flex gap-2 md:hidden">
+      {expanse ? null : <div className="pointer-events-auto absolute top-16 right-3 left-3 z-20 flex gap-2 md:hidden">
         <MobileMenu
           label="Системы"
           open={openList === "systems"}
@@ -193,9 +195,9 @@ export function Overlay({ expanse = false }: { expanse?: boolean }) {
             </button>
           ))}
         </MobileMenu>
-      </div>
+      </div>}
 
-      <footer className="pointer-events-none absolute right-3 bottom-32 left-3 md:right-80 md:bottom-16 md:left-64">
+      {expanse ? null : <footer className="pointer-events-none absolute right-3 bottom-32 left-3 md:right-80 md:bottom-16 md:left-64">
         <div className="pointer-events-auto mx-auto max-w-lg">
           {expanse ? (
             <p className="rounded-xl border border-line bg-surface/80 px-4 py-3 text-sm text-muted backdrop-blur-md">
@@ -235,11 +237,11 @@ export function Overlay({ expanse = false }: { expanse?: boolean }) {
             </p>
           )}
         </div>
-      </footer>
+      </footer>}
 
-      <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 md:hidden">
+      {framed ? null : <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 md:hidden">
         <AppNav current="map" variant="dock" />
-      </div>
+      </div>}
       {archive ? <ArchivePanel onClose={() => setArchive(false)} /> : null}
     </div>
   );

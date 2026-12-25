@@ -220,3 +220,9 @@ export async function scanDeskWallet({ data }: { data: { owner: string } }): Pro
     note: typeof viaSite.note === "string" ? viaSite.note : direct.note,
   };
 }
+
+// The WordPress Desk has no server of ours: what is read by it says so instead of breaking the build of the whole Desk.
+const needsServer = async (): Promise<never> => { throw new Error("Это доступно в приложении Galia, не на странице сайта"); };
+export const loadCrafting: () => Promise<import("./crafting-core").CraftSnapshot> = needsServer;
+export const loadCraftWallet: (input: { data: { owner: string } }) => Promise<import("./crafting-holdings").CraftHoldings> = needsServer;
+export const loadSageShipStats: () => Promise<import("./sage-ship-core").SageShipSnapshot> = needsServer;

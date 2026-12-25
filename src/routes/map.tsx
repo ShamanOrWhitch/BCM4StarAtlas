@@ -67,6 +67,7 @@ export function MapPage() {
   const [webglError, setWebglError] = useState("");
   const [progress, setProgress] = useState(12);
   const alive = useRef(true);
+  const framed = typeof document !== "undefined" && !!document.getElementById("galia-root");
 
   useEffect(() => {
     alive.current = true;
@@ -120,6 +121,7 @@ export function MapPage() {
   return (
     <main className="relative h-full min-h-[560px] w-full overflow-hidden bg-bg">
       {view === "sectors" ? (
+        <div className={`absolute inset-x-0 bottom-0 ${framed ? "top-0" : "top-14 bottom-16 md:top-16 md:bottom-0"}`}>
         <SagePlane
           focus={focus}
           onAim={(id) => {
@@ -129,6 +131,7 @@ export function MapPage() {
           onOpen={openCss}
           onSector={openSector}
         />
+        </div>
       ) : view === "sector" && sector && SectorView && !webglError ? (
         <CanvasBoundary onError={(message) => setWebglError(message)}>
           <div className="absolute inset-0" data-galia-sector={sector.title}>
@@ -161,10 +164,10 @@ export function MapPage() {
           onClick={() => setView("sectors")}
           className="absolute top-16 left-3 z-30 h-11 rounded-lg border border-line bg-bg/90 px-3 font-display text-sm"
         >
-          Секторы SAGE
+          ← Карта Galaxy
         </button>
       ) : null}
-      {view !== "sector" ? <Overlay expanse={view === "sectors"} /> : null}
+      {view === "globe" || (view === "sectors" && !framed) ? <Overlay expanse={view === "sectors"} /> : null}
     </main>
   );
 }
