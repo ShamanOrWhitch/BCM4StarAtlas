@@ -115,6 +115,13 @@ try {
   await page.keyboard.up("f");
   report.steps.push({ at: "plate welded after " + weldedAt + " s", ...(await state()) });
   await page.screenshot({ path: resolve(out, "03-welded.png") });
+  // The readings at the bottom fold into lines and none runs off the right edge.
+  const footer = await page.evaluate(() => {
+    const el = document.querySelector("#bcm-hull-dive [data-hull-footer]");
+    return { over: el.scrollWidth - el.clientWidth, right: el.getBoundingClientRect().right,
+      ends: [...el.children].filter((s) => s.getClientRects().length).map((s) => s.getBoundingClientRect().right) };
+  });
+  if (footer.over > 1 || footer.ends.some((x) => x > footer.right + 1)) throw new Error("the hold readings are cut off: " + JSON.stringify(footer));
   const [a, b] = report.steps;
   const z = report.steps[report.steps.length - 1];
   const markers = await page.evaluate(() => window.BCMShipDamage.ship().parts.filter(p => p.kind === "plate").map(p => ({ id:p.id, condition:p.condition, breach:p.breach, marker:window.BCMHullDive.partScreen?.(p.id) })));

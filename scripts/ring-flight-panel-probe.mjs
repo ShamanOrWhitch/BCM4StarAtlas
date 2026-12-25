@@ -170,16 +170,26 @@ try {
     return { ok: s.gate.drawn <= 0.001, s };
   }, 90000);
   await page.keyboard.down("ArrowRight");
-  await until("the pilot reaches the bars", async () => { const s = await trap(); return { ok: s.x > -0.8, s }; });
+  await until("the pilot reaches the bars", async () => { const s = await trap(); if (s.x < -3) await place(-2); return { ok: s.x > -0.8 && s.x < 0.5, s }; });
   await page.waitForTimeout(1500);
   await page.keyboard.up("ArrowRight");
   const stopped = await trap();
   await shot("gate-shut");
-  check("shut bars stop the pilot", stopped.x < 0 && stopped.gate.drawn <= 0.001, stopped);
+  check("shut bars stop the pilot", stopped.x > -1.5 && stopped.x < 0 && stopped.gate.drawn <= 0.001, stopped);
   await lift();
   await place(-1.5);
   await page.keyboard.down("ArrowRight");
-  const through = await until("lifted bars let the pilot pass", async () => { const s = await trap(); return { ok: s.x > 0.5, s }; });
+  // A roaming creature may send the pilot back to the door, or the bars come down first: lift them and walk again.
+  const through = await until("lifted bars let the pilot pass", async () => {
+    const s = await trap();
+    if (s.x < -3 || (s.x < 0 && s.gate.drawn <= 0.001)) {
+      await page.keyboard.up("ArrowRight");
+      await lift();
+      await place(-1.5);
+      await page.keyboard.down("ArrowRight");
+    }
+    return { ok: s.x > 0.5, s };
+  }, 90000);
   await page.keyboard.up("ArrowRight");
   check("the pilot passed under the bars", true, through.s);
   check("no page or renderer error in the rooms", report.errors.length === 0, report.errors.slice(0, 3));

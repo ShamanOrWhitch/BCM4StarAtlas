@@ -2113,8 +2113,15 @@ body:has(#bcm-ring-transition) :is([data-ship-panel-toggle],[data-ship-panel],.b
 #bcm-hull-dive [data-hull-header]>div>div:first-child{display:none}
 #bcm-hull-dive [data-hull-status]{font-size:11px!important;margin:0!important;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #bcm-hull-dive [data-hull-exit]{height:26px!important;padding:0 6px!important;font-size:10px;white-space:nowrap}
-#bcm-hull-dive [data-hull-footer]{left:6px!important;right:6px!important;bottom:4px!important;flex-wrap:nowrap!important;gap:6px!important;font-size:10px!important;white-space:nowrap;overflow-x:auto;scrollbar-width:thin}
+/* The readings fold into lines instead of running off the right edge. The height is fixed: the cabin view is fitted above it. */
+#bcm-hull-dive [data-hull-footer]{display:block!important;left:6px!important;right:6px!important;bottom:4px!important;height:39px;font-size:10px!important;line-height:13px;overflow:hidden auto;scrollbar-width:thin}
+#bcm-hull-dive [data-hull-footer]>span{margin-right:7px}
+#bcm-hull-dive:not([data-hull-inset=""]) [data-hull-footer]{height:26px}
+@media (max-width:900px){#bcm-hull-dive:not([data-hull-inset=""]) [data-hull-footer]{height:65px}}
+/* The small window with touch buttons has room for one line only. */
+#bcm-hull-dive[data-hull-inset=""][data-hull-input="touch"] [data-hull-footer]{height:auto;white-space:nowrap;overflow:auto hidden}
 #bcm-hull-dive [data-hull-controls]{bottom:24px!important}
+#bcm-hull-dive[data-hull-inset="full"] [data-hull-controls]{bottom:72px!important}
 #bcm-hull-dive:not([data-hull-input="touch"]) [data-hull-controls]{display:none!important}
 /* Ring: the message lies under the room's floor, between the two button groups, and leaves the way clear. */
 @media (min-width:900px){
