@@ -244,7 +244,7 @@
       if (!maze) return;
       const marks = (maze.crystals || []).filter((crystal) => crystal.scouted || crystal.taken).map((crystal) => ({
         x: crystal.cell.x, y: crystal.cell.y, z: crystal.cell.z, taken: !!crystal.taken
-      }));
+      })).concat((maze.hydrogens || []).filter((h) => !h.taken).map((h) => ({ ...h.cell, taken: false, hydrogen: true })));
       const anomalies = (maze.cells || []).filter((cell) => cell.y !== 1).map((cell) => ({
         x: cell.x, y: cell.y, z: cell.z,
         mode: ["drift", "flux", "dense"][hashSeed(String(maze.seed) + "|astral|" + cell.x + "|" + cell.y + "|" + cell.z) % 3]
@@ -264,6 +264,43 @@
           taken: !!hydrogen.taken
         } : null
       };
+    }
+
+    /* BUG-122 (owner 26.12.2026): there was no Hydrogen in the world. The first three crystals of the ring's core were
+       called Hydrogen while the quest was on, so a pilot who had taken the core before could never finish it. Now it is
+       its own thing: pink balls with a ring round them, as many as the quest still needs, in every asteroid. */
+    function hydrogenCells(maze, mission) {
+      const need = mission?.hydrogenUnlocked ? Math.max(0, 3 - (Number(mission.hydrogenCount) || 0)) : 0;
+      if (!need) return [];
+      const same = (a, b) => a && b && a.x === b.x && a.y === b.y && a.z === b.z, had = mission.hydrogenCollectedIds || {};
+      const free = maze.cells.filter((c) => !same(c, maze.startCell) && !same(c, maze.exitCell) && !maze.crystals.some((k) => same(k.cell, c)) && !had[maze.seed + ":h:" + c.x + "," + c.y + "," + c.z]);
+      // On the pilot's own floor while there is room there; each asteroid has its own places, the same after a return.
+      return free.map((c) => ({ c, order: hashSeed(maze.seed + "|hydrogen|" + c.x + "," + c.y + "," + c.z) / 4294967296 + (c.y === 1 ? 0 : 1) }))
+        .sort((a, b) => a.order - b.order).slice(0, need).map(({ c }) => ({ x: c.x, y: c.y, z: c.z }));
+    }
+    function placeHydrogen(maze, THREE, positionOf) {
+      if (maze.hydrogens || !window.BCMWorldMission?.hydrogenUnlocked) return;
+      const ball = new THREE.SphereGeometry(0.62, 14, 10), band = new THREE.TorusGeometry(1.05, 0.07, 6, 24);
+      const pink = new THREE.MeshBasicMaterial({ color: 0xff6fd8 }), white = new THREE.MeshBasicMaterial({ color: 0xffe3f7 });
+      maze.hydrogenShared = [ball, band, pink, white];
+      maze.hydrogens = hydrogenCells(maze, window.BCMWorldMission).map((cell, i) => {
+        const mesh = new THREE.Group(); mesh.name = "hydrogen-" + i; mesh.add(new THREE.Mesh(ball, pink), new THREE.Mesh(band, white));
+        mesh.position.copy(positionOf(cell.x, cell.y, cell.z)); mesh.position.y += 0.35; maze.group.add(mesh);
+        return { mesh, cell, taken: false };
+      });
+    }
+    function stepHydrogen(maze, pos, dt) {
+      (maze.hydrogens || []).forEach((h) => {
+        if (h.taken) return;
+        h.mesh.rotation.x += dt * 1.1; h.mesh.rotation.y += dt * 1.7;
+        if (pos.distanceTo(h.mesh.position) >= 2.2) return;
+        h.taken = true; h.mesh.visible = false;
+        maze.spawnCrystalPickupEffect(h.mesh.position.clone(), "H +1");
+        window.dispatchEvent(new CustomEvent("bcm:mission:hydrogen-shard-collected", { detail: {
+          crystalId: maze.seed + ":h:" + h.cell.x + "," + h.cell.y + "," + h.cell.z, asteroidSeed: maze.seed, cell: { ...h.cell }, type: "asteroid-hydrogen" } }));
+        const count = Number(window.BCMWorldMission?.hydrogenCount || 0);
+        setMazeStatus("HYDROGEN " + count + "/3 · " + Math.max(0, 3 - count) + " LEFT");
+      });
     }
 
     function enterAsteroidMaze() {
@@ -669,6 +706,7 @@
         startCell: { x: startNode.x, y: startNode.y, z: startNode.z },
         exitCell: { x: exitNode.x, y: exitNode.y, z: exitNode.z },
         cells,
+        cellPosition,
         walls,
         wallMesh,
         wallMeshes,
@@ -1297,26 +1335,15 @@
           crystal.mesh.visible = false;
           maze.count += 1;
           publishAsteroidChart(maze);
-          const mission = window.BCMWorldMission || {};
-          const isHydrogenPickup = !!mission.hydrogenUnlocked &&
-            Number(mission.hydrogenCount || 0) < 3;
-          maze.spawnCrystalPickupEffect(pickupPosition, isHydrogenPickup ? "H +1" : "CORE +1");
-          if (isHydrogenPickup) {
-            window.dispatchEvent(new CustomEvent("bcm:mission:hydrogen-shard-collected", {
-              detail: {
-                crystalId: String(maze.seed) + ":" + crystal.cell.x + "," + crystal.cell.y + "," + crystal.cell.z,
-                asteroidSeed: maze.seed,
-                cell: { ...crystal.cell },
-                type: "asteroid-crystal"
-              }
-            }));
-            const count = Number(window.BCMWorldMission?.hydrogenCount || 0);
-            setMazeStatus("HYDROGEN " + count + "/3 · " + Math.max(0, 3 - count) + " LEFT");
-          } else {
+          maze.spawnCrystalPickupEffect(pickupPosition, "CORE +1");
+          {
             setMazeStatus("CORE SHARDS " + maze.count + "/3 · " + (maze.count === 3 ? "GOLD RING IS OPEN" : "SEARCH THE CONNECTED CORRIDORS"));
           }
         }
       });
+      // The quest may begin while the pilot is already inside.
+      placeHydrogen(maze, window.THREE, maze.cellPosition);
+      stepHydrogen(maze, pos, Math.min(frame.dt || 0.016, 0.04));
       maze.updateCrystalPickupEffects(Math.min(frame.dt || 0.016, 0.04));
       maze.beacon.rotation.z += Math.min(frame.dt || 0.016, 0.04) * 0.4;
       const ringDistance = pos.distanceTo(maze.beacon.position);
@@ -1371,6 +1398,7 @@
       try { maze.shell.geometry.dispose(); } catch (e) {}
       try { maze.shell.material.dispose(); } catch (e) {}
       try { maze.crystalGeometry.dispose(); } catch (e) {}
+      (maze.hydrogenShared || []).forEach((part) => part.dispose());
       try { maze.crystalMaterial.dispose(); } catch (e) {}
       try { maze.beaconGeometry.dispose(); } catch (e) {}
       try { maze.beaconMaterial.dispose(); } catch (e) {}

@@ -78,11 +78,11 @@ try {
     const panda = document.querySelector(".bcm-comic-dialog-operator:not([hidden])");
     const p = panda && rect(panda);
     return { kind: h.dataset.hullInput, controlsHidden: getComputedStyle(controls).display === "none",
-      reserved: header.bottom - box.top + box.bottom - footer.top, height: box.height,
+      reserved: header.bottom - box.top + (footer.height ? box.bottom - footer.top : 0), height: box.height, readings: footer.height,
       pandaOverlaps: !!(p && p.left < box.right && p.right > box.left && p.top < box.bottom && p.bottom > box.top) };
   });
   if (!report.cabinLayout.controlsHidden || report.cabinLayout.pandaOverlaps ||
-      report.cabinLayout.reserved >= report.cabinLayout.height * 0.35)
+      report.cabinLayout.readings || report.cabinLayout.reserved >= report.cabinLayout.height * 0.35)
     throw new Error("Hull gameplay obstructed: " + JSON.stringify(report.cabinLayout));
   await page.waitForFunction(()=>{const s=window.BCMHullDive?.kit()?.sections;
     const plan=window.BCMCalicoDeckCore.holdPlan(window.BCMShipDamage.shipInfo()).flatMap(z=>z.rooms);   // each ship has its own rooms
@@ -116,7 +116,8 @@ try {
   await page.keyboard.up("f");
   report.steps.push({ at: "plate welded after " + weldedAt + " s", ...(await state()) });
   await page.screenshot({ path: resolve(out, "03-welded.png") });
-  // The readings at the bottom fold into lines and none runs off the right edge.
+  // The readings are on the whole screen only (BUG-119); there they fold into lines and none runs off the right edge.
+  await page.locator("[data-hull-size]").click(); await page.waitForTimeout(400);
   const footer = await page.evaluate(() => {
     const el = document.querySelector("#bcm-hull-dive [data-hull-footer]");
     return { over: el.scrollWidth - el.clientWidth, right: el.getBoundingClientRect().right,

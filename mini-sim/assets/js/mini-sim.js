@@ -290,6 +290,9 @@
       if (operatorAvatarFallback) operatorAvatarFallback.hidden = false;
       return;
     }
+    // The face of the one before must not speak for the new one; until the first frame the place is dark, not a star.
+    if (operatorAvatarVideo.dataset.assetUrl !== url) operatorAvatarVideo.hidden = true;
+    if (operatorAvatarFallback) operatorAvatarFallback.hidden = true;
     operatorAvatarVideo.muted = true;
     operatorAvatarVideo.loop = true;
     operatorAvatarVideo.playsInline = true;
@@ -355,10 +358,7 @@
     renderOperatorCopy(message, choices);
     operatorDialog.hidden = false;
     popOperatorDialog();
-    const speakerName = String(speaker || "").toLowerCase();
-    const faceAsset = avatarAsset ||
-      (speakerName.includes("medusa") ? "medusa.mp4" :
-       (speakerName.includes("zombie") ? "zombie.mp4" : "panda.mp4"));
+    const faceAsset = avatarAsset || faceFor(speaker);
     prepareOperatorAvatar(faceAsset);
     const duration = Number(durationMs);
     const defaultDuration = /(?:^|\/)panda\.mp4$/i.test(faceAsset) ? 6500 : 13000;
@@ -366,18 +366,24 @@
       ? Math.max(1200, Math.min(13000, duration)) : defaultDuration);
   }
 
+  // BUG-121 (owner 26.12.2026): the owner drew who speaks: the panda, the medusa and the zombie. A star stands there only
+  // when the video itself cannot be shown.
+  function faceFor(speaker) {
+    const name = String(speaker || "").toLowerCase();
+    return /medusa|медуз|проводник|guide|школ|school|маг|сириус|sirius/.test(name) ? "medusa.mp4" :
+      /zombie|зомби|пират|pirate|тревог|alarm|враг|enemy|босс|boss/.test(name) ? "zombie.mp4" : "panda.mp4";
+  }
+
   // Routine transition messages are lightweight radio text, not Panda cutscenes.
   // They must never replace the first-run/manual control reference or a story choice.
   function showTransitNotice(speaker, message) {
     if (!operatorDialog || (!operatorDialog.hidden && (activeControlsLevel || operatorChoices.childElementCount))) return false;
     hideOperatorDialog();
-    operatorTextOnly = true;
-    if (operatorAvatarVideo) { operatorAvatarVideo.pause(); operatorAvatarVideo.hidden = true; }
-    if (operatorAvatarFallback) operatorAvatarFallback.hidden = false;
     operatorSpeaker.textContent = String(speaker || textForLanguage("operator"));
     operatorSpeaker.dataset.autoSpeaker = "0";
     renderOperatorCopy(message, []);
     operatorDialog.hidden = false;
+    prepareOperatorAvatar(faceFor(speaker));
     operatorDialogTimer = window.setTimeout(hideOperatorDialog, 3000);
     return true;
   }
@@ -413,8 +419,8 @@
         en: {controlsKeyboard:"Ring: A/D move; Up/Down steer in astral fields; Space/W jumps and pulses the jetpack in purple fields; E uses the door; R changes floor; Q fires; Shift/C dashes.",controlsTouch:"Ring: ◀ ▶ move, ↑ ↓ steer; JUMP jumps/pulses; FLOOR changes levels; DOOR enters; LASER fires; DASH dodges.",controlsGamepad:"Ring: stick moves/steers; A jumps/pulses; X door; LB floor; Y fire; RB reload; RT melee; B dash."}
       },
       hull: {
-        ru: {controlsKeyboard:"Трюм: A/D — идти, X — занять или отпустить пост (штурвал, радар, орудие, щиты), F у детали — чинить (тратит toolkits), E — насос и огнетушитель, Space у орудия — огонь, R у стойки — боезапас.",controlsTouch:"Трюм: ◀ ▶ — идти, ⌖ — занять пост, ✚ у детали — чинить, ◐ — насос, ● — огонь. Тащи Crew пальцем.",controlsGamepad:"Трюм: стик — ходьба, у штурвала — курс. X — занять или отпустить пост, A — ремонт, B — насос, RT — огонь, Y — перезарядка, R3 — выйти. Груз: A — взять или положить, LB — выбрать, RB — взять или положить рядом с поломкой."},
-        en: {controlsKeyboard:"Hold: A/D walk, X takes or leaves a post (helm, radar, gun, shields), F at a part repairs (spends toolkits), E pumps and puts out fire, Space at the gun fires, R at the rack reloads.",controlsTouch:"Hold: ◀ ▶ walk, ⌖ takes a post, ✚ at a part repairs, ◐ pumps, ● fires. Drag Crew with a finger.",controlsGamepad:"Hold: stick walks and steers at the helm. X takes or leaves a post; A repairs; B pumps; RT fires; Y reloads; R3 leaves. Cargo: A takes or drops, LB selects, RB takes or drops next to damage."}
+        ru: {controlsKeyboard:"Трюм: A/D — идти, F — чинить, X — занять или отпустить пост, E — насос и огнетушитель. У орудия: Space — огонь, R — боезапас. U — выйти.",controlsTouch:"Трюм: ◀ ▶ — идти, ⌖ — занять пост, ✚ у детали — чинить, ◐ — насос, ● — огонь. Тащи Crew пальцем.",controlsGamepad:"Трюм: стик — ходьба, у штурвала — курс. X — занять или отпустить пост, A — ремонт, B — насос, RT — огонь, Y — перезарядка, R3 — выйти. Груз: A — взять или положить, LB — выбрать, RB — взять или положить рядом с поломкой."},
+        en: {controlsKeyboard:"Hold: A/D walk, F repairs, X takes or leaves a post, E pumps and puts out fire. At the gun: Space fires, R reloads. U leaves.",controlsTouch:"Hold: ◀ ▶ walk, ⌖ takes a post, ✚ at a part repairs, ◐ pumps, ● fires. Drag Crew with a finger.",controlsGamepad:"Hold: stick walks and steers at the helm. X takes or leaves a post; A repairs; B pumps; RT fires; Y reloads; R3 leaves. Cargo: A takes or drops, LB selects, RB takes or drops next to damage."}
       },
       tower: {
         ru: {

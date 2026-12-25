@@ -624,11 +624,30 @@ test("asteroid Hydrogen pickup has an obvious H+1 effect and updates the real mi
   assert.match(effect, /labelSprite\.scale\.set/);
 
   const collect = section(location, "maze.crystals.forEach((crystal) => {", "updateCrystalPickupEffects(Math.min");
-  assert.match(collect, /const isHydrogenPickup = !!mission\.hydrogenUnlocked/);
-  assert.match(collect, /spawnCrystalPickupEffect\(pickupPosition, isHydrogenPickup \? "H \+1" : "CORE \+1"\)/);
-  assert.match(collect, /bcm:mission:hydrogen-shard-collected/);
-  assert.match(collect, /const count = Number\(window\.BCMWorldMission\?\.hydrogenCount \|\| 0\)/);
-  assert.match(collect, /HYDROGEN " \+ count \+ "\/3/);
+  // BUG-122: a core shard is a core shard, Hydrogen is a thing of its own.
+  assert.match(collect, /spawnCrystalPickupEffect\(pickupPosition, "CORE \+1"\)/);
+  assert.doesNotMatch(collect.slice(0, collect.indexOf("placeHydrogen(")), /hydrogen/i);
+  {
+    const code = section(location, "function hydrogenCells(maze, mission)", "function enterAsteroidMaze()"), said = [], sent = [];
+    const world = { BCMWorldMission: { hydrogenUnlocked: false, hydrogenCount: 0, hydrogenCollectedIds: {} }, dispatchEvent: (e) => { sent.push(e.detail); const m = world.BCMWorldMission; m.hydrogenCollectedIds[e.detail.crystalId] = true; m.hydrogenCount += 1; } };
+    class V { constructor(x = 0, y = 0, z = 0) { Object.assign(this, { x, y, z }); } copy(v) { return Object.assign(this, { x: v.x, y: v.y, z: v.z }); } clone() { return new V(this.x, this.y, this.z); } distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); } }
+    class Mesh { constructor() { this.position = new V(); this.rotation = { x: 0, y: 0 }; this.visible = true; } add() {} }
+    const T = { SphereGeometry: class {}, TorusGeometry: class {}, MeshBasicMaterial: class {}, Mesh, Group: Mesh };
+    const api = new Function("window", "CustomEvent", "hashSeed", "setMazeStatus", code + "\nreturn { hydrogenCells, placeHydrogen, stepHydrogen };")(world, class { constructor(t, o) { this.type = t; this.detail = o.detail; } },
+      (t) => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }, (t) => said.push(t));
+    const cells = []; for (let x = 0; x < 5; x++) for (let y = 0; y < 3; y++) for (let z = 0; z < 5; z++) cells.push({ x, y, z });
+    // The pilot has taken the whole core long before the quest: the owner's dead end.
+    const maze = { seed: 77, cells, startCell: { x: 0, y: 1, z: 0 }, exitCell: { x: 4, y: 1, z: 4 }, crystals: [{ cell: { x: 2, y: 1, z: 2 }, taken: true }], group: new Mesh(), spawnCrystalPickupEffect: (p, label) => said.push(label) }, at = (x, y, z) => new V(x * 9, y * 9, z * 9);
+    api.placeHydrogen(maze, T, at); assert.equal(maze.hydrogens, undefined, "Hydrogen before the quest");
+    world.BCMWorldMission.hydrogenUnlocked = true; api.placeHydrogen(maze, T, at); assert.equal(maze.hydrogens.length, 3);
+    const names = maze.hydrogens.map((h) => JSON.stringify(h.cell)); assert.equal(new Set(names).size, 3); assert.ok(maze.hydrogens.every((h) => h.cell.y === 1 && JSON.stringify(h.cell) !== '{"x":2,"y":1,"z":2}'));
+    api.stepHydrogen(maze, at(0, 1, 0), 0.016); assert.equal(sent.length, 0);
+    for (const h of maze.hydrogens.slice(0, 2)) { api.stepHydrogen(maze, h.mesh.position.clone(), 0.016); api.stepHydrogen(maze, h.mesh.position.clone(), 0.016); }
+    assert.equal(sent.length, 2); assert.equal(sent[0].type, "asteroid-hydrogen"); assert.ok(said.includes("H +1"));
+    // Away and back, to the same asteroid: only the last one waits, in a new place or its own.
+    const again = { ...maze, hydrogens: undefined }; api.placeHydrogen(again, T, at); assert.equal(again.hydrogens.length, 1); api.stepHydrogen(again, again.hydrogens[0].mesh.position.clone(), 0.016); assert.equal(world.BCMWorldMission.hydrogenCount, 3);
+    const done = { ...maze, hydrogens: undefined }; api.placeHydrogen(done, T, at); assert.equal(done.hydrogens.length, 0);
+  }
 
   const missionSource = section(sim, "function recordHydrogenShard(detail)", "window.BCMWorldMissionAPI = {");
   assert.match(missionSource, /worldMission\.hydrogenCollectedIds\[id\]/);

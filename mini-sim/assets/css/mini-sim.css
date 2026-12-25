@@ -2132,6 +2132,15 @@ body:has(#bcm-ring-transition) :is([data-ship-panel-toggle],[data-ship-panel],.b
 #bcm-hull-dive [data-hull-controls]{bottom:24px!important}
 #bcm-hull-dive[data-hull-inset="full"] [data-hull-controls]{bottom:72px!important}
 #bcm-hull-dive:not([data-hull-input="touch"]) [data-hull-controls]{display:none!important}
+/* BUG-119 (owner 26.12.2026): the hold took too much of the flight and was full of small print. In the window: the cabin,
+   one line of words and the two buttons; every reading is there on the whole screen. */
+#bcm-hull-dive[data-hull-inset=""]:not([data-hull-input="touch"]){width:min(500px,40vw)!important;height:min(250px,36vh)!important;min-height:200px!important}
+#bcm-hull-dive[data-hull-inset=""] [data-hull-footer]{display:none!important}
+#bcm-hull-dive[data-hull-inset=""] [data-hull-status]{white-space:normal;font-size:12px!important;max-height:30px}
+#bcm-hull-dive[data-hull-inset=""]:has([data-hull-advice]:not(:empty)) [data-hull-status]{display:none}
+#bcm-hull-dive[data-hull-inset=""] [data-hull-advice]{left:6px!important;right:6px!important;transform:none!important;max-width:none!important;text-align:left!important;border:0!important;background:none!important;padding:1px 2px!important}
+body:has(#bcm-hull-dive[data-hull-inset=""]) .bcm-comic-dialog-operator{width:min(340px,40vw);padding:8px 30px 8px 10px}
+body:has(#bcm-hull-dive[data-hull-inset=""]) .bcm-comic-dialog-operator .bcm-comic-dialog-copy p{font-size:14px;line-height:1.35}
 /* Ring: the message lies under the room's floor, between the two button groups, and leaves the way clear. */
 @media (min-width:900px){
   body:has(#bcm-ring-platformer) .bcm-comic-dialog-operator{left:184px;right:322px;width:auto;bottom:12px;padding:7px 28px 7px 10px}

@@ -1238,9 +1238,10 @@
         const footer = root.querySelector("[data-hull-footer]").getBoundingClientRect();
         const controls = root.querySelector("[data-hull-controls]").getBoundingClientRect();
         const TOP_PX = Math.max(24, header.bottom - bounds.top + 4);
-        const BOTTOM_PX = Math.max(20, bounds.bottom - footer.top + 4,
+        const small = root.dataset.hullInset === "";
+        const BOTTOM_PX = Math.max(small ? 8 : 20, footer.height ? bounds.bottom - footer.top + 4 : 0,
           root.dataset.hullInput === "touch" ? bounds.bottom - controls.top + 4 : 0);
-        const Y0 = floor - 0.75, Y1 = 2.7, X = fromCalico?(width<650?2.9:4.4):7.35;   // cabin plus its hull shell (owner 17.12: a ship in section, not a strip)    // physical cabin, not a synthetic gun target lane
+        const Y0 = floor - 0.75, Y1 = 2.7, X = small?3.1:fromCalico?(width<650?2.9:4.4):7.35;   // cabin plus its hull shell (owner 17.12: a ship in section, not a strip)    // physical cabin, not a synthetic gun target lane
         const band = Math.max(60, height - TOP_PX - BOTTOM_PX);
         const upp = Math.max((Y1 - Y0) / band, (2 * X) / width);
         const mid = (Y0 + Y1) / 2;
@@ -1248,7 +1249,7 @@
         camera.bottom = camera.top - height * upp;
         const half=width*upp/2;
         updateCabinFocus=()=>{
-          const center=fromCalico&&half<7.35?Math.max(-7.35+half,Math.min(7.35-half,players[0].x)):0;
+          const center=(fromCalico||small)&&half<7.35?Math.max(-7.35+half,Math.min(7.35-half,players[0].x)):0;
           camera.left=center-half;camera.right=center+half;camera.updateProjectionMatrix();
         };
         updateCabinFocus();
@@ -1986,6 +1987,10 @@
         p.cutout=true;
       }).catch(showHeroModel);
       else showHeroModel();
+      /* The figures are small and all alike: a bright arrow hangs over the one the player leads (BUG-110). */
+      const heroArrow=new THREE.Mesh(new THREE.ConeGeometry(.13,.24,3),new THREE.MeshBasicMaterial({color:0x7cffc4,depthTest:false,transparent:true}));
+      heroArrow.rotation.z=Math.PI;heroArrow.renderOrder=60;heroArrow.name="hold-hero-arrow";scene.add(heroArrow);
+      root._heroArrow=p=>{heroArrow.position.set(p.x,p.y-.34+(p.bodyHeight||1.42)+.3+Math.sin(performance.now()/260)*.05,1.2);heroArrow.material.color.setHex(p.recovering?0xff7a5c:0x7cffc4);};
       function poseHeroModel(p,dt){
         const m=p.model;if(!m)return false;
         if(p.sprite)p.sprite.visible=false;for(const l of p.legs||[])l.visible=false;
@@ -2075,7 +2080,7 @@
         const w = view.clientWidth || window.innerWidth;
         const h = view.clientHeight || window.innerHeight;
         if (w !== cabinWidth || h !== cabinHeight) resizeCabinView();
-        cargoSync?.();updateCabinFocus?.();renderer.render(scene, camera);
+        cargoSync?.();updateCabinFocus?.();root._heroArrow?.(players[0]);renderer.render(scene, camera);
       };
       root._paint = paint;
 
