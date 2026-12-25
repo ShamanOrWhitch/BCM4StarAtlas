@@ -575,8 +575,9 @@ export function DesertIsland({
               </button>
             ) : null}
             {live && phase === "play" && !talk && (hud.hallReady || hud.dance) && trainingTracks.length ? (
-              <div data-bcm-training-dj className="pointer-events-auto fixed bottom-24 left-1/2 z-20 w-max max-w-[90vw] -translate-x-1/2 rounded-lg bg-surface/90 px-3 py-2 text-center text-xs text-text">
-                <p className="font-medium">JahMan · {trainingTracks.find(track => track.url === selectedTrainingTrack)?.name || "MP3"}</p>
+              <div data-bcm-training-dj className={`pointer-events-auto fixed right-3 z-20 w-max max-w-[min(17rem,46vw)] rounded-lg bg-surface/80 px-2 py-1 text-xs text-text ${touchDevice ? "top-16" : "bottom-3"}`}>
+                {/* BUG-112 (owner 26.12.2026): the track lay over the dancer in the middle of the screen. */}
+                <p className="truncate font-medium">♪ {trainingTracks.find(track => track.url === selectedTrainingTrack)?.name || "MP3"}</p>
                 <div className="flex items-center justify-center gap-2">
                   <button type="button" aria-label="Предыдущий трек" data-training-prev className="rounded border border-line px-3 py-1" onClick={() => onTrainingCycle?.(-1)}>‹</button>
                   <span>{Math.max(1, trainingTracks.findIndex(track => track.url === selectedTrainingTrack) + 1)}/{trainingTracks.length}</span>
@@ -584,16 +585,18 @@ export function DesertIsland({
                   {hud.dance ? <button type="button" aria-label="Воспроизвести трек" data-training-play className="rounded border border-line px-2 py-1" onClick={onTrainingPlay}>▶</button> : null}
                 </div>
                 {inputKind === "pad" ? <p>L3 · следующий трек</p> : null}
-                <label className="block mt-1">Анализ своего трека
+                <details data-training-own><summary className="cursor-pointer py-1 text-muted">Свой трек</summary>
+                <label className="block mt-1">Файл с музыкой
                   <input className="block max-w-[220px] text-xs" type="file" accept="audio/*" onChange={e=>{const f=e.target.files?.[0];if(f)void analyzeFile(f);}}/>
                 </label>
                 {chart&&<p>{chart.name} · низ {chart.lanes.kick.length} · перкуссия {chart.lanes.percussion.length} · средние атаки {chart.lanes.melody.length}</p>}
                 {chartNote&&<p>{chartNote}</p>}
                 {chart&&<button type="button" onClick={()=>{chartRef.current=null;setChart(null);if(worldRef.current)worldRef.current.sim.rhythmChart=null;setChartNote("Учебная сетка со следующего подхода");}}>Учебный режим</button>}
+                </details>
               </div>
             ) : null}
             {hud.dance && phase === "play" ? (
-              <div data-bcm-bboy={hud.dance.mode} data-bcm-bow={hud.dance.bow ?? undefined} className="fixed left-1/2 top-3 z-20 -translate-x-1/2 rounded-xl bg-surface/90 px-4 py-2 text-center text-sm text-text">
+              <div data-bcm-bboy={hud.dance.mode} data-bcm-bow={hud.dance.bow ?? undefined} className="fixed inset-x-0 top-2 z-20 mx-auto w-max max-w-[92vw] rounded-xl bg-surface/75 px-3 py-1 text-center text-sm text-text">
                 <p className="font-medium text-primary">
                   {hud.dance.mode === "solo" ? "Соло" : `Баттл · раунд ${Math.min(hud.dance.round, hud.dance.rounds)}/${hud.dance.rounds} · ход игрока ${hud.dance.player}`}
                   {hud.dance.over || hud.dance.bow ? "" : ` · ${hud.dance.timeLeft} с`}
@@ -604,14 +607,18 @@ export function DesertIsland({
                 <p className="text-muted">{hud.dance.swap ? "Смена танцора…" : hud.dance.note}</p>
                 {hud.dance.over&&<p className="text-xs" data-tutting-result>{hud.dance.tutTotals.map((s,i)=>i===1&&hud.dance?.mode==="solo"?null:`Игрок ${i+1}: Tutting ${s.hits}/${s.attempts} · Toprock ${hud.dance!.toprockTotals[i].hits}/${hud.dance!.toprockTotals[i].attempts}`).filter(Boolean).join(" · ")}</p>}
                 {!hud.dance.over&&!hud.dance.swap&&!hud.dance.bow&&<div data-tutting-grid className="mt-1 text-xs">
-                  <p>{hud.dance.chart?"Карта акцентов · часы подхода":"Учебная сетка 120 BPM"} · Tutting {hud.dance.tut.hits}/{hud.dance.tut.attempts} · серия {hud.dance.tut.combo}</p>
-                  <p data-toprock-timing>Toprock: {hud.dance.toprock.hits}/{hud.dance.toprock.attempts} · серия {hud.dance.toprock.combo}{hud.dance.toprock.last===null?"":` · ${Math.round(hud.dance.toprock.last*1000)} мс`}</p>
-                  {hud.dance.chart?<p>Шаг: {hud.dance.toprock.until===null?"—":Math.round(hud.dance.toprock.until*1000)+" мс"} · Руки: {hud.dance.tut.until===null?"—":Math.round(hud.dance.tut.until*1000)+" мс"} · Перкуссия: {hud.dance.percussionUntil===null?"—":Math.round(hud.dance.percussionUntil*1000)+" мс"} · Срывы {hud.dance.stumbles[hud.dance.player-1]}</p>:<div className="relative mx-auto my-1 h-2 w-40 rounded bg-bg">
+                  <div className="flex items-center justify-center gap-2" data-beat-bar><b className="text-amber-400">шаг</b><div className="relative my-1 h-3 w-48 rounded bg-bg">
                     <span title="Toprock" className="absolute inset-y-0 w-1 bg-amber-400" style={{left:`${100*(1-hud.dance.toprock.prepare/.5)}%`}}/>
                     <span className="absolute inset-y-0 w-1 bg-cyan-400" style={{left:`${100*(1-hud.dance.tut.prepare/.5)}%`}}/>
                     <span className="absolute -top-0.5 h-3 w-2 rounded bg-primary" style={{left:`${Math.min(95,100*(1-(hud.dance.tut.until??.5)/.5))}%`}}/>
-                  </div>}
-                  <p>{hud.dance.tut.error===null?"Голубая — руки, жёлтая — шаг":`Фиксация: ${Math.round(hud.dance.tut.error*1000)} мс`}</p>
+                  </div><b className="text-cyan-400">руки</b></div>
+                  <details data-dance-more className="pointer-events-auto"><summary className="cursor-pointer text-muted">Подробно</summary>
+                  <p>{hud.dance.chart?"Карта акцентов · часы подхода":"Учебная сетка 120 BPM"} · Tutting {hud.dance.tut.hits}/{hud.dance.tut.attempts} · серия {hud.dance.tut.combo}</p>
+                  <p data-toprock-timing>Toprock: {hud.dance.toprock.hits}/{hud.dance.toprock.attempts} · серия {hud.dance.toprock.combo}{hud.dance.toprock.last===null?"":` · ${Math.round(hud.dance.toprock.last*1000)} мс`}</p>
+                  {hud.dance.chart?<p>Шаг: {hud.dance.toprock.until===null?"—":Math.round(hud.dance.toprock.until*1000)+" мс"} · Руки: {hud.dance.tut.until===null?"—":Math.round(hud.dance.tut.until*1000)+" мс"} · Перкуссия: {hud.dance.percussionUntil===null?"—":Math.round(hud.dance.percussionUntil*1000)+" мс"} · Срывы {hud.dance.stumbles[hud.dance.player-1]}</p>:null}
+                  <p>{hud.dance.tut.error===null?"—":`Фиксация: ${Math.round(hud.dance.tut.error*1000)} мс`}</p>
+                  <p data-island-camera-hint className="text-muted">{islandCameraText(inputKind)}</p>
+                  </details>
                 </div>}
                 {hud.dance.bow ? (
                   <button type="button" className="pointer-events-auto rounded-full border border-line px-3 py-1 text-xs" onClick={()=>{
@@ -619,9 +626,9 @@ export function DesertIsland({
                   }}>Пропустить поклон {inputKind === "pad" ? "(A / Start)" : inputKind === "pointer" ? "(Space / Esc)" : ""}</button>
                 ) : null}
                 {hud.dance.mode === "solo" && !hud.dance.over && !hud.dance.bow ? (
-                  <div data-bcm-teacher-lessons className="pointer-events-auto mt-2 text-xs">
-                    <p>JahMan · попросить показать элемент</p>
-                    <div className="flex flex-wrap justify-center gap-1">
+                  <div data-bcm-teacher-lessons className={`pointer-events-auto fixed left-3 z-20 w-max max-w-[46vw] rounded-lg bg-surface/80 px-2 py-1 text-left text-xs ${touchDevice ? "top-16" : "bottom-3"}`}>
+                    <p className="text-muted">JahMan, покажи:</p>
+                    <div className="flex flex-wrap gap-1">
                       {lessonMoves.map(move => <button key={move} type="button" data-teacher-move={move} className="rounded border border-line px-2 py-1" onClick={() => requestLesson(move)}>{move === "freeze" ? "Freeze" : move === "toprock" ? "Toprock" : "99"}</button>)}
                       <button type="button" className="rounded border border-line px-2 py-1" onClick={() => {worldRef.current?.stopTeacherDemo();setLessonStatus("");}}>Стоп</button>
                     </div>
@@ -629,11 +636,9 @@ export function DesertIsland({
                     {lessonStatus ? <p data-teacher-status role="status">{lessonStatus}</p> : null}
                   </div>
                 ) : null}
-                <p data-island-camera-hint className="text-xs text-muted">{islandCameraText(inputKind)}</p>
                 <p className="text-xs text-muted">
-                  {hud.dance.controls === "keyboard" ? (inputKind === "touch" ? "Касание" : "Клавиатура") : hud.dance.controls === "pad1" ? "Геймпад 1" : "Геймпад 2"}
-                  {" · Игрок " + hud.dance.player + ": "}
-                  {hud.dance.bow ? "Приветствие" : islandDanceText(hud.dance.controls, inputKind, hud.dance.over, hud.dance.mode === "solo")}
+                  {hud.dance.mode === "solo" ? "" : (hud.dance.controls === "keyboard" ? (inputKind === "touch" ? "Касание" : "Клавиатура") : hud.dance.controls === "pad1" ? "Геймпад 1" : "Геймпад 2") + " · Игрок " + hud.dance.player + ": "}
+                  {hud.dance.bow ? "Приветствие" : islandDanceText(hud.dance.controls, inputKind, hud.dance.over, hud.dance.mode === "solo").replace(/^Соло: [^·]*· /, "")}
                 </p>
               </div>
             ) : null}
