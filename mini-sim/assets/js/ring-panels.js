@@ -504,6 +504,25 @@
     return false;
   }
 
+  // A hostile balloon drifts beside one door of the pit (IDEA-056 step 6, Balloon style): feet
+  // from above pop it, any other touch throws the pilot back. The way past it never needs a pop.
+  function balloonAt(b, t) {
+    var a = (Number(t) || 0) * Math.PI * 2 / b.period + b.phase;
+    return { x: b.x + Math.sin(a) * b.ampX, y: b.y + Math.sin(a * 2) * b.ampY };
+  }
+
+  /** The body (0.7 x 1.7 m) moves from feet height y0 to x1, y1 in t0..t1: "pop", "bump" or null. */
+  function balloonTouch(b, t0, t1, y0, x1, y1, margin) {
+    var r = b.radius + (margin || 0);
+    if (Math.abs(x1 - b.x) > b.ampX + r + 0.35) return null;
+    var c = balloonAt(b, t1);
+    var dx = Math.max(0, Math.abs(x1 - c.x) - 0.35);
+    var dy = c.y - Math.max(y1, Math.min(y1 + 1.7, c.y));
+    if (dx * dx + dy * dy >= r * r) return null;
+    var was = balloonAt(b, t0);
+    return y0 >= was.y + b.radius * 0.3 && y1 - y0 < c.y - was.y ? "pop" : "bump";
+  }
+
   function makeFlight(rand, half, height, calm) {
     var pit = { minX: -half + 2.5, maxX: half - 2.5 };
     var ceilingY = height - 0.6;
@@ -526,8 +545,16 @@
     var ix = (gates[0].x + gates[1].x) / 2;
     var islands = [{ minX: ix - 0.8, maxX: ix + 0.8, y: 1.2 }];
     var bubbles = [{ x: ix, y: 2.4 }, { x: -half + 1.4, y: 1.2 }, { x: half - 1.4, y: 1.2 }];
+    // The balloon keeps clear of the door pad and of the gate next to it.
+    var right = rand() < 0.5, last = gates[count - 1];
+    var bx0 = right ? last.x + 1.1 : pit.minX + 0.8, bx1 = right ? pit.maxX - 0.8 : gates[0].x - 1.1;
+    var balloon = {
+      x: (bx0 + bx1) / 2, y: 1.2 + rand() * 0.3, radius: 0.42,
+      ampX: calm ? 0 : Math.max(0, Math.min(0.7, (bx1 - bx0) / 2)), ampY: calm ? 0 : 0.12,
+      period: 5 + rand() * 1.5, phase: rand() * Math.PI * 2, bounce: 2.4, refill: 20, drain: 10, respawn: 8
+    };
     return {
-      pit: pit, gates: gates, islands: islands, bubbles: bubbles, ceilingY: ceilingY,
+      balloon: balloon, pit: pit, gates: gates, islands: islands, bubbles: bubbles, ceilingY: ceilingY,
       gravity: FLIGHT.gravity, thrust: FLIGHT.thrust, burn: FLIGHT.burn, impulse: FLIGHT.impulse, maxRise: FLIGHT.maxRise,
       cost: FLIGHT.cost, bubble: FLIGHT.bubble, airSpeed: FLIGHT.airSpeed
     };
@@ -581,6 +608,7 @@
                 var g = F.gates[gi];
                 if (flightGateHit(g, px, py, s.x, s.y, t-h, t, M)) { dead = true; break; }
               }
+              if (!dead && F.balloon && balloonTouch(F.balloon, t-h, t, py, s.x, s.y, 0.1)) { dead = true; break; }
               for (var bi = 0; bi < F.bubbles.length; bi += 1) {
                 var b = F.bubbles[bi];
                 if (!(s.taken & (1 << bi)) && Math.abs(s.x - b.x) < 0.75 && Math.abs(s.y + 0.9 - b.y) < 0.95) {
@@ -648,6 +676,6 @@
     panelBodyBlocked: panelBodyBlocked, sweepPanelBody: sweepPanelBody, freePanelBody, panelSupports, panelWallBeside, physicalPanelRoute:physicalPanelRoute,
     panelDoors,cyclePanelDoor,doorContact,hatchContact,panelHatch,
     slicerClosedAt: slicerClosedAt, pendulumAt: pendulumAt, pendulumHits: pendulumHits, gateStep: gateStep, gateStop: gateStop,
-    buildFlightPanel: buildFlightPanel, flightGapAt: flightGapAt, flightPitAt: flightPitAt, flightCrossable: flightCrossable, flightVelocity: flightVelocity, flightGateHit: flightGateHit, FLIGHT: FLIGHT
+    buildFlightPanel: buildFlightPanel, flightGapAt: flightGapAt, flightPitAt: flightPitAt, flightCrossable: flightCrossable, flightVelocity: flightVelocity, flightGateHit: flightGateHit, balloonAt: balloonAt, balloonTouch: balloonTouch, FLIGHT: FLIGHT
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -116,6 +116,7 @@ jobs:
               scripts/ring-wall-pose.test.mjs
               scripts/ring-pendulum.test.mjs
               scripts/ring-gate.test.mjs
+              scripts/ring-balloon.test.mjs
               scripts/pointer-lock-slow.test.mjs
               scripts/ship-surface-copies.test.mjs
               scripts/space-video-touch.test.mjs

@@ -1554,6 +1554,7 @@
                 grounded: !!p.grounded, pit: [fl.F.pit.minX, fl.F.pit.maxX], ceilingY: fl.F.ceilingY,
                 gates: fl.F.gates.map((g) => ({ x: g.x, gap: window.BCMRingPanels.flightGapAt(g, t) })),
                 bubbles: fl.bubbles.filter((b) => b.mesh.visible).length, t,
+                balloon: fl.balloon ? { ...window.BCMRingPanels.balloonAt(fl.balloon.b, t), up: performance.now() >= fl.balloon.backAt } : null,
                 pops: (worldState.comicPops || []).filter((pop) => pop.sprite.visible).map((pop) => pop.text) };
             },
             // QA only: where the first pilot is and how it moves (the movement-feel probe).
@@ -2288,6 +2289,7 @@
         return {flightCell:entry.flightCell,
           crumbles:(entry.crumbles||[]).map(p=>Number(p.crumbleAt)||0),
           flight:entry.flight?{startedAt:entry.flight.startedAt,
+            balloonBackAt:entry.flight.balloon?.backAt||0,
             bubbles:entry.flight.bubbles.map(b=>({taken:!!b.taken,respawnAt:b.respawnAt}))}:null};
       }
       function restoreRingPanel(entry,saved,now) {
@@ -2303,6 +2305,7 @@
         });
         if(entry.flight&&saved.flight){
           entry.flight.startedAt=saved.flight.startedAt;
+          if(entry.flight.balloon)entry.flight.balloon.backAt=saved.flight.balloonBackAt||0;
           entry.flight.bubbles.forEach((b,i)=>{
             const old=saved.flight.bubbles[i];
             if(!old)return;
@@ -2635,10 +2638,31 @@
           group.add(mesh);
           return { x: hx + b.x, y: b.y, mesh, taken: false, respawnAt: 0 };
         });
+        // The hostile balloon: red envelope, a pale band, a knot and a hanging spiked weight.
+        let balloon = null;
+        if (F.balloon) {
+          const r = F.balloon.radius;
+          const skin = mat("flightBalloonMat", () => new THREE.MeshStandardMaterial({ color: 0xe0393f, roughness: 0.35, metalness: 0.05, emissive: 0x7a0f14, emissiveIntensity: 0.55 }));
+          const band = mat("flightBalloonBandMat", () => new THREE.MeshStandardMaterial({ color: 0xffe6b0, roughness: 0.5, emissive: 0x6a5020, emissiveIntensity: 0.4 }));
+          const mesh = new THREE.Group();
+          mesh.name = "ring-flight-balloon";
+          const envelope = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), skin);
+          const belt = new THREE.Mesh(new THREE.TorusGeometry(r * 0.985, 0.035, 6, 24), band);
+          belt.rotation.x = Math.PI / 2;
+          const knot = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.14, 8), skin);
+          knot.position.y = -r - 0.04;
+          const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.26, 5), band);
+          cord.position.y = -r - 0.22;
+          const weight = new THREE.Mesh(new THREE.OctahedronGeometry(0.12), spikeMat);
+          weight.position.y = -r - 0.42;
+          mesh.add(envelope, belt, knot, cord, weight);
+          group.add(mesh);
+          balloon = { b: F.balloon, mesh, backAt: 0 };
+        }
         // The cell's own scattered bubbles give way to the panel's.
         (node.airBubbles || []).forEach((b) => { b.taken = true; b.respawnAt = Infinity; if (b.mesh) b.mesh.visible = false; });
         path.flight = {
-          F, gates, bubbles, startedAt: performance.now(), hx,
+          F, gates, bubbles, balloon, startedAt: performance.now(), hx,
           pitMinX: hx + F.pit.minX, pitMaxX: hx + F.pit.maxX,
           padLeft: hx - path.half + 1.2, padRight: hx + path.half - 1.2
         };
@@ -2657,6 +2681,14 @@
           upper.scale.y = Math.max(0.05, fl.F.ceilingY + 0.6 - gp.y1);
           upper.position.set(x, (gp.y1 + fl.F.ceilingY + 0.6) / 2, 0.1);
         });
+        if (fl.balloon) {
+          const at = window.BCMRingPanels.balloonAt(fl.balloon.b, t);
+          fl.balloon.mesh.position.set(fl.hx + at.x, at.y, 0.1);
+          // A new one swells for a second before it can be touched.
+          const swell = Math.max(0, Math.min(1, 1 - (fl.balloon.backAt - now) / 1000));
+          fl.balloon.mesh.visible = swell > 0;
+          fl.balloon.mesh.scale.setScalar(Math.max(0.05, swell));
+        }
         fl.bubbles.forEach((b) => {
           if (b.taken && now >= b.respawnAt) b.taken = false;
           b.mesh.visible = !b.taken;
@@ -5474,6 +5506,26 @@
             if (player.worldY + 1.7 > fl.F.ceilingY) {
               damagePlayer(player, now);
               player.worldY = fl.F.ceilingY - 1.75; player.vy = Math.min(player.vy, -1.5);
+            }
+            const foe = fl.balloon;
+            const touch = foe && now >= foe.backAt && window.BCMRingPanels.balloonTouch(
+              foe.b, t - motionDt, t, previousY, player.worldX - fl.hx, player.worldY);
+            if (touch === "pop") {
+              foe.backAt = now + foe.b.respawn * 1000;
+              player.vy = foe.b.bounce; player.grounded = false; player.supportPlatform = null;
+              player.jetFuel = Math.min(100, player.jetFuel + foe.b.refill);
+              player.breathReserve = Math.min(100, player.breathReserve + foe.b.refill);
+              comicPop(window.BCMDialogue?.language === "en" ? "POP!" : "ХЛОП!", foe.mesh.position.x, foe.mesh.position.y + 0.6);
+            } else if (touch) {
+              const away = Math.sign(player.worldX - foe.mesh.position.x) || -player.facing || -1;
+              player.vx = away * fl.F.airSpeed;
+              if (foe.mesh.position.y > player.worldY + 1.4) player.vy = Math.min(player.vy, -0.8);
+              if (now >= (player.balloonBumpAt || 0)) {
+                player.balloonBumpAt = now + 600;
+                player.jetFuel = Math.max(0, player.jetFuel - foe.b.drain);
+                comicPop(window.BCMDialogue?.language === "en" ? "BOING!" : "БОИНГ!", foe.mesh.position.x, foe.mesh.position.y + 0.6);
+                updateHud(window.BCMDialogue?.language === "en" ? "BALLOON · DROP ON IT FROM ABOVE AND IT POPS" : "ШАР · ОПУСТИСЬ НА НЕГО СВЕРХУ, И ОН ЛОПНЕТ");
+              }
             }
             fl.bubbles.forEach((b) => {
               if (!b.taken && Math.abs(player.worldX - b.x) < 0.75 && Math.abs(player.worldY + 0.9 - b.mesh.position.y) < 0.95) {
