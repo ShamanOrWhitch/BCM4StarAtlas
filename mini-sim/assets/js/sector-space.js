@@ -926,6 +926,7 @@
   function clear() {
     if (!live) return;
     var scene = live.runtime && live.runtime.scene;
+    if (live.site) dropGear(live.site);
     if (scene) {
       scene.remove(live.group);
       if (live.prev) { scene.background = live.prev.background; scene.fog = live.prev.fog; }
@@ -1688,6 +1689,82 @@
     S.follow(legs.head, legs.hull, dt);
     if (legs.hull.atRest && legs.head.atRest) site.legs = null;
   }
+  /* BUG-085: seen from outside, the landed ship hung in the air. Legs come out of its belly while it levels and go back
+     after lift-off. Ships differ, so each leg looks for the hull straight above its foot; a belly that lies on the pad
+     gets none. The legs belong to the ship's picture (ship.visual); their feet stay on the pad when the hull dips. */
+  var GEAR = { spread: [0.6, 0.4, 0.25, 0.1], half: 5, least: 0.3, into: 0.15, foot: 0.12, pad: 0.25 };
+  function buildGear(THREE, site, ship) {
+    var visual = ship.visual, high = siteOffset(site, ship.position).up - GEAR.pad, meshes = [], box = new THREE.Box3();
+    visual.updateMatrixWorld(true);
+    var world = visual.matrixWorld, back = world.clone().invert();
+    visual.traverseVisible(function (o) {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || [].concat(o.material).some(function (m) { return !m || m.transparent; })) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      box.union(o.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, o.matrixWorld)));
+      meshes.push(o);
+    });
+    var gear = { visual: visual, group: new THREE.Group(), high: high, out: 0, legs: [] };
+    gear.group.name = "sector-landing-gear";
+    if (meshes.length) {
+      var mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+      var hx = Math.min(GEAR.half, size.x / 2), hz = Math.min(GEAR.half, size.z / 2), ray = new THREE.Raycaster();
+      var up = new THREE.Vector3(0, 1, 0).transformDirection(world);
+      var metal = new THREE.MeshStandardMaterial({ color: "#8d97a5", metalness: 0.35, roughness: 0.5, fog: false });
+      var sleeve = new THREE.CylinderGeometry(0.17, 0.13, 1, 8), rod = new THREE.CylinderGeometry(0.075, 0.075, 1, 8), foot = new THREE.CylinderGeometry(0.3, 0.42, GEAR.foot, 10);
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) {
+        for (var i = 0; i < GEAR.spread.length; i += 1) {
+          var x = mid.x + c[0] * hx * GEAR.spread[i], z = mid.z + c[1] * hz * GEAR.spread[i];
+          // From below the lowest point of the hull, so a belly deeper than the pad is found too.
+          var from = Math.min(-high, box.min.y) - 1;
+          ray.set(new THREE.Vector3(x, from, z).applyMatrix4(world), up);
+          var hit = ray.intersectObjects(meshes, false)[0];
+          if (!hit) continue;
+          var top = hit.point.clone().applyMatrix4(back).y;
+          if (top + high < GEAR.least) return;
+          var leg = { top: top, parts: [new THREE.Mesh(sleeve, metal), new THREE.Mesh(rod, metal), new THREE.Mesh(foot, metal)] };
+          leg.parts.forEach(function (m) { m.position.set(x, 0, z); gear.group.add(m); });
+          gear.legs.push(leg);
+          return;
+        }
+      });
+    }
+    visual.add(gear.group);
+    return gear;
+  }
+  function dropGear(site) {
+    var gear = site.gear;
+    site.gear = null;
+    if (!gear) return;
+    if (gear.group.parent) gear.group.parent.remove(gear.group);
+    gear.group.traverse(function (o) { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+  }
+  function stepGear(THREE, site, ship, dt) {
+    // Another ship was taken: its legs are its own.
+    if (site.gear && site.gear.visual !== ship.visual) dropGear(site);
+    if (!site.gear && site.landed && ship.visual) site.gear = buildGear(THREE, site, ship);
+    var gear = site.gear;
+    if (!gear) return;
+    gear.out = Math.max(0, Math.min(1, gear.out + (site.landed ? dt : -dt) / SITE.level));
+    if (!gear.out && !site.landed) { dropGear(site); return; }
+    var high = Math.min(gear.high, siteOffset(site, ship.position).up - GEAR.pad) + (site.legs ? site.legs.hull.value : 0);
+    gear.legs.forEach(function (leg) {
+      var top = leg.top + GEAR.into, long = Math.max(0.1, (top + high) * gear.out), half = long * 0.55;
+      leg.parts[0].scale.y = half; leg.parts[0].position.y = top - half / 2;
+      leg.parts[1].scale.y = long - half; leg.parts[1].position.y = top - (half + long) / 2;
+      leg.parts[2].position.y = top - long + GEAR.foot / 2;
+    });
+  }
+  // The light a walking pilot finds the ship by stands over it: round it, it hid the ship behind a brown curtain.
+  function placeBeam(THREE, site, ship) {
+    var at = new THREE.Vector3(0, SITE.reach / 2, 0);
+    if (ship) {
+      at.set(ship.position.x - site.x, ship.position.y - site.y, ship.position.z - site.z)
+        .applyQuaternion(site.beam.parent.quaternion.clone().invert());
+      at.y += SITE.reach / 2 + 5;
+    }
+    site.beam.position.copy(at);
+    site.beam.scale.set(ship ? 0.3 : 1, 1, ship ? 0.3 : 1);
+  }
   // Metres along the pad's own up for the hull and for the eye, or null when nothing moves.
   function landingDip() {
     var site = live && live.site;
@@ -1734,6 +1811,7 @@
     var arc = WALK.out / planet.r, up = n.clone().multiplyScalar(Math.cos(arc)).addScaledVector(face, Math.sin(arc));
     site.feet = { n: up, face: flatten(face, up), pitch: 0, high: 0, fall: 0, v: new THREE.Vector3(), ground: groundAt(site, planet, up) };
     site.beam.visible = true;
+    placeBeam(THREE, site, ship);
     if (site.plates) startPlates(site.plates);
     var en = root.BCMDialogue && root.BCMDialogue.language === "en";
     say(en ? "ON FOOT · STEP INTO THE SHINING CIRCLE · THE TALL LIGHT IS THE SHIP" : "ПЕШКОМ · ВСТАНЬ В СВЕТЛЫЙ КРУГ · ВЫСОКИЙ СТОЛБ — КОРАБЛЬ");
@@ -1748,6 +1826,7 @@
     if (!onFoot() || (!anywhere && !canBoard())) return false;
     live.site.feet = null;
     live.site.beam.visible = !live.site.landed;
+    placeBeam(live.runtime.THREE, live.site, null);
     return true;
   }
   // Keep the pilot out of a round thing that stands on the ground in direction d.
@@ -1826,6 +1905,7 @@
   }
   function updateSite(site, ship, dt) {
     stepLegs(site, dt);
+    stepGear(live.runtime.THREE, site, ship, dt);
     // The circles lie on the ground only while somebody walks there.
     if (site.plates && !site.feet && site.plates.hoops[0].visible) setPlates(site.plates, -1, false);
     if (!site.landed) return;
@@ -1834,6 +1914,7 @@
     if (off.up > SITE.leave || off.out > site.r * 1.5) {
       site.landed = false;
       site.feet = null;
+      placeBeam(live.runtime.THREE, site, null);
       site.turn = 0;
       site.beam.visible = true;
       say(root.BCMDialogue && root.BCMDialogue.language === "en" ? "LIFT-OFF · FLY THROUGH THE BRIGHT RING" : "ВЗЛЁТ · ЛЕТИТЕ В ЯРКОЕ КОЛЬЦО");

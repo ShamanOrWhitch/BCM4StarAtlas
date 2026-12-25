@@ -581,3 +581,42 @@ test("on foot: the bridge the children built is walked up, over and down, and it
   assert.ok(walkTo(near * end, mid)); assert.ok(walkTo(near * end, 2.6)); assert.ok(walkTo(0, 2.6));
   for (let i = 0; i < 180; i += 1) { step(0, mid); assert.ok(p.z > deck.z1, "through the rail from outside"); }
 });
+
+// BUG-085: on the CI frame the landed ship hung over the pad with nothing under it.
+test("the landed ship stands on legs that reach from its own hull to the pad, and takes them back after lift-off", () => {
+  const w = page(), T = w.THREE, S = w.BCMSectorSpace, s = w.ship;
+  w.enter({ x: -39, y: 34 });
+  const rig = new T.Group(), hull = new T.Mesh(new T.BoxGeometry(8, 1, 10), new T.MeshStandardMaterial());
+  hull.position.set(0, -0.4, 3); rig.add(hull); s.visual = rig; w.runtime.scene.add(rig);
+  const place = () => { rig.position.copy(s.position); rig.quaternion.copy(s.quaternion); const d = S.landingDip(); if (d) rig.position.addScaledVector(new T.Vector3(d.x, d.y, d.z), d.hull); rig.updateMatrixWorld(true); };
+  place();
+  const { site } = flyToPad(w, 31), up = new T.Vector3(0, 1, 0).applyQuaternion(site.quaternion);
+  const height = (p) => p.clone().sub(site.position).dot(up);
+  let dipped = 0;
+  for (let i = 0; i < 60 * 6; i += 1) {
+    S.update(1 / 60, s.position.clone()); place();
+    if (i < 90) continue;
+    const gear = rig.getObjectByName("sector-landing-gear");
+    assert.equal(gear.children.length, 12, "four legs of three parts");
+    if (S.landingDip()) dipped += 1;
+    for (let n = 0; n < 12; n += 3) {
+      const foot = new T.Box3().setFromObject(gear.children[n + 2]), sole = height(foot.getCenter(new T.Vector3())) - 0.06;
+      assert.ok(Math.abs(sole - 0.25) < 0.05, "a foot is " + (sole - 0.25) + " m off the pad");
+      const top = gear.children[n].position.y + gear.children[n].scale.y / 2;
+      assert.ok(top > -0.9 && top < 0.1, "a leg does not reach the hull: " + top);
+    }
+  }
+  assert.ok(dipped > 5, "the feet were never watched while the hull dips");
+  // On foot the light stands over the ship, not round it, and comes back round the pad.
+  const beam = w.runtime.scene.getObjectByName("sector-landing-beam"), foot = () => height(beam.getWorldPosition(new T.Vector3())) - 45;
+  assert.equal(S.stepOut(), true);
+  w.runtime.scene.updateMatrixWorld(true);
+  const near = beam.getWorldPosition(new T.Vector3()).sub(s.position);
+  assert.ok(near.addScaledVector(up, -near.dot(up)).length() < 0.01, "the light does not stand over the ship");
+  assert.ok(foot() > height(s.position) + 1, "the light still covers the ship");
+  assert.equal(S.board(), true);
+  assert.ok(Math.abs(foot()) < 0.01 && beam.scale.x === 1);
+  for (let i = 0; i < 60 * 4; i += 1) { const before = s.position.clone(); s.velocity.copy(up).multiplyScalar(15); s.position.addScaledVector(s.velocity, 1 / 60); S.update(1 / 60, before); place(); }
+  assert.equal(S.current().landed, false);
+  assert.equal(rig.getObjectByName("sector-landing-gear"), undefined, "the legs still hang under a flying ship");
+});

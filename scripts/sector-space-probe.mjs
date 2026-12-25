@@ -385,7 +385,7 @@ try {
       for (let i = 0; i < 60; i += 1) S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, Math.PI - 0.9, 0);
       await frames(4);
       const n = new window.THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
-      return { facesShip: n.dot(rt.ship.position.clone().sub(cam.position).normalize()) };
+      return { gear: rt.ship.visual?.getObjectByName("sector-landing-gear")?.children.length || 0, facesShip: n.dot(rt.ship.position.clone().sub(cam.position).normalize()) };
     }));
     await page.screenshot({ path: resolve(out, "06-sirius-ship-from-outside.png") });
     report.walk.back = await page.evaluate(async () => {
@@ -401,6 +401,7 @@ try {
     cornerButtonsApart: Object.values(report.corner).every((c) => c.over.length === 0 && c.seen.includes("[data-tactical-toggle]") && c.seen.includes(".bcm-warp-launch")),
     siriusLanding: report.siriusPad && report.siriusLanded && report.sirius.space?.landed === true,
     siriusLegsGive: report.landingDip < -0.05,
+    siriusShipOnLegs: report.walk.gear >= 6,
     siriusSchoolYard: report.schoolYard,
     siriusRingsSetOut: report.sirius.space?.rings?.next === 0,
     farIsOpenSpace: !!report.far.space && !report.far.maze && report.far.space.placed > 0,
