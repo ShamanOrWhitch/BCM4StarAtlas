@@ -321,6 +321,24 @@ try {
   // BUG-085: Sirius from the arrival point, then the real flight loop brings the ship down the column of light.
   await arrive(-39, 34);
   await page.screenshot({ path: resolve(out, "03-sirius-arrival.png") });
+  // BUG-107: the corner buttons of the flight must not lie on each other on a PC or on a phone held either way.
+  await page.locator("[data-tactical-toggle]").waitFor({ state: "visible", timeout: 15000 }).catch((e) => { report.cornerWait = String(e); });
+  report.corner = {};
+  for (const [width, height] of [[812, 375], [375, 812], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(700);
+    report.corner[width + "x" + height] = await page.evaluate(() => {
+      const seen = [".bcm-warp-launch", "[data-tactical-toggle]", '[data-calico-entry="flight"]', ".bcm-warp-hull-enter", ".bcm-mini-sim-music"]
+        .map((q) => ({ q, r: document.querySelector(q)?.getBoundingClientRect() })).filter((b) => b.r && b.r.width > 1);
+      const over = [];
+      for (let i = 0; i < seen.length; i += 1) for (let j = i + 1; j < seen.length; j += 1) {
+        const a = seen[i].r, b = seen[j].r;
+        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) over.push(seen[i].q + " / " + seen[j].q);
+      }
+      return { seen: seen.map((b) => b.q), over };
+    });
+    if (width < 1280) await page.screenshot({ path: resolve(out, "03-corner-" + width + ".png") });
+  }
   report.siriusPad = await page.evaluate(() => {
     const rt = window.BCMiniSimAPI.getRuntime(), pad = rt.scene.getObjectByName("sector-landing-site");
     if (!pad) return false;
@@ -336,6 +354,7 @@ try {
   report.schoolYard = await page.waitForFunction(() => !!window.BCMiniSimAPI.getRuntime().scene.getObjectByName("sector-school-yard"), null, { timeout: 60000 }).then(() => true, () => false);
   await page.screenshot({ path: resolve(out, "04-sirius-landed.png") });
   report.checks = {
+    cornerButtonsApart: Object.values(report.corner).every((c) => c.over.length === 0 && c.seen.includes("[data-tactical-toggle]") && c.seen.includes(".bcm-warp-launch")),
     siriusLanding: report.siriusPad && report.siriusLanded && report.sirius.space?.landed === true,
     siriusSchoolYard: report.schoolYard,
     siriusRingsSetOut: report.sirius.space?.rings?.next === 0,
