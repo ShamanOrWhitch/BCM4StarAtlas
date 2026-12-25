@@ -33,6 +33,40 @@
     maxHull: 8, maxCharge: 3, maxOre: 4, buyPrice: 3, sellPrice: 7, repairCost: 2,
     pirateHull: 4, shotDamage: 2, pirateInterval: 4
   });
+  // IDEA-148: the same ore has its own price in each port. ONI mines it from a
+  // vein that runs dry, Opus uses it up; a delivery moves the price at both ends.
+  const MARKET = Object.freeze({
+    dockMax: 8, vein: 24, opusMax: 12, mineTicks: 35, useTicks: 47, surveySteps: 12, buyMax: 5, sellMin: 3
+  });
+  const freshMarket = () => ({ oni: MARKET.dockMax, opus: 0, vein: MARKET.vein, survey: 0, veins: 1 });
+  function normalizeMarket(value) {
+    const fresh = freshMarket();
+    if (!value || typeof value !== "object") return fresh;
+    const vein = bounded(value.vein, MARKET.vein, fresh.vein);
+    return {
+      oni: bounded(value.oni, MARKET.dockMax, fresh.oni),
+      opus: bounded(value.opus, MARKET.opusMax, fresh.opus),
+      vein, survey: vein > 0 ? 0 : bounded(value.survey, MARKET.surveySteps - 1, 0),
+      veins: Math.max(1, bounded(value.veins, 1_000_000, 1))
+    };
+  }
+  // A full dock sells at the base price, an emptying one asks more.
+  const buyPriceOf = (market) => Math.min(MARKET.buyMax, RULES.buyPrice + Math.ceil(Math.max(0, 5 - market.oni) / 2));
+  // A hungry port pays the full price, every second delivery takes one credit off.
+  const sellPriceOf = (market) => Math.max(MARKET.sellMin, RULES.sellPrice - Math.floor(market.opus / 2));
+  // The clock is the session's own active tick; the market holds no time of its own.
+  function marketTick(state, tick) {
+    const market = state.market;
+    let { oni, opus, vein, survey, veins } = market;
+    if (tick % MARKET.useTicks === 0 && opus > 0) opus--;
+    if (tick % MARKET.mineTicks === 0) {
+      if (vein > 0) { if (oni < MARKET.dockMax) { vein--; oni++; } }
+      // Nothing is mined while the prospectors look for the next vein.
+      else if (++survey >= MARKET.surveySteps) { vein = MARKET.vein; survey = 0; veins++; }
+    }
+    return oni === market.oni && opus === market.opus && vein === market.vein && survey === market.survey
+      ? state : { ...state, market: { oni, opus, vein, survey, veins } };
+  }
   const ADJACENCY = new Map(Object.keys(NODES).map((id) => [id, []]));
   for (const [from, to] of LINKS) {
     ADJACENCY.get(from).push(to);
@@ -75,7 +109,7 @@
       crew: Object.fromEntries(roster.map(({ id, room, post }) => [id, { at: room, target: room, ...(post ? {post} : {}) }])),
       emergencyRepairs: 0,
       credits: 12, ore: 0, hull: RULES.maxHull, charge: 0,
-      pirate: null, convoy: "pending", deliveries: 0
+      pirate: null, convoy: "pending", deliveries: 0, market: freshMarket()
     };
   }
 
@@ -120,7 +154,8 @@
       emergencyRepairs: bounded(value.emergencyRepairs, 2, 0),
       credits: bounded(value.credits, 1_000_000, initial.credits),
       charge: bounded(value.charge, RULES.maxCharge, initial.charge),
-      deliveries: bounded(value.deliveries, 1_000_000, initial.deliveries)
+      deliveries: bounded(value.deliveries, 1_000_000, initial.deliveries),
+      market: normalizeMarket(value.market)
     };
   }
 
@@ -229,11 +264,13 @@
     const turretStaffed = staffed(state.crew, "turret", damage);
     const workshopStaffed = staffed(state.crew, "workshop", damage);
     const readyToTrade = online && cargoStaffed && !combat && state.hull > 0;
+    const buyPrice = buyPriceOf(state.market), sellPrice = sellPriceOf(state.market);
     return {
+      buyPrice, sellPrice,
       port, combat, online, powerStaffed, cargoStaffed, turretStaffed, workshopStaffed,
       canBuy: readyToTrade && port === "oni" &&
-        state.credits >= RULES.buyPrice && state.ore < RULES.maxOre,
-      canSell: readyToTrade && port === "opus" && state.ore > 0,
+        state.market.oni > 0 && state.credits >= buyPrice && state.ore < RULES.maxOre,
+      canSell: readyToTrade && port === "opus" && state.ore > 0 && state.market.opus < MARKET.opusMax,
       canFire: !!combat && online && turretStaffed &&
         state.hull > 0 && state.charge === RULES.maxCharge,
       canRepair: workshopStaffed && state.hull > 0 && (damage ? damage.hp() > 0 && damage.hp() < damage.maxHp() - 1e-6 : state.hull < RULES.maxHull) && state.credits >= RULES.repairCost,
@@ -275,12 +312,14 @@
   function trade(state, direction, options) {
     const access = status(state, options);
     if (direction === "buy" && access.canBuy) {
-      return { ...state, credits: state.credits - RULES.buyPrice, ore: state.ore + 1 };
+      return { ...state, credits: state.credits - access.buyPrice, ore: state.ore + 1,
+        market: { ...state.market, oni: state.market.oni - 1 } };
     }
     if (direction === "sell" && access.canSell) {
       return {
-        ...state, credits: state.credits + RULES.sellPrice, ore: state.ore - 1,
-        deliveries: state.deliveries + 1
+        ...state, credits: state.credits + access.sellPrice, ore: state.ore - 1,
+        deliveries: state.deliveries + 1,
+        market: { ...state.market, opus: state.market.opus + 1 }
       };
     }
     return state;
@@ -828,6 +867,7 @@
       const worker=maintenance&&voyage.crew[maintenance.id];
       const wasAtWork=worker?.at==="workshop"&&worker?.target==="workshop";
       ticks++;
+      voyage=marketTick(voyage,ticks);
       if(options?.crewActive===true){
         for(const [id,member] of Object.entries(voyage.crew)){
           if(member.at===member.target||needs(id).energy>=EXHAUSTION.threshold)moveProgress[id]=0;
@@ -1006,7 +1046,7 @@
   }
 
   root.BCMCalicoVoyageCore = Object.freeze({
-    NODES, LINKS, CREW, PORTS, RULES, PHASES, nextNode, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, WRECK_LAYERS, EXHAUSTION, AUTO_NEEDS, RESCUE, crewNeeds,
+    NODES, LINKS, CREW, PORTS, RULES, MARKET, marketTick, PHASES, nextNode, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, WRECK_LAYERS, EXHAUSTION, AUTO_NEEDS, RESCUE, crewNeeds,
     DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, passageOpen, compartmentAir, compartmentConditions, habitableRoom, breathableRoom, thermalExposure, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, crewSeatId, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);

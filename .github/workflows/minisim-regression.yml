@@ -146,6 +146,7 @@ jobs:
           - group: runtime-2
             files: >-
               scripts/calico-voyage-core.test.mjs
+              scripts/calico-market.test.mjs
               scripts/minisim-input-scope.test.mjs
               scripts/minisim-012-local-transitions.test.mjs
               scripts/first-planet-crew-walk.test.mjs

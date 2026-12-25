@@ -504,3 +504,17 @@
 .calico-living-viewport[data-calico-transition] .calico-item-label,
 .calico-living-viewport[data-calico-transition] .calico-site-label,
 .calico-living-viewport[data-calico-transition] .calico-repair-marker {visibility:hidden}
+
+/* IDEA-148: one line per port, prices and stock of the same ore. */
+.bcm-calico-deck .calico-voyage-ops .calico-voyage-market {
+  margin: 0 0 10px;
+  padding: 7px 8px;
+  border: 1px solid #3a5961;
+  background: #13282e;
+  color: #e5f4f1;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}

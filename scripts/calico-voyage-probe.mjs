@@ -72,8 +72,13 @@ try {
   await deck.locator('[data-voyage-room="cargo"]').click();
   await deck.locator('[data-voyage-crew="navigator"][data-voyage-at="cargo"]').waitFor();
   assert.equal(await metric("ore").textContent(), "0 / 4");
+  const market = deck.locator("[data-voyage-market]");
+  const dock = async () => Number((await market.textContent()).match(/ONI CSS:.*? (\d+) · \S+ \S+ (\d+)/)[2]);
+  const fullDock = await dock();
   await action("buy").click();
   await action("buy").click();
+  assert.ok(await dock() < fullDock, "the bought ore leaves the ONI store");
+  if (process.env.CALICO_QA_MARKET) await page.screenshot({ path: process.env.CALICO_QA_MARKET + "-oni.png" });
   assert.equal(await metric("credits").textContent(), "6");
   assert.equal(await metric("ore").textContent(), "2 / 4");
 
@@ -117,6 +122,8 @@ try {
   await action("sell").click();
   assert.equal(await metric("ore").textContent(), "0 / 4");
   assert.equal(await metric("credits").textContent(), "20");
+  assert.match(await market.textContent(), /Opus: \S+ 6 /, "two deliveries take one credit off the Opus price");
+  if (process.env.CALICO_QA_MARKET) await page.screenshot({ path: process.env.CALICO_QA_MARKET + "-opus.png" });
 
   console.log("[calico-voyage] Turn salvaged scrap into a filter through crew work");
   assert.match(await metric("scrap").textContent(), /^1\s*\//);

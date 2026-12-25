@@ -24,10 +24,13 @@
     credits: "Кредиты", ore: "Руда", hull: "Корпус", charge: "Заряд турели",
     food:"Еда", water:"Питьевая вода", scrap:"Лом", filter:"Фильтры", buyScrap:"Купить лом", salvageScrap:"Выход в скафандре: лом", refillSuit:"Заправить баллоны", craftFilter:"Фильтр: лом + вода", installFilter:"Установить фильтр", filterActive:"Активен", eat:"За едой", drink:"За водой", buyFood:"Купить еду", buyWater:"Купить воду", rest:"Отдыхает", fatigue:"Истощение: скорость −30%, меткость −50%",fatigueMiss:"Промах: стрелки истощены.",salvageDone:"Экипаж вернулся со шлюза: +1 лом в трюме.",salvageNoAir:"Баллоны пусты — заправьте в порту.",salvageStripped:"Здесь лом уже собран — летите в другой сектор.",salvageHoldFull:"Трюм полон — переработайте лом в фильтры.",wreckLayer:{fittings:"оснастка",systems:"системы",plates:"плиты корпуса"},wreckDone:"Обломок разобран до каркаса — летите к другому.",
     home: "ONI CSS", opus: "Орбита Opus", flight: "Сектор", dock: "Перед вылетом",
-    buying: "Купи руду у ONI CSS по 3 кредита. Затем проложи Warp к Opus (−41, 30).",
+    buying: "Купи руду у ONI CSS. Затем проложи Warp к Opus (−41, 30).",
     homeBound: "Рейс завершён. Вернись к ONI CSS за следующей партией.",
     carrying: "Руда в трюме. Следующая точка — Opus (−41, 30).",
-    selling: "Продай руду на Opus по 7 кредитов за единицу.",
+    selling: "Продай руду на Opus. С каждой второй единицей цена падает, со временем растёт снова.",
+    marketTitle: "Рынок руды", marketStock: "на складе", marketVein: "в залежи", marketDry: "залежь пуста, идёт разведка", marketPay: "платит", marketAsk: "просит", marketNone: "руды нет", marketFull: "склад полон",
+    dockEmpty: "На складе ONI CSS нет руды. Подожди добычу или разведку новой залежи.",
+    portFull: "Склад Opus полон. Подожди, пока руду израсходуют.",
     combat: "Перехватчик атакует. Отправь стрелка к турели и дай залп после зарядки.",
     wreck: "Корпус уничтожен. Физический корпус восстанавливается в трюме; резервный — ограниченным аварийным действием.",
     unfitted: "Трюму нужно питание. Проверь генератор, реле и склад в «Оснащении».",
@@ -49,10 +52,13 @@
     credits: "Credits", ore: "Ore", hull: "Hull", charge: "Turret charge",
     food:"Food", water:"Drinking water", scrap:"Scrap", filter:"Filters", buyScrap:"Buy scrap", salvageScrap:"EVA: haul scrap", refillSuit:"Refill suit air", craftFilter:"Filter: scrap + water", installFilter:"Install filter", filterActive:"Active", eat:"Fetch food", drink:"Fetch water", buyFood:"Buy food", buyWater:"Buy water", rest:"Resting", fatigue:"Exhausted: speed −30%, accuracy −50%",fatigueMiss:"Miss: turret crew exhausted.",salvageDone:"EVA crew back through the airlock: +1 scrap in the hold.",salvageNoAir:"Suit tanks empty — refill in port.",salvageStripped:"Scrap here already hauled — fly to another sector.",salvageHoldFull:"Hold full — turn scrap into filters first.",wreckLayer:{fittings:"fittings",systems:"systems",plates:"hull plates"},wreckDone:"Wreck stripped to the frame — fly to another.",
     home: "ONI CSS", opus: "Opus orbit", flight: "Sector", dock: "Before departure",
-    buying: "Buy ore at ONI CSS for 3 credits. Plot a Warp jump to Opus (−41, 30).",
+    buying: "Buy ore at ONI CSS. Plot a Warp jump to Opus (−41, 30).",
     homeBound: "Delivery complete. Return to ONI CSS for another shipment.",
     carrying: "Ore aboard. Next stop: Opus (−41, 30).",
-    selling: "Sell ore at Opus for 7 credits per unit.",
+    selling: "Sell ore at Opus. Every second unit lowers the price, time raises it again.",
+    marketTitle: "Ore market", marketStock: "in stock", marketVein: "in the vein", marketDry: "vein is dry, survey under way", marketPay: "pays", marketAsk: "asks", marketNone: "no ore", marketFull: "store is full",
+    dockEmpty: "ONI CSS has no ore in stock. Wait for the miners or for a new vein.",
+    portFull: "The Opus store is full. Wait until some ore is used up.",
     combat: "Interceptor incoming. Send your gunner to the turret and fire when charged.",
     wreck: "Hull disabled. Use Hull Dive for physical repairs; fallback recovery has a limited separate action.",
     unfitted: "Cargo needs power. Check the generator, relays and storage in Outfitting.",
@@ -456,7 +462,7 @@
       '<aside class="calico-voyage-ops"><div class="calico-voyage-stats">' +
       ["credits", "ore", "hull", "charge", "food", "water", "scrap", "filter"].map(key =>
         '<div><span data-voyage-label="' + key + '"></span><strong data-voyage-stat="' + key + '"></strong></div>'
-      ).join("") + '</div><div class="calico-voyage-contact" data-voyage-contact hidden></div>' +
+      ).join("") + '</div><p class="calico-voyage-market" data-voyage-market></p><div class="calico-voyage-contact" data-voyage-contact hidden></div>' +
       '<div class="calico-voyage-actions">' +
       ["helm", "warp", "autoCrew", "buy", "sell", "fire", "repair", "emergency", "eat", "drink", "buyFood", "buyWater", "buyScrap", "salvageScrap", "refillSuit", "craftFilter", "installFilter"].map(action =>
         '<button type="button" data-voyage-action="' + action + '" data-voyage-label="' + action + '"></button>'
@@ -477,6 +483,7 @@
     const phaseNode=container.querySelector("[data-voyage-phase]");
     const intent = container.querySelector("[data-voyage-intent]");
     const contact = container.querySelector("[data-voyage-contact]");
+    const marketNode = container.querySelector("[data-voyage-market]");
     const feedback = container.querySelector("[data-voyage-message]");
     const paths = container.querySelector(".calico-voyage-paths");
     const crewList = container.querySelector(".calico-voyage-crew");
@@ -792,9 +799,16 @@
       else if (!status.powerStaffed) instruction = "reactorIdle";
       else if (status.combat) instruction = "combat";
       else if (status.port && !status.cargoStaffed) instruction = "holdIdle";
-      else if (status.port === "oni") instruction = state.ore ? "carrying" : "buying";
-      else if (status.port === "opus") instruction = state.ore ? "selling" : "homeBound";
+      else if (status.port === "oni") instruction = state.ore ? "carrying" : state.market.oni ? "buying" : "dockEmpty";
+      else if (status.port === "opus") instruction = !state.ore ? "homeBound" : state.market.opus < core.MARKET.opusMax ? "selling" : "portFull";
       if (intent.textContent !== l[instruction]) intent.textContent = l[instruction];
+      // IDEA-148: both ports are told at once, so the trip can be weighed before it is flown.
+      const market = state.market;
+      const survey = Math.floor(market.survey * 100 / core.MARKET.surveySteps) + "%";
+      setText(marketNode, l.marketTitle + "\nONI CSS: " +
+        (market.oni ? l.marketAsk + " " + status.buyPrice + " · " + l.marketStock + " " + market.oni : l.marketNone) + " · " +
+        (market.vein ? l.marketVein + " " + market.vein : l.marketDry + " " + survey) + "\nOpus: " +
+        (market.opus < core.MARKET.opusMax ? l.marketPay + " " + status.sellPrice : l.marketFull) + " · " + l.marketStock + " " + market.opus);
       setText(statNodes.get("credits"), state.credits);
       setText(statNodes.get("ore"), state.ore + " / " + core.RULES.maxOre);
       setText(statNodes.get("hull"), D ? Math.round(D.hp()) + " / " + D.maxHp() : state.hull + " / " + core.RULES.maxHull);
@@ -854,8 +868,8 @@
       actions.get("repair").disabled = !maintenance&&(!onboard||!session.canOrderRepair(selected,configuration));
       const repairLabel=maintenance?(hooks.english()?"Cancel repair":"Отменить ремонт")+" · "+(maintenance.phase==="work"?maintenance.progress+"/"+maintenance.total:maintenance.phase==="paused"?(hooks.english()?"paused":"пауза"):(hooks.english()?"en route":"в пути")):l.repair+" · "+core.RULES.repairCost;
       setText(actions.get("repair"),repairLabel);
-      actions.get("buy").textContent = l.buy + " · " + core.RULES.buyPrice;
-      actions.get("sell").textContent = l.sell + " · +" + core.RULES.sellPrice;
+      actions.get("buy").textContent = l.buy + " · " + (state.market.oni ? status.buyPrice : l.marketNone);
+      actions.get("sell").textContent = l.sell + " · " + (state.market.opus < core.MARKET.opusMax ? "+" + status.sellPrice : l.marketFull);
       feedback.hidden = !message;
       feedback.textContent = message ? l[message]+(message==="salvageDone"&&salvagedLayer?" ("+l.wreckLayer[salvagedLayer]+")":"") : "";
 
