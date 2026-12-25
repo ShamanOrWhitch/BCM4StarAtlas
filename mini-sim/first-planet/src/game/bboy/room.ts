@@ -1,3 +1,5 @@
+import { nearestAccent, upcomingAccent } from "./rhythm";
+import { TOPROCK_PREP, type Battle } from "./battle";
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { libraryUrl } from "../mesh-url";
@@ -49,10 +51,10 @@ function roomTexture(name:string,source:THREE.Texture) {
 }
 // T07: wall-side decoration only. The central 6m x 6m dance mat stays empty.
 export const RETRO_ROOM_PROPS = [
-  { file: "retro_props/arcade_machine.glb", x: -5, z: -2.5, yaw: Math.PI/2, height: 1.8 },
-  { file: "retro_props/cassette_kiosk.glb", x: -5, z: .2, yaw: Math.PI/2, height: 1.75 },
+  { file: "retro_props/arcade_machine.glb", x: -5, z: -2.8, yaw: Math.PI/2, height: 1.8 },
+  { file: "retro_props/cassette_kiosk.glb", x: -5, z: .4, yaw: Math.PI/2, height: 1.75 },
   { file: "retro_props/retro_figurine.glb", x: -5, z: 2.7, yaw: Math.PI/2, height: 1.05 },
-  { file: "retro_props/silent_jukebox.glb", x: 5, z: -2.5, yaw: -Math.PI/2, height: 1.75 },
+  { file: "retro_props/silent_jukebox.glb", x: 5, z: -2.8, yaw: -Math.PI/2, height: 1.75 },
   { file: "retro_props/video_rental_stand.glb", x: 5, z: .8, yaw: -Math.PI/2, height: 1.7 },
 ] as const;
 export type DanceRoom = ReturnType<typeof createDanceRoom>;
@@ -95,6 +97,14 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
     root.traverse(o=>{const m=o as THREE.Mesh;if(!m.isMesh)return;geos.add(m.geometry);for(const x of Array.isArray(m.material)?m.material:[m.material])mats.add(x);});
     geos.forEach(g=>g.dispose());mats.forEach(m=>{for(const v of Object.values(m))if(v instanceof THREE.Texture)textures.add(v);m.dispose();});textures.forEach(t=>t.dispose());
   }
+  // Two concentric floor marks coincide at the scoring window.
+  const cues=new THREE.Group();scene.add(cues);
+  const ring=(r:number,color:number)=>{
+    const m=new THREE.Mesh(new THREE.RingGeometry(r-.045,r,72),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide}));
+    m.rotation.x=-Math.PI/2;m.position.y=.044;cues.add(m);return m;
+  };
+  const goal=ring(.94,0xffbd54),beat=ring(.94,0x71e5ff);
+  beat.position.y=.048;
   const retro = new THREE.Group(); retro.name="retro-room-props"; scene.add(retro);
   for (const spec of RETRO_ROOM_PROPS) {
     void loader.loadAsync(libraryUrl(spec.file)).then(gltf => {
@@ -107,10 +117,13 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
       mesh.material=(mesh.material as THREE.Material).clone();
       const bounds=new THREE.Box3().setFromObject(mesh);
       const size=bounds.getSize(new THREE.Vector3());
-      // Keep the wall-side footprint within 1.8m even for a wide kiosk.
-      const factor=Math.min(1,1.8/Math.max(size.x,size.z,.001));
+      // Keep the wall-side footprint clear of the wall lights and benches even for a wide kiosk.
+      const factor=Math.min(1,1.44/Math.max(size.x,size.z,.001));
       mesh.scale.setScalar(factor);
       mesh.position.set(spec.x,0,spec.z);mesh.rotation.y=spec.yaw;mesh.name=spec.file;
+      // Use the rotated bounds, including models with off-centre origins.
+      const placed=new THREE.Box3().setFromObject(mesh),center=placed.getCenter(new THREE.Vector3());
+      mesh.position.add(new THREE.Vector3(spec.x-center.x,-placed.min.y,spec.z-center.z));
       retro.add(mesh);
     }).catch(()=>{/* optional silent decoration */});
   }
@@ -179,13 +192,24 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
     enter(){active=true;yaw=0;pitch=.24;radius=5;preset=0;cPrev=false;position();},
     leave(){active=false;pointers.clear();},
     distance:()=>radius,
-    retroStats:()=>retro.children.map(m=>({file:m.name,at:m.position.toArray(),meshes:1})),
+    retroStats:()=>retro.children.map(m=>({file:m.name,at:m.position.toArray(),bounds:new THREE.Box3().setFromObject(m),meshes:1})),
     themeStats:()=>({theme,authored:!!model,maps:[...appliedMaps.values()]}),
-    update(dt:number,c:boolean){
+    update(dt:number,c:boolean,hall?:Battle){
+      cues.visible=!!hall&&!hall.bow&&!hall.over&&!hall.swap;
+      if(hall&&cues.visible){
+        cues.position.x=hall.mode==="solo"?0:hall.player===0?-1.6:1.6;
+        const clock=hall.turnLength-hall.timeLeft+TOPROCK_PREP;
+        const until=upcomingAccent(hall.chart,"kick",clock);
+        const hit=Math.abs(nearestAccent(hall.chart,"kick",clock).error)<=.09;
+        beat.visible=hit||until!==null;
+        beat.scale.setScalar(hit?1:1+Math.min(.9,(until??0)*2));
+        goal.material.color.setHex(hit?0x82ffad:0xffbd54);
+        beat.material.color.setHex(hit?0x82ffad:0x71e5ff);
+      }
       if(c&&!cPrev){preset=(preset+1)%4;[yaw,pitch,radius]=[[0,.24,5],[Math.PI/2,.18,5],[0,1.25,5],[Math.PI,.3,5]][preset];}cPrev=c;
       try{const pad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.connected);if(pad){const axis=(n:number)=>Math.abs(pad.axes[n]??0)>.16?pad.axes[n]:0;yaw-=axis(2)*dt*2.6;pitch+=axis(3)*dt*1.5;radius=clamp(radius+((pad.buttons[7]?.value??0)-(pad.buttons[6]?.value??0))*dt*4,2,9);}}catch{}
       pitch=clamp(pitch,-.25,1.3);position();
     },
-    dispose(){alive=false;active=false;pointers.clear();canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerup",up);canvas.removeEventListener("pointercancel",up);canvas.removeEventListener("lostpointercapture",up);canvas.removeEventListener("wheel",wheel);release(fallback);if(model)release(model);release(retro);}
+    dispose(){alive=false;active=false;pointers.clear();canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerup",up);canvas.removeEventListener("pointercancel",up);canvas.removeEventListener("lostpointercapture",up);canvas.removeEventListener("wheel",wheel);release(cues);release(fallback);if(model)release(model);release(retro);}
   };
 }

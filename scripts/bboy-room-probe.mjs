@@ -79,6 +79,10 @@ try{
   }
   assert.equal(retroResponses.size,5);
   for(const prop of report.enter.retroProps){
+    const {min,max}=prop.bounds;
+    assert.ok(min.x> -5.84&&max.x<5.84&&min.z> -4.84&&max.z<4.84&&min.y>=-1e-5&&max.y<4.5,prop.file);
+    assert.ok(max.x< -3||min.x>3,prop.file+" crosses the dance mat");
+    assert.ok(max.z< -1.48||min.z>-.93,prop.file+" crosses a bench");
     assert.ok(retroResponses.has(prop.file));assert.equal(prop.meshes,1);assert.equal(Math.abs(prop.at[0]),5);
   }
   const c=await page.locator("#fp-room-host canvas").first().boundingBox();

@@ -2374,7 +2374,7 @@ export function createIsland(
             if (pose.done) stopTeacherDemo();
           }
         }
-        danceRoom.update(dt, activeKeys().has("KeyC"));
+        danceRoom.update(dt, activeKeys().has("KeyC"), hall);
         renderer.render(danceRoom.scene, danceRoom.camera);
         roomFrames++;
         return;
@@ -2402,7 +2402,7 @@ export function createIsland(
           if (hall.bow === "opening" || (hall.bow === "final" && (hall.winner === 1 || hall.winner === -1))) rival.rig.setBow(flex);
         }
       }
-      danceRoom.update(dt, activeKeys().has("KeyC"));
+      danceRoom.update(dt, activeKeys().has("KeyC"), hall);
       renderer.render(danceRoom.scene, danceRoom.camera);
       roomFrames++;
       return;
