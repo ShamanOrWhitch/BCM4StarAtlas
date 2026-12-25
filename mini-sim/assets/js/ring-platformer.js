@@ -733,12 +733,12 @@
         '<canvas data-ring-canvas aria-label="' + copy.canvas + '" style="position:absolute;right:12px;top:78px;width:min(34vw,220px);height:168px;min-width:120px;min-height:120px;border:1px solid rgba(88,173,198,.55);border-radius:9px;background:rgba(3,10,18,.83);z-index:2;pointer-events:none"></canvas>' +
         '<div data-ring-split-divider hidden style="position:absolute;inset:0;z-index:1;pointer-events:none;border:0"></div>' +
         '<div style="position:absolute;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:flex-end;gap:12px;z-index:4;pointer-events:none">' +
-          '<div style="display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,42px);gap:4px;pointer-events:auto">' +
-             '<button type="button" data-ring-action="melee" aria-label="' + copy.melee + '" title="' + copy.melee + '" style="min-height:42px;font-size:11px">' + copy.melee + '</button><button type="button" data-ring-action="jump" aria-label="' + copy.jump + '" style="grid-column:2;grid-row:1;min-height:42px">' + copy.jump + '</button><button type="button" data-ring-action="up" aria-label="' + (en ? "Vertical up" : "Вверх") + '" style="min-height:42px">↑</button>' +
+          '<div style="display:grid;grid-template-columns:46px 58px 46px;grid-template-rows:repeat(3,42px);gap:4px;pointer-events:auto">' +
+             '<button type="button" data-ring-action="melee" aria-label="' + copy.melee + '" title="' + copy.melee + '" style="min-height:42px;font-size:11px">' + copy.melee + '</button><button type="button" data-ring-action="jump" aria-label="' + copy.jump + '" style="grid-column:2;grid-row:1;min-height:42px;padding:0;font-size:11px">' + copy.jump + '</button><button type="button" data-ring-action="up" aria-label="' + (en ? "Vertical up" : "Вверх") + '" style="min-height:42px">↑</button>' +
              '<button type="button" data-ring-action="left" aria-label="' + (en ? "Left" : "Влево") + '" style="min-height:42px">◀</button><button type="button" data-ring-action="down" aria-label="' + (en ? "Vertical down" : "Вниз") + '" style="min-height:42px">↓</button><button type="button" data-ring-action="right" aria-label="' + (en ? "Right" : "Вправо") + '" style="min-height:42px">▶</button>' +
              '<button type="button" data-ring-action="floor" aria-label="' + copy.floor + '" title="' + (en ? "R / LB: change floor at a glowing hatch" : "R / LB: сменить этаж у светящегося люка") + '" style="grid-column:1 / span 3;grid-row:3;min-height:38px">' + copy.floor + '</button>' +
            '</div>' +
-           '<div style="display:flex;gap:6px;align-items:flex-end;pointer-events:auto">' +
+           '<div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;align-items:flex-end;min-width:0;pointer-events:auto">' +
             '<button type="button" data-ring-action="activate" style="min-height:42px;padding:6px 10px;font-size:12px">' + copy.action + '</button>' +
             '<button type="button" data-ring-action="fire" aria-label="' + copy.laser + '" style="min-height:42px;padding:6px 10px;font-size:12px">' + copy.laser + '</button>' +
             '<button type="button" data-ring-action="reload" aria-label="' + copy.reload + '" style="min-height:42px;padding:6px 10px;font-size:12px">' + copy.reload + '</button>' +
@@ -2450,20 +2450,38 @@
         path.pendulums = (panel.traps || []).filter((t) => t.kind === "pendulum").map((t) => {
           const arm = new THREE.Group();
           arm.name = "ring-cell-pendulum";
-          const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, t.length, 6), jawMat);
+          // Unlit: the blade must stand out on any wall, and the bracket must not burn white under the lamp.
+          const rodMat = path.pendulumRodMat || (path.pendulumRodMat = new THREE.MeshBasicMaterial({ color: 0x7f8c97 }));
+          const edgeMat = path.pendulumEdgeMat || (path.pendulumEdgeMat = new THREE.MeshBasicMaterial({ color: 0x07070a }));
+          const steelMat = path.pendulumSteelMat || (path.pendulumSteelMat = new THREE.MeshBasicMaterial({ color: 0xf2f6f8 }));
+          const warnMat = path.pendulumWarnMat || (path.pendulumWarnMat = new THREE.MeshBasicMaterial({ color: 0xffc21a }));
+          const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, t.length, 6), rodMat);
           rod.position.y = -t.length / 2;
-          const blade = new THREE.Mesh(new THREE.CylinderGeometry(t.radius, t.radius, 0.1, 20), jawMat);
-          blade.rotation.x = Math.PI / 2;
+          // A toothed steel saw with a dark outline and a yellow ring; the teeth end where the hit radius ends.
+          const blade = new THREE.Group();
+          blade.name = "ring-cell-pendulum-blade";
+          const body = new THREE.Mesh(new THREE.CylinderGeometry(t.radius + 0.04, t.radius + 0.04, 0.1, 24), edgeMat);
+          body.rotation.x = Math.PI / 2;
+          const saw = new THREE.Shape();
+          for (let i = 0; i < 32; i += 1) {
+            const a = (i / 32) * Math.PI * 2, r = t.radius * (i % 2 ? 0.8 : 1);
+            if (i) saw.lineTo(Math.cos(a) * r, Math.sin(a) * r); else saw.moveTo(r, 0);
+          }
+          const steel = new THREE.Mesh(new THREE.ShapeGeometry(saw), steelMat);
+          steel.position.z = 0.06;
+          const ring = new THREE.Mesh(new THREE.RingGeometry(t.radius * 0.34, t.radius * 0.6, 20), warnMat);
+          ring.position.z = 0.07;
+          blade.add(body, steel, ring);
           blade.position.y = -t.length;
-          const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.3, 10), jawMat);
+          const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.3, 10), rodMat);
           hub.rotation.x = Math.PI / 2;
           arm.add(rod, blade, hub);
           arm.position.set(path.homeX + t.x, t.pivotY, 0.1);
           const drop = Math.max(0.1, path.cellHeight - t.pivotY);
-          const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.16, drop, 0.16), jawMat);
+          const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.16, drop, 0.16), rodMat);
           bracket.position.set(path.homeX + t.x, t.pivotY + drop / 2, 0.1);
           group.add(arm, bracket);
-          return { trap: t, arm };
+          return { trap: t, arm, blade };
         });
         // Gate: bars that rise into the lintel above them, and the two plates that lift them.
         path.gate = null;
@@ -2554,10 +2572,21 @@
           ctx.font = "bold 44px Impact, 'Arial Black', sans-serif";
           ctx.textBaseline = "middle";
           const text = panel.label || names[panel.kind] || String(panel.kind).toUpperCase();
-          ctx.font = (text.length > 18 ? "bold 30px" : "bold 44px") + " Impact, 'Arial Black', sans-serif";
+          fitRingCaption(ctx, text, 464);
           ctx.fillText(text, 24, 50);
           path.captionTexture.needsUpdate = true;
         }
+      }
+
+      // The largest caption letters that keep the whole text inside the yellow box, whatever font the device has.
+      function fitRingCaption(ctx, text, maxWidth) {
+        let size = 44;
+        for (; size > 16; size -= 2) {
+          ctx.font = "bold " + size + "px Impact, 'Arial Black', sans-serif";
+          if (ctx.measureText(text).width <= maxWidth) return size;
+        }
+        ctx.font = "bold 16px Impact, 'Arial Black', sans-serif";
+        return 16;
       }
 
       // Comic sound words (owner 23.11.2026: more worked-out comic moments on the way):
@@ -5315,6 +5344,7 @@
             });
             (path.pendulums || []).forEach((p) => {
               p.arm.rotation.z = window.BCMRingPanels.pendulumAt(p.trap, now / 1000).angle;
+              p.blade.rotation.z = -now / 160;
             });
             // The gate moves once a frame, for all the pilots in this room.
             if (path.gate && path.gate.updated !== now) {
@@ -6209,7 +6239,7 @@
         if (worldState.cellPath && worldState.cellPath.room) {
           const path=worldState.cellPath;
           path.panelCache?.forEach(disposeRingPanel);path.panelCache?.clear();path.panelStates?.clear();
-          for(const key of ["metalMaterial","crateMaterial","barrelMaterial","plateMaterial","jawMaterial","spikeMaterial","flightGateMat","flightAbyssMat","flightEdgeMat","flightBubbleMat"])
+          for(const key of ["metalMaterial","crateMaterial","barrelMaterial","plateMaterial","jawMaterial","pendulumRodMat","pendulumEdgeMat","pendulumSteelMat","pendulumWarnMat","spikeMaterial","flightGateMat","flightAbyssMat","flightEdgeMat","flightBubbleMat"])
             path[key]?.dispose?.();
           path.room.parent?.remove(path.room);
         }

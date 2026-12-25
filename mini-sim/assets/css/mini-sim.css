@@ -2110,6 +2110,11 @@
 #bcm-hull-dive [data-hull-footer]{left:6px!important;right:6px!important;bottom:4px!important;flex-wrap:nowrap!important;gap:6px!important;font-size:10px!important;white-space:nowrap;overflow-x:auto;scrollbar-width:thin}
 #bcm-hull-dive [data-hull-controls]{bottom:24px!important}
 #bcm-hull-dive:not([data-hull-input="touch"]) [data-hull-controls]{display:none!important}
+/* Ring: the message lies under the room's floor, between the two button groups, and leaves the way clear. */
+@media (min-width:900px){
+  body:has(#bcm-ring-platformer) .bcm-comic-dialog-operator{left:184px;right:322px;width:auto;bottom:12px;padding:7px 28px 7px 10px}
+  body:has(#bcm-ring-platformer) .bcm-comic-dialog-operator .bcm-comic-dialog-copy p{font-size:15px;line-height:1.35}
+}
 body:has(#bcm-hull-dive) .bcm-comic-dialog-operator{top:8px;bottom:auto;left:8px;right:auto;max-height:calc(44vh - 20px);overflow:auto;pointer-events:auto}
 
 /* Settings search: explicit hidden overrides the legacy flex label layout. */

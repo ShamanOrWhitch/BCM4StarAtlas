@@ -114,6 +114,7 @@ jobs:
               scripts/ring-stuck.test.mjs
               scripts/ring-wall-jump.test.mjs
               scripts/ring-wall-pose.test.mjs
+              scripts/ring-room-look.test.mjs
               scripts/ring-pendulum.test.mjs
               scripts/ring-gate.test.mjs
               scripts/ring-balloon.test.mjs
