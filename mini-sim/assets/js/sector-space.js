@@ -974,7 +974,7 @@
     var mine = live;
     // The planet itself is drawn by sector-look.js; here it is solid (BUG-085).
     if (info.planet) mine.rocks.push({ kind: "planet", name: info.planet.name, x: info.planet.x, y: info.planet.y, z: info.planet.z, r: info.planet.r, obj: null, spin: 0 });
-    if (site) { mine.site = site; buildSite(THREE, site, group); buildSchoolYard(THREE, site, info.planet, group, mine); }
+    if (site) { mine.site = site; buildSite(THREE, site, group); buildSchoolYard(THREE, site, info.planet, group, mine, SCHOOL_YARD, "sector-school-yard"); buildRings(THREE, site, info.planet, group, mine); }
     plan.rocks.forEach(function (r) {
       var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin, size: r.size, tint: r.tint,
         breakable: !r.boulder && r.size <= SMALL_ROCK, hits: 0 };
@@ -1322,7 +1322,8 @@
       pad.add(m);
       return m;
     }
-    var stone = new THREE.MeshStandardMaterial({ color: "#cfc4e6", roughness: 0.9, fog: false });
+    // Dark on purpose: two suns and two sky lights fall on it, a pale stone was plain white on the CI frame.
+    var stone = new THREE.MeshStandardMaterial({ color: "#5a5278", roughness: 0.9, fog: false });
     var lamp = new THREE.MeshBasicMaterial({ color: "#ffe08a", fog: false });
     // Sunk into the round ground, so its rim does not hang in the air.
     part(new THREE.CylinderGeometry(site.r, site.r * 1.06, 2.4, 36), stone, 0, -0.95, 0);
@@ -1375,16 +1376,16 @@
     return new THREE.Matrix4().compose(at.add(new THREE.Vector3(planet.x, planet.y, planet.z)), q, new THREE.Vector3(1, 1, 1));
   }
   // The whole yard is one mesh and one draw call: the models have vertex colours and no textures.
-  function buildSchoolYard(THREE, site, planet, group, mine) {
-    SCHOOL_YARD.forEach(function (item) {
+  function buildSchoolYard(THREE, site, planet, group, mine, items, name) {
+    items.forEach(function (item) {
       if (!item[6]) return;
       var c = new THREE.Vector3(0, item[3] * 0.4, 0).applyMatrix4(yardMatrix(THREE, site, planet, item));
       mine.rocks.push({ kind: "school", name: "Школа магов", x: c.x, y: c.y, z: c.z, r: item[3] * 0.36, obj: null, spin: 0 });
     });
-    return Promise.all(SCHOOL_YARD.map(function (item) { return loadGlb(THREE, item[0]); })).then(function (sources) {
+    return Promise.all(items.map(function (item) { return loadGlb(THREE, item[0]); })).then(function (sources) {
       if (live !== mine) return;
       var baked = Object.create(null), out = { position: [], normal: [], color: [] };
-      SCHOOL_YARD.forEach(function (item, i) {
+      items.forEach(function (item, i) {
         if (!sources[i]) return;
         var model = baked[item[0]] || (baked[item[0]] = bakeAbandonedRelay(THREE, sources[i]));
         if (!model) return;
@@ -1402,10 +1403,102 @@
       Object.keys(out).forEach(function (name) { geo.setAttribute(name, new THREE.Float32BufferAttribute(out[name], 3)); });
       geo.computeBoundingSphere();
       var yard = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, fog: false }));
-      yard.name = "sector-school-yard";
+      yard.name = name;
       yard.userData.own = true;
       group.add(yard);
     });
+  }
+  /* BUG-085, TALE-008: "children everywhere; through their own games they run the life of this world". Their first game:
+     fly through the rings of light in turn, round the school and back to the pad. Only flying is needed, so it plays on
+     every device. The next ring is bright. Landing sets the course out again. Each of the first laps adds a part to the
+     school (the children help to build it), and the laps are kept on this device.
+     [bearing in degrees, metres along the ground, height]: the first ring is straight ahead of a landed ship. */
+  var RINGS = [[0, 48, 26], [12, 88, 32], [45, 108, 36], [80, 92, 36], [118, 66, 32], [165, 44, 30]];
+  var RING = { r: 9, tube: 0.45, key: "bcm_sirius_rings_v1" };
+  var SCHOOL_GROWTH = [
+    // Lap 1: a garden and fires at the gate.
+    [[T3 + "brazier_fire.glb", -11, 20, 3, 0, 0], [T3 + "brazier_fire.glb", 11, 20, 3, 0, 0], [T3 + "glowing_bud_plant.glb", -34, 24, 5, 0, 0],
+      [T3 + "glowing_bud_plant.glb", 34, 24, 5, 90, 0], [T3 + "spiral_fern.glb", -40, 21, 4, 30, 0], [T3 + "spiral_fern.glb", 40, 21, 4, 210, 0]],
+    // Lap 2: a bridge to the school and a blue coral on each side of it.
+    [[T3 + "wood_bridge.glb", 0, 27, 7, 90, 0], [T3 + "coral_blue.glb", -10, 38, 6, 0, 0], [T3 + "coral_blue.glb", 10, 38, 6, 120, 0]],
+    // Lap 3: the great crystal of the school, behind the four towers.
+    [[CRYSTAL + "violet.glb", 0, 60, 22, 0, 0, 1]]
+  ];
+  function ringSave() {
+    try {
+      var v = JSON.parse(root.localStorage.getItem(RING.key)) || {};
+      return { laps: Number.isFinite(v.laps) ? Math.max(0, Math.floor(v.laps)) : 0, best: Number.isFinite(v.best) && v.best > 0 ? v.best : 0 };
+    } catch (_) { return { laps: 0, best: 0 }; }
+  }
+  function growSchool(THREE, site, planet, group, mine, from, to) {
+    var items = [].concat.apply([], SCHOOL_GROWTH.slice(from, to));
+    if (items.length) buildSchoolYard(THREE, site, planet, group, mine, items, "sector-school-growth");
+  }
+  function buildRings(THREE, site, planet, group, mine) {
+    var save = ringSave(), geometry = new THREE.TorusGeometry(RING.r, RING.tube, 8, 40);
+    var lit = new THREE.MeshBasicMaterial({ color: "#ffe08a", fog: false });
+    var dim = new THREE.MeshBasicMaterial({ color: "#7fd8ff", transparent: true, opacity: 0.35, depthWrite: false, fog: false });
+    var at = RINGS.map(function (r) { return new THREE.Vector3().setFromMatrixPosition(yardMatrix(THREE, site, planet, [null, r[0], r[1], 0, 0, r[2]])); });
+    var pad = new THREE.Vector3(site.x, site.y, site.z);
+    var rings = at.map(function (p, i) {
+      var m = new THREE.Mesh(geometry, dim);
+      m.name = "sector-school-ring";
+      m.userData.own = true;
+      m.position.copy(p);
+      // Turned along the way from the ring before to the ring after.
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), (at[i + 1] || pad).clone().sub(at[i - 1] || pad).normalize());
+      m.visible = false;
+      group.add(m);
+      return m;
+    });
+    site.game = { rings: rings, lit: lit, dim: dim, next: -1, time: 0, laps: save.laps, best: save.best,
+      grow: function (from, to) { growSchool(THREE, site, planet, group, mine, from, to); } };
+    site.game.grow(0, save.laps);
+  }
+  // next: the ring to fly through now, or -1 when the course is not set out.
+  function setRings(game, next) {
+    game.next = next;
+    game.rings.forEach(function (m, i) {
+      m.visible = next >= 0 && i >= next;
+      m.material = i === next ? game.lit : game.dim;
+      m.scale.setScalar(1);
+    });
+  }
+  function ringPassed(THREE, ring, from, to) {
+    var n = new THREE.Vector3(0, 0, 1).applyQuaternion(ring.quaternion);
+    var a = n.dot(new THREE.Vector3().subVectors(from, ring.position)), b = n.dot(new THREE.Vector3().subVectors(to, ring.position));
+    if (a === b || a * b > 0) return false;
+    return new THREE.Vector3().copy(from).lerp(to, a / (a - b)).distanceTo(ring.position) <= RING.r;
+  }
+  function updateRings(THREE, site, from, ship, dt) {
+    var game = site.game;
+    if (!game || game.next < 0 || site.landed) return;
+    var en = root.BCMDialogue && root.BCMDialogue.language === "en";
+    // The clock runs from the first ring.
+    if (game.next > 0) game.time += dt;
+    game.beat = (game.beat || 0) + dt;
+    game.rings[game.next].scale.setScalar(1 + 0.05 * Math.sin(game.beat * 5));
+    if (!from || !ringPassed(THREE, game.rings[game.next], from, ship.position)) return;
+    if (game.next + 1 < game.rings.length) {
+      if (!game.next) game.time = 0;
+      setRings(game, game.next + 1);
+      say((en ? "RING " : "КОЛЬЦО ") + game.next + "/" + game.rings.length);
+      return;
+    }
+    setRings(game, -1);
+    var time = Math.round(game.time * 10) / 10, record = !game.best || time < game.best;
+    if (record) game.best = time;
+    game.laps += 1;
+    try { root.localStorage.setItem(RING.key, JSON.stringify({ laps: game.laps, best: game.best })); } catch (_) {}
+    say(en ? "LAP DONE · " + time + " s" + (record ? " · BEST" : " · BEST " + game.best + " s")
+      : "КРУГ ПРОЙДЕН · " + time + " с" + (record ? " · ЛУЧШИЙ" : " · ЛУЧШИЙ " + game.best + " с"));
+    if (game.laps > SCHOOL_GROWTH.length) return;
+    game.grow(game.laps - 1, game.laps);
+    if (root.BCMDialogue && root.BCMDialogue.transit) {
+      root.BCMDialogue.transit(en ? "CHILDREN OF SIRIUS" : "ДЕТИ СИРИУСА", (en
+        ? ["You did it! We planted a garden and lit the fires at the gate.", "Again! Now there is a bridge to the school.", "Three laps! The great crystal of the school stands."]
+        : ["Получилось! Мы посадили сад и зажгли огни у входа.", "Ещё раз! Теперь к школе ведёт мост.", "Три круга! Большой кристалл школы стоит."])[game.laps - 1]);
+    }
   }
   // Level on the pad: the nose, which came in pointing at the ground, rises to the horizon.
   function levelPose(THREE, site, q) {
@@ -1425,12 +1518,13 @@
     if (site.landed) return;
     site.landed = true;
     site.beam.visible = false;
+    if (site.game) setRings(site.game, 0);
     if (ship.quaternion) { site.pose = levelPose(THREE, site, ship.quaternion); site.turn = SITE.level; }
     var en = root.BCMDialogue && root.BCMDialogue.language === "en", name = live.info.planet.name;
     say(en ? "LANDED · " + name.toUpperCase() + " · THRUST TO LIFT OFF" : "ПОСАДКА · " + name.toUpperCase() + " · ТЯГА — ВЗЛЁТ");
     if (root.BCMDialogue && root.BCMDialogue.transit) {
-      root.BCMDialogue.transit(en ? "RADIO" : "РАДИО", name + " · " + (en ? "The ship is down. The school is being built ahead: four crystals and a fence so far."
-        : "Корабль стоит на площадке. Впереди строят Школу магов: пока готовы четыре кристалла и ограда."));
+      root.BCMDialogue.transit(en ? "RADIO" : "РАДИО", name + " · " + (en ? "The ship is down. The school is being built ahead. The children ask you to play: lift off and fly through the rings of light in turn."
+        : "Корабль стоит на площадке. Впереди строят Школу магов. Дети зовут играть: взлетите и пройдите кольца света по порядку."));
     }
   }
   function updateSite(site, ship, dt) {
@@ -1441,7 +1535,7 @@
       site.landed = false;
       site.turn = 0;
       site.beam.visible = true;
-      say(root.BCMDialogue && root.BCMDialogue.language === "en" ? "LIFT-OFF" : "ВЗЛЁТ");
+      say(root.BCMDialogue && root.BCMDialogue.language === "en" ? "LIFT-OFF · FLY THROUGH THE BRIGHT RING" : "ВЗЛЁТ · ЛЕТИТЕ В ЯРКОЕ КОЛЬЦО");
       return;
     }
     if (!(site.turn > 0) || !ship.quaternion) return;
@@ -1600,7 +1694,7 @@
         }
       }
     }
-    if (live.site) { updateSite(live.site, ship, dt); brakeOverSite(live.site, ship); }
+    if (live.site) { updateSite(live.site, ship, dt); updateRings(THREE, live.site, previousPosition, ship, dt); brakeOverSite(live.site, ship); }
     updatePirateShots(dt,THREE,ship,previousPosition,D);
     // Pirates: they circle; an armed ship weaker than them they close on and shoot.
     var alive = live.pirates.filter(function (p) { return p.hp > 0; });
@@ -1873,6 +1967,7 @@
       return { kind: live.info.kind, rocks: live.rocks.length, placed: live.rocks.filter(function (r) { return r.obj; }).length, pirates: alive.length,
         frames: live.frames || 0, attack: piratesAttack(shipInfo(), alive.length), nearest: near === Infinity ? null : Math.round(near),
         landed: !!(live.site && live.site.landed),
+        rings: live.site && live.site.game ? { next: live.site.game.next, total: RINGS.length, laps: live.site.game.laps, best: live.site.game.best } : null,
         near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,
         pirateProjectiles:(live.pirateShots||[]).length,
         salvage:(live.salvage||[]).map(function(c){return {id:c.id,x:c.x,y:c.y,z:c.z,progress:c.progress,quantity:c.quantity};}),

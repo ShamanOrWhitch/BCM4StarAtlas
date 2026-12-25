@@ -10,14 +10,14 @@ const read = (f) => readFileSync(new URL("../mini-sim/assets/js/" + f, import.me
 const warp = read("deep-space-warp.js");
 const cut = (from, to) => { const a = warp.indexOf(from), b = warp.indexOf(to, a); assert.ok(a > 0 && b > a, from); return warp.slice(a, b); };
 
-function page() {
+function page(saved = {}) {
   const g2d = new Proxy({}, { get: (t, k) => k === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) })
     : /Gradient/.test(String(k)) ? () => ({ addColorStop() {} }) : t[k] ?? (() => {}), set: (t, k, v) => (t[k] = v, true) });
   const status = { textContent: "" }, radio = [];
   const w = vm.createContext({ console, setTimeout, performance, status, radio,
     // The 640 x 320 surface is painted by the same code as Opus and takes minutes inside a vm: left blank here.
     document: { createElement: () => ({ width: 0, height: 0, getContext() { return this.width === 640 ? null : g2d; } }), querySelector: (q) => q === ".bcm-mini-sim-status" ? status : null },
-    localStorage: { getItem: () => null, setItem() {} }, addEventListener() {}, dispatchEvent() {}, CustomEvent: class {} });
+    localStorage: { getItem: (k) => saved[k] ?? null, setItem(k, v) { saved[k] = v; } }, addEventListener() {}, dispatchEvent() {}, CustomEvent: class {} });
   w.window = w; w.self = w;
   for (const f of ["three.min.js", "sage-map-data.js", "sage-map-core.js", "sector-kinds.js", "sector-look.js", "sector-space.js"]) {
     try { vm.runInContext(read(f), w, { filename: f }); } catch (e) { if (e.code !== "ENOENT") throw e; }
@@ -160,6 +160,72 @@ test("the building site of the school stands round the pad: one mesh, on the gro
   w.enter({ x: -10, y: 12 });
   assert.equal(w.runtime.scene.getObjectByName("sector-school-yard"), undefined);
   assert.equal(freed, 1, "the yard stays in memory");
+});
+
+// The children's rings: only flying, in turn, from the pad and round the school.
+const ringsOf = (w) => w.runtime.scene.getObjectByName("sector-space").children.filter((o) => o.name === "sector-school-ring");
+function flyRings(w, hits) {
+  const s = w.ship, T = w.THREE, seen = [];
+  w.BCMShipDamage = { hit: (h) => hits.push(h), effects: () => ({ hull: 100 }) };
+  for (let i = 0; i < 3000 && w.BCMSectorSpace.current().rings.next >= 0; i += 1) {
+    const { next } = w.BCMSectorSpace.current().rings, ring = ringsOf(w)[next], before = s.position.clone();
+    if (seen.at(-1) !== next) { seen.push(next); assert.equal(ring.visible, true); assert.equal(ringsOf(w).filter((r) => r.material === ring.material).length, 1, "more than one bright ring"); }
+    // A pilot who aims at the middle of the ring and turns with some delay.
+    s.velocity.lerp(ring.position.clone().sub(s.position).setLength(31), 0.12);
+    s.position.addScaledVector(s.velocity, 1 / 30);
+    w.BCMSectorSpace.update(1 / 30, before);
+  }
+  return seen;
+}
+
+test("the children's game: landing sets the rings out, a lap through them in turn builds the school and is remembered", async () => {
+  const saved = {}, w = page(saved); withModels(w);
+  w.enter({ x: -39, y: 34 });
+  await schoolYard(w);
+  const game = () => w.BCMSectorSpace.current().rings, growth = () => w.runtime.scene.getObjectByName("sector-space").children.filter((o) => o.name === "sector-school-growth");
+  assert.equal(game().next, -1); assert.ok(ringsOf(w).every((r) => !r.visible), "rings hang in the way down");
+  const { hits } = flyToPad(w, 31);
+  assert.equal(game().next, 0);
+  // Around the rings: past one on the outside, and through a later one, count for nothing.
+  const T = w.THREE, first = ringsOf(w)[0], n = new T.Vector3(0, 0, 1).applyQuaternion(first.quaternion), side = new T.Vector3(1, 0, 0).applyQuaternion(first.quaternion);
+  for (let i = 0; i < 90; i += 1) w.BCMSectorSpace.update(1 / 30, w.ship.position.clone());
+  const cross = (ring, off) => { const m = new T.Vector3(0, 0, 1).applyQuaternion(ring.quaternion), a = ring.position.clone().addScaledVector(side, off); w.ship.velocity.set(0, 0, 0); w.ship.position.copy(a).addScaledVector(m, 0.5); w.BCMSectorSpace.update(1 / 30, a.addScaledVector(m, -0.5)); };
+  // The first ring is ahead of the landed ship, in the picture.
+  const ahead = new T.Vector3(0, 0, -1).applyQuaternion(w.ship.quaternion);
+  assert.ok(first.position.clone().sub(w.ship.position).normalize().dot(ahead) > 0.95, "the first ring is not ahead");
+  const stood = w.ship.position.clone();
+  cross(first, 11); assert.equal(game().next, 0, "passed beside the ring");
+  cross(ringsOf(w)[2], 0); assert.equal(game().next, 0, "a later ring counted");
+  w.ship.position.copy(stood);
+  for (let lap = 1; lap <= 4; lap += 1) {
+    if (lap > 1) { w.ship.position.set(0, 0, -140); w.ship.velocity.set(0, 0, 0); flyToPad(w, 31); }
+    assert.deepEqual(flyRings(w, hits), [0, 1, 2, 3, 4, 5]);
+    assert.equal(game().laps, lap); assert.equal(game().next, -1);
+    assert.match(w.status.textContent, /КРУГ ПРОЙДЕН · [\d.]+ с/);
+    const want = Math.min(3, lap);
+    for (let i = 0; i < 200 && growth().length < want; i += 1) await new Promise((r) => setTimeout(r, 25));
+    assert.equal(growth().length, want, "parts of the school after lap " + lap);
+  }
+  assert.deepEqual(hits, [], "the course runs into something");
+  assert.ok(game().best > 5 && game().best < 60, "lap time " + game().best);
+  // What the children built stands on the ground, off the pad.
+  const planet = w.runtime.scene.getObjectByName("sector-planet-sirius").position, site = w.runtime.scene.getObjectByName("sector-landing-site"), p = new T.Vector3();
+  for (const m of growth()) { let low = Infinity; const a = m.geometry.attributes.position;
+    for (let i = 0; i < a.count; i += 1) { p.fromBufferAttribute(a, i); low = Math.min(low, p.distanceTo(planet) - 74); assert.ok(p.distanceTo(site.position) > 13, "on the pad"); }
+    assert.ok(low > -1.5 && low < 0.2, "in the air or buried: " + low); }
+  // The next visit finds the school as it was left.
+  const again = page(saved); withModels(again); again.enter({ x: -39, y: 34 });
+  assert.equal(again.BCMSectorSpace.current().rings.laps, 4);
+  for (let i = 0; i < 200 && !again.runtime.scene.getObjectByName("sector-school-growth"); i += 1) await new Promise((r) => setTimeout(r, 25));
+  assert.ok(again.runtime.scene.getObjectByName("sector-school-growth"));
+});
+
+test("a damaged ring save starts from nothing and breaks nothing", () => {
+  for (const bad of ["{", "null", '{"laps":-5,"best":"x"}', '{"laps":1e999}']) {
+    const w = page({ bcm_sirius_rings_v1: bad });
+    w.enter({ x: -39, y: 34 });
+    assert.equal(w.BCMSectorSpace.current().rings.laps, 0, bad); assert.equal(w.BCMSectorSpace.current().rings.best, 0, bad);
+  }
 });
 
 test("the way down is open and the light is in the picture on arrival; beside the pad the planet still hurts", () => {

@@ -338,6 +338,7 @@ try {
   report.checks = {
     siriusLanding: report.siriusPad && report.siriusLanded && report.sirius.space?.landed === true,
     siriusSchoolYard: report.schoolYard,
+    siriusRingsSetOut: report.sirius.space?.rings?.next === 0,
     farIsOpenSpace: !!report.far.space && !report.far.maze && report.far.space.placed > 0,
     noOniStationFarAway: !report.far.station,
     // Since 0.16.86 the test asteroid has its near zone (graffiti boulders, owner 02.12.2026), not an open sector.
