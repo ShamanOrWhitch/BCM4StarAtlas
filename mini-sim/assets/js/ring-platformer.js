@@ -3144,6 +3144,66 @@
         mag.visible=true;
       }
 
+      // BUG-105: many Crew are dressed in black and vanish against a dark wall. Each part of the figure
+      // gets a light copy of its own shape behind it, a little wider: a thin rim in the player's colour.
+      const RIM_FIGURE=192,RIM_WIDTH=5;
+      function crewRimTexture(map,figureHeight,color) {
+        const image=map.image,k=Math.min(1,RIM_FIGURE/figureHeight),m=RIM_WIDTH;
+        const w=Math.max(1,Math.round(image.width*k)),h=Math.max(1,Math.round(image.height*k));
+        const shape=document.createElement("canvas");shape.width=w;shape.height=h;
+        const sctx=shape.getContext("2d",{willReadFrequently:true});sctx.drawImage(image,0,0,w,h);
+        // Faint leftovers of the card background must not grow into a haze.
+        const pixels=sctx.getImageData(0,0,w,h);
+        for(let i=3;i<pixels.data.length;i+=4)if(pixels.data[i]<110)pixels.data[i]=0;
+        sctx.putImageData(pixels,0,0);
+        const canvas=document.createElement("canvas");canvas.width=w+2*m;canvas.height=h+2*m;
+        const ctx=canvas.getContext("2d");
+        for(let i=0;i<16;i++){const a=i*Math.PI/8;ctx.drawImage(shape,m+Math.cos(a)*(m-1),m+Math.sin(a)*(m-1));}
+        ctx.globalCompositeOperation="source-in";ctx.fillStyle=color;ctx.fillRect(0,0,canvas.width,canvas.height);
+        const tex=new THREE.CanvasTexture(canvas);tex.name="ring-crew-rim";
+        if(THREE.SRGBColorSpace!==undefined)tex.colorSpace=THREE.SRGBColorSpace;
+        else if(THREE.sRGBEncoding!==undefined)tex.encoding=THREE.sRGBEncoding;
+        tex.generateMipmaps=false;tex.minFilter=THREE.LinearFilter;
+        tex.wrapS=THREE.RepeatWrapping; // mirrored like the part
+        return {tex,w,h,m};
+      }
+      function disposePlayerRims(player,sprites) {
+        player.rimMaps?.forEach(rim=>rim?.tex.dispose());player.rimMaps=null;
+        if(sprites){(player.rims||[]).forEach(rim=>{scene.remove(rim);rim.material.dispose();});player.rims=null;}
+      }
+      function updatePlayerRims(player) {
+        if(!player.rims)return;
+        if(player.rimSource!==player.crewTexture){disposePlayerRims(player,false);player.rimSource=player.crewTexture;}
+        const maps=player.rimMaps||(player.rimMaps=new Map());
+        const parts=[player.sprite,...(player.legs||[])];
+        while(player.rims.length<parts.length){
+          const rim=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false,alphaTest:.035}));
+          rim.name="ring-crew-rim-"+(player.index+1);rim.renderOrder=7;rim.visible=false;
+          scene.add(rim);player.rims.push(rim);
+        }
+        parts.forEach((part,i)=>{
+          const rim=player.rims[i],map=part.material.map;
+          rim.visible=false;
+          if(!part.visible||!map?.image)return;
+          if(!maps.has(map)){
+            let made=null;
+            try{made=crewRimTexture(map,player.crewTexture?.image?.height||map.image.height,player.index?"#ffe3a8":"#a9f0ff");}catch(e){}
+            maps.set(map,made);
+          }
+          const look=maps.get(map);
+          if(!look)return;
+          const {tex,w,h,m}=look;
+          if(rim.material.map!==tex){rim.material.map=tex;rim.material.needsUpdate=true;}
+          tex.repeat.x=map.repeat.x;tex.offset.x=map.offset.x;
+          // The same pivot and turn as the part, on a canvas wider by m on every side.
+          rim.center.set((part.center.x*w+m)/(w+2*m),(part.center.y*h+m)/(h+2*m));
+          rim.scale.set(part.scale.x*(w+2*m)/w,part.scale.y*(h+2*m)/h,1);
+          rim.position.set(part.position.x,part.position.y,part.position.z-.01);
+          rim.material.rotation=part.material.rotation;
+          rim.visible=true;
+        });
+      }
+
       function makePlayerSprite(player) {
         let texture = null;
         const imageUrl = String(crewSelection[player.index]?.image || "");
@@ -3162,6 +3222,7 @@
         scene.add(sprite);
         player.sprite = sprite;
         player.spriteMaterial = material;
+        player.rims = [];
         const held=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false,alphaTest:.035}));
         held.name="ring-held-weapon-"+(player.index+1);held.renderOrder=11;held.visible=false;
         scene.add(held);player.heldWeapon=held;
@@ -3254,6 +3315,7 @@
           player.sprite.scale.x = player.facing < 0 ? -1.45 : 1.45;
         }
         if (player.legs) player.legs.forEach((shin) => { if (!player.sprite.visible) shin.visible = false; });
+        updatePlayerRims(player);
         updateHeldWeapon(player);
         if (player.jetFlame) {
           const flameOn = Number(player.jetFlameRemaining) > 0;
@@ -5920,7 +5982,7 @@
         try {
         for (const [index,view] of views.entries()) {
           const target = view.target || cameraTargetFor(view.player);
-          const visibleParts=players.map(player=>[player.sprite,...(player.legs||[]),player.heldWeapon,player.heldMagazine,...(player.heldHands||[]),player.jetFlame].filter(Boolean));
+          const visibleParts=players.map(player=>[...(player.rims||[]),player.sprite,...(player.legs||[]),player.heldWeapon,player.heldMagazine,...(player.heldHands||[]),player.jetFlame].filter(Boolean));
           const previousSpriteVisibility=visibleParts.map(parts=>parts.map(part=>part.visible));
           if (worldState.cellPath && view.player?.ringCurrent) {
             applyRingCellLook(worldState,view.player.ringCurrent,view.player.ringHeading,view.player.ringDoors);
@@ -6257,6 +6319,7 @@
         worldState.materials.forEach((material) => { try { material.dispose(); } catch (e) {} });
         players.forEach((player) => {
           if (player.sprite) scene.remove(player.sprite);
+          disposePlayerRims(player,true);
           const release=window.BCMCrewCore?.disposeCrewFigureTexture||((t)=>t?.dispose?.());
           release(player.crewTexture);release(player.pendingCrewTexture);
           player.crewTexture=null;player.pendingCrewTexture=null;

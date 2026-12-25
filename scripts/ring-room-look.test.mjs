@@ -46,3 +46,50 @@ test("the jump button has a wider column than the arrows; a wide screen keeps th
   assert.match(ring, /grid-template-columns:46px 58px 46px/);
   assert.match(read("css/mini-sim.css"), /@media \(min-width:900px\)\{\s*body:has\(#bcm-ring-platformer\) \.bcm-comic-dialog-operator\{left:184px;right:322px/);
 });
+
+test("the pilot has a light rim that follows every part of the figure", () => {
+  const drawn = [];
+  const canvas = () => ({ width: 0, height: 0, getContext() {
+    return { drawImage: (...a) => drawn.push(a), fillRect() {}, putImageData() {},
+      getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) };
+  } });
+  const vec = () => ({ x: 0, y: 0, z: 0, set(x, y, z) { Object.assign(this, { x, y, z }); } });
+  let disposed = 0;
+  const THREE = {
+    CanvasTexture: function (image) { Object.assign(this, { image, repeat: { x: 1 }, offset: { x: 0 }, dispose() { disposed += 1; } }); },
+    SpriteMaterial: function (o) { Object.assign(this, o, { rotation: 0, dispose() {} }); },
+    Sprite: function (material) { Object.assign(this, { material, center: vec(), scale: vec(), position: vec(), visible: true }); }
+  };
+  const inScene = new Set(), scene = { add: (o) => inScene.add(o), remove: (o) => inScene.delete(o) };
+  const { update, dispose } = new Function("THREE", "scene", "document",
+    cut("const RIM_FIGURE=", "function makePlayerSprite(") + "; return { update: updatePlayerRims, dispose: disposePlayerRims };")(THREE, scene, { createElement: canvas });
+  const part = (w, h, cx, cy) => {
+    const s = new THREE.Sprite({ map: { image: { width: w, height: h }, repeat: { x: -1 }, offset: { x: 1 } }, rotation: 0.3 });
+    s.center.set(cx, cy); s.scale.set(w / 100, h / 100, 1); s.position.set(5, 2, 0.45);
+    return s;
+  };
+  const player = { index: 0, rims: [], sprite: part(200, 384, 0.5, 0), legs: [part(80, 100, 0.5, 1), part(80, 100, 0.2, 1)], crewTexture: { image: { height: 384 } } };
+  update(player);
+  assert.equal(player.rims.length, 3);
+  [player.sprite, ...player.legs].forEach((p, i) => {
+    const rim = player.rims[i], margin = p.scale.y / (p.material.map.image.height / 2) * 5;
+    assert.ok(rim.visible && rim.renderOrder < 8 && rim.position.z < p.position.z);
+    assert.equal(rim.material.rotation, 0.3);
+    assert.equal(rim.material.map.repeat.x, -1, "the rim is mirrored with the part");
+    // The same margin on all four sides, measured from the shared pivot.
+    const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " vs " + b);
+    near(rim.center.y * rim.scale.y - p.center.y * p.scale.y, margin);
+    near((1 - rim.center.y) * rim.scale.y - (1 - p.center.y) * p.scale.y, margin);
+    near(rim.center.x * rim.scale.x - p.center.x * p.scale.x, margin);
+    near((1 - rim.center.x) * rim.scale.x - (1 - p.center.x) * p.scale.x, margin);
+  });
+  const work = drawn.length;
+  player.sprite.visible = player.legs[0].visible = player.legs[1].visible = false;
+  update(player);
+  assert.ok(player.rims.every((rim) => !rim.visible), "the rim blinks with the pilot");
+  assert.equal(drawn.length, work, "a rim is drawn once for a part, not every frame");
+  dispose(player, true);
+  assert.equal(disposed, 3); assert.equal(inScene.size, 0);
+  assert.match(ring, /updatePlayerRims\(player\);\s*updateHeldWeapon\(player\);/);
+  assert.match(ring, /visibleParts=players\.map\(player=>\[\.\.\.\(player\.rims\|\|\[\]\)/, "a pilot in another room keeps the rim on screen");
+});
