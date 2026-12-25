@@ -1622,6 +1622,10 @@ function warpSectorPlanetCard(core, x, y, jumps) {
 }
     function renderSectorLocations(sector) {
       if (!galaxyLocalLocations || !galaxyLocalStatus) return;
+      // The cells stand below this list. It may grow while the map is open but never shrinks, or the cells
+      // would jump from under the mouse on its way to them (BUG-102: the press took the next row).
+      const height = Math.max(parseFloat(galaxyLocalLocations.style.minHeight) || 0, galaxyLocalLocations.offsetHeight || 0);
+      if (height) galaxyLocalLocations.style.minHeight = height + "px";
       galaxyLocalLocations.replaceChildren();
       const raw = sector && sector.raw && typeof sector.raw === "object" ? sector.raw : {};
       const locationKeys = [
@@ -2075,6 +2079,8 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       } else galaxyMap.focus({ preventScroll: true });
     });
     let previewedSectorId = "";
+    const releaseSectorLocationsHeight = () => { if (galaxyLocalLocations) galaxyLocalLocations.style.minHeight = ""; };
+    window.addEventListener("resize", releaseSectorLocationsHeight);
     function previewMenuDestination(sector) {
       const preview = previewWarpDestination(sector);
       if (!preview || previewedSectorId === preview.id) return;
@@ -2341,6 +2347,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       listSectorTargets();
       renderSectorGrid();
       renderGalaxyMap();
+      releaseSectorLocationsHeight();
       selectedElement.textContent = "DESTINATION NOT SELECTED · " + warpFuelNote();
       startButton.disabled = true;
       mapView.hidden = false;

@@ -73,3 +73,23 @@ test("CI-5: a press on a cell counts when the cells move from under a still mous
   assert.equal(press(40, null).got, null, "a drag is not a choice");
   assert.equal(press(0, {}).got, null, "a click on a button is left to that button");
 });
+
+test("BUG-102: the list above the cells does not shrink when a preview ends, so the cells stay under the mouse", () => {
+  const h = createHarness({ record: false });
+  const list = h.ev.query("[data-warp-local-locations]", overlayOf(h));
+  list.style.minHeight = "700px";
+  h.openMap();
+  assert.notEqual(list.style.minHeight, "700px", "a map just opened forgets the height of the last one");
+  list.style.minHeight = "";
+  const sectors = h.ev.query("[data-warp-sectors]", overlayOf(h));
+  const send = (type, event = {}) => (sectors._listeners[type] || []).forEach((fn) => fn(event));
+  const ids = h.targetButtons().map((b) => b.dataset?.sectorId).filter(Boolean);
+  list.offsetHeight = 90;
+  send("pointerover", { target: { closest: () => ({ dataset: { sectorId: ids[1] } }) } });
+  list.offsetHeight = 150;
+  send("pointerleave");
+  assert.equal(list.style.minHeight, "150px");
+  list.offsetHeight = 60;
+  send("pointerover", { target: { closest: () => ({ dataset: { sectorId: ids[2] } }) } });
+  assert.equal(list.style.minHeight, "150px");
+});

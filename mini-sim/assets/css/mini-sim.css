@@ -1862,6 +1862,7 @@
 }
 .bcm-mini-sim .bcm-warp-local-locations {
   display: grid;
+  align-content: start;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
