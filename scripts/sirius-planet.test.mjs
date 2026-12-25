@@ -806,8 +806,8 @@ test("on foot: the second lesson shows a way by the light, wants it in the same 
   const middle = place(room, 0, 74, 0), spot = (i) => place(boxes[i], 0, 0, 2.1);
   assert.equal(lesson().tour.path.length, 3); assert.equal(lesson().need, 3); assert.equal(light.visible, true);
   assert.ok(lesson().signs.every((b) => b.shown), "the signs are out: the way cannot be kept as a row of signs");
-  // Before the light is met the wardrobes ask for nothing.
-  walkTo(spot(lesson().tour.path[1]), () => false, 8); assert.equal(lesson().tour.step, -1); assert.equal(lesson().tour.flying, false);
+  // Before the light is met the wardrobes ask for nothing. The first of the row: the way to it does not cross the middle.
+  walkTo(spot(0), () => false, 8); assert.equal(lesson().tour.step, -1); assert.equal(lesson().tour.flying, false);
   // Watches the light from the middle. Gives the wardrobes it stopped over, by where it really was.
   const watch = () => {
     assert.ok(walkTo(middle, () => lesson().tour.flying), "the light does not fly");
@@ -840,9 +840,9 @@ test("on foot: the second lesson shows a way by the light, wants it in the same 
   assert.equal(w.BCMPlanetPhases.read("sirius").phase, 3, "the map does not hear of the lesson");
   await new Promise((r) => setTimeout(r, 50));
   assert.ok(scene.getObjectByName("sector-school-buds"), "no flowers by the arch");
-  // The third time it is the lesson of the keys again.
+  // The third time it is another lesson.
   for (let i = 0; i < 240; i += 1) step({ ahead: 1, side: 0, jump: false }, 0);
-  assert.ok(enter()); assert.equal(lesson().tour, null); assert.equal(lesson().need, 4);
+  assert.ok(enter()); assert.equal(lesson().tour, null); assert.ok(lesson().echo); assert.equal(lesson().need, 3);
 });
 
 test("on foot: a pilot who followed the light and stands at a wardrobe when it ends is not judged for it", async () => {
@@ -871,4 +871,61 @@ test("on foot: a pilot who followed the light and stands at a wardrobe when it e
   assert.equal(lesson().tour.step, 0, "judged for standing still");
   walkTo(middle, () => cam.position.distanceTo(middle) < 2.2, 10);
   assert.ok(walkTo(place(boxes[path[0]], 0, 0, 2.1), () => lesson().tour.step === 1, 12));
+});
+
+// TALE-008, the third lesson: a wardrobe turns its own doors and the doors of its neighbours; all six have to stand open.
+test("on foot: the third lesson turns the doors of neighbours, can always be solved, and is kept", async () => {
+  const saved = { bcm_sirius_lesson_v1: JSON.stringify({ done: 2 }) }, w = page(saved); withModels(w);
+  const { S, s, planet, cam } = landed(w), T = w.THREE, scene = w.runtime.scene;
+  await schoolYard(w);
+  const arch = scene.getObjectByName("sector-school-door"), room = scene.getObjectByName("sector-school-hall"), boxes = [];
+  room.traverse((n) => { if (n.name === "sector-school-wardrobe") boxes.push(n); });
+  assert.ok(scene.getObjectByName("sector-school-buds")); assert.equal(scene.getObjectByName("sector-school-island"), undefined, "the prize stands before the lesson");
+  S.stepOut(); S.footView(cam);
+  const lesson = () => S.current().lesson, at = new T.Vector3();
+  const place = (o, x = 0, y = 0, z = 0) => { scene.updateMatrixWorld(true); return o.localToWorld(new T.Vector3(x, y, z)); };
+  const walkTo = (target, done, seconds = 40) => {
+    for (let i = 0; i < 60 * seconds && !done(); i += 1) {
+      at.copy(target).sub(cam.position).projectOnPlane(cam.position.clone().sub(planet).normalize());
+      const near = at.length() < 0.2; at.normalize();
+      const right = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), ahead = at.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
+      S.update(1 / 60, s.position.clone()); S.walk(1 / 60, { ahead: near || ahead < 0.7 ? 0 : 1, side: 0, jump: false }, near ? 0 : ahead < 0 ? 4 : -5 * at.dot(right), 0); S.footView(cam);
+    }
+    return done();
+  };
+  const enter = () => { const side = place(arch, 5, 0, 1); return walkTo(side, () => cam.position.distanceTo(side) < 3) && walkTo(place(arch), () => lesson().inside); };
+  const doors = () => lesson().signs.map((b) => b.open);
+  const turned = (row, i) => row.map((open, k) => (Math.abs(k - i) <= 1 ? !open : open));
+  // Every set of wardrobes, tried on paper: which of them open all six.
+  const ways = (row) => { const good = []; for (let m = 0; m < 64; m += 1) { const set = [0, 1, 2, 3, 4, 5].filter((i) => m & (1 << i)); if (set.reduce(turned, row).every(Boolean)) good.push(set); } return good; };
+  assert.ok(enter());
+  assert.equal(lesson().tour, null); assert.equal(scene.getObjectByName("sector-school-key-light").visible, false, "a light that does nothing hangs in the middle");
+  const middle = place(room, 0, 74, 0);
+  const visit = (i) => {
+    assert.ok(walkTo(middle, () => cam.position.distanceTo(middle) < 2.2 && lesson().echo.at < 0, 12));
+    const was = lesson().done; return walkTo(place(boxes[i], 0, 0, 2.1), () => lesson().done > was || lesson().echo.at === i, 12);
+  };
+  // One turn for one visit, however long the pilot stands there; a second visit undoes the first.
+  let row = doors(), first = ways(row)[0], other = [0, 1, 2, 3, 4, 5].find((i) => !first.includes(i));
+  assert.ok(visit(other)); assert.deepEqual(doors(), turned(row, other));
+  walkTo(place(boxes[other], 0, 0, 2.1), () => false, 2); assert.deepEqual(doors(), turned(row, other), "the doors turn while the pilot stands");
+  assert.ok(visit(other)); assert.deepEqual(doors(), row);
+  for (let round = 1; round <= 3; round += 1) {
+    row = doors(); const good = ways(row);
+    assert.equal(good.length, 1); assert.equal(good[0].length, round + 1, "round " + round);
+    lesson().signs.forEach((b) => assert.equal(b.shown, !b.open));
+    good[0].forEach((i, k) => { assert.ok(visit(i), "round " + round + ", wardrobe " + i); if (k < good[0].length - 1) assert.deepEqual(doors(), row = turned(row, i)); });
+    if (round === 3) break;
+    assert.equal(lesson().got, round); assert.ok(doors().every(Boolean)); assert.equal(lesson().echo.resting, true);
+    // The pilot waits at the wardrobe: the next round does not begin with a turn he did not ask for.
+    const here = place(boxes[good[0].at(-1)], 0, 0, 2.1);
+    assert.ok(walkTo(here, () => !lesson().echo.resting, 4)); row = doors(); assert.ok(row.some((open) => !open));
+    walkTo(here, () => false, 1); assert.deepEqual(doors(), row);
+  }
+  assert.equal(lesson().inside, false); assert.equal(lesson().done, 3); assert.deepEqual(JSON.parse(saved.bcm_sirius_lesson_v1), { done: 3 });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(scene.getObjectByName("sector-school-island"), "no island over the arch");
+  // Then the keys again.
+  for (let i = 0; i < 240; i += 1) { S.update(1 / 60, s.position.clone()); S.walk(1 / 60, { ahead: 1, side: 0, jump: false }, 0, 0); S.footView(cam); }
+  assert.ok(enter()); assert.equal(lesson().tour, null); assert.equal(lesson().echo, null); assert.equal(lesson().need, 4);
 });

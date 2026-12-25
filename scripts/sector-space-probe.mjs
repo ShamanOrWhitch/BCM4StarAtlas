@@ -470,9 +470,72 @@ try {
         return { done: first.done, tour: lesson().tour, inside: lesson().inside, lit };
       });
       await page.screenshot({ path: resolve(out, "10-sirius-second-lesson.png") });
+      // The second lesson to its end, then the third: doors that turn their neighbours. Time is stepped here, not waited for.
+      report.lesson.third = await page.evaluate(async () => {
+        const S = window.BCMSectorSpace, T = window.THREE, rt = window.BCMiniSimAPI.getRuntime(), cam = rt.camera, scene = rt.scene;
+        const lesson = () => S.current().lesson, room = scene.getObjectByName("sector-school-hall"), door = scene.getObjectByName("sector-school-door"), boxes = [];
+        room.traverse((o) => { if (o.name === "sector-school-wardrobe") boxes.push(o); });
+        const spot = (o, x, y, z) => { o.updateWorldMatrix(true, false); return o.localToWorld(new T.Vector3(x, y, z)); };
+        const watch = () => { for (let i = 0; i < 1200 && lesson().tour?.flying; i += 1) S.update(1 / 60, rt.ship.position.clone()); };
+        const middle = spot(room, 0, 74, 0), back = () => window.__qaWalk(middle, () => cam.position.distanceTo(middle) < 2.2);
+        for (let round = 0; round < 3 && lesson().tour; round += 1) {
+          if (lesson().tour.step < 0) window.__qaWalk(middle, () => !!lesson().tour?.flying);
+          watch();
+          for (const i of lesson().tour.path) {
+            const was = JSON.stringify([lesson().tour, lesson().done]);
+            back(); window.__qaWalk(spot(boxes[i], 0, 0, 2.1), () => JSON.stringify([lesson().tour, lesson().done]) !== was);
+          }
+        }
+        const done = lesson().done;
+        window.__qaWalk(spot(door, 0, 0, 6), () => false);
+        const side = spot(door, 5, 0, 1);
+        window.__qaWalk(side, () => cam.position.distanceTo(side) < 3);
+        window.__qaWalk(spot(door, 0, 0, 0), () => lesson().inside);
+        const before = lesson().signs.map((b) => b.open);
+        back(); window.__qaWalk(spot(boxes[2], 0, 0, 2.1), () => lesson().echo?.at === 2);
+        const after = lesson().signs.map((b) => b.open);
+        // Back in the middle, eyes on the wardrobe that was turned.
+        back();
+        for (let i = 0; i < 240; i += 1) {
+          const to = spot(boxes[2], 0, 1.5, 0).sub(cam.position).normalize(), right = to.dot(new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion)), front = to.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
+          S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, front < 0 ? 4 : -5 * right, 0); S.footView(cam);
+        }
+        for (let n = 0; n < 40; n += 1) await new Promise((r) => requestAnimationFrame(r));
+        return { done, inside: lesson().inside, echo: lesson().echo, before, after, island: !!scene.getObjectByName("sector-school-island") };
+      });
+      await page.screenshot({ path: resolve(out, "11-sirius-third-lesson.png") });
+      // The third lesson to its end, then the arch from the yard with the island over it.
+      report.lesson.thirdDone = await page.evaluate(async () => {
+        const S = window.BCMSectorSpace, T = window.THREE, rt = window.BCMiniSimAPI.getRuntime(), cam = rt.camera, scene = rt.scene;
+        const lesson = () => S.current().lesson, room = scene.getObjectByName("sector-school-hall"), boxes = [];
+        room.traverse((o) => { if (o.name === "sector-school-wardrobe") boxes.push(o); });
+        const spot = (o, x, y, z) => { o.updateWorldMatrix(true, false); return o.localToWorld(new T.Vector3(x, y, z)); };
+        const middle = spot(room, 0, 74, 0), turned = (row, i) => row.map((open, k) => (Math.abs(k - i) <= 1 ? !open : open));
+        for (let round = 0; round < 3 && lesson().inside; round += 1) {
+          const row = lesson().signs.map((b) => b.open);
+          let way = [];
+          for (let m = 0; m < 64; m += 1) { const set = [0, 1, 2, 3, 4, 5].filter((i) => m & (1 << i)); if (set.reduce(turned, row).every(Boolean)) way = set; }
+          for (const i of way) {
+            window.__qaWalk(middle, () => cam.position.distanceTo(middle) < 2.2);
+            window.__qaWalk(spot(boxes[i], 0, 0, 2.1), () => !lesson().inside || lesson().echo.at === i);
+          }
+          for (let i = 0; i < 300 && lesson().echo?.resting; i += 1) S.update(1 / 60, rt.ship.position.clone());
+        }
+        const door = scene.getObjectByName("sector-school-door"), far = spot(door, 0, 0, 14);
+        window.__qaWalk(far, () => cam.position.distanceTo(far) < 2);
+        for (let i = 0; i < 600 && !scene.getObjectByName("sector-school-island"); i += 1) await new Promise((r) => requestAnimationFrame(r));
+        for (let i = 0; i < 240; i += 1) {
+          const to = spot(door, 0, 12, -12).sub(cam.position).normalize(), axis = (x, y, z) => to.dot(new T.Vector3(x, y, z).applyQuaternion(cam.quaternion)), front = axis(0, 0, -1);
+          S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, front < 0 ? 4 : -5 * axis(1, 0, 0), front < 0 ? 0 : 3 * axis(0, 1, 0)); S.footView(cam);
+        }
+        for (let n = 0; n < 20; n += 1) await new Promise((r) => requestAnimationFrame(r));
+        return { done: lesson().done, island: !!scene.getObjectByName("sector-school-island") };
+      });
+      await page.screenshot({ path: resolve(out, "12-sirius-arch-island.png") });
     }
   }
   report.checks = {
+    siriusThirdLesson: report.lesson?.thirdDone?.done === 3 && report.lesson.thirdDone.island && report.lesson.third.done === 2 && report.lesson.third.inside === true && !!report.lesson.third.echo && report.lesson.third.after.every((open, i) => open === (i >= 1 && i <= 3 ? !report.lesson.third.before[i] : report.lesson.third.before[i])),
     siriusSecondLesson: report.lesson?.second?.done === 1 && report.lesson.second.inside === true && report.lesson.second.tour?.path.length === 3 && report.lesson.second.lit === true,
     siriusLesson: report.lesson?.inside === true && report.lesson.signs.every((b) => b.shown) && report.lesson.key?.hold >= 0 && report.lesson.key.signs.every((b) => !b.shown),
     siriusPlatesShine: report.walk.plates?.next >= 0,
