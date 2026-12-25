@@ -939,6 +939,13 @@
     if (!THREE || !runtime.scene || !info || info.maze) return null;
     var scene = runtime.scene;
     var plan = layout(info);
+    var site = siteFor(info.planet);
+    // Nothing floats in the way down to the pad.
+    var clearOfSite = function (o) {
+      var s = siteOffset(site, o), half = (o.size || 0) / 2;
+      return s.up + half < 0 || s.up - half > SITE.reach || s.out - half > site.r * 1.5;
+    };
+    if (site) { plan.rocks = plan.rocks.filter(clearOfSite); plan.features = plan.features.filter(clearOfSite); }
     var group = new THREE.Group();
     group.name = "sector-space";
     group.userData.kind = info.kind;
@@ -958,6 +965,7 @@
     var mine = live;
     // The planet itself is drawn by sector-look.js; here it is solid (BUG-085).
     if (info.planet) mine.rocks.push({ kind: "planet", name: info.planet.name, x: info.planet.x, y: info.planet.y, z: info.planet.z, r: info.planet.r, obj: null, spin: 0 });
+    if (site) { mine.site = site; buildSite(THREE, site, group); }
     plan.rocks.forEach(function (r) {
       var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin, size: r.size, tint: r.tint,
         breakable: !r.boulder && r.size <= SMALL_ROCK, hits: 0 };
@@ -1265,6 +1273,102 @@
     return {x:v.x-1.3*inward*hit.nx, y:v.y-1.3*inward*hit.ny, z:v.z-1.3*inward*hit.nz, speed:-inward};
   }
 
+  /* BUG-085: the landing ground of a story planet (info.planet.site = pad radius, m). It lies on the side the ship
+     arrives from, under a column of light. Flying down the column the ship brakes by itself, so any device can land:
+     no key, no exact speed. It stands level on the pad, and thrust lifts it off. Elsewhere the planet is hard rock. */
+  var SITE = { reach: 90, touch: 3, slope: 0.5, soft: 9, leave: 7, level: 1.4 };
+  function siteFor(planet) {
+    if (!planet || !(planet.site > 0)) return null;
+    var x = ARRIVAL.x - planet.x, y = ARRIVAL.y - planet.y, z = ARRIVAL.z - planet.z, n = Math.hypot(x, y, z);
+    x /= n; y /= n; z /= n;
+    return { nx: x, ny: y, nz: z, r: planet.site, x: planet.x + x * planet.r, y: planet.y + y * planet.r, z: planet.z + z * planet.r };
+  }
+  // Where a point is over the pad: up from the ground, and out from the middle of the column.
+  function siteOffset(site, p) {
+    var x = p.x - site.x, y = p.y - site.y, z = p.z - site.z;
+    var up = x * site.nx + y * site.ny + z * site.nz;
+    return { up: up, out: Math.hypot(x - site.nx * up, y - site.ny * up, z - site.nz * up) };
+  }
+  // The fastest descent allowed at this height over the pad, or Infinity outside the column.
+  function siteDescent(site, p) {
+    var o = siteOffset(site, p);
+    if (o.out > site.r * 1.5 || o.up > SITE.reach || o.up < -site.r) return Infinity;
+    return SITE.touch + Math.max(0, o.up - 3) * SITE.slope;
+  }
+  function brakeOverSite(site, ship) {
+    var v = ship.velocity, limit = siteDescent(site, ship.position);
+    if (!v || limit === Infinity) return;
+    var over = -(v.x * site.nx + v.y * site.ny + v.z * site.nz) - limit;
+    if (over > 0) { v.x += site.nx * over; v.y += site.ny * over; v.z += site.nz * over; }
+  }
+  function buildSite(THREE, site, group) {
+    var pad = new THREE.Group();
+    pad.name = "sector-landing-site";
+    pad.position.set(site.x, site.y, site.z);
+    pad.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(site.nx, site.ny, site.nz));
+    function part(geometry, material, x, y, z) {
+      var m = new THREE.Mesh(geometry, material);
+      m.position.set(x, y, z);
+      pad.add(m);
+      return m;
+    }
+    var stone = new THREE.MeshStandardMaterial({ color: "#cfc4e6", roughness: 0.9, fog: false });
+    var lamp = new THREE.MeshBasicMaterial({ color: "#ffe08a", fog: false });
+    // Sunk into the round ground, so its rim does not hang in the air.
+    part(new THREE.CylinderGeometry(site.r, site.r * 1.06, 2.4, 36), stone, 0, -0.95, 0);
+    part(new THREE.TorusGeometry(site.r * 0.62, 0.22, 6, 48), lamp, 0, 0.3, 0).rotation.x = Math.PI / 2;
+    var post = new THREE.CylinderGeometry(0.12, 0.2, 1.6, 6), ball = new THREE.SphereGeometry(0.4, 10, 8);
+    for (var i = 0; i < 8; i += 1) {
+      var a = i / 8 * Math.PI * 2, x = Math.cos(a) * site.r * 0.93, z = Math.sin(a) * site.r * 0.93;
+      part(post, stone, x, 0.9, z);
+      part(ball, lamp, x, 1.9, z);
+    }
+    site.beam = part(new THREE.CylinderGeometry(site.r * 0.5, site.r * 0.35, SITE.reach, 24, 1, true),
+      new THREE.MeshBasicMaterial({ color: "#ffe08a", transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, fog: false }), 0, SITE.reach / 2, 0);
+    site.beam.name = "sector-landing-beam";
+    group.add(pad);
+  }
+  // Level on the pad: the nose, which came in pointing at the ground, rises to the horizon.
+  function levelPose(THREE, site, q) {
+    var up = new THREE.Vector3(site.nx, site.ny, site.nz);
+    var ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+    // Straight down the nose has no heading left, so the ship's own up gives it.
+    var climb = ahead.dot(up);
+    if (Math.abs(climb) > 0.7) ahead.set(0, 1, 0).applyQuaternion(q).multiplyScalar(climb > 0 ? -1 : 1);
+    ahead.addScaledVector(up, -ahead.dot(up));
+    if (ahead.lengthSq() < 1e-6) ahead.set(1, 0, 0).addScaledVector(up, -site.nx);
+    ahead.normalize();
+    var back = ahead.clone().negate(), right = new THREE.Vector3().crossVectors(up, back);
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, back));
+  }
+  function touchSite(THREE, site, ship) {
+    if (ship.velocity) ship.velocity.set(0, 0, 0);
+    if (site.landed) return;
+    site.landed = true;
+    site.beam.visible = false;
+    if (ship.quaternion) { site.pose = levelPose(THREE, site, ship.quaternion); site.turn = SITE.level; }
+    var en = root.BCMDialogue && root.BCMDialogue.language === "en", name = live.info.planet.name;
+    say(en ? "LANDED · " + name.toUpperCase() + " · THRUST TO LIFT OFF" : "ПОСАДКА · " + name.toUpperCase() + " · ТЯГА — ВЗЛЁТ");
+    if (root.BCMDialogue && root.BCMDialogue.transit) {
+      root.BCMDialogue.transit(en ? "RADIO" : "РАДИО", name + " · " + (en ? "The ship is down. The school is still being built."
+        : "Корабль стоит на площадке. Школа магов ещё строится."));
+    }
+  }
+  function updateSite(site, ship, dt) {
+    if (!site.landed) return;
+    if (siteOffset(site, ship.position).up > SITE.leave) {
+      site.landed = false;
+      site.turn = 0;
+      site.beam.visible = true;
+      say(root.BCMDialogue && root.BCMDialogue.language === "en" ? "LIFT-OFF" : "ВЗЛЁТ");
+      return;
+    }
+    if (!(site.turn > 0) || !ship.quaternion) return;
+    ship.quaternion.slerp(site.pose, Math.min(1, dt / site.turn));
+    site.turn -= dt;
+    if (ship.angularVelocity) ship.angularVelocity.set(0, 0, 0);
+  }
+
   // Fixed-direction bolts, swept against both moving ship and solid cover.
   function createPirateShot(from,target){
     var dx=target.x-from.x,dy=target.y-from.y,dz=target.z-from.z,n=Math.hypot(dx,dy,dz);
@@ -1395,7 +1499,11 @@
       if (rock.obj && rock.spin) rock.obj.rotation.y += rock.spin * dt;
     }
     var contact = firstRockContact(previousPosition || ship.position, ship.position, live.rocks, 3, ship.velocity);
-    if (contact) {
+    var over = contact && live.site && contact.rock.kind === "planet" ? siteOffset(live.site, contact) : null;
+    if (over && over.out <= live.site.r && (!ship.velocity || rockResponse(ship.velocity, contact).speed <= SITE.soft)) {
+      ship.position.set(contact.x, contact.y, contact.z);
+      touchSite(THREE, live.site, ship);
+    } else if (contact) {
       ship.position.set(contact.x, contact.y, contact.z);
       var response = ship.velocity ? rockResponse(ship.velocity, contact) : {speed:0};
       if (ship.velocity) ship.velocity.set(response.x, response.y, response.z);
@@ -1407,10 +1515,11 @@
           if (ship.quaternion) local.applyQuaternion(ship.quaternion.clone().invert());
           D.hit({ z:local.z, x:local.x, side:local.y>0?"high":"low", power:Math.min(40,response.speed*1.6) });
           root.BCMHullRepairState?.sync?.();
-          say((contact.rock.kind === "planet" ? "УДАР О ПЛАНЕТУ · посадки пока нет · корпус " : "УДАР О КАМЕНЬ · корпус ") + Math.round(D.effects().hull) + "%");
+          say((contact.rock.kind === "planet" ? (live.site ? "УДАР О ПЛАНЕТУ · садитесь на свет · корпус " : "УДАР О ПЛАНЕТУ · корпус ") : "УДАР О КАМЕНЬ · корпус ") + Math.round(D.effects().hull) + "%");
         }
       }
     }
+    if (live.site) { updateSite(live.site, ship, dt); brakeOverSite(live.site, ship); }
     updatePirateShots(dt,THREE,ship,previousPosition,D);
     // Pirates: they circle; an armed ship weaker than them they close on and shoot.
     var alive = live.pirates.filter(function (p) { return p.hp > 0; });
@@ -1682,6 +1791,7 @@
       var near = ship && ship.position ? alive.reduce(function (m, p) { return Math.min(m, Math.hypot(ship.position.x - p.x, ship.position.y - p.y, ship.position.z - p.z)); }, Infinity) : null;
       return { kind: live.info.kind, rocks: live.rocks.length, placed: live.rocks.filter(function (r) { return r.obj; }).length, pirates: alive.length,
         frames: live.frames || 0, attack: piratesAttack(shipInfo(), alive.length), nearest: near === Infinity ? null : Math.round(near),
+        landed: !!(live.site && live.site.landed),
         near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,
         pirateProjectiles:(live.pirateShots||[]).length,
         salvage:(live.salvage||[]).map(function(c){return {id:c.id,x:c.x,y:c.y,z:c.z,progress:c.progress,quantity:c.quantity};}),

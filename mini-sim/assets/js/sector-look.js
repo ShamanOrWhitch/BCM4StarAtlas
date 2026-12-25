@@ -154,14 +154,14 @@
   };
 
   /*
-   * Story places (sage-map-core.js, mark.look): a planet of its own to see and fly round, no landing yet, so never
-   * landing:true here. BUG-085, owner 24.12.2026: "ни хрена не увидел никакой планеты". Sirius (TALE-008): a world
+   * Story places (sage-map-core.js, mark.look): a planet of its own to see and fly round, never landing:true here
+   * (that gate leads to Tower). planet.site: a pad the ship itself lands on (sector-space.js); such a planet does not turn. BUG-085, owner 24.12.2026: "ни хрена не увидел никакой планеты". Sirius (TALE-008): a world
    * of children and games, in places like Twinsun, with sky islands going round it.
    */
   var STORY_LOOKS = {
     sirius: {
       id: "sirius", title: "Сириус",
-      planet: { radius: 74, at: [70, -10, -430], tilt: 0.22, spin: 0.008 },
+      planet: { radius: 74, at: [70, -10, -430], tilt: 0.22, spin: 0, site: 13 },
       surface: { kind: "continents", base: "#2a2f7e", band: "#6fd0c8", accent: "#f6f0ff", bands: 0, sea: -0.04, cityLights: true, size: [640, 320] },
       ring: null, atmosphere: "#be9cff",
       moons: [

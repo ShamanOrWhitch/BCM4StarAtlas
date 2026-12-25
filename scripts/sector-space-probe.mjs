@@ -318,7 +318,24 @@ try {
     return { hits, left: window.BCMSectorSpace.current().pirates };
   });
   await page.screenshot({ path: resolve(out, "02-pirates-" + picks.pirates.kind + ".png") });
+  // BUG-085: Sirius from the arrival point, then the real flight loop brings the ship down the column of light.
+  await arrive(-39, 34);
+  await page.screenshot({ path: resolve(out, "03-sirius-arrival.png") });
+  report.siriusPad = await page.evaluate(() => {
+    const rt = window.BCMiniSimAPI.getRuntime(), pad = rt.scene.getObjectByName("sector-landing-site");
+    if (!pad) return false;
+    const up = new window.THREE.Vector3(0, 1, 0).applyQuaternion(pad.quaternion);
+    rt.ship.position.copy(pad.position).addScaledVector(up, 70);
+    rt.ship.quaternion.setFromUnitVectors(new window.THREE.Vector3(0, 0, -1), up.clone().negate());
+    rt.ship.velocity.copy(up).multiplyScalar(-18);
+    return true;
+  });
+  report.siriusLanded = await page.waitForFunction(() => window.BCMSectorSpace.current()?.landed === true, null, { timeout: 90000 }).then(() => true, () => false);
+  await page.waitForTimeout(6000);
+  report.sirius = await state();
+  await page.screenshot({ path: resolve(out, "04-sirius-landed.png") });
   report.checks = {
+    siriusLanding: report.siriusPad && report.siriusLanded && report.sirius.space?.landed === true,
     farIsOpenSpace: !!report.far.space && !report.far.maze && report.far.space.placed > 0,
     noOniStationFarAway: !report.far.station,
     // Since 0.16.86 the test asteroid has its near zone (graffiti boulders, owner 02.12.2026), not an open sector.
