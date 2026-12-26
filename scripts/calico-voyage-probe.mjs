@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { qaBrowser } from "../tools/qa-browser.mjs";
+import { qaBrowser, openWarpNeighbours } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
@@ -103,6 +103,7 @@ try {
   await action("warp").click();
   const warp = page.locator(".bcm-warp-overlay:not([hidden])");
   await warp.waitFor();
+  await openWarpNeighbours(page);
   await warp.locator('[data-warp-grid] [data-sector-id="coord--41-30"].is-connected').click();
   await warp.locator("[data-warp-start]").click();
   await warp.locator('[data-warp-view="tube"]:not([hidden])').waitFor();

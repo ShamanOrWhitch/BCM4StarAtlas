@@ -3,7 +3,7 @@
 // the abyss, the jet and the hostile balloon of a flight room, then the pendulum and the gate with its plates.
 // Every step waits for the state it needs, not for a fixed time: CI draws the scene in software, a few frames a second.
 //   MINISIM_QA_CHILD=scripts/ring-flight-panel-probe.mjs node scripts/minisim-standalone-qa.mjs --transitions-only
-import { qaBrowser } from "../tools/qa-browser.mjs";
+import { qaBrowser, openWarpNeighbours } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -33,6 +33,7 @@ try {
   await page.waitForTimeout(1000);
   await page.keyboard.press("V");
   await page.locator(".bcm-warp-overlay:not([hidden])").first().waitFor({ state: "visible", timeout: 15000 });
+  await openWarpNeighbours(page);
   const cells = page.locator("[data-warp-grid] .bcm-warp-grid-cell.is-connected");
   await cells.first().waitFor({ state: "visible", timeout: 15000 });
   const labels = await cells.evaluateAll((list) => list.map((el) => el.textContent.replace(/\s+/g, " ")));

@@ -21,3 +21,12 @@ export function qaBrowser(env = process.env, exists = existsSync) {
   if (channel === "brave") return { executablePath: bravePath(env, exists) };
   return channel ? { channel } : {};
 }
+
+// BUG-111: neighbouring sectors are in the map's disclosure. A second jump
+// can reuse an already expanded map. Use the same summary as the player.
+export async function openWarpNeighbours(page) {
+  const more = page.locator('.bcm-warp-overlay:not([hidden]) details.bcm-warp-more');
+  await more.waitFor({ state: "visible" });
+  if (!await more.evaluate(node => node.open)) await more.locator("[data-warp-more]").click();
+  await more.locator("[data-warp-grid]").waitFor({ state: "visible" });
+}

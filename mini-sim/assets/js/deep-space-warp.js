@@ -2205,6 +2205,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       }
       if (!best) return null;
       selectTarget(best);
+      // BUG-111 folded the grid. Directional navigation must reveal its selection.
+      const details = listElement.closest?.("details.bcm-warp-more");
+      if (details) details.open = true;
       const button = listElement.querySelector('.bcm-warp-sector[data-sector-id="' + CSS.escape(best.id) + '"]');
       mapView.querySelectorAll(".bcm-gamepad-focused").forEach((node) => node.classList.remove("bcm-gamepad-focused"));
       if (button) {
