@@ -69,8 +69,17 @@ test("a pack and a hood stand out of the back, and only of the back", () => {
 test("a head is deeper than it is wide, a chest is not a board (owner 26.12.2026: 'you flatten it')", () => {
   const span = (p, axis) => { const v = p.position.filter((_, i) => i % 3 === axis); return Math.max(...v) - Math.min(...v); };
   for (const [kind, species, sex, skull, chest] of [["human male", "Human", "Male", 1.05, .13], ["sogmian female", "Sogmian", "Female", 1.05, .13], ["mierese male", "Mierese", "Male", 1.05, .11], ["profound male", "Profound Punaab", "Male", .75, .2]]) {
-    const parts = build(...card(kind), species, sex).parts, of = (n) => parts.find((p) => p.name === n);
-    const head = span(of("head"), 2) / span(of("head"), 0), body = span(of("torso"), 2) / 1.8;
+    const made = build(...card(kind), species, sex), parts = made.parts, of = (n) => parts.find((p) => p.name === n);
+    // Along the face, not along the card: the head is turned on it.
+    const h = of("head"), along = h.position.map((_, i, p) => i % 3 === 0 ? p[i] * Math.cos(made.turn) - p[i + 2] * Math.sin(made.turn) : i % 3 === 1 ? p[i] : p[i - 2] * Math.sin(made.turn) + p[i] * Math.cos(made.turn)).filter((_, i, p) => p[i - i % 3 + 1] > .06);
+    const head = span({ position: along }, 2) / span({ position: along }, 0), body = span(of("torso"), 2) / 1.8;
     assert.ok(head > skull && head < 1.9, `${kind}: the head, depth to width ${head.toFixed(2)}`); assert.ok(body > chest && body < .36, `${kind}: the trunk, depth to height ${body.toFixed(2)}`);
   }
+});
+
+test("a face is the same on both sides, and nothing hangs between the legs of a body without a cloth", () => {
+  for (const [kind, species, sex] of [["ustur 1", "Ustur", "Body 1"], ["human male", "Human", "Male"]]) {
+    const made = build(...card(kind), species, sex); assert.ok(Math.sign(made.turn) === (kind === "ustur 1" ? -1 : 1), kind + " looks the way it does on the card");
+  }
+  assert.ok(!build(...card("ustur 2"), "Ustur", "Body 2").parts.some((p) => p.name === "skirt"), "no cloth on the card, no cloth on the figure");
 });
