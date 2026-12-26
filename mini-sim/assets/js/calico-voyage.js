@@ -1450,7 +1450,11 @@
       if(!construction)construction=live.createConstruction(grid,items,transport,saveItems,{damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),
         meals:{wanted:()=>session.larderShort?.()===true,add:a=>{if(session.addMeal())status.textContent=crewTitle(a.id)+" · порция готова · еда в кладовой: "+session.supplies().food;showStock();}}});
       function showStock(){
-        const text=Object.entries(transport.stock()).filter(([k])=>k!=="airpump").map(([k,n])=>names[k]+": "+(k==="tools"?window.BCMCalicoVoyageHost?.damage(session.shipId)?.cargo?.().toolkits??0:n)).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
+        const earned = session.ringEarnings();
+        const bonus = earned ? (window.BCMDialogue?.language === "en"
+          ? "Ring · +" + earned + " cr total   |   "
+          : "Кольцо · +" + earned + " кр. всего   |   ") : "";
+        const text=bonus+Object.entries(transport.stock()).filter(([k])=>k!=="airpump").map(([k,n])=>names[k]+": "+(k==="tools"?window.BCMCalicoVoyageHost?.damage(session.shipId)?.cargo?.().toolkits??0:n)).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
       }
       showStock();
       const props=[],propAssets=new Map(),systemWearTint=new T.Color(0xff4935);

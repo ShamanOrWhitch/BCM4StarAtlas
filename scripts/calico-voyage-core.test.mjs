@@ -634,3 +634,34 @@ test("ONI unloading leaves excess scrap at the station, even on reload",()=>{
   assert.equal(open().stationShift().bin,2);
   assert.equal(open().stationShift().jobs,3);
 });
+
+test("only completed Ring exits pay one ship, once, and the balance survives reload", () => {
+  const source = readFileSync(new URL("../mini-sim/assets/js/ring-platformer.js", import.meta.url), "utf8");
+  const finish = source.slice(source.indexOf("    function finishRingPlatformer("),source.indexOf("    function setMuted(",source.indexOf("    function finishRingPlatformer(")));
+  const world = {};
+  const exit = Function("window", `
+    const state={}, api=()=>null, stopRingAudio=()=>{}, syncHullButtonVisibility=()=>{}, setMazeStatus=()=>{};
+    ${finish}
+    return completed=>{state.ringPlatformer=true;return finishRingPlatformer({},completed);};
+  `)(world);
+  const storage = new Map();
+  const ship = id=>voyage.createSession({getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},id,{normalizeState:s=>s});
+  const first=ship("calico-evac"), other=ship("opal-jetjet");
+  const credits=first.voyage().credits;
+  exit(false);
+  assert.equal(first.claimRingReward(world.BCMRingWeaponProgress),0);
+  exit(true);
+  exit(true);
+  const progress=world.BCMRingWeaponProgress;
+  assert.equal(first.claimRingReward(progress),4);
+  assert.equal(progress.pendingUpgrade,true);
+  assert.equal(other.claimRingReward(progress),0);
+  const restored=ship("calico-evac");
+  assert.equal(restored.voyage().credits,credits+4);
+  assert.equal(restored.ringEarnings(),4);
+  assert.equal(restored.claimRingReward(progress),0);
+  exit(true);
+  assert.equal(other.claimRingReward(progress),2);
+  assert.equal(first.claimRingReward({completedRuns:NaN}),0);
+  assert.equal(first.claimRingReward({completedRuns:1,paidRuns:-1}),0);
+});

@@ -946,13 +946,31 @@
       if(options?.crewActive===true){workMaintenance(options,wasAtWork);workProduction(options,wasAtProduction);}
       if(helmCrew&&!atBridge(helmCrew))helmCrew=null;
     }
+    // The Ring counts successful exits for the current page. Claim on the
+    // shared progress object so switching hulls cannot pay the same run twice.
+    let ringEarnings = bounded(saved?.ringEarnings, 1_000_000, 0);
+    function claimRingReward(progress) {
+      const completed = progress?.completedRuns;
+      const paid = progress?.paidRuns ?? 0;
+      if (!Number.isSafeInteger(completed) || !Number.isSafeInteger(paid) ||
+          paid < 0 || completed <= paid) return 0;
+      const runs = Math.min(completed - paid, Math.floor((1_000_000 - voyage.credits) / 2));
+      if (runs <= 0) return 0;
+      const amount = 2 * runs;
+      progress.paidRuns = paid + runs;
+      voyage = { ...voyage, credits: voyage.credits + amount };
+      ringEarnings = Math.min(1_000_000, ringEarnings + amount);
+      save();
+      return amount;
+    }
     function save() {
       const { hull, ...trip } = voyage;
       for(const control of controls)if(control&&trip.crew[control.id])trip.crew={...trip.crew,[control.id]:{...trip.crew[control.id],target:control.target}};
-      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, helmCrew, voyage:trip, lastKnownHull:hull, traffic, shift, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs, maintenance, emergencies, rescue, production })); } catch {}
+      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, helmCrew, ringEarnings, voyage:trip, lastKnownHull:hull, traffic, shift, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs, maintenance, emergencies, rescue, production })); } catch {}
     }
     if (saved?.version !== 2 && (saved || trip)) save();
     return {
+      claimRingReward, ringEarnings: () => ringEarnings,
       key, shipId, roster: () => roster, fit: () => fit, voyage: () => voyage, started: () => started, ticks: () => ticks,
       start(options) { if (!started) { started=true;if(options?.auto===true)for(const job of Object.values(jobs))job.auto=true;save(); } },
       helmCrewId,helmReady,
