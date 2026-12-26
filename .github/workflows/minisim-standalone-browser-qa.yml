@@ -433,6 +433,11 @@ jobs:
         env:
           MINISIM_QA_CHILD: scripts/hold-party-probe.mjs
           BCM_PARTY_PHONE: "1"
+      - name: The Crew of a ship without the open deck answers the alarm, in flight and in the hold (IDEA-157 step 5)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/hold-party-probe.mjs
+          BCM_PARTY_SHIP: plain
       - name: A finished Ring route pays the Calico once (IDEA-153 B2)
         run: node scripts/minisim-standalone-qa.mjs
         env:

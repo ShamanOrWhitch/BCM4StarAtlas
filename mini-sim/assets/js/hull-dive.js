@@ -456,6 +456,7 @@
       }
       stopExitHint?.();
       players.forEach(player=>player.survival?.release());
+      window.BCMCalicoVoyageHost?.setHoldPlayers?.([]);
       core()?.save?.();
       // The caller decides whether the ship resumes mouse lock when the hold closes.
       cancelAnimationFrame(frame);
@@ -1650,9 +1651,9 @@
         // Owner 26.12.2026: the people here are the chosen Crew NFTs, cut out; a GLB is another thing and stands in only without a picture.
         // A seat left empty before the flight stays empty; with no choice at all the default Crew takes the seats (see crewReady).
         const chosen=window.BCMMiniCrewSelection?.shipId===ship&&Array.isArray(window.BCMMiniCrewSelection.players)?window.BCMMiniCrewSelection.players:null;
-        return list.map((m,seat)=>({...m,seat,person:chosen?.find(p=>p?.shipSeat===seat)||null}))
-          .filter(m=>m.post!=="pilot"&&!played.includes(m.id)&&(!chosen||m.person)).slice(0,4).map((m,i)=>({id:m.id,seat:m.seat,profile:m.person?.image?m.person:null,
-            name:m.person?.name||"",side:null,x:[-2.6,1.6,3.6,-.4][i],height:1.78,url:meshBase+"assets/mesh/characters 3d/human/hahnemann_prototype_jointed.glb"}));
+        const host=window.BCMCalicoVoyageHost;host?.setHoldPlayers?.(played);
+        return (host?.holdCrew?.(ship,chosen,played)||[]).map(m=>({id:m.id,seat:m.seat,profile:m.person?.image?m.person:null,
+            name:m.person?.name||"",side:null,x:m.x,height:1.78,url:meshBase+"assets/mesh/characters 3d/human/hahnemann_prototype_jointed.glb"}));
       };
       const crewReady=()=>{
         const nobody=fromCalico?[]:(world.crew||[]).filter(c=>!c.profile&&!c.name);

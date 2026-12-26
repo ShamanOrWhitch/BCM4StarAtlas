@@ -298,6 +298,7 @@
   const PARTY=Object.freeze({wait:2.5,walk:2.2,skill:.6,systemTo:75,wearBelow:50,wear:.2});
   let partySource=null;
   const party=new Map();
+  // The source gives null when this ship carries nobody but the pilot: then there is no party, and the old rules stay.
   function setPartySource(fn){partySource=typeof fn==="function"?fn:null;party.clear();}
   const badAir=r=>r.air<.3||r.smoke>.65||gasAt(state.rooms.indexOf(r),.5).unsafe;
   function partyTasks(){
@@ -313,8 +314,9 @@
   }
   party.job=key=>[...party.values()].some(w=>w.job===key);
   function runParty(dt){
-    if(!partySource)return false;
-    const crew=(partySource()||[]).filter(c=>validCrewId(c.id)&&!survivalClaims.has(c.id)&&!crewSurvival(c.id).incapacitated);
+    const called=partySource?.();party.aboard=!!called;
+    if(!called){if(party.size)party.clear();return false;}
+    const crew=called.filter(c=>validCrewId(c.id)&&!survivalClaims.has(c.id)&&!crewSurvival(c.id).incapacitated);
     for(const id of party.keys())if(!crew.some(c=>c.id===id))party.delete(id);
     const tasks=partyTasks();
     if(!tasks.length){for(const w of party.values()){w.job=null;w.doing="idle";}party.alarm=0;return false;}
@@ -809,7 +811,7 @@
     state.parts.forEach(p=>{if(p.kind==="plate")leaks[p.room]+=p.breach;});
     const n=Math.ceil(dt/.1),elapsed=dt/n;
     let changed=false;
-    if(partySource){if(runParty(dt))changed=true;if(wearSystems(dt))changed=true;}
+    if(partySource){if(runParty(dt))changed=true;if(party.aboard&&wearSystems(dt))changed=true;}
     for(let i=0;i<n;i++){
       rooms.forEach((r,j)=>{
         if(leaks[j]>0){
@@ -1069,7 +1071,7 @@
       const cargo = state.cargo;
       state = load(damageKey(id));
       state.cargo = cargo;
-      setPosts({}); shieldFocus = 1; gunAim = { yaw: 0, pitch: 0 };
+      party.clear(); setPosts({}); shieldFocus = 1; gunAim = { yaw: 0, pitch: 0 };
     }
     const changed = id && state.shipId !== id;
     if (id) state.shipId = id;

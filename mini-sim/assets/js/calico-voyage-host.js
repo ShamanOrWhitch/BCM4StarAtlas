@@ -60,18 +60,32 @@
   // Crew a player leads on the open deck answer to the player, not to the alarm.
   let led=[];
   function setLedCrew(ids){led=Array.isArray(ids)?ids.filter(Boolean):[];}
+  // The seats the players themselves walk with in the open hold.
+  let played=[];
+  function setHoldPlayers(ids){played=Array.isArray(ids)?ids.filter(Boolean):[];}
   const POST_X={pilot:-5.1,navigator:-4.4,weapons:-2.7,medical:-1,rig:2.6};
+  // IDEA-157, step 5: who lives in the hold of a ship without the open deck. The same people answer the alarm there,
+  // so the hold (hull-dive.js) draws exactly this list. A seat left empty before the flight stays empty.
+  const HOLD_X=[-2.6,1.6,3.6,-.4];
+  function holdCrew(shipId,chosen=null,busy=[]){
+    return (root.BCMCalicoVoyageCore?.rosterFor?.(shipId)||[]).map((m,seat)=>({...m,seat,person:chosen?.find(p=>p?.shipSeat===seat)||null}))
+      .filter(m=>m.post!=="pilot"&&!busy.includes(m.id)&&(!chosen||m.person)).slice(0,4).map((m,i)=>({...m,x:HOLD_X[i]}));
+  }
   function callParty(){
     const D=root.BCMShipDamage;if(!D?.setPartySource||callParty.done===D)return;
     callParty.done=D;
     D.setPartySource(()=>{
       const id=D.shipInfo?.()?.id,session=sessions.get(id);
-      if(!session?.roster)return [];
-      const helm=session.helmCrewId?.(),chosen=root.BCMMiniCrewSelection?.shipId===id?root.BCMMiniCrewSelection.players:null;
+      const selection=root.BCMMiniCrewSelection,chosen=selection?.shipId===id&&Array.isArray(selection.players)?selection.players:null;
       // IDEA-160, D4: an engineer mends and pumps faster, a fit one puts the fire out faster.
-      const work=seat=>{const L=root.BCMHoldLife,p=Array.isArray(chosen)&&chosen.find(q=>q?.shipSeat===seat);if(!L?.readCrew||!p)return null;
+      const work=seat=>{const L=root.BCMHoldLife,p=chosen?.find(q=>q?.shipSeat===seat);if(!L?.readCrew||!p)return null;
         const s=L.readCrew(p).skills,f=n=>L.FASTER[n||0];return {repair:f(s.Engineering),pump:f(s.Engineering),fire:f(s.Fitness)};};
-      return session.roster().map((m,seat)=>({...m,seat})).filter(m=>m.id!==helm&&!led.includes(m.id)&&m.id!==session.controlled?.(0)&&m.id!==session.controlled?.(1))
+      if(id!=="calico-evac"||!session?.roster){
+        const crew=id&&id!=="calico-evac"?holdCrew(id,chosen,played):[],away=[...led,session?.controlled?.(0),session?.controlled?.(1)];
+        return crew.length?crew.filter(m=>!away.includes(m.id)).map(m=>({id:m.id,x:m.x,work:work(m.seat)})):null;
+      }
+      const helm=session.helmCrewId?.();
+      return session.roster().map((m,seat)=>({...m,seat})).filter(m=>m.id!==helm&&!led.includes(m.id)&&!played.includes(m.id)&&m.id!==session.controlled?.(0)&&m.id!==session.controlled?.(1))
         .map((m,i)=>({id:m.id,x:(POST_X[m.post]??0)+(i%3-1)*.3,work:work(m.seat)}));
     });
   }
@@ -133,5 +147,6 @@
     const rt = runtime();
     return rt?.damageClockActive === false && (rt.running || preflightActive === true);
   }
-  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, bindDamage, damageIdle, selectedShip, postLabel, bindSession, helmThrustAllowed, helmStatus, refit, aidPilot, setLedCrew, running:()=>!!runtime()?.running });
+  callParty();
+  root.BCMCalicoVoyageHost = Object.freeze({ holdCrew, setHoldPlayers, sector, openWarp, takeHelm, damage, bindDamage, damageIdle, selectedShip, postLabel, bindSession, helmThrustAllowed, helmStatus, refit, aidPilot, setLedCrew, running:()=>!!runtime()?.running });
 })(typeof window !== "undefined" ? window : globalThis);

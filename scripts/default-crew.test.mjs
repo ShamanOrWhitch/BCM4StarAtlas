@@ -55,5 +55,6 @@ test("the crew menu names professions, whatever shape the abilities come in", ()
 
 test("the hold shows the chosen people, never two nameless models by turns", () => {
   const hold = readFileSync(file("js/hull-dive.js"), "utf8");
-  assert.doesNotMatch(hold, /ja_victorn/); assert.match(hold, /chosen\?\.find\(p=>p\?\.shipSeat===seat\)/); assert.match(hold, /BCMCrewCore\.defaultCrew\(\)/);
+  assert.doesNotMatch(hold, /ja_victorn/); assert.match(hold, /holdCrew\?\.\(ship,chosen,played\)/);
+  assert.match(readFileSync(file("js/calico-voyage-host.js"), "utf8"), /chosen\?\.find\(p=>p\?\.shipSeat===seat\)/); assert.match(hold, /BCMCrewCore\.defaultCrew\(\)/);
 });

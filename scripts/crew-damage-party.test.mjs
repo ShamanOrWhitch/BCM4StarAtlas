@@ -57,6 +57,27 @@ test("the ship's session sends its Crew, but not the pilot at the helm nor the o
   box.BCMCalicoVoyageHost.setLedCrew([ids[0]]); run(D, 1); assert.ok(!D.partyState().some((w) => w.id === ids[0]));
 });
 
+// IDEA-157, step 5: the alarm is not for the Calico only.
+const other = (posts, id = "packlite") => { const { D, box } = ship({ crew: null }); box.BCMMiniSimConfig.shipCatalog.push({ id, crewPosts: posts });
+  vm.runInContext(read("calico-voyage-core.js"), box); vm.runInContext(read("calico-voyage-host.js"), box); D.setShip({ id, size: "small" }); D.cargo().toolkits = 80; return { D, box, host: box.BCMCalicoVoyageHost }; };
+
+test("on every other ship the Crew of its own seats answers the alarm too, without an open deck", () => {
+  const { D, box, host } = other(["pilot", "engineer", "medical"]); breach(D); D.ship().rooms[0].fire = .4; run(D, 40);
+  assert.deepEqual([...D.partyState().map((w) => w.id)].sort(), ["engineer", "medical"]);
+  assert.equal(D.part("stern-low").breach, 0); assert.ok(D.ship().rooms[0].fire < .02);
+  // The one a player walks with in the hold is his, and comes back to the party when the hold closes.
+  host.setHoldPlayers(["engineer"]); breach(D); run(D, 1); assert.deepEqual([...D.partyState().map((w) => w.id)], ["medical"]);
+  assert.deepEqual([...host.holdCrew("packlite", null, ["engineer"]).map((m) => m.id)], ["medical"], "the hold draws the same people");
+  host.setHoldPlayers([]); run(D, 5); assert.equal(D.partyState().length, 2);
+  // A seat left empty before the flight stays empty.
+  box.BCMMiniCrewSelection = { shipId: "packlite", players: [{ shipSeat: 0 }, { shipSeat: 2 }] }; run(D, 1); assert.deepEqual([...D.partyState().map((w) => w.id)], ["medical"]);
+});
+
+test("a ship with the pilot alone has no party, and nothing in it wears out faster than before", () => {
+  const { D } = other(["pilot"], "solo"); D.part("engine").condition = 40; breach(D); run(D, 60);
+  assert.equal(D.partyState().length, 0); assert.equal(D.part("engine").condition, 40); assert.ok(D.part("stern-low").breach > 0);
+});
+
 test("the deck and the hold show the party", () => {
   const deck = read("calico-voyage.js"), hold = read("hull-dive.js");
   assert.match(deck, /answerAlarm\(damage\);/); assert.match(deck, /setLedCrew\?\.\(\[\]\)/);
