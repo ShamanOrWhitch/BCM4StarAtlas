@@ -55,16 +55,20 @@ try {
   const state = () => page.evaluate(() => {
     const route = window.BCMDeepSpaceWarpGetRouteState?.();
     const d = route?.destination;
-    // The lit sector the player can see: the list row or the grid cell, whichever is shown.
-    const lit = [...document.querySelectorAll(".bcm-warp-overlay [data-warp-grid] .bcm-warp-grid-cell.is-selected, .bcm-warp-overlay .bcm-warp-sector.is-selected")]
-      .find((n) => n.getBoundingClientRect().width > 0) || null;
-    const r = lit?.getBoundingClientRect();
+    // What the player sees of the pick since BUG-111: its green dot on the big map and its name beside the start button.
+    const inView = (n) => { const r = n?.getBoundingClientRect(); return !!r && r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; };
+    const map = document.querySelector(".bcm-warp-overlay .bcm-warp-galaxy-panel canvas"), name = document.querySelector(".bcm-warp-overlay [data-warp-selected]");
+    let dot = 0;
+    if (map?.width) {
+      const px = map.getContext("2d").getImageData(0, 0, map.width, map.height).data;
+      for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i] - 0x56) < 6 && Math.abs(px[i + 1] - 0xf0) < 6 && Math.abs(px[i + 2] - 0xd0) < 6) dot += 1;
+    }
     return {
       open: !!document.querySelector(".bcm-warp-overlay:not([hidden]) .bcm-warp-map-view:not([hidden])"),
       tube: !!document.querySelector('.bcm-warp-overlay:not([hidden]) [data-warp-view="tube"]:not([hidden])'),
       dest: d ? { id: d.id, x: d.x, y: d.y } : null,
       current: window.BCMDeepSpaceWarpGetReturnSnapshot?.()?.current ?? null,
-      lit: lit ? { id: lit.getAttribute("data-sector-id"), inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && r.width > 0 } : null,
+      lit: { name: name?.textContent || "", nameInView: inView(name), mapInView: inView(map), dot, startInView: inView(document.querySelector(".bcm-warp-overlay [data-warp-start]")) },
       hint: document.querySelector(".bcm-warp-overlay [data-warp-pad-hint]")?.textContent || "",
     };
   });
@@ -77,11 +81,12 @@ try {
   check("Y opens the Warp map", s.open, s);
   check("the map tells the gamepad keys", /A/.test(s.hint) && /B/.test(s.hint), s.hint);
 
+  const seen = (s) => s.lit.nameInView && s.lit.mapInView && s.lit.startInView && s.lit.dot > 20 && s.lit.name.includes(s.dest.x + ", " + s.dest.y);
   await tap(14); // D-pad left: west
   s = await state();
   report.steps.push({ left: s });
   check("D-pad left picks the sector west of ONI CSS (Opus [-41, 30])", s.dest && s.dest.x === -41 && s.dest.y === 30, s.dest);
-  check("the picked sector is lit and on screen", s.lit && s.lit.id === s.dest.id && s.lit.inView, s.lit);
+  check("the picked sector is lit on the map and named, the start is on screen", seen(s), s.lit);
   await page.screenshot({ path: resolve(out, "1-left.png") });
 
   const before = s.dest;
@@ -89,7 +94,7 @@ try {
   s = await state();
   report.steps.push({ up: s });
   check("D-pad up picks a sector to the north", s.dest && s.dest.y > before.y, { before, after: s.dest });
-  check("the new pick is lit and on screen", s.lit && s.lit.id === s.dest.id && s.lit.inView, s.lit);
+  check("the new pick is lit on the map and named", seen(s), s.lit);
   await page.screenshot({ path: resolve(out, "2-up.png") });
 
   await tap(13); // back down to Opus
