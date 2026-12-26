@@ -1704,24 +1704,27 @@
                 rooms:ship.rooms.map((r,i)=>({x:VENT_X[i],y:-.55,open:r.ventOpen!==false,stale:r.co2>.001})),
                 leaks:ship.parts.filter(p=>p.kind==="plate"&&(D.breachFlow?.(p.id)||0)>.02).map(p=>({x:p.x,y:p.y,fromX:VENT_X[p.room],fromY:-.55}))};}});
           pipeLife=life;pipeView=lifeView;pipeButton.hidden=false;
-          window.BCMHullDive.life=()=>({people:life.people(),garden:life.garden(),water:life.water(),meals:life.meals(),raw:life.raw(),alerts:life.alerts(),alarms:alarmRows.map(r=>({...r})),toilet:life.toilet(),pipes:life.pipes(),layer:lifeView.layer(),portions:lifeView.portions(),figures:crewViews.size});
+          window.BCMHullDive.life=()=>({people:life.people(),works:life.people().map(p=>{const v=crewViews.get(p.id);return {id:p.id,doing:p.doing,x:v?.g.position.x,tall:v?.tall,sit:v?.work?.sit||0,tool:v?.work?.tool||null,hand:v?.hand||null};}),garden:life.garden(),water:life.water(),meals:life.meals(),raw:life.raw(),alerts:life.alerts(),alarms:alarmRows.map(r=>({...r})),toilet:life.toilet(),pipes:life.pipes(),layer:lifeView.layer(),portions:lifeView.portions(),figures:crewViews.size});
         }
         moveParty=(dt)=>{
           const D=core(),working=new Map((D?.partyState?.()||[]).map(w=>[w.id,w])),living=new Map();
           if(life){
             life.hull((D?.ship?.().parts||[]).filter(q=>q.kind==="plate"));life.step(dt*(window.BCM_LIFE_SPEED||1));for(const p of life.people())living.set(p.id,p);
-            lifeView.step(dt,id=>crewViews.get(id)?.tall);lifeSaved+=dt;
+            lifeView.step(dt,id=>{const v=crewViews.get(id);return v?{x:v.g.position.x,top:v.tall?v.tall*(1-.2*(v.work?.sit||0))+(v.work?.raise||0):0,facing:v.facing,hand:v.hand,work:v.work}:null;});lifeSaved+=dt;
             if(lifeSaved>5){lifeSaved=0;try{localStorage.setItem(lifeKey,JSON.stringify(life.snapshot()));}catch{}}
           }
           for(const [id,v] of crewViews){
             const p=living.get(id);
             if(p){
               // Shown a little behind the rules, never in a jump: the alarm may call from another place.
-              const dx=p.x-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),4*dt*(window.BCM_LIFE_SPEED||1)),moving=p.moving||Math.abs(dx)>.03;
+              // Step 5: at the work they stand beside it, sit, and hold the tool of it.
+              const want=v.tall?window.BCMHoldLife.pose(p,performance.now()/1000,v.tall):null,dx=p.x+(want?.dx||0)-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),4*dt*(window.BCM_LIFE_SPEED||1)),moving=p.moving||Math.abs(dx)>.03;
               v.g.position.x+=step;v.g.visible=!lifeView.hidden(p);
-              v.pose({facing:moving?Math.sign(dx)||p.facing:p.facing,moving,speed:moving?1.5:0,grounded:true,vy:0,action:!moving&&["plant","water","harvest","clean","mend","unclog","cook","heal","food","alarm"].includes(p.doing)?"repair":""},dt);
+              v.work=window.BCMHoldLife.ease(v.work,moving?null:want,dt);v.facing=moving?Math.sign(dx)||p.facing:want?.facing||p.facing;
+              v.hand=v.pose({facing:v.facing,moving,speed:moving?1.5:0,grounded:true,vy:0,work:v.work,action:!v.work&&!moving&&["plant","water","harvest","clean","mend","unclog","cook","heal","food","alarm"].includes(p.doing)?"repair":""},dt);
               continue;
             }
+            v.work=v.hand=null;
             const w=working.get(id),busy=!!w?.part,goal=busy?w.x:v.home,dx=goal-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),(busy?4:1.6)*dt);
             const moving=Math.abs(dx)>.03;
             if(!busy&&!moving&&!v.live)continue;
@@ -1793,7 +1796,7 @@
               for(const limb of legs||[])limb.material.depthTest=false;
               window.BCMCrewCore.applyCrewFigure(THREE,sprite,legs,{crew:c.profile,facing:1,moving:false,grounded:true,speed:0,vy:0},0,
                 {texture,height:1.42,feetY:floor+.08,place:(along,y)=>({x:along,y,z:0})});
-              holder.userData.cutout=true;crewViews.set(c.id,{g:holder,home:c.x,side:c.side||null,canvas:texture.image,tall:1.42*(window.BCMCrewCore.crewSize?.(c.profile.species)||1),pose:(state,dt)=>window.BCMCrewCore.applyCrewFigure(THREE,sprite,legs,{crew:c.profile,...state},dt,{texture,height:1.42,feetY:floor+.08,place:(along,y)=>({x:along,y,z:0})})});
+              holder.userData.cutout=true;crewViews.set(c.id,{g:holder,home:c.x,side:c.side||null,canvas:texture.image,tall:1.42*(window.BCMCrewCore.crewSize?.(c.profile.species)||1),pose:(state,dt)=>{window.BCMCrewCore.applyCrewFigure(THREE,sprite,legs,{crew:c.profile,...state},dt,{texture,height:1.42,feetY:floor+.08+(state.work?.raise||0),floorY:floor+.08,place:(along,y)=>({x:along,y,z:0})});return sprite.userData.bcmWorkHand;}});
             }).catch(()=>{if(!closed){holder.visible=false;holder.name="";const i=sideObjects.indexOf(holder);if(i>=0)sideObjects.splice(i,1);scene?.remove(holder);
               place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true,side:c.side||null}).then(g=>{if(g)crewViews.set(c.id,modelCrewView(g,c));});}});
             continue;

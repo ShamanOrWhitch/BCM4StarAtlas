@@ -643,8 +643,9 @@
 
   // Grey shapes tinted with the Crew's own sleeve: most art has no separate arm to move.
   const mantleArt = {};
-  function mantleTexture(THREE, kind) {
-    if (mantleArt[kind]) return mantleArt[kind];
+  function mantleTexture(THREE, kind, linear) {
+    const key = linear ? kind + ":linear" : kind;
+    if (mantleArt[key]) return mantleArt[key];
     const canvas = document.createElement("canvas"); canvas.width = 32; canvas.height = 96;
     const ctx = canvas.getContext("2d");
     const shade = ctx.createLinearGradient(0, 0, 32, 0);
@@ -658,7 +659,9 @@
       ctx.fillStyle = shade; shape(() => ctx.ellipse(16, 83, 12, 11, 0, 0, Math.PI * 2));
       ctx.beginPath(); [11, 16, 21].forEach((x) => { ctx.moveTo(x, 84); ctx.lineTo(x, 92); }); ctx.stroke();
     }
-    return (mantleArt[kind] = prepareCrewTexture(THREE, new THREE.CanvasTexture(canvas)));
+    const art = prepareCrewTexture(THREE, new THREE.CanvasTexture(canvas));
+    if (linear) art.encoding = 3000;   // THREE.LinearEncoding
+    return (mantleArt[key] = art);
   }
   // The mean colour of the outer edge between the shoulder and the hip: that is the sleeve.
   function mantleTint(parts, cut) {
@@ -682,11 +685,8 @@
     return (parts.mantleTint = "rgb(" + [r, g, b].map((v) => Math.min(255, Math.round(v / n * lift))).join(",") + ")");
   }
 
-  /* Draws the arms and knees of a pull-up over the assembled figure. at: the figure's frame
-     { width, height, feetY, rotation, place }. The extra limbs join `legs`, so a level that
-     hides or removes the legs takes them too. */
-  function applyCrewMantle(THREE, sprite, legs, parts, layout, pose, move, at, species, own) {
-    const m = pose.mantle, dir = m.dir, k = m.scale;
+  // Two drawn arms (upper, fore, upper, fore) in the limb list, made once.
+  function crewSleeves(THREE, sprite, legs) {
     const arms = legs.filter((limb) => limb.userData && limb.userData.bcmMantle);
     while (arms.length < 4) {
       const limb = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, alphaTest: .035 }));
@@ -697,6 +697,49 @@
       if (parent) parent.add(limb);
       legs.push(limb); arms.push(limb);
     }
+    return arms;
+  }
+
+  /* IDEA-157, step 5 — a work of the hold: the Crew sits, leans and reaches with a hand that bends at the elbow.
+     work: { sit 0…1 (the body sinks, the shins stay on the floor), lean (radians, to the facing side),
+     hand, hand2: { x (metres ahead of the figure), y (metres over feetY) } }. Returns where the first hand really is. */
+  const SIT_DROP = .2;
+  function applyCrewWork(THREE, sprite, legs, parts, layout, own, work, at, species) {
+    const arms = crewSleeves(THREE, sprite, legs), dir = at.dir, height = at.height;
+    const rig = window.BCMCrewRig, cut = rig ? rig.rigProfile(species).cut : { headBottom: .15, hip: .48 };
+    const tint = mantleTint(parts, cut), upper = height * .19, fore = height * .23;
+    let reached = null;
+    [work.hand, work.hand2].forEach((goal, i) => {
+      const pair = [arms[i * 2], arms[i * 2 + 1]];
+      if (!goal) { pair.forEach((limb) => { limb.visible = false; }); return; }
+      const shoulder = crewFigureJointPoint(dir * (i ? -.13 : .15) * at.width, height * (1 - cut.headBottom - .075), at.rotation);
+      shoulder.y += at.feetY - at.drop;
+      const bones = crewArmBones(shoulder, { x: dir * goal.x, y: at.floorY + goal.y }, upper, fore, -dir);
+      // The painted arm of that side is put away while the drawn one works.
+      const side = layout && layout.arms ? layout.arms.findIndex((arm) => arm && arm.x * dir * (i ? -1 : 1) > 0) : -1;
+      if (side >= 0 && own[2 + side]) own[2 + side].visible = false;
+      [[pair[0], shoulder, bones.upperAngle, "upper", height * .075, upper * 1.12], [pair[1], bones.elbow, bones.foreAngle, "fore", height * .07, fore]].forEach(([limb, from, angle, kind, w, h]) => {
+        const texture = mantleTexture(THREE, kind, at.linear);
+        if (limb.material.map !== texture) { limb.material.map = texture; limb.material.needsUpdate = true; }
+        limb.material.color.setStyle(tint);
+        // A level without an sRGB output (the hold) takes the colour as it is, like the figure itself.
+        if (!at.linear && limb.material.color.convertSRGBToLinear) limb.material.color.convertSRGBToLinear();
+        limb.material.color.multiplyScalar(i ? .62 : 1);
+        const p = at.place(from.x, from.y);
+        limb.center.set(.5, 1); limb.position.set(p.x, p.y, p.z); limb.scale.set(w, h, 1);
+        limb.material.rotation = angle; limb.visible = sprite.visible !== false;
+      });
+      if (!i) reached = bones.hand;
+    });
+    return reached;
+  }
+
+  /* Draws the arms and knees of a pull-up over the assembled figure. at: the figure's frame
+     { width, height, feetY, rotation, place }. The extra limbs join `legs`, so a level that
+     hides or removes the legs takes them too. */
+  function applyCrewMantle(THREE, sprite, legs, parts, layout, pose, move, at, species, own) {
+    const m = pose.mantle, dir = m.dir, k = m.scale;
+    const arms = crewSleeves(THREE, sprite, legs);
     if (layout && layout.shins) {
       const lead = (layout.shins[1].x - layout.shins[0].x) * dir > 0 ? 1 : 0;
       [0, 1].forEach((i) => {
@@ -768,11 +811,15 @@
     const feetY = (Number(o.feetY) || 0) - pad * height + (move ? -move.drop * pose.mantle.scale : pose.bob);
     const place = typeof o.place === "function" ? o.place : function (along, y) { return { x: along, y: y, z: 0 }; };
     sprite.center.set(0.5, 0);
-    const at = place(0, feetY);
+    // A work of the hold (applyCrewWork). Art whose legs are one piece cannot fold them: it only gets shorter.
+    const work = !move && actor.work && parts && legs && legs.length >= 2 ? actor.work : null;
+    const sit = work ? Math.max(0, Math.min(1, Number(work.sit) || 0)) : 0;
+    const drop = parts && parts.splittable ? SIT_DROP * sit * height : 0;
+    const at = place(0, feetY - drop);
     sprite.position.set(at.x, at.y, at.z);
-    sprite.scale.set(width * scaleX, height * scaleY, 1);
+    sprite.scale.set(width * scaleX, height * scaleY * (sit && !drop ? 1 - SIT_DROP * sit : 1), 1);
     // Side views roll with the pose; Tower passes a smaller roll that follows the mirror.
-    const bodyRotation=move?-pose.mantle.dir*move.lean:(Number(pose.rotation)||0)*(o.rotationScale===undefined?1:pose.face*o.rotationScale);
+    const bodyRotation=move?-pose.mantle.dir*move.lean:(Number(pose.rotation)||0)*(o.rotationScale===undefined?1:pose.face*o.rotationScale)-(work?pose.face*(Number(work.lean)||0):0);
     if (sprite.material) sprite.material.rotation=bodyRotation;
     const layout = crewFigureLayout(parts, pose);
     // Forearms join the figure's limb list as [2] and [3], so a level that hides or
@@ -813,19 +860,22 @@
       }
       mirrorMap(limb.material.map, layout.mirror);
       const along = part.x * width * scaleX;
-      const joint=crewFigureJointPoint(along,part.top*height*scaleY,bodyRotation);
-      const p = place(joint.x-(isArm ? aim*data.bcmHeldBack : 0),feetY+joint.y);
+      const roll=isArm?bodyRotation:bodyRotation*(1-sit);
+      const joint=crewFigureJointPoint(along,part.top*height*scaleY,roll);
+      const p = place(joint.x-(isArm ? aim*data.bcmHeldBack : 0),feetY+joint.y-(isArm?drop:0));
       limb.position.set(p.x, p.y, p.z);
       const limbHeight = part.height * height * scaleY;
       limb.scale.set(part.width * width * scaleX, limbHeight, 1);
       // At a wall the hand that does not hold the gun lets go of it.
       const balancing = isArm && k !== lead && pose.state === "wall-slide";
-      limb.material.rotation = balancing ? part.rotation+bodyRotation : isArm && aim ? aim * (k === lead ? 1.3 : 1.05 * held.support) : part.rotation+bodyRotation;
+      limb.material.rotation = balancing ? part.rotation+bodyRotation : isArm && aim ? aim * (k === lead ? 1.3 : 1.05 * held.support) : part.rotation+roll;
       if (isArm && limb.center) limb.center.set(part.pivotX, 1);
     });
     // A round wall (Tower) measures the edge along the wall and returns that coordinate as place().along.
     if (move) applyCrewMantle(THREE, sprite, legs, pieces, layout, pose, move, { width: width * scaleX, height: height * scaleY,
       feetY: feetY, slabY: Number(o.feetY) || 0, rotation: bodyRotation, place: place }, profile.species, own);
+    data.bcmWorkHand = work ? applyCrewWork(THREE, sprite, legs, parts, layout, own, work, { width: width, height: height, feetY: feetY, floorY: Number(o.floorY === undefined ? o.feetY : o.floorY) || 0,
+      drop: drop, rotation: bodyRotation, dir: pose.face, linear: texture.encoding === 3000, place: place }, profile.species) : null;
     return pose;
   }
 

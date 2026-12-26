@@ -188,9 +188,9 @@
     }
     return {
       step,
-      /** Everyone now: doing is walk, idle, alarm, wait, toilet, food, rest, plant, water, harvest, clean, mend, unclog, cook or heal; going is where a walk leads;
+      /** Everyone now: high is the pipe they mend, up at the ceiling (true) or down at the floor; doing is walk, idle, alarm, wait, toilet, food, rest, plant, water, harvest, clean, mend, unclog, cook or heal; going is where a walk leads;
        *  faster is how many times the trade speeds up what they do or go to do. */
-      people: () => people.map((p) => ({ id: p.id, x: p.x, facing: p.facing, moving: p.moving, doing: p.doing, going: p.job && p.job.kind !== "stroll" ? p.job.kind : null,
+      people: () => people.map((p) => ({ id: p.id, high: p.job?.pipe ? p.job.pipe.line === "clean" : undefined, x: p.x, facing: p.facing, moving: p.moving, doing: p.doing, going: p.job && p.job.kind !== "stroll" ? p.job.kind : null,
         progress: p.job && !p.moving ? clamp(1 - p.left / (p.job.time || 1), 0, 1) : 0, faster: FASTER[p.job ? skillOf(p, p.job.kind) : 0], skills: { ...p.skills }, ocean: { ...p.ocean }, needs: { ...p.needs } })),
       garden: () => ({ stage: garden.stage, grown: garden.stage === "ripe" ? 1 : garden.t / GROW }),
       meals: () => meals,
@@ -268,6 +268,41 @@
     });
   }
 
+  /**
+   * Step 5: how a Crew of this height looks at its work. All in metres over the floor and ahead of the figure; time in seconds.
+   * → null (nothing special) or { sit 0…1, lean, raise: they stand or sit this high, step: the height of the box under them, dx: beside the place,
+   *   facing (null: as they came), hand, hand2, tool, turn: how the tool is held }.
+   */
+  function pose(p, time, tall) {
+    if (!p || p.moving) return null;
+    const wave = (speed) => Math.sin(time * speed), smooth = (v) => { const k = clamp(v, 0, 1); return k * k * (3 - 2 * k); };
+    // Short people climb on a box until the shoulder is at the work.
+    const short = tall < 1, near = short ? 0.17 : 0, box = (shoulder, most = 0.9) => clamp(shoulder + (short ? 0.2 : 0) - 0.775 * tall, 0, most);   // a short arm: higher and closer
+    const at = (o) => ({ sit: 0, lean: 0, raise: 0, step: o.raise || 0, dx: 0, facing: 1, hand2: null, tool: null, turn: 0, ...o });
+    if (p.doing === "food") {
+      // Down to the bowl, up to the mouth, a moment to chew.
+      const c = (time * 0.42) % 1, up = smooth(c / 0.3) - smooth((c - 0.55) / 0.3), raise = Math.max(0, 0.5 - 0.3 * tall), mouth = raise + 0.7 * tall;
+      return at({ sit: 1, raise, step: raise + 0.26 * tall, lean: 0.1 * (1 - up), hand: { x: 0.24 - 0.14 * up, y: 0.66 + (mouth - 0.68) * up }, tool: "spoon", turn: 0.5 + 0.5 * up });
+    }
+    if (p.doing === "cook") { const raise = box(0.85); return at({ raise, lean: 0.06, hand: { x: 0.22 + 0.06 * wave(5), y: 0.84 + 0.025 * Math.cos(time * 5) }, hand2: { x: -0.05, y: 0.62 }, tool: "ladle" }); }
+    if (p.doing === "water") { const raise = box(1.1); return at({ raise, dx: -0.72 + near, lean: 0.05, hand: { x: 0.36 - near + 0.05 * wave(1.6), y: 1.46 + 0.02 * wave(3.2) }, tool: "can", turn: -0.45 - 0.08 * wave(1.6) }); }
+    if (p.doing === "plant") { const raise = box(1.1); return at({ raise, dx: -0.6 + near, lean: 0.12, hand: { x: 0.36 - near, y: 1.25 - 0.09 * Math.abs(wave(4)) }, tool: "trowel", turn: -0.3 }); }
+    if (p.doing === "harvest") { const c = (time * 0.7) % 1, back = smooth((c - 0.4) / 0.4), raise = box(1.1); return at({ raise, dx: -0.6 + near, lean: 0.12 * (1 - back), hand: { x: (0.42 - near) - (0.3 - near) * back, y: 1.28 - 0.42 * back }, tool: c > 0.25 ? "fruit" : null }); }
+    if (p.doing === "clean") { const raise = box(1.25); return at({ raise, dx: -0.42 + near, lean: 0.04, hand: { x: 0.36 - near + 0.07 * Math.cos(time * 7), y: 1.52 + 0.09 * wave(7) }, tool: "cloth" }); }
+    if (p.doing === "mend" && p.high) { const raise = clamp(2.08 - 1.16 * tall, 0, 0.6); return at({ raise, facing: null, hand: { x: 0.12 + 0.03 * wave(6), y: raise + 1.17 * tall }, hand2: { x: 0.02, y: raise + 1.1 * tall }, tool: "wrench", turn: 0.35 * wave(6) }); }
+    if (p.doing === "mend") return at({ sit: 1, lean: 0.3, facing: null, hand: { x: 0.34, y: 0.26 + 0.03 * wave(6) }, hand2: { x: 0.2, y: 0.24 }, tool: "wrench", turn: -1.2 + 0.4 * wave(6) });
+    if (p.doing === "unclog") return at({ lean: 0.16, dx: -0.5, hand: { x: 0.34, y: 0.62 + 0.12 * wave(7) }, hand2: { x: 0.3, y: 0.74 + 0.12 * wave(7) }, tool: "plunger" });
+    if (p.doing === "heal") return at({ lean: 0.08, facing: null, hand: { x: 0.42, y: 0.62 * Math.min(1.42, tall) + 0.03 * wave(4) }, tool: "medkit" });
+    return null;
+  }
+  /** From the pose of the last frame to the one that is wanted, in a fifth of a second; without a work the hands are let go at once. */
+  function ease(now, want, dt) {
+    const k = 1 - Math.exp(-Math.max(0, dt) * 14), was = now || { sit: 0, lean: 0, raise: 0 }, to = want || { sit: 0, lean: 0, raise: 0 };
+    const mix = (a, b) => a + (b - a) * k, point = (a, b) => (b ? (a ? { x: mix(a.x, b.x), y: mix(a.y, b.y) } : { ...b }) : null);
+    const next = { ...to, sit: mix(was.sit, to.sit), lean: mix(was.lean, to.lean), raise: mix(was.raise, to.raise), hand: point(was.hand, to.hand), hand2: point(was.hand2, to.hand2) };
+    return !want && next.sit < 0.01 && next.raise < 0.01 && Math.abs(next.lean) < 0.01 ? null : next;
+  }
+
   // ── The picture ──────────────────────────────────────────────────────────────────────────────────────────────
   const PROPS = "first-planet/mesh/library/deck_props/";
   // Where the five places stand. The floor of the cut is full of machines: the garden, the hammock and the reclaimer hang on the wall above them.
@@ -331,6 +366,48 @@
     const head = add(bed, new THREE.SphereGeometry(0.115, 16, 12), plain(0xd9a37c), -0.44, 0.06, 0.08); add(bed, new THREE.PlaneGeometry(0.26, 0.1), plain(0xd8dde0), -0.46, -0.02, 0.07);
     for (const d of [-1, 1]) { const rope = add(bed, new THREE.PlaneGeometry(0.025, 0.42), plain(0xc9b48a), d * 0.68, 0.17, 0.1); rope.rotation.z = -d * 0.35; add(bed, new THREE.CircleGeometry(0.05, 14), plain(0x8b9aa0), d * 0.75, 0.37, 0.11); }
 
+    // Letters of sleep rise from the pillow.
+    const snore = paint(64, 64, (g) => { g.lineWidth = 9; g.lineJoin = g.lineCap = "round"; for (const [c, w] of [["#0b1620", 17], ["#d6ccff", 9]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(16, 16); g.lineTo(48, 16); g.lineTo(16, 48); g.lineTo(48, 48); g.stroke(); } });
+    const letters = [0, 1, 2].map(() => { const m = add(bed, new THREE.PlaneGeometry(0.17, 0.17), plain(0xffffff, { map: snore, transparent: true, depthWrite: false }), 0, 0, 0.3); m.renderOrder = 18; m.visible = false; return m; });
+
+    // What the hands hold; the hand is at the middle of the picture. Drawn for the facing to the right.
+    const TOOLS = {
+      spoon: (g) => { g.lineWidth = 6; g.strokeStyle = "#dfe6ea"; g.beginPath(); g.moveTo(64, 64); g.lineTo(38, 44); g.stroke(); g.fillStyle = "#dfe6ea"; g.beginPath(); g.ellipse(31, 38, 12, 8, 0.7, 0, 7); g.fill(); },
+      ladle: (g) => { g.lineWidth = 7; g.strokeStyle = "#c79a5a"; g.beginPath(); g.moveTo(64, 56); g.lineTo(60, 112); g.stroke(); },
+      can: (g) => { g.lineWidth = 7; g.strokeStyle = "#1c5f7c"; g.beginPath(); g.arc(60, 74, 20, Math.PI, 0); g.stroke(); g.beginPath(); g.moveTo(82, 100); g.lineTo(112, 72); g.stroke(); g.fillStyle = "#3fa9d6"; g.fillRect(36, 74, 48, 36); g.fillStyle = "#8fdcf7"; g.fillRect(41, 78, 7, 28); g.fillStyle = "#1c5f7c"; g.fillRect(106, 62, 14, 14); },
+      trowel: (g) => { g.fillStyle = "#b5703a"; g.fillRect(58, 48, 12, 28); g.fillStyle = "#cfd9de"; g.beginPath(); g.moveTo(52, 76); g.lineTo(76, 76); g.lineTo(64, 116); g.fill(); },
+      fruit: (g) => { g.fillStyle = "#e4573d"; g.beginPath(); g.arc(68, 74, 15, 0, 7); g.fill(); g.fillStyle = "#ffb59c"; g.beginPath(); g.arc(63, 69, 4, 0, 7); g.fill(); g.lineWidth = 6; g.strokeStyle = "#6fce5a"; g.beginPath(); g.moveTo(68, 60); g.lineTo(76, 48); g.stroke(); },
+      cloth: (g) => { g.fillStyle = "#f2e6b8"; g.beginPath(); g.moveTo(44, 50); g.lineTo(88, 46); g.lineTo(84, 84); g.lineTo(66, 78); g.lineTo(48, 90); g.fill(); },
+      wrench: (g) => { g.lineWidth = 11; g.strokeStyle = "#c9d4da"; g.beginPath(); g.moveTo(64, 74); g.lineTo(64, 28); g.stroke(); g.beginPath(); g.arc(64, 18, 12, -0.4, Math.PI + 0.4); g.stroke(); },
+      plunger: (g) => { g.lineWidth = 8; g.strokeStyle = "#c79a5a"; g.beginPath(); g.moveTo(64, 40); g.lineTo(64, 104); g.stroke(); g.fillStyle = "#c2402f"; g.beginPath(); g.arc(64, 122, 20, Math.PI, 0); g.fill(); },
+      medkit: (g) => { g.fillStyle = "#f3f6f7"; g.fillRect(44, 52, 48, 36); g.fillStyle = "#e23d4c"; g.fillRect(63, 57, 10, 26); g.fillRect(55, 65, 26, 10); }
+    };
+    const toolMaps = {}, hands = new Map(), front = (color, extra) => plain(color, { transparent: true, depthTest: false, depthWrite: false, ...extra });
+    const boxMap = paint(64, 64, (g) => { g.fillStyle = "#6d7f88"; g.fillRect(0, 0, 64, 64); g.fillStyle = "#4b5c64"; g.fillRect(5, 9, 54, 50); g.fillStyle = "#9fb1b9"; g.fillRect(0, 0, 64, 7); g.fillStyle = "#e2a93b"; g.fillRect(24, 28, 16, 6); });
+    const holds = (id) => { if (!hands.has(id)) { const tool = add(group, new THREE.PlaneGeometry(0.46, 0.46), front(0xffffff), 0, 0, 1.1), under = add(group, new THREE.PlaneGeometry(0.44, 1), front(0xffffff, { map: boxMap }), 0, 0, 0.7); tool.renderOrder = 21; under.renderOrder = 15; tool.name = "hold-life:tool"; under.name = "hold-life:box"; tool.visible = under.visible = false; hands.set(id, { tool, under }); } return hands.get(id); };
+    // The meal and the pot on the table, their steam, and the water that falls from the can.
+    const ON_TABLE = 0.52, dish = (draw, w, h) => { const m = add(group, new THREE.PlaneGeometry(w, h), front(0xffffff, { map: paint(128, 96, draw) }), places.table + 0.24, floor + ON_TABLE + h / 2, 0.98); m.renderOrder = 19; m.visible = false; return m; };
+    const bowlDish = dish((g) => { g.fillStyle = "#e88b3c"; g.beginPath(); g.ellipse(64, 34, 50, 13, 0, 0, 7); g.fill(); g.fillStyle = "#e9eef0"; g.beginPath(); g.moveTo(10, 34); g.quadraticCurveTo(22, 90, 64, 90); g.quadraticCurveTo(106, 90, 118, 34); g.quadraticCurveTo(64, 60, 10, 34); g.fill(); }, 0.24, 0.18);
+    const pot = dish((g) => { g.fillStyle = "#e88b3c"; g.beginPath(); g.ellipse(64, 22, 46, 10, 0, 0, 7); g.fill(); g.fillStyle = "#7d8c94"; g.beginPath(); g.moveTo(16, 22); g.lineTo(20, 90); g.lineTo(108, 90); g.lineTo(112, 22); g.quadraticCurveTo(64, 44, 16, 22); g.fill(); g.fillRect(2, 34, 124, 9); }, 0.36, 0.27);
+    const steam = [0, 1, 2].map(() => { const m = add(group, new THREE.CircleGeometry(0.05, 14), front(0xffffff), 0, 0, 1); m.renderOrder = 19; m.visible = false; return m; });
+    const pour = [0, 1, 2, 3, 4, 5].map(() => { const m = add(group, new THREE.CircleGeometry(0.022, 10), front(0x8fdcff), 0, 0, 1.1); m.renderOrder = 21; m.visible = false; return m; });
+    function drawWork(people, figure) {
+      const hot = people.find((p) => !p.moving && (p.doing === "food" || p.doing === "cook") && figure(p.id)?.work?.tool);
+      bowlDish.visible = hot?.doing === "food"; pot.visible = hot?.doing === "cook";
+      steam.forEach((m, i) => { const k = (time * 0.5 + i / 3) % 1; m.visible = !!hot; m.position.set(places.table + 0.24 + 0.05 * Math.sin(k * 6 + i), floor + ON_TABLE + (pot.visible ? 0.3 : 0.2) + 0.3 * k, 1); m.material.opacity = 0.35 * Math.sin(k * Math.PI); m.scale.setScalar(0.7 + k); });
+      let wet = null;
+      for (const p of people) {
+        const f = figure(p.id), work = f?.work, h = holds(p.id), kind = work?.tool, dir = f?.facing || 1;
+        h.tool.visible = !!(kind && f.hand); h.under.visible = !!work && work.step > 0.03 && work.raise + work.sit > 0.05;
+        if (h.under.visible) { h.under.scale.y = work.step; h.under.position.set(f.x, floor + 0.04 + work.step / 2, 0.7); }
+        if (!h.tool.visible) continue;
+        if (h.tool.userData.kind !== kind) { h.tool.userData.kind = kind; h.tool.material.map = toolMaps[kind] ||= paint(128, 128, TOOLS[kind]); h.tool.material.needsUpdate = true; }
+        h.tool.position.set(f.x + f.hand.x, f.hand.y, 1.1); h.tool.scale.x = dir; h.tool.rotation.z = work.turn * dir; h.tool.material.side = THREE.DoubleSide;
+        if (kind === "can") wet = { x: h.tool.position.x + dir * 0.17, y: h.tool.position.y - 0.12, dir };
+      }
+      pour.forEach((m, i) => { const k = (time * 1.7 + i / pour.length) % 1; m.visible = !!wet; if (wet) m.position.set(wet.x + wet.dir * (0.12 * k + 0.02 * (i % 3)), wet.y - 0.26 * k * k - 0.03 * k, 1.1); });
+    }
+
     // The garden: the owner's hydroponic bed on a wall shelf under its lamp, the plants of the stage it is in.
     const plot = new THREE.Group(); plot.position.set(places.garden, floor + 0.98, z); plot.name = "hold-life:garden"; group.add(plot);
     const glow = add(plot, new THREE.PlaneGeometry(1.5, 1), plain(0xd58cff, { map: paint(64, 64, (g) => { const f = g.createLinearGradient(0, 0, 0, 64); f.addColorStop(0, "rgba(255,255,255,.55)"); f.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = f; g.beginPath(); g.moveTo(16, 0); g.lineTo(48, 0); g.lineTo(64, 64); g.lineTo(0, 64); g.fill(); }), transparent: true, depthWrite: false }), 0, 0.42, -0.06);
@@ -339,7 +416,9 @@
     const fit = (src, width, tall) => { const body = src.clone(true), box = new THREE.Box3().setFromObject(body), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3()), g = new THREE.Group(); body.position.set(-mid.x, -box.min.y, -mid.z); g.add(body); g.scale.setScalar(width ? width / Math.max(0.01, size.x) : tall / Math.max(0.01, size.y)); return g; };
     const bring = (name, then) => load(PROPS + name).then((src) => { if (!closed && src) then(src); }).catch(() => {});
     for (const n of [1, 2, 3]) bring("hydro_bed_" + n + ".glb", (src) => { beds[n] = fit(src, 1.15); beds[n].visible = false; plot.add(beds[n]); });
-    bring("mess_table.glb", (src) => { const g = fit(src, 0, 0.62); g.position.set(places.table, floor, 0.62); g.name = "hold-life:table"; group.add(g); });
+    bring("mess_table.glb", (src) => { const g = fit(src, 0, 0.62); g.position.set(places.table, floor, 0.62); g.name = "hold-life:table"; group.add(g);
+      // In front of whoever sits behind it. The Crew is painted over everything opaque, so the table goes with them, one step later.
+      g.traverse((o) => { if (!o.isMesh) return; o.renderOrder = 18; const own = (m) => { const c = m.clone(); c.transparent = true; return c; }; o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material); }); });
 
     // The reclaimer: the dirty tank on the left, the clean one on the right, the filter between them and the drops that pass it.
     const works = new THREE.Group(); works.position.set(places.filter, floor + 1.25, z); works.name = "hold-life:filter"; group.add(works);
@@ -455,7 +534,7 @@
     const label = (kind, who, faster = 1, trade = "") => (labels[(kind || "") + "|" + who + "|" + faster + "|" + trade] ||= paint(256, 112, (g) => {
       g.textBaseline = "middle"; g.lineWidth = 3;
       if (kind) {
-        const text = WORDS[kind][english ? 1 : 0] + (faster > 1 ? " ×" + (english ? String(faster) : String(faster).replace(".", ",")) : ""); g.font = "600 34px system-ui"; const w = 78 + g.measureText(text).width, x = (256 - w) / 2;
+        const text = WORDS[kind][english ? 1 : 0] + (faster > 1 ? " ×" + (english ? String(faster) : String(faster).replace(".", ",")) : ""); g.font = "600 34px system-ui"; const long = g.measureText(text).width; if (long > 172) g.font = "600 " + Math.floor(34 * 172 / long) + "px system-ui"; const w = 78 + Math.min(172, long), x = (256 - w) / 2;
         g.fillStyle = "rgba(8,20,28,.86)"; g.strokeStyle = TINT[kind]; g.beginPath(); g.moveTo(x + 20, 3); g.arcTo(x + w, 3, x + w, 69, 20); g.arcTo(x + w, 69, x, 69, 20); g.arcTo(x, 69, x, 3, 20); g.arcTo(x, 3, x + w, 3, 20); g.closePath(); g.fill(); g.stroke();
         g.save(); g.translate(x + 6, 4); icon(g, kind); g.restore(); g.fillStyle = "#f2f7f7"; g.fillText(text, x + 62, 38);
       }
@@ -479,10 +558,13 @@
       group,
       /** A person's figure is not drawn while they are behind the door or under the blanket. */
       hidden: (p) => p.doing === "toilet" || p.doing === "rest",
-      step(dt, heads) {
+      /** figure(id) → { x, top, facing, hand: { x, y }, work }: how that Crew is drawn now. */
+      step(dt, figure = () => null) {
         time += dt; drawWater(dt); drawPipes(dt); const people = life.people(), garden = life.garden(), busy = people.some((p) => p.doing === "toilet"), near = people.some((p) => p.going === "toilet" && Math.abs(p.x - places.toilet) < 0.7);
         doorAt += ((near && !busy ? 1 : 0) - doorAt) * Math.min(1, dt * 7); door.position.x = 0; door.scale.x = Math.max(0.04, 1 - doorAt); door.position.x = -W * 0.47 * doorAt; const stop = !!life.toilet?.().clogged; pool.visible = stop; lamp.color.setHex(stop ? (Math.sin(time * 8) > 0 ? 0xffb03a : 0x5a3a10) : busy ? 0xff5a48 : 0x59f6a0);
         const sleeper = people.find((p) => p.doing === "rest"), pillow = sleeper && faceOf(sleeper.id); blanket.visible = !!sleeper; head.visible = !!sleeper && !pillow; pillowFace.visible = !!pillow; if (pillow && pillowFace.material.map !== pillow) { pillowFace.material.map = pillow; pillowFace.material.needsUpdate = true; } blanket.scale.y = 1 + 0.03 * Math.sin(time * 2.2); cloth3.position.y = sleeper ? -0.03 : 0; bed.rotation.z = 0.02 * Math.sin(time * 1.1);
+        letters.forEach((m, i) => { const k = (time * 0.33 + i / 3) % 1; m.visible = !!sleeper; m.position.set(-0.36 + 0.3 * k + 0.04 * Math.sin(k * 9), 0.2 + 0.5 * k, 0.3); m.scale.setScalar(0.55 + 0.6 * k); m.material.opacity = Math.sin(k * Math.PI); });
+        drawWork(people, figure);
         for (const n in beds) beds[n].visible = +n === shown[garden.stage];
         const grown = beds[shown[garden.stage]]; if (grown) grown.position.y = 0; glow.material.opacity = garden.stage === "growing" ? 0.9 : 0.45;
         for (const p of people) {
@@ -492,8 +574,8 @@
           const who = firstName(p.id), known = WORDS[kind] ? kind : "", faster = known ? p.faster || 1 : 1, trade = known ? "" : tradeOf(p), key = known + "|" + who + "|" + faster + "|" + trade; sign.visible = !!(known || who || trade); if (!sign.visible) continue;
           if (sign.userData.kind !== key) { sign.userData.kind = key; sign.material.map = label(known, who, faster, trade); sign.material.needsUpdate = true; }
           sign.material.opacity = p.doing === "walk" || p.doing === "idle" ? 0.72 : 1;
-          const up = p.doing === "toilet" ? H + 0.24 : p.doing === "rest" ? 1.42 : (heads?.(p.id) || 1.42) + 0.22;
-          sign.position.set(p.x, floor + up + 0.02 * Math.sin(time * 3 + p.x), 1.2);
+          const up = p.doing === "toilet" ? H + 0.24 : p.doing === "rest" ? 1.42 : (figure(p.id)?.top || 1.42) + 0.22, behind = p.doing === "toilet" || p.doing === "rest";
+          sign.position.set(behind ? p.x : figure(p.id)?.x ?? p.x, floor + up + 0.02 * Math.sin(time * 3 + p.x), 1.2);
         }
       },
       /** The layer of pipes: everything else goes dark, the portions of water and air become visible. No argument: is it on. */
@@ -502,5 +584,5 @@
       dispose() { closed = true; scene.remove(group); }
     };
   }
-  root.BCMHoldLife = Object.freeze({ create, mount, alarms, readCrew, TRADE, FASTER, HEAL, HEAL_ASK, ALARMS, CLOG_AT, PLACES, WORDS, NEEDS, ASK, WORK, GROW, PICK, MEALS_MAX, WALK, WATER, FLUSH, POUR, RECLAIM, FILTER_LASTS, LEAK });
+  root.BCMHoldLife = Object.freeze({ create, mount, pose, ease, alarms, readCrew, TRADE, FASTER, HEAL, HEAL_ASK, ALARMS, CLOG_AT, PLACES, WORDS, NEEDS, ASK, WORK, GROW, PICK, MEALS_MAX, WALK, WATER, FLUSH, POUR, RECLAIM, FILTER_LASTS, LEAK });
 })(typeof window !== "undefined" ? window : globalThis);

@@ -399,6 +399,10 @@ jobs:
         env:
           MINISIM_QA_CHILD: scripts/hold-skills-probe.mjs
           BCM_SKILLS_SHIP: plain
+      - name: The Crew of the hold eats, waters and mends with a tool in the hand (IDEA-157 step 5)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/hold-works-probe.mjs
       - name: A finished Ring route pays the Calico once (IDEA-153 B2)
         run: node scripts/minisim-standalone-qa.mjs
         env:
