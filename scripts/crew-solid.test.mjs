@@ -65,3 +65,12 @@ test("a pack and a hood stand out of the back, and only of the back", () => {
   assert.ok(pack[0] < plain[0] - .05, `the pack: ${pack[0]} behind ${plain[0]}`); assert.ok(hood[0] < plain[0] - .01, "the hood");
   assert.ok(Math.abs(pack[1] - plain[1]) < 1e-9 && Math.abs(hood[1] - plain[1]) < 1e-9, "the chest is the same");
 });
+
+test("a head is deeper than it is wide, a chest is not a board (owner 26.12.2026: 'you flatten it')", () => {
+  const span = (p, axis) => { const v = p.position.filter((_, i) => i % 3 === axis); return Math.max(...v) - Math.min(...v); };
+  for (const [kind, species, sex, skull, chest] of [["human male", "Human", "Male", 1.05, .13], ["sogmian female", "Sogmian", "Female", 1.05, .13], ["mierese male", "Mierese", "Male", 1.05, .11], ["profound male", "Profound Punaab", "Male", .75, .2]]) {
+    const parts = build(...card(kind), species, sex).parts, of = (n) => parts.find((p) => p.name === n);
+    const head = span(of("head"), 2) / span(of("head"), 0), body = span(of("torso"), 2) / 1.8;
+    assert.ok(head > skull && head < 1.9, `${kind}: the head, depth to width ${head.toFixed(2)}`); assert.ok(body > chest && body < .36, `${kind}: the trunk, depth to height ${body.toFixed(2)}`);
+  }
+});
