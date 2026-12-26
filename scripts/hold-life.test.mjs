@@ -11,7 +11,7 @@ const make = (o = {}) => L.create({ crew, stations, ...o, hooks: { random: () =>
 const run = (life, s, each) => { for (let i = 0; i < s * 20; i += 1) { life.step(0.05); each?.(life.people(), i / 20); } };
 
 test("in five quiet minutes everybody eats, sleeps and goes to the toilet, and does it at the right place", () => {
-  const life = make(), did = {}, place = { toilet: "toilet", food: "table", rest: "bed", plant: "garden", water: "garden", harvest: "garden", clean: "filter" };
+  const life = make(), did = {}, place = { toilet: "toilet", food: "table", rest: "bed", plant: "garden", water: "garden", harvest: "garden", clean: "filter", unclog: "toilet" };
   run(life, 300, (people) => { for (const p of people) if (place[p.doing]) { (did[p.id] ||= new Set()).add(p.doing); assert.ok(Math.abs(p.x - stations[place[p.doing]]) < 0.05, p.doing + " at " + p.x); } });
   for (const c of crew) for (const k of ["toilet", "food", "rest"]) assert.ok(did[c.id]?.has(k), c.id + " never did " + k);
 });
@@ -116,4 +116,28 @@ test("a broken pipe is saved with the water under it, and broken data keeps the 
 test("every unit that is used goes through its pipe", () => {
   const life = make(); run(life, 300); const sent = Object.fromEntries(life.pipes().map((q) => [q.id, q.sent])); for (const id in sent) assert.ok(sent[id] > 1, id + " " + sent[id]);
   assert.ok(Math.abs(sent["clean-toilet"] - sent["waste-toilet"]) < 1e-9); assert.ok(sent["waste-garden"] <= sent["clean-garden"] + 1e-9);
+});
+
+// Step 4: the toilet clogs, and every trouble has its words.
+test("the toilet clogs after so many flushes; nobody uses it until the Crew has cleared it", () => {
+  const life = make({ saved: { toilet: { uses: L.CLOG_AT } } }); let cleared = 0; assert.equal(life.toilet().clogged, true); assert.ok(life.alerts().some((a) => a.code === "clog" && a.x === stations.toilet));
+  run(life, 60, (people) => { if (life.toilet().clogged) assert.ok(people.every((p) => p.doing !== "toilet")); cleared += people.some((p) => p.doing === "unclog") ? 0.05 : 0; });
+  assert.ok(Math.abs(cleared - L.WORK.unclog) < 0.3, "cleared for " + cleared); assert.equal(life.toilet().clogged, false); assert.ok(!life.alerts().some((a) => a.code === "clog"));
+  const long = make(); let clogs = 0, was = false; run(long, 3600, () => { const now = long.toilet().clogged; if (now && !was) clogs += 1; was = now; }); assert.ok(clogs >= 2 && clogs < 15, "clogs in an hour: " + clogs);
+});
+
+test("the player clears it by hand, and the count is saved", () => {
+  const life = make({ saved: { toilet: { uses: L.CLOG_AT } }, hooks: { busy: () => ({ x: -5 }) } }); assert.equal(life.unclogAt(0, 1), null);
+  assert.equal(make({ saved: JSON.parse(JSON.stringify(life.snapshot())) }).toilet().clogged, true);
+  let done = 0; for (let i = 0; i < 200 && done < 1; i += 1) done = life.unclogAt(stations.toilet, 0.05); assert.equal(done, 1); assert.equal(life.toilet().uses, 0); assert.equal(life.unclogAt(stations.toilet, 1), null);
+  assert.equal(make({ saved: { toilet: { uses: "x" } } }).toilet().uses, 0);
+});
+
+test("one list of alarms: the ship first, then the life, each with words and a place", () => {
+  const life = make({ hooks: { busy: () => ({ x: -5 }) }, saved: { toilet: { uses: L.CLOG_AT }, meals: 0, garden: { stage: "ripe" }, needs: { rig: { food: 0, toilet: 0, rest: 0 } } } });
+  life.hull([hole("stern-low", 4.1), hole("stern-high", 4.1)]); run(life, 200);
+  const rows = L.alarms({ life: life.alerts(), ship: [{ code: "breach", room: 2, part: "stern-low", x: 4.1 }, { code: "go", room: 0, x: 0 }, { code: "ok", room: 1, x: 0 }, { code: "water", room: 1, x: 0 }] });
+  assert.deepEqual([...rows].map((r) => r.code), ["breach", "flood", "leak", "leak", "clog", "hunger", "water", "toilet", "tired"]); assert.equal(new Set(rows.map((r) => r.id)).size, rows.length);
+  assert.equal(rows.find((r) => r.code === "hunger").why, "урожай пора собрать"); assert.equal(rows.find((r) => r.code === "water").why, "уходит через трубу");
+  for (const english of [false, true]) for (const r of L.alarms({ life: life.alerts(), english })) { assert.ok(Number.isFinite(r.x)); assert.equal(/[а-яё]/i.test(r.title + r.why), !english, r.title); }
 });

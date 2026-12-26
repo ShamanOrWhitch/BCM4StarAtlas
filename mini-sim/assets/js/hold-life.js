@@ -5,6 +5,7 @@
  * somebody has to wash its filter. No water is made or lost: clean + dirty + what the bed holds is always WATER.
  * Step 3: the water runs in four pipes. A shot that opens the hull over a pipe breaks it too: the water runs out on the floor,
  * the place it fed stands dry, until somebody mends the pipe and mops up. The layer view shows the portions in the pipes.
+ * Step 4: the toilet clogs after CLOG_AT flushes and somebody has to clear it; alarms() puts every trouble of the hold into words.
  * The damage-control party (ship-damage-core.js) comes first: a Crew it has called drops the errand. */
 (function (root) {
   "use strict";
@@ -12,8 +13,9 @@
   // Seconds from full to nothing. Short, so that one flight shows the whole day.
   const NEEDS = Object.freeze({ toilet: 150, food: 210, rest: 300 });
   const ASK = Object.freeze({ toilet: 35, food: 45, rest: 30 });
-  const WORK = Object.freeze({ toilet: 6, food: 8, rest: 16, plant: 4, water: 4, harvest: 4, clean: 6, mend: 7 });
+  const WORK = Object.freeze({ toilet: 6, food: 8, rest: 16, plant: 4, water: 4, harvest: 4, clean: 6, mend: 7, unclog: 6 });
   const WATER = 14, FLUSH = 2, POUR = 3, RECLAIM = 6, FILTER_LASTS = 20, FILTER_ASK = 35, LEAK = 0.12;   // units, units, units, seconds a unit, units a filter, %, units a second
+  const CLOG_AT = 12;   // flushes
   const GROW = 60, PICK = 3, MEALS_MAX = 12;
   const NEED_AT = Object.freeze({ toilet: "toilet", food: "table", rest: "bed" });
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -49,6 +51,7 @@
     }
     // Hull plates whose hole has already done its harm to the pipes.
     const holes = new Set(Array.isArray(saved?.holes) ? saved.holes.filter((id) => typeof id === "string") : []);
+    const toilet = { uses: clamp(Math.floor(num(saved?.toilet?.uses, 0)), 0, CLOG_AT), work: 0 }, clogged = () => toilet.uses >= CLOG_AT;
     const people = crew.map((c, i) => {
       const was = saved?.needs?.[c.id], start = (kind, n) => clamp(num(was?.[kind], n), 0, 100);
       // A new crew does not queue at one door: everybody begins the day at another point of it.
@@ -61,7 +64,7 @@
     // What the others have already set out to use is not there for the next one.
     const costs = (kind) => ({ toilet: FLUSH, water: POUR }[kind] || 0);
     const free = (p) => tank.clean + 1e-9 - people.reduce((sum, o) => sum + (o !== p && o.job ? costs(o.job.kind) : 0), 0);
-    const dryPipe = (kind) => { const q = kind === "toilet" ? pipeOf("clean", "toilet") : kind === "water" ? pipeOf("clean", "garden") : null; return !!q && q.broken !== null; };
+    const dryPipe = (kind) => { if (kind === "toilet" && clogged()) return true; const q = kind === "toilet" ? pipeOf("clean", "toilet") : kind === "water" ? pipeOf("clean", "garden") : null; return !!q && q.broken !== null; };
     const drain = (place, n) => { const q = pipeOf("waste", place); if (q) q.sent += n; if (q && q.broken !== null) q.spill += n; else tank.dirty += n; };
     const feed = (place, n) => { const q = pipeOf("clean", place); if (q) q.sent += n; };
     function mended(q) { q.broken = null; q.work = 0; tank.dirty += q.spill; q.spill = 0; }   // mopped up: into the dirty tank
@@ -71,6 +74,7 @@
       // Running water first: one Crew to a break.
       const burst = pipes.find((q) => q.broken !== null && !taken("pipe:" + q.id, p) && open(p, q.broken));
       if (burst) return { kind: "mend", place: "pipe:" + burst.id, x: burst.broken, pipe: burst };
+      if (clogged() && open(p, at("toilet")) && !taken("toilet", p)) return { kind: "unclog", place: "toilet", x: at("toilet") };
       const wants = Object.keys(ASK).filter((k) => p.needs[k] < ASK[k] && (k !== "food" || meals > 0)).sort((a, b) => p.needs[a] - p.needs[b]);
       for (const kind of wants) {
         const place = NEED_AT[kind];
@@ -90,7 +94,8 @@
     }
     function finish(p, job) {
       if (job.need) p.needs[job.need] = 100;
-      if (job.kind === "toilet") { const n = Math.min(tank.clean, FLUSH); tank.clean -= n; feed("toilet", n); drain("toilet", n); }
+      if (job.kind === "toilet") { const n = Math.min(tank.clean, FLUSH); tank.clean -= n; feed("toilet", n); drain("toilet", n); toilet.uses += 1; }
+      if (job.kind === "unclog") { toilet.uses = 0; toilet.work = 0; }
       if (job.kind === "mend" && job.pipe.broken !== null) mended(job.pipe);
       if (job.kind === "clean") tank.filter = 100;
       if (job.kind === "food") { meals = Math.max(0, meals - 1); p.needs.toilet = Math.max(0, p.needs.toilet - 30); }
@@ -115,7 +120,7 @@
         if (p.doing === "alarm") p.doing = "idle";
         p.pause = Math.max(0, p.pause - dt);
         // A shut bulkhead or bad air on the way: give the errand up, another one may be possible.
-        if (p.job && (!open(p, p.job.x) || dryPipe(p.job.kind) || (p.job.pipe && p.job.pipe.broken === null))) { p.job = null; p.doing = "idle"; }
+        if (p.job && (!open(p, p.job.x) || dryPipe(p.job.kind) || (p.job.pipe && p.job.pipe.broken === null) || (p.job.kind === "unclog" && !clogged()))) { p.job = null; p.doing = "idle"; }
         if (!p.job) { p.job = choose(p); if (p.job) p.left = p.job.seconds ?? WORK[p.job.kind]; }
         const job = p.job;
         if (!job) { p.doing = "idle"; p.moving = false; continue; }
@@ -127,11 +132,13 @@
     }
     return {
       step,
-      /** Everyone now: doing is walk, idle, alarm, wait, toilet, food, rest, plant, water, harvest, clean or mend; going is where a walk leads. */
+      /** Everyone now: doing is walk, idle, alarm, wait, toilet, food, rest, plant, water, harvest, clean, mend or unclog; going is where a walk leads. */
       people: () => people.map((p) => ({ id: p.id, x: p.x, facing: p.facing, moving: p.moving, doing: p.doing, going: p.job && p.job.kind !== "stroll" ? p.job.kind : null,
         progress: p.job && !p.moving ? clamp(1 - p.left / (p.job.seconds || WORK[p.job.kind] || 1), 0, 1) : 0, needs: { ...p.needs } })),
       garden: () => ({ stage: garden.stage, grown: garden.stage === "ripe" ? 1 : garden.t / GROW }),
       meals: () => meals,
+      /** The toilet: flushes since it was cleared, and whether it is clogged. */
+      toilet: () => ({ uses: toilet.uses, clogged: clogged() }),
       /** The water of the ship: clean, dirty, what the bed holds, the filter in % and whether the reclaimer runs. */
       water: () => ({ total: WATER, ...tank }),
       /** The pipes: line clean or waste, from and to (places), sent (units so far), broken (x or null), spill (units on the floor). */
@@ -144,6 +151,11 @@
           holes.add(h.id); const hit = pipes.find((q) => q.broken === null && h.x > span(q)[0] && h.x < span(q)[1]); if (hit) hit.broken = h.x;
         }
       },
+      /** The player clears the clogged toilet within reach: how far it is, 0…1, or null. */
+      unclogAt(x, dt) {
+        if (!clogged() || !(Math.abs(at("toilet") - x) < 0.6)) return null;
+        toilet.work += clamp(num(dt, 0), 0, 1); const done = Math.min(1, toilet.work / WORK.unclog); if (done >= 1) { toilet.uses = 0; toilet.work = 0; } return done;
+      },
       /** The player mends the broken pipe within reach: how far it is, 0…1, or null when there is none. */
       mendAt(x, dt) {
         const q = pipes.find((o) => o.broken !== null && Math.abs(o.broken - x) < 0.6); if (!q) return null;
@@ -151,18 +163,50 @@
       },
       /** What to tell the player, the worst first. */
       alerts() {
-        const list = [], burst = pipes.find((q) => q.broken !== null);
-        if (burst) list.push({ code: "leak", x: burst.broken });
-        if (!meals && people.some((p) => p.needs.food < ASK.food)) list.push({ code: "hunger", x: at("garden") });
+        const list = [], leaks = pipes.filter((q) => q.broken !== null), stuck = tank.dirty > 0.001 && !tank.running;
+        for (const q of leaks) list.push({ code: "leak", x: q.broken, line: q.line, pipe: q.id });
+        if (clogged()) list.push({ code: "clog", x: at("toilet") });
+        if (!meals && people.some((p) => p.needs.food < ASK.food)) list.push({ code: "hunger", x: at("garden"), why: tank.clean < POUR && garden.stage === "sown" ? "dry" : garden.stage });
         if (people.some((p) => p.needs.toilet <= 0)) list.push({ code: "toilet", x: at("toilet") });
-        if (tank.clean < FLUSH) list.push({ code: "water", x: at("filter") });
+        if (tank.clean < FLUSH) list.push({ code: "water", x: at("filter"), why: leaks.some((q) => q.line === "clean") ? "leak" : tank.filter <= 0 ? "filter" : stuck ? "power" : "wait" });
         if (tank.filter <= 0) list.push({ code: "filter", x: at("filter") });
         if (people.some((p) => p.needs.rest <= 0)) list.push({ code: "tired", x: at("bed") });
         return list;
       },
-      snapshot: () => ({ version: 1, meals, garden: { ...garden }, water: { clean: tank.clean, dirty: tank.dirty, bed: tank.bed, filter: tank.filter },
+      snapshot: () => ({ version: 1, meals, toilet: { uses: toilet.uses }, garden: { ...garden }, water: { clean: tank.clean, dirty: tank.dirty, bed: tank.bed, filter: tank.filter },
         pipes: Object.fromEntries(pipes.filter((q) => q.broken !== null).map((q) => [q.id, { broken: q.broken, spill: q.spill }])), holes: [...holes], needs: Object.fromEntries(people.map((p) => [p.id, { ...p.needs }])) })
     };
+  }
+
+  // ── The words of the alarms ──────────────────────────────────────────────────────────────────────────────────
+  // code or code:why → [title, reason] in Russian and in English. The first title of a list is the worst.
+  const ALARMS = Object.freeze({
+    fire: [["Пожар", "туши огнетушителем"], ["Fire", "put it out"]], "fire:H2": [["Горит водород", "закрой переборку, туши"], ["Hydrogen burns", "close the hatch, put it out"]],
+    breach: [["Пробоина", "воздух уходит за борт"], ["Hull breach", "air escapes"]], gasleak: [["Течёт газ", "почини систему"], ["Gas leak", "repair the system"]],
+    gas: [["Опасный газ", "откачай газ насосом"], ["Dangerous gas", "pump it out"]], flood: [["Вода в отсеке", "включи откачку"], ["Flooded room", "start the pump"]],
+    air: [["Мало кислорода", "нужен воздух в отсек"], ["Low oxygen", "the room needs air"]],
+    "leak:clean": [["Течёт труба", "чистая вода на полу"], ["Pipe leaks", "clean water on the floor"]], "leak:waste": [["Течёт труба", "грязная вода на полу"], ["Pipe leaks", "dirty water on the floor"]],
+    clog: [["Туалет засорён", "надо прочистить"], ["Toilet clogged", "clear it"]], toilet: [["Некуда в туалет", "экипаж терпит"], ["No free toilet", "the crew waits"]],
+    hunger: [["Голод", "еды нет, грядка пустая"], ["Hunger", "no food, the bed is empty"]], "hunger:sown": [["Голод", "еды нет, полей грядку"], ["Hunger", "no food, water the bed"]],
+    "hunger:dry": [["Голод", "грядке не хватает воды"], ["Hunger", "no water for the bed"]], "hunger:growing": [["Голод", "еда ещё растёт"], ["Hunger", "food still grows"]], "hunger:ripe": [["Голод", "урожай пора собрать"], ["Hunger", "the harvest is ready"]],
+    water: [["Мало воды", "вода ещё очищается"], ["Little water", "it is being cleaned"]], "water:leak": [["Мало воды", "уходит через трубу"], ["Little water", "a pipe leaks"]],
+    "water:filter": [["Мало воды", "фильтр забит"], ["Little water", "the filter is full"]], "water:power": [["Мало воды", "включи жизнеобеспечение"], ["Little water", "switch life support on"]],
+    filter: [["Фильтр забит", "промой фильтр воды"], ["Filter is full", "wash the water filter"]], tired: [["Нет сил", "экипажу нужен сон"], ["Exhausted", "the crew needs sleep"]]
+  });
+  const ORDER = ["fire", "breach", "air", "gasleak", "gas", "flood", "leak", "clog", "hunger", "water", "toilet", "filter", "tired"];
+  const SHIP = { fire: "fire", breach: "breach", leak: "gasleak", gas: "gas", water: "flood", air: "air" };
+  /**
+   * One list for the player: life = alerts() of the rules, ship = airAdvice() of every compartment with the x to look at.
+   * → [{ id, code, x, room, title, why, ship }], the worst first, one line for each trouble.
+   */
+  function alarms({ life = [], ship = [], english = false } = {}) {
+    const rows = [];
+    for (const a of ship) if (SHIP[a?.code]) rows.push({ code: SHIP[a.code], why: a.code === "fire" ? a.gas : null, x: a.x, room: a.room, ship: true, id: SHIP[a.code] + "@" + a.room });
+    for (const a of life) rows.push({ code: a.code, why: a.line || a.why || null, x: a.x, room: null, ship: false, id: a.code + (a.pipe ? "@" + a.pipe : "") });
+    return rows.filter((r) => ORDER.includes(r.code) && Number.isFinite(r.x)).sort((a, b) => ORDER.indexOf(a.code) - ORDER.indexOf(b.code)).map((r) => {
+      const [title, why] = (ALARMS[r.code + ":" + r.why] || ALARMS[r.code])[english ? 1 : 0];
+      return { ...r, title, why };
+    });
   }
 
   // ── The picture ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -173,8 +217,8 @@
     calico: Object.freeze({ toilet: 5.55, table: -3.15, bed: 0.55, garden: -1.5, filter: 2.3 })
   });
   const WORDS = { toilet: ["туалет", "toilet"], food: ["ест", "eats"], rest: ["спит", "sleeps"], plant: ["сажает", "plants"], water: ["поливает", "waters"],
-    harvest: ["собирает", "picks"], clean: ["фильтр", "filter"], mend: ["чинит", "mends"], wait: ["терпит", "waits"], alarm: ["авария", "alarm"] };
-  const TINT = { toilet: "#8fd3ff", food: "#ffcf7a", rest: "#c3b4ff", plant: "#9be38a", water: "#7cc9ff", harvest: "#b8f08a", clean: "#7ff0e0", mend: "#ffc76a", wait: "#ffb08a", alarm: "#ff8a7a" };
+    harvest: ["собирает", "picks"], clean: ["фильтр", "filter"], mend: ["чинит", "mends"], unclog: ["прочищает", "clears"], wait: ["терпит", "waits"], alarm: ["авария", "alarm"] };
+  const TINT = { toilet: "#8fd3ff", food: "#ffcf7a", rest: "#c3b4ff", plant: "#9be38a", water: "#7cc9ff", harvest: "#b8f08a", clean: "#7ff0e0", mend: "#ffc76a", unclog: "#ffc76a", wait: "#ffb08a", alarm: "#ff8a7a" };
   function icon(g, kind) {
     g.lineWidth = 5; g.lineCap = g.lineJoin = "round"; g.strokeStyle = g.fillStyle = TINT[kind];
     const line = (...p) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
@@ -184,6 +228,7 @@
     else if (kind === "water") { g.beginPath(); g.moveTo(32, 10); g.bezierCurveTo(52, 34, 46, 52, 32, 52); g.bezierCurveTo(18, 52, 12, 34, 32, 10); g.fill(); }
     else if (kind === "clean") { line([14, 14], [50, 14], [36, 32], [36, 50], [28, 50], [28, 32], [14, 14]); }
     else if (kind === "mend") { line([8, 24], [24, 24]); line([40, 24], [56, 24]); g.beginPath(); g.moveTo(32, 26); g.quadraticCurveTo(44, 48, 32, 52); g.quadraticCurveTo(20, 48, 32, 26); g.fill(); }
+    else if (kind === "unclog") { line([32, 8], [32, 36]); g.beginPath(); g.arc(32, 50, 15, Math.PI, 0); g.fill(); }
     else if (kind === "alarm") { line([32, 12], [32, 36]); g.beginPath(); g.arc(32, 50, 4, 0, 7); g.fill(); }
     else { line([32, 54], [32, 26]); for (const d of [-1, 1]) { g.beginPath(); g.ellipse(32 + d * 11, 22, 12, 6, d * -0.6, 0, 7); g.fill(); } if (kind === "harvest") line([14, 54], [50, 54]); }
   }
@@ -211,6 +256,9 @@
     const frame = plain(0x5b717a), lamp = plain(0x59f6a0);
     add(wc, new THREE.PlaneGeometry(0.06, H + 0.08), frame, -W / 2, H / 2, 0.2); add(wc, new THREE.PlaneGeometry(0.06, H + 0.08), frame, W / 2, H / 2, 0.2); add(wc, new THREE.PlaneGeometry(W + 0.06, 0.09), frame, 0, H + 0.02, 0.2);
     add(wc, new THREE.CircleGeometry(0.045, 16), lamp, 0, H + 0.02, 0.21);
+
+    // Clogged: a brown pool comes out under the door.
+    const pool = add(group, new THREE.CircleGeometry(1, 28), plain(0x8a6428, { transparent: true, opacity: 0.85, depthWrite: false }), places.toilet, floor + 0.03, 0.95); pool.scale.set(0.62, 0.06, 1); pool.visible = false; pool.name = "hold-life:clog";
 
     // The hammock: cloth between two hooks; a sleeper is the shape under the blanket.
     const bed = new THREE.Group(); bed.position.set(places.bed, floor + 1.02, z); bed.name = "hold-life:bed"; group.add(bed);
@@ -368,7 +416,7 @@
       hidden: (p) => p.doing === "toilet" || p.doing === "rest",
       step(dt, heads) {
         time += dt; drawWater(dt); drawPipes(dt); const people = life.people(), garden = life.garden(), busy = people.some((p) => p.doing === "toilet"), near = people.some((p) => p.going === "toilet" && Math.abs(p.x - places.toilet) < 0.7);
-        doorAt += ((near && !busy ? 1 : 0) - doorAt) * Math.min(1, dt * 7); door.position.x = 0; door.scale.x = Math.max(0.04, 1 - doorAt); door.position.x = -W * 0.47 * doorAt; lamp.color.setHex(busy ? 0xff5a48 : 0x59f6a0);
+        doorAt += ((near && !busy ? 1 : 0) - doorAt) * Math.min(1, dt * 7); door.position.x = 0; door.scale.x = Math.max(0.04, 1 - doorAt); door.position.x = -W * 0.47 * doorAt; const stop = !!life.toilet?.().clogged; pool.visible = stop; lamp.color.setHex(stop ? (Math.sin(time * 8) > 0 ? 0xffb03a : 0x5a3a10) : busy ? 0xff5a48 : 0x59f6a0);
         const sleeper = people.find((p) => p.doing === "rest"), pillow = sleeper && faceOf(sleeper.id); blanket.visible = !!sleeper; head.visible = !!sleeper && !pillow; pillowFace.visible = !!pillow; if (pillow && pillowFace.material.map !== pillow) { pillowFace.material.map = pillow; pillowFace.material.needsUpdate = true; } blanket.scale.y = 1 + 0.03 * Math.sin(time * 2.2); cloth3.position.y = sleeper ? -0.03 : 0; bed.rotation.z = 0.02 * Math.sin(time * 1.1);
         for (const n in beds) beds[n].visible = +n === shown[garden.stage];
         const grown = beds[shown[garden.stage]]; if (grown) grown.position.y = 0; glow.material.opacity = garden.stage === "growing" ? 0.9 : 0.45;
@@ -389,5 +437,5 @@
       dispose() { closed = true; scene.remove(group); }
     };
   }
-  root.BCMHoldLife = Object.freeze({ create, mount, PLACES, WORDS, NEEDS, ASK, WORK, GROW, PICK, MEALS_MAX, WALK, WATER, FLUSH, POUR, RECLAIM, FILTER_LASTS, LEAK });
+  root.BCMHoldLife = Object.freeze({ create, mount, alarms, ALARMS, CLOG_AT, PLACES, WORDS, NEEDS, ASK, WORK, GROW, PICK, MEALS_MAX, WALK, WATER, FLUSH, POUR, RECLAIM, FILTER_LASTS, LEAK });
 })(typeof window !== "undefined" ? window : globalThis);

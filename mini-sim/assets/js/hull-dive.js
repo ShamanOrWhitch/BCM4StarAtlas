@@ -539,6 +539,62 @@
         "Blue is clean water, brown is dirty, green is air, grey is CO2. Green arrow: out, white arrow: in."),6000);
     }
 
+    // IDEA-157, step 4: the troubles of the hold as a list of words, as in the owner's colony. A press shows the place:
+    // the mouse or a finger on the line, J on the keyboard, LT on a gamepad (each press the next line).
+    const alarmBox=document.createElement("div"),ALARM_ROWS=4;alarmBox.dataset.hullAlarms="";alarmBox.setAttribute("role","group");alarmBox.setAttribute("aria-label",say("Тревоги","Alarms"));alarmBox.hidden=true;root.append(alarmBox);
+    const alarmPin=document.createElement("div");alarmPin.dataset.hullAlarmPin="";alarmPin.hidden=true;root.append(alarmPin);
+    const alarmSeen=new Map();let alarmRows=[],alarmPaint="",alarmAt=0,alarmFocus=null,alarmNext=0,alarmPadHeld=true;
+    const alarmHint=()=>root.dataset.hullInput==="pad"?"LT":root.dataset.hullInput==="touch"||companion?"":"J";
+    /** What is wrong now, the worst first. */
+    function alarmList(){
+      const D=core(),L=window.BCMHoldLife;if(!L?.alarms)return [];
+      const ship=D?.airAdvice?rooms.map((room,i)=>{const a=D.airAdvice(i),part=a.part&&D.part(a.part);return a.room===i&&a.code!=="go"?{...a,x:part?part.x:(room.x0+room.x1)/2}:null;}).filter(Boolean):[];
+      return L.alarms({life:pipeLife?.alerts()||[],ship,english:en});
+    }
+    function showAlarm(row){
+      if(!row)return;
+      alarmFocus={id:row.id,x:row.x,title:row.title,until:performance.now()+3500};
+      alarmPaint="";
+    }
+    function nextAlarm(){if(!alarmRows.length)return;alarmNext%=alarmRows.length;showAlarm(alarmRows[alarmNext]);alarmNext+=1;}
+    function stepAlarms(now){
+      if(now-alarmAt>200){
+        alarmAt=now;const all=alarmList();
+        for(const id of alarmSeen.keys())if(!all.some(r=>r.id===id))alarmSeen.delete(id);
+        for(const r of all)if(!alarmSeen.has(r.id))alarmSeen.set(r.id,now);
+        // A trouble that is over within a second is not an alarm.
+        const next=all.filter(r=>r.ship||now-alarmSeen.get(r.id)>800);
+        if(next[0]?.id!==alarmRows[0]?.id)alarmNext=0;
+        alarmRows=next;
+        const small=root.dataset.hullInset==="",show=next.slice(0,small?1:ALARM_ROWS),more=next.length-show.length;
+        const paint=JSON.stringify([show.map(r=>[r.id,r.title,r.why]),more,alarmHint(),alarmFocus?.id||"",small]);
+        if(paint!==alarmPaint){
+          alarmPaint=paint;alarmBox.hidden=!show.length;
+          // The lines stay the same elements, or the one under the finger is gone before the press ends.
+          while(alarmBox.children.length>show.length)alarmBox.lastChild.remove();
+          while(alarmBox.children.length<show.length){
+            const b=document.createElement("button"),t=document.createElement("b"),w=document.createElement("span");b.type="button";b.append(t,w);
+            b.addEventListener("pointerdown",e=>{if(e.button)return;e.stopPropagation();showAlarm(alarmRows.find(r=>r.id===b.dataset.alarm));});
+            b.addEventListener("click",e=>{if(!e.detail)showAlarm(alarmRows.find(r=>r.id===b.dataset.alarm));});
+            alarmBox.append(b);
+          }
+          show.forEach((r,i)=>{
+            const b=alarmBox.children[i],last=i===show.length-1&&more>0;b.dataset.alarm=r.id;b.dataset.level=r.ship?"ship":"life";b.setAttribute("aria-pressed",String(alarmFocus?.id===r.id));
+            b.firstChild.textContent=r.title+(i===0&&alarmHint()?" · "+alarmHint():"");b.lastChild.textContent=r.why+(last?say(" · ещё "," · more: ")+more:"");
+          });
+        }
+        if(show.length){
+          // Under the header, and under the advice line where the two would meet.
+          const top=root.getBoundingClientRect().top,head=root.querySelector("[data-hull-header]").getBoundingClientRect(),tip=root.querySelector("[data-hull-advice]"),t=tip?.textContent?tip.getBoundingClientRect():null;
+          const y=Math.round(Math.max(head.bottom,t&&t.left<head.left+250?t.bottom:0)-top+6)+"px";if(alarmBox.style.top!==y)alarmBox.style.top=y;
+        }
+      }
+      if(alarmFocus&&(now>alarmFocus.until||!alarmRows.some(r=>r.id===alarmFocus.id)))alarmFocus=null;
+      const at=alarmFocus&&window.BCMHullDive.worldToScreen?.(alarmFocus.x,floor+1),box=at&&root.getBoundingClientRect();
+      alarmPin.hidden=!at;
+      if(at){alarmPin.style.left=at.x-box.left+"px";alarmPin.style.top=at.y-box.top+"px";if(alarmPin.textContent!==alarmFocus.title)alarmPin.textContent=alarmFocus.title;}
+    }
+
     const keys = Object.create(null);
     const handledCodes = new Set([
       "KeyW", "KeyA", "KeyS", "KeyD", "KeyE", "KeyF", "KeyR", "KeyQ", "KeyC", "KeyX", "Period", "Slash",
@@ -546,7 +602,7 @@
     ]);
     if(sharedCargo)for(const code of ["KeyG","KeyQ","KeyC"])handledCodes.add(code);
     if(inset)handledCodes.add("KeyV");
-    handledCodes.add("KeyL");
+    handledCodes.add("KeyL");handledCodes.add("KeyJ");
     // The second player at the same keyboard has the arrows side of it; every other key flies the ship.
     if(companion){handledCodes.clear();for(const code of ["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Period","Slash","Comma","ShiftRight","Enter"])handledCodes.add(code);}
     let helmTogglePending = false;
@@ -570,6 +626,7 @@
       if(companion&&!handledCodes.has(event.code)&&event.code!=="KeyU")return;
       if(inset&&down&&!event.repeat&&event.code==="KeyV")toggleSize();
       if(!companion&&down&&!event.repeat&&event.code==="KeyL")togglePipes();
+      if(!companion&&down&&!event.repeat&&event.code==="KeyJ")nextAlarm();
       if (down && !event.repeat && (handledCodes.has(event.code) || event.code === "Escape" || event.code === "KeyU")) {
         observeControlInput(event);
       }
@@ -853,6 +910,11 @@
         return g.mode==="release"||g.mode==="auto"?say("Кислород идёт из баллона","Oxygen flows from the tank"):say("Мало кислорода · насос: A / Q → O₂ ИЗ БАЛЛОНА","Low oxygen · pump: A / Q → O₂ FROM TANK");
       }
       if(a.code==="go")return say("Беда в другом отсеке ","Trouble in another room ")+(a.room<room?"←":"→");
+      const trouble=alarmRows.find(r=>!r.ship);
+      if(trouble){
+        const away=trouble.x-players[0].x,byHand=trouble.code==="leak"||trouble.code==="clog";
+        return trouble.title+": "+(Math.abs(away)>=.6?(away<0?"← ":"→ ")+Math.max(1,Math.round(Math.abs(away)))+say(" м"," m"):byHand?say("держи A / F","hold A / F"):trouble.why);
+      }
       return say("Отсеки в порядке","All compartments are fine");
     }
     /** Gamepad A in the hold: drop what is carried, or pick up the nearby cargo when nothing here needs repair. */
@@ -1250,7 +1312,7 @@
       const softwareCabin = driver && /SwiftShader|llvmpipe|Microsoft Basic Render Driver/i.test(
         cabinGL.getParameter(driver.UNMASKED_RENDERER_WEBGL)
       );
-      let cabinWidth = 0, cabinHeight = 0;
+      let cabinWidth = 0, cabinHeight = 0, viewAt = null, viewAway = false, viewTime = 0;
       resizeCabinView = () => {
         const width = Math.max(1, view.clientWidth || 430);
         const height = Math.max(1, view.clientHeight || 330);
@@ -1273,7 +1335,15 @@
         camera.bottom = camera.top - height * upp;
         const half=width*upp/2;
         updateCabinFocus=()=>{
-          const center=(fromCalico||small)&&half<7.35?Math.max(-7.35+half,Math.min(7.35-half,players[0].x)):0;
+          // An alarm that was pressed takes the view to its place for a moment, then the view comes back to the player.
+          const want=(fromCalico||small)&&half<7.35?Math.max(-7.35+half,Math.min(7.35-half,alarmFocus?alarmFocus.x:players[0].x)):0;
+          if(alarmFocus)viewAway=true;
+          const now=performance.now(),glide=1-Math.exp(-Math.min(.25,(now-viewTime)/1000)*9);viewTime=now;
+          viewAt=viewAway&&viewAt!==null?viewAt+(want-viewAt)*glide:want;
+          // The time to look runs from the arrival: a slow computer sees the place as long as a fast one.
+          if(alarmFocus&&Math.abs(want-viewAt)>.05)alarmFocus.until=now+3500;
+          if(Math.abs(want-viewAt)<.02&&!alarmFocus)viewAway=false;
+          const center=viewAt;
           camera.left=center-half;camera.right=center+half;camera.updateProjectionMatrix();
         };
         updateCabinFocus();
@@ -1629,7 +1699,7 @@
                 rooms:ship.rooms.map((r,i)=>({x:VENT_X[i],y:-.55,open:r.ventOpen!==false,stale:r.co2>.001})),
                 leaks:ship.parts.filter(p=>p.kind==="plate"&&(D.breachFlow?.(p.id)||0)>.02).map(p=>({x:p.x,y:p.y,fromX:VENT_X[p.room],fromY:-.55}))};}});
           pipeLife=life;pipeView=lifeView;pipeButton.hidden=false;
-          window.BCMHullDive.life=()=>({people:life.people(),garden:life.garden(),water:life.water(),meals:life.meals(),alerts:life.alerts(),pipes:life.pipes(),layer:lifeView.layer(),portions:lifeView.portions(),figures:crewViews.size});
+          window.BCMHullDive.life=()=>({people:life.people(),garden:life.garden(),water:life.water(),meals:life.meals(),alerts:life.alerts(),alarms:alarmRows.map(r=>({...r})),toilet:life.toilet(),pipes:life.pipes(),layer:lifeView.layer(),portions:lifeView.portions(),figures:crewViews.size});
         }
         moveParty=(dt)=>{
           const D=core(),working=new Map((D?.partyState?.()||[]).map(w=>[w.id,w])),living=new Map();
@@ -1644,7 +1714,7 @@
               // Shown a little behind the rules, never in a jump: the alarm may call from another place.
               const dx=p.x-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),4*dt*(window.BCM_LIFE_SPEED||1)),moving=p.moving||Math.abs(dx)>.03;
               v.g.position.x+=step;v.g.visible=!lifeView.hidden(p);
-              v.pose({facing:moving?Math.sign(dx)||p.facing:p.facing,moving,speed:moving?1.5:0,grounded:true,vy:0,action:!moving&&["plant","water","harvest","clean","mend","food","alarm"].includes(p.doing)?"repair":""},dt);
+              v.pose({facing:moving?Math.sign(dx)||p.facing:p.facing,moving,speed:moving?1.5:0,grounded:true,vy:0,action:!moving&&["plant","water","harvest","clean","mend","unclog","food","alarm"].includes(p.doing)?"repair":""},dt);
               continue;
             }
             const w=working.get(id),busy=!!w?.part,goal=busy?w.x:v.home,dx=goal-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),(busy?4:1.6)*dt);
@@ -2165,7 +2235,7 @@
         const w = view.clientWidth || window.innerWidth;
         const h = view.clientHeight || window.innerHeight;
         if (w !== cabinWidth || h !== cabinHeight) resizeCabinView();
-        cargoSync?.();updateCabinFocus?.();root._heroArrow?.(players[0]);renderer.render(scene, camera);
+        cargoSync?.();updateCabinFocus?.();stepAlarms(performance.now());root._heroArrow?.(players[0]);renderer.render(scene, camera);
       };
       root._paint = paint;
 
@@ -2187,6 +2257,10 @@
           y:r.top+(camera.top-y)/(camera.top-camera.bottom)*r.height};
       };
       // Read-only geometry for the browser probe, projected by the actual camera.
+      window.BCMHullDive.worldToScreen = (x, y) => {
+        const r = renderer.domElement.getBoundingClientRect();
+        return { x: r.left + (x - camera.left) / (camera.right - camera.left) * r.width, y: r.top + (camera.top - y) / (camera.top - camera.bottom) * r.height };
+      };
       window.BCMHullDive.partScreen = (id) => {
         const mesh = partMeshes[id];
         if (!mesh) return null;
@@ -2347,6 +2421,7 @@
       const lost=readAssignedGamepads.seats?.findIndex((seat,i)=>seat&&!assignedPads[i])??-1;
       if(sizable){const back=assignedPads.some(p=>p?.buttons?.[8]?.pressed);if(back&&!sizePadHeld)toggleSize();sizePadHeld=back;}
       {const l3=assignedPads.some(p=>p?.buttons?.[10]?.pressed);if(l3&&!pipePadHeld)togglePipes();pipePadHeld=l3;}
+      {const lt=assignedPads.some(p=>p?.buttons?.[6]&&(p.buttons[6].pressed||p.buttons[6].value>.5));if(lt&&!alarmPadHeld)nextAlarm();alarmPadHeld=lt;}
       if (!r3Down) padExitArmed = true;
       else if (padExitArmed) { padClosedAt = performance.now(); finish(); return; }
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));
@@ -2595,6 +2670,8 @@
         if (!target || (target.condition >= 100 && !target.breach)) {
           const mended=pipeLife?.mendAt(player.x,dt);
           if(Number.isFinite(mended)){notifyStatus(mended>=1?say("Труба починена, вода собрана","The pipe is mended, the water is mopped up"):say("Чиню трубу ","Mending the pipe ")+Math.round(mended*100)+"%",mended>=1?2200:400);return;}
+          const cleared=pipeLife?.unclogAt(player.x,dt);
+          if(Number.isFinite(cleared)){notifyStatus(cleared>=1?say("Туалет снова работает","The toilet works again"):say("Прочищаю туалет ","Clearing the toilet ")+Math.round(cleared*100)+"%",cleared>=1?2200:400);return;}
           if (!target) notifyStatus(say("Здесь нечего чинить: подойди к обшивке или к системе", "Nothing to repair here: go to a hull plate or a system"), 1400);
           return;
         }

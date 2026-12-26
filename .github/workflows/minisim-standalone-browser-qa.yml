@@ -385,6 +385,11 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/wallet-stock-probe.mjs
+      - name: The alarms of the hold show the place by mouse, key and gamepad (IDEA-157 step 4)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/hold-alarms-probe.mjs
+          BCM_ALARMS_SHIP: plain
       - name: Check two pilots across Tower and Twinsun (NET-2)
         run: node scripts/minisim-standalone-qa.mjs
         env:
@@ -403,6 +408,7 @@ jobs:
             .qa-artifacts/net-two-pilots/
             .qa-artifacts/net-lobby/
             .qa-artifacts/wallet-stock/
+            .qa-artifacts/hold-alarms/
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14
