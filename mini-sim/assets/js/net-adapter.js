@@ -38,6 +38,9 @@
   let status = roomCode && !url ? "unavailable" : "offline", rtt = null, nextPing = 0, pingSent = null, lastPong = 0;
   // IDEA-159, N3: who flies what (id -> { shipId, shipFile, name }), and the last call to follow a friend into Warp.
   const ships = new Map();
+  // N4: the hull of each friend in a shared battle, and what this pilot last told the pirates about their own ship.
+  const hulls = new Map();
+  let guardSent = "";
   let shipSent = "", warpSent = "", call = null, callNode = null, lastFrame = 0;
   let retryAt = 0, retryDelay = 500, everConnected = false, suspended = false, pilotsInRoom = 0;
 
@@ -135,7 +138,8 @@
       friend.node.querySelector(".bcm-flight-goal-arrow").style.transform = `rotate(${place.turn.toFixed(0)}deg)`;
       const far = apart < room ? (english ? "beside you" : "рядом") : Math.round(apart) + (english ? " m" : " м");
       // Crew names are long; the first word is enough above a ship.
-      const text = [ships.get(id).name.split(" ")[0], friend.spec?.name, far].filter(Boolean).join(" · ");
+      const hurt = hulls.get(id) < 100 ? (english ? "hull " : "корпус ") + hulls.get(id) + "%" : "";
+      const text = [ships.get(id).name.split(" ")[0], friend.spec?.name, far, hurt].filter(Boolean).join(" · ");
       const words = friend.node.querySelector("span");
       if (words.textContent !== text) {
         words.textContent = text;
@@ -183,6 +187,38 @@
     if (nav?.mode !== "tube") warpSent = "";
     else if (target && warpSent !== target.id && Number.isInteger(target.x) && Number.isInteger(target.y) &&
       send({ type: "flight:warp", x: target.x, y: target.y })) warpSent = target.id;
+  }
+
+  // The pirates of this sector are the room's: say who flies here, so that the server counts them for everybody.
+  function guard() {
+    const sector = window.BCMSectorSpace?.netSector?.();
+    if (!sector || localRoom !== requestedRoom || localRoom !== `flight-${sector.x}-${sector.y}`) {
+      guardSent = "";
+      hulls.clear();
+      return;
+    }
+    const damage = window.BCMShipDamage, info = damage?.shipInfo?.() || {};
+    const message = { type: "flight:guard", category: String(info.category || "").slice(0, 80), size: String(info.size || "").slice(0, 20),
+      hull: Math.max(0, Math.min(100, Math.round(damage?.effects?.().hull ?? 100))) };
+    const key = localRoom + JSON.stringify(message);
+    if (key !== guardSent && send(message)) guardSent = key;
+  }
+
+  function sendPose(surface, runtime) {
+    return send({ type: "flight:pose", sequence: sequence++, locationId: localRoom,
+      position: surface?.position || runtime.ship.position.toArray(),
+      quaternion: surface?.quaternion || runtime.ship.quaternion.toArray() });
+  }
+
+  function hitPirate(i, from, dir) {
+    sendPose(null, window.BCMiniSimAPI.getRuntime());
+    send({ type: "flight:hit", i, from: [from.x, from.y, from.z], dir: [dir.x, dir.y, dir.z] });
+  }
+
+  function applyPirates(message) {
+    if (message.locationId !== localRoom || !guardSent || !window.BCMSectorSpace.netFrame(message.list, hitPirate)) return;
+    hulls.clear();
+    for (const [id, hull] of Array.isArray(message.hulls) ? message.hulls : []) if (Number.isInteger(hull)) hulls.set(id, hull);
   }
 
   function applySnapshot(message, THREE) {
@@ -285,6 +321,10 @@
         for (const ship of message.ships) if (ship && typeof ship.id === "string") ships.set(ship.id, ship);
       } else if (message?.type === "warp" && Number.isInteger(message.x) && Number.isInteger(message.y)) {
         call = { id: message.id, x: message.x, y: message.y, until: performance.now() + 120000 };
+      } else if (message?.type === "pirates") {
+        applyPirates(message);
+      } else if (message?.type === "pirate" && guardSent) {
+        window.BCMSectorSpace.netEvent(message, pilotId);
       } else if (message?.type === "room" && Number.isInteger(message.count)) {
         pilotsInRoom = message.count;
         updateBadge();
@@ -298,7 +338,8 @@
       socket = pilotId = requestedRoom = undefined;
       rtt = pingSent = null;
       pilotsInRoom = 0;
-      shipSent = warpSent = "";
+      shipSent = warpSent = guardSent = "";
+      hulls.clear();
       ships.clear();
       clearPeers();
       const full = code === 4001 || code === 4002;
@@ -351,14 +392,13 @@
     if (!pilotId) return;
     if (api) announce(api);
     if (localRoom !== requestedRoom && send({ type: "travel", locationId: localRoom })) requestedRoom = localRoom;
+    guard();
     if (pingSent === null && now >= nextPing && send({ type: "ping", nonce: now })) {
       pingSent = now;
       nextPing = now + 2000;
     }
     if (requestedRoom !== idle && localRoom === requestedRoom) {
-      send({ type: "flight:pose", sequence: sequence++, locationId: localRoom,
-        position: surface?.position || runtime.ship.position.toArray(),
-        quaternion: surface?.quaternion || runtime.ship.quaternion.toArray() });
+      sendPose(surface, runtime);
     }
   }
 

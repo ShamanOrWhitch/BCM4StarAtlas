@@ -1070,22 +1070,30 @@
     buildLurkers(THREE, mine, group);
     // Pirates «Жанжак».
     for (var i = 0; i < plan.pirates; i += 1) {
-      var a = i * 2.1;
-      var pir = { x: Math.cos(a) * 340, y: 30 + i * 12, z: ARRIVAL.z - 300 + Math.sin(a) * 200, hp: 3, cd: 2 + i * 0.7, obj: null, phase: a };
+      var pir = pirateStart(i);
       mine.pirates.push(pir);
-      (function (p) {
-        loadGlb(THREE, PIRATE_MODEL).then(function (src) {
-          if (!src || live !== mine || p.hp <= 0) return;
-          var o = src.clone(true);
-          fit(THREE, o, 14);
-          tinted(THREE, o, "#c8c0a8");
-          o.name = "sector-pirate";
-          group.add(o);
-          p.obj = o;
-        });
-      })(pir);
+      dressPirate(THREE, mine, pir);
     }
     return { kind: info.kind, rocks: plan.rocks.length, features: plan.features.length, pirates: plan.pirates };
+  }
+
+  function pirateStart(i) {
+    var a = i * 2.1;
+    return { x: Math.cos(a) * 340, y: 30 + i * 12, z: ARRIVAL.z - 300 + Math.sin(a) * 200, hp: 3, cd: 2 + i * 0.7, obj: null, phase: a };
+  }
+  function dressPirate(THREE, mine, p) {
+    loadGlb(THREE, PIRATE_MODEL).then(function (src) {
+      if (!src || live !== mine || p.hp <= 0 || p.obj) return;
+      var o = src.clone(true);
+      fit(THREE, o, 14);
+      tinted(THREE, o, "#c8c0a8");
+      o.name = "sector-pirate";
+      mine.group.add(o);
+      p.obj = o;
+    });
+  }
+  function undressPirate(p) {
+    if (p.obj) {live.group.remove(p.obj);releaseSectorTree(p.obj,false);p.obj=null;}
   }
 
   // ---- Hidden Tufa (IDEA-049) ----------------------------------------------------------------------------------
@@ -2615,6 +2623,90 @@
       nearby.push({x:pilot.x,y:pilot.y,z:pilot.z,r:3});
     steerPirate(p,target,dt,nearby.length?rocks.concat(nearby):rocks);
   }
+  // One step of one pirate: it circles, or closes on its prey, takes aim and shoots. The room server
+  // (mini-sim/network/pirate-battle.mjs) flies the pirates of a shared sector with this same function.
+  function pirateStep(p, dt, prey, rocks, squad, pilot) {
+    p.phase += dt * 0.3;
+    var goal = prey
+      ? { x: prey.x + Math.cos(p.phase * 2) * 110, y: prey.y + 20, z: prey.z + Math.sin(p.phase * 2) * 110 }
+      : { x: Math.cos(p.phase) * 340, y: 30, z: ARRIVAL.z - 300 + Math.sin(p.phase) * 220 };
+    var before = { x: p.x, y: p.y, z: p.z };
+    steerPirateSquad(p, goal, dt, rocks, squad, pilot);
+    p.heading = pirateHeading(before, p, p.heading, dt);
+    if (!prey) { p.aim = null; return null; }
+    p.cd -= dt;
+    if (p.aim) {
+      p.aim.time -= dt;
+      if (p.aim.time > 0) return null;
+      var aim = p.aim;
+      p.aim = null;
+      p.cd = 2.1 + 0.25 * Math.abs(Math.sin(p.phase));
+      return { fire: aim };
+    }
+    if (p.cd > 0 || Math.hypot(prey.x - p.x, prey.y - p.y, prey.z - p.z) >= 260 || firstRockContact(p, prey, rocks, 0, null)) return null;
+    p.aim = { x: prey.x, y: prey.y, z: prey.z, time: 0.6 };
+    return { aim: p.aim };
+  }
+
+  /* IDEA-159, N4: in a room the server keeps the pirates, the same for everybody. While its frames come, this screen
+     only draws them and tells the server whom the pilot hit. When they stop (no connection), the pirates fly on here. */
+  // Real time, not the flight's dt: a slow computer cuts dt short, and the pirates would fall seconds behind the server.
+  var NET_SILENCE = 3000;
+  function netClock() { return root.performance ? root.performance.now() : Date.now(); }
+  function netPirates() { return !!(live && live.net && netClock() - live.net.heard < NET_SILENCE); }
+  /** The sector whose pirates the room may share, or null. */
+  function netSector() {
+    return live && live.pirates.length ? { x: live.info.x, y: live.info.y } : null;
+  }
+  function netFrame(list, onHit) {
+    if (!live || !Array.isArray(list) || !list.length || list.length !== live.pirates.length ||
+        !list.every(function (v) { return Array.isArray(v) && v.length === 6 && v.every(Number.isFinite); })) return false;
+    var first = !netPirates();
+    live.net = { heard: netClock(), drawn: first ? netClock() : live.net.drawn, onHit: onHit };
+    live.pirates.forEach(function (p, i) {
+      var v = list[i], back = p.hp <= 0 && v[3] > 0;
+      p.goal = { x: v[0], y: v[1], z: v[2], yaw: v[4], pitch: v[5] };
+      p.hp = v[3];
+      p.aim = null;
+      if (first || back) { p.x = v[0]; p.y = v[1]; p.z = v[2]; p.heading = { yaw: v[4], pitch: v[5] }; }
+      if (p.hp <= 0) undressPirate(p);
+      else if (back) dressPirate(live.runtime.THREE, live, p);
+    });
+    return true;
+  }
+  function netGlide(p, dt) {
+    var k = 1 - Math.exp(-9 * dt), g = p.goal;
+    p.x += (g.x - p.x) * k; p.y += (g.y - p.y) * k; p.z += (g.z - p.z) * k;
+    var turn = g.yaw - p.heading.yaw;
+    p.heading = { yaw: p.heading.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * k, pitch: p.heading.pitch + (g.pitch - p.heading.pitch) * k };
+  }
+  /** What happened to pirate e.i: "aim", "fire", "hit" or "down". me: this pilot's id in the room. */
+  function netEvent(e, me) {
+    var p = netPirates() && live.pirates[e.i];
+    if (!p) return;
+    var THREE = live.runtime.THREE;
+    if (e.event === "aim" && e.id === me) pirateAims(THREE, p, live.runtime.ship);
+    else if (e.event === "fire" && [e.from, e.to].every(function (v) { return Array.isArray(v) && v.length === 3 && v.every(Number.isFinite); })) {
+      pirateFire(THREE, { x: e.from[0], y: e.from[1], z: e.from[2] }, { x: e.to[0], y: e.to[1], z: e.to[2] });
+    } else if (e.event === "hit") {
+      p.hp = e.hp;
+      if (e.id === me) say("ПОПАДАНИЕ ПО ЖАНЖАК");
+    } else if (e.event === "down") {
+      p.hp = 0;
+      pirateDown(p, Array.isArray(e.by) && e.by.indexOf(me) >= 0, Array.isArray(e.by) && e.by.length > 1);
+    }
+  }
+  function pirateAims(THREE, p, ship) {
+    bolt(THREE,new THREE.Vector3(p.x,p.y,p.z),ship.position.clone(),0xffb44e);
+    say("ЖАНЖАК ЦЕЛИТСЯ · МАНЁВР!");
+  }
+  // Everyone who hit the pirate gets a toolkit for it.
+  function pirateDown(p, mine, together) {
+    undressPirate(p);
+    var D = root.BCMShipDamage;
+    var kits = mine && D && D.addToolkits ? D.addToolkits(1, "pirate") : null;
+    say((together ? "ПИРАТ СБИТ ВМЕСТЕ" : mine ? "ПИРАТ СБИТ" : "ДРУГ СБИЛ ПИРАТА") + (kits != null ? " · +1 toolkit (в грузе " + kits + ")" : ""));
+  }
   function pirateFire(THREE,from,target){
     var b=createPirateShot(from,target);
     if(!b)return;
@@ -2701,29 +2793,15 @@
     // Pirates: they circle; an armed ship weaker than them they close on and shoot.
     var alive = live.pirates.filter(function (p) { return p.hp > 0; });
     var attack = piratesAttack(shipInfo(), alive.length);
+    var shared = netPirates(), glide = 0;
+    if (shared) { var clock = netClock(); glide = (clock - live.net.drawn) / 1000; live.net.drawn = clock; }
     alive.forEach(function (p) {
-      p.phase += dt * 0.3;
-      var tx, ty, tz;
-      if (attack) {
-        tx = ship.position.x + Math.cos(p.phase * 2) * 110; ty = ship.position.y + 20; tz = ship.position.z + Math.sin(p.phase * 2) * 110;
-      } else {
-        tx = Math.cos(p.phase) * 340; ty = 30; tz = ARRIVAL.z - 300 + Math.sin(p.phase) * 220;
-      }
-      const before={x:p.x,y:p.y,z:p.z};
-      steerPirateSquad(p,{x:tx,y:ty,z:tz},dt,live.rocks,alive,ship.position);
-      p.heading=pirateHeading(before,p,p.heading,dt);
+      var act = null;
+      if (shared) netGlide(p, glide);
+      else act = pirateStep(p, dt, attack ? ship.position : null, live.rocks, alive, ship.position);
       if (p.obj) { p.obj.position.set(p.x, p.y, p.z); if(p.heading)p.obj.rotation.set(p.heading.pitch,p.heading.yaw,0,"YXZ"); }
-      if (!attack) {p.aim=null;return;}
-      p.cd -= dt;
-      var dist = Math.hypot(ship.position.x - p.x, ship.position.y - p.y, ship.position.z - p.z);
-      if(p.aim){
-        p.aim.time-=dt;
-        if(p.aim.time<=0){pirateFire(THREE,p,p.aim);p.aim=null;p.cd=2.1+.25*Math.abs(Math.sin(p.phase));}
-      }else if(p.cd<=0&&dist<260&&!firstRockContact(p,ship.position,live.rocks,0,null)){
-        p.aim={x:ship.position.x,y:ship.position.y,z:ship.position.z,time:.6};
-        bolt(THREE,new THREE.Vector3(p.x,p.y,p.z),ship.position.clone(),0xffb44e);
-        say("ЖАНЖАК ЦЕЛИТСЯ · МАНЁВР!");
-      }
+      if (act && act.fire) pirateFire(THREE, p, act.fire);
+      if (act && act.aim) pirateAims(THREE, p, ship);
     });
     updateLurkers(dt, THREE, ship, D);
     updateRockShots(dt);
@@ -2744,7 +2822,7 @@
     if (!live) return;
     var d = event && event.detail;
     if (!d || !d.from || !d.dir) return;
-    live.pirates.forEach(function (p) {
+    live.pirates.forEach(function (p, i) {
       if (p.hp <= 0) return;
       var vx = p.x - d.from.x, vy = p.y - d.from.y, vz = p.z - d.from.z;
       var t = vx * d.dir.x + vy * d.dir.y + vz * d.dir.z;
@@ -2753,12 +2831,10 @@
       if (miss > 9) return;
       var entry = Math.max(0,t-Math.sqrt(81-miss*miss));
       if (firstRockContact(d.from, {x:d.from.x+d.dir.x*entry,y:d.from.y+d.dir.y*entry,z:d.from.z+d.dir.z*entry}, live.rocks || [],0,null)) return;
+      if (live.net && netPirates()) { live.net.onHit(i, d.from, d.dir); return; }
       p.hp -= 1;
       if (p.hp > 0) { say("ПОПАДАНИЕ ПО ЖАНЖАК"); return; }
-      if (p.obj) {live.group.remove(p.obj);releaseSectorTree(p.obj,false);p.obj=null;}
-      var D = root.BCMShipDamage;
-      var kits = D && D.addToolkits ? D.addToolkits(1, "pirate") : null;
-      say("ПИРАТ СБИТ" + (kits != null ? " · +1 toolkit (в грузе " + kits + ")" : ""));
+      pirateDown(p, true, false);
     });
   }
   function onShotLurkers(event) {
@@ -2951,6 +3027,11 @@
     createPirateShot: createPirateShot,
     steerPirate: steerPirate,
     steerPirateSquad: steerPirateSquad,
+    pirateStart: pirateStart,
+    pirateStep: pirateStep,
+    netSector: netSector,
+    netFrame: netFrame,
+    netEvent: netEvent,
     pirateHeading: pirateHeading,
     advancePirateShot: advancePirateShot,
     planSalvage: planSalvage,
@@ -2987,6 +3068,7 @@
           signs: live.site.hall.boxes.map(function (b) { return { kind: b.kind, open: b.open, shown: b.sign.visible }; }), melt: live.site.hall.melt } : null,
         rings: live.site && live.site.game ? { next: live.site.game.next, total: RINGS.length, laps: live.site.game.laps, best: live.site.game.best } : null,
         near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,
+        sharedPirates: netPirates(), pirateHp: live.pirates.map(function (p) { return p.hp; }),
         pirateProjectiles:(live.pirateShots||[]).length,
         salvage:(live.salvage||[]).map(function(c){return {id:c.id,x:c.x,y:c.y,z:c.z,progress:c.progress,quantity:c.quantity};}),
         oniPlanned: (live.near || []).map(function (b) { return b.libraryModel; }).filter(Boolean),

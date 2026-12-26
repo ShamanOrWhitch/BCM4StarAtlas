@@ -155,3 +155,37 @@ test("a friend's ship, name and Warp run reach the room only (IDEA-159, N3)", ()
     assert.ok(stranger.inbox.every(({ type, ships: seen }) => type !== "warp" && (type !== "ships" || !seen.length)));
     assert.equal(a.inbox.some(({ type }) => type === "warp"), false);
   }));
+
+test("one battle for the room: the same pirates, one health, and a sector left and entered again keeps it (IDEA-159, N4)", () =>
+  withRooms(async ({ room }) => {
+    const [a, b, stranger] = [room("ABC234"), room("ABC234"), room("XYZ789")];
+    const [{ pilotId: idA }, { pilotId: idB }] = await Promise.all([a, b, stranger].map(welcome));
+    const say = (socket, message) => socket.send(JSON.stringify(message));
+    let sequence = 0;
+    const arrive = (socket) => {
+      say(socket, { type: "travel", locationId: "flight--36-29" });
+      say(socket, { type: "flight:pose", locationId: "flight--36-29", sequence: sequence++, position: [0, 0, -140], quaternion: [0, 0, 0, 1] });
+      say(socket, { type: "flight:guard", category: "Transport", size: "small", hull: 80 });
+    };
+    [a, b, stranger].forEach(arrive);
+    const frame = (socket, accept) => until(() => socket.inbox.findLast((message) => message.type === "pirates" && accept(message)));
+    const seen = await frame(b, ({ hulls }) => hulls.length === 2);
+    assert.equal(seen.list.length, 4);
+    assert.deepEqual(seen.hulls.map(([id, hull]) => [id, hull]).sort(), [[idA, 80], [idB, 80]].sort());
+    // Pirate 0 begins 340 m away; both come within reach of it.
+    const [x, y, z] = seen.list[0], from = [x + 60, y, z];
+    for (const socket of [a, b]) say(socket, { type: "flight:pose", locationId: "flight--36-29", sequence: sequence++, position: from, quaternion: [0, 0, 0, 1] });
+    for (const socket of [a, b]) say(socket, { type: "flight:hit", i: 0, from, dir: [-1, 0, 0] });
+    assert.equal((await until(() => a.inbox.findLast(({ event }) => event === "hit" ))).i, 0);
+    await frame(a, ({ list }) => list[0][3] === 1);
+    await frame(b, ({ list }) => list[0][3] === 1);
+    for (const socket of [a, b]) say(socket, { type: "travel", locationId: "flight-idle" });
+    await until(() => a.inbox.findLast(({ type }) => type === "snapshot")?.locationId === "flight-idle");
+    a.inbox.length = 0;
+    arrive(a);
+    assert.equal((await frame(a, () => true)).list[0][3], 1);
+    assert.ok(stranger.inbox.every(({ type, list, event }) => event !== "hit" && (type !== "pirates" || list[0][3] === 3)));
+    a.inbox.length = 0;
+    say(a, { type: "flight:guard", category: "Fighter", size: "small", hull: 900 });
+    assert.equal((await until(() => a.inbox.find(({ type }) => type === "error"))).code, "INVALID_MESSAGE");
+  }));

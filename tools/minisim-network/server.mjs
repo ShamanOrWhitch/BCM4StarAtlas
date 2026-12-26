@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
 import { LOCATIONS, LOCATION_IDS, isFlightLocation } from "../../mini-sim/network/locations.mjs";
 import { SimRoomRegistry } from "../../mini-sim/network/room-registry.mjs";
+import { createPirateBattle, hitPirate, pirateFrame, stepPirateBattle } from "../../mini-sim/network/pirate-battle.mjs";
 import "../../mini-sim/assets/js/calico-deck-core.js";
 
 const HOST = "127.0.0.1";
@@ -26,6 +27,9 @@ const MAX_FLIGHT_COORDINATE = 100000;
 const PUBLIC_MAX_PILOTS = 64;
 const PUBLIC_MAX_PER_CODE = 4;
 const PUBLIC_MAX_CODES = 24;
+// N4: a sector left for this long forgets its battle; a short visit to the hold does not heal the pirates.
+const BATTLE_MEMORY_MS = 5 * 60 * 1000;
+const MAX_BATTLES = 256;
 const HEARTBEAT_MS = 20000;
 const ROOM_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
 const CLOSE_ROOM_FULL = 4001;
@@ -49,6 +53,8 @@ const clientFields = new Map([
   ["flight:pose", ["type", "sequence", "locationId", "position", "quaternion"]],
   ["flight:ship", ["type", "shipId", "shipFile", "name"]],
   ["flight:warp", ["type", "x", "y"]],
+  ["flight:guard", ["type", "category", "size", "hull"]],
+  ["flight:hit", ["type", "i", "from", "dir"]],
   ["ping", ["type", "nonce"]],
   ["deck:get", ["type"]],
   ["deck:command", ["type", "revision", "action", "cellId", "module"]]
@@ -98,6 +104,15 @@ function acceptFlightShip(pilot, { shipId, shipFile, name }) {
     throw new TypeError("Invalid ship");
   }
   pilot.ship = { shipId, shipFile, name: [...name.replace(/[\p{C}\s]+/gu, " ").trim()].slice(0, 24).join("") };
+}
+
+// N4: what the pirates look at when they choose whom to attack, and the hull a friend sees over the ship.
+function acceptGuard(pilot, { category, size, hull }) {
+  if (!pilot.flight || typeof category !== "string" || category.length > 80 || typeof size !== "string" || size.length > 20 ||
+      !Number.isInteger(hull) || hull < 0 || hull > 100) {
+    throw new TypeError("Invalid guard");
+  }
+  pilot.guard = { category, size, hull };
 }
 
 function isLoopbackRequest(request) {
@@ -164,6 +179,45 @@ export function createNetworkLabServer({
     createInitialState: () => ({})
   });
   const pilots = new Map();
+  const battles = new Map();
+
+  // Pilots whose sector is open and drawn. The battle begins with the first of them.
+  const fighters = (roomId) => [...pilots.values()].filter((pilot) => pilot.roomId === roomId && pilot.guard && pilot.pose);
+
+  function battleOf(pilot, now) {
+    const sector = /^flight-(-?\d+)-(-?\d+)$/.exec(pilot.locationId);
+    if (!sector) return null;
+    let entry = battles.get(pilot.roomId);
+    if (!entry) {
+      if (battles.size >= MAX_BATTLES) battles.delete(battles.keys().next().value);
+      entry = { battle: createPirateBattle(Number(sector[1]), Number(sector[2])), seen: now };
+      battles.set(pilot.roomId, entry);
+    }
+    return entry.battle;
+  }
+
+  function tellFighters(roomId, message) {
+    for (const { socket } of fighters(roomId)) send(socket, message);
+  }
+
+  function stepBattles(now, emit) {
+    for (const [roomId, entry] of battles) {
+      const present = fighters(roomId);
+      if (!present.length) {
+        if (now - entry.seen > BATTLE_MEMORY_MS) battles.delete(roomId);
+        continue;
+      }
+      entry.seen = now;
+      if (!entry.battle) continue;
+      const events = stepPirateBattle(entry.battle,
+        present.map(({ id, pose, guard }) => ({ id, position: pose.position, guard })), TICK_MS / 1000);
+      for (const event of events) tellFighters(roomId, event);
+      if (emit) {
+        tellFighters(roomId, { type: "pirates", locationId: present[0].locationId, list: pirateFrame(entry.battle),
+          hulls: present.map(({ id, guard }) => [id, guard.hull]) });
+      }
+    }
+  }
 
   function pilotsWithCode(code) {
     return [...pilots.values()].filter((pilot) => pilot.code === code).length;
@@ -334,6 +388,7 @@ export function createNetworkLabServer({
     pilot.roomId = destination.roomId;
     pilot.locationId = destination.locationId;
     pilot.pose = null;
+    pilot.guard = null;
     pilot.lastInputAt = -Infinity;
     pilot.visit += 1;
     broadcast(previousRoomId);
@@ -388,6 +443,16 @@ export function createNetworkLabServer({
         case "flight:warp":
           broadcastWarp(pilot, message);
           break;
+        case "flight:guard":
+          acceptGuard(pilot, message);
+          battleOf(pilot, now);
+          break;
+        case "flight:hit": {
+          const battle = pilot.guard && battleOf(pilot, now);
+          const event = battle && hitPirate(battle, { id: pilot.id, position: pilot.pose?.position }, message, now);
+          if (event) tellFighters(pilot.roomId, event);
+          break;
+        }
         case "input": {
           if (pilot.flight) throw new TypeError("Flight uses world-space poses");
           const { sequence, moveX, moveY } = message;
@@ -497,6 +562,7 @@ export function createNetworkLabServer({
       flightSequence: -1,
       pose: null,
       ship: null,
+      guard: null,
       spawn: startingPosition(slot),
       visit: 0,
       lastInputAt: -Infinity,
@@ -534,6 +600,7 @@ export function createNetworkLabServer({
           moveRoom(state, inputs, dt, now));
         if (emitSnapshots) broadcastRoom(roomId);
       }
+      stepBattles(now, emitSnapshots);
       if (emitSnapshots) {
         const flightRooms = new Set([...pilots.values()].filter((pilot) => pilot.flight).map(({ roomId }) => roomId));
         for (const roomId of flightRooms) broadcastFlight(roomId);
