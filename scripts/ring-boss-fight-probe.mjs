@@ -4,8 +4,7 @@
 // record its moves (ring-boss-moves.js), the drawn tells/hazards and a frame.
 //   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/ring-boss-fight-probe.mjs \
 //     node scripts/minisim-standalone-qa.mjs --transitions-only
-import { openWarpList } from "./warp-list-open.mjs";
-import { qaBrowser } from "../tools/qa-browser.mjs";
+import { qaBrowser, openWarpNeighbours } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -28,7 +27,7 @@ try {
   await page.waitForTimeout(1000);
   await page.keyboard.press("V");
   await page.locator(".bcm-warp-overlay:not([hidden])").first().waitFor({ state: "visible", timeout: 15000 });
-  await openWarpList(page);
+  await openWarpNeighbours(page);
   const cells = page.locator("[data-warp-grid] .bcm-warp-grid-cell.is-connected");
   await cells.first().waitFor({ state: "visible", timeout: 15000 });
   const labels = await cells.evaluateAll((list) => list.map((el) => el.textContent.replace(/\s+/g, " ")));

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-import { openWarpList } from "./warp-list-open.mjs";
-import { qaBrowser } from "../tools/qa-browser.mjs";
+import { qaBrowser, openWarpNeighbours } from "../tools/qa-browser.mjs";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { createRequire } from "node:module";
@@ -178,7 +177,7 @@ try{
  const mapAudio=await activeAudio();report.audioOnMap=mapAudio;
  check(mapAudio.length===1&&/warp\.mp3/i.test(mapAudio[0].src),"Warp OST is audible already on the map");
  const mapTrackTime=mapAudio[0]?.time||0;
- await openWarpList(page);
+  await openWarpNeighbours(page);
  const neighbor=page.locator('[data-warp-grid] .bcm-warp-grid-cell.is-connected').first();
  await neighbor.waitFor({state:"visible",timeout:15000});
  const selectedSectorId=await neighbor.getAttribute("data-sector-id");
