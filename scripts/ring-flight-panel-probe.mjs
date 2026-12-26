@@ -155,11 +155,15 @@ try {
   check("the blade hits a pilot in the middle", struck, { log: await log(), now: await trap() });
 
   // 5. The gate: a plate lifts the bars, without a pilot on it they come down and stop him, lifted they let him pass.
-  const barred = await page.evaluate(() => window.__BCM_RING_BOSS_QA__.enterTrapCell("gate"));
+  const enterGate = () => page.evaluate(() => window.__BCM_RING_BOSS_QA__.enterTrapCell("gate"));
+  let barred = await enterGate();
   check("a room with a gate", !!barred?.gate, barred);
+  // Thrown out through a door by a creature: into a gate room again.
+  const reenter = async () => { report.gateReentered = (report.gateReentered || 0) + 1; barred = await enterGate(); check("a gate room again", !!barred?.gate, barred); return { ok: false }; };
   const place = (x) => page.evaluate((at) => window.__BCM_RING_BOSS_QA__.placePilot(at, 0), barred.homeX + x);
   const lift = () => until("the plate lifts the bars", async () => {
     const s = await trap();
+    if (!s?.gate) return reenter();
     if (s.grounded && !s.gate.pressed.length) await place(barred.gate.plates[0]);
     return { ok: s.gate.drawn > s.gate.height - 0.05, s };
   });
@@ -172,27 +176,29 @@ try {
     // Kept in the middle third: its floor is clear in every gate room.
     await until("the bars come down again", async () => {
       const s = await trap();
+      if (!s?.gate) return reenter();
       if (Math.abs(s.x + 2) > 0.6) await place(-2);
       return { ok: s.gate.drawn <= 0.001, s };
     }, 90000);
     await page.keyboard.down("ArrowRight");
-    await until("the pilot reaches the bars", async () => { const s = await trap(); if (s.x < -3) await place(-2); return { ok: s.x > -0.8 && s.x < 0.5, s }; });
+    // The key is let go as soon as the push is spoiled: behind lifted bars the pilot would walk on into the next room.
     let thrown = false;
-    for (let n = 0; n < 15; n += 1) { await page.waitForTimeout(100); thrown ||= (await trap()).x < -3; }
+    const push = async () => { stopped = await trap(); thrown ||= stopped.x < -3 || stopped.gate?.drawn > 0.001; return stopped; };
+    await until("the pilot reaches the bars", async () => { const s = await push(); return { ok: thrown || !s.gate || s.x > -0.8, s }; });
+    for (let n = 0; n < 15 && !thrown; n += 1) { await page.waitForTimeout(100); await push(); }
     await page.keyboard.up("ArrowRight");
-    stopped = await trap();
-    thrown ||= stopped.x < -3;
     report.gateThrown = i + (thrown ? 1 : 0);
     if (!thrown) break;
   }
   await shot("gate-shut");
-  check("shut bars stop the pilot", stopped.x > -1.5 && stopped.x < 0 && stopped.gate.drawn <= 0.001, stopped);
+  check("shut bars stop the pilot", stopped.x > -1.5 && stopped.x < 0 && stopped.gate?.drawn <= 0.001, stopped);
   await lift();
   await place(-1.5);
   await page.keyboard.down("ArrowRight");
   // A roaming creature may send the pilot back to the door, or the bars come down first: lift them and walk again.
   const through = await until("lifted bars let the pilot pass", async () => {
     const s = await trap();
+    if (!s?.gate) { await page.keyboard.up("ArrowRight"); await reenter(); await lift(); await place(-1.5); await page.keyboard.down("ArrowRight"); return { ok: false }; }
     if (s.x < -3 || (s.x < 0 && s.gate.drawn <= 0.001)) {
       await page.keyboard.up("ArrowRight");
       await lift();

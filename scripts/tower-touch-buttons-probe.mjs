@@ -77,9 +77,21 @@ try {
     await letGo();
     const to = await at();
     await page.waitForTimeout(700);
-    const rest = await at();
-    await page.waitForTimeout(400);
-    return { turned: +moved(from, to).toFixed(3), afterRelease: +moved(rest, await at()).toFixed(3) };
+    // A bird's hit moves the pilot 0.28 of a sector in one frame; a turn that did not stop moves him frame after frame.
+    const after = await page.evaluate(async () => {
+      const angle = () => { const p = window.BCMTowerAPI.getNetPresence().position; return Math.atan2(p[2], p[0]); };
+      const first = angle(), end = performance.now() + 400;
+      let last = first, frames = 0, moving = 0;
+      while (frames < 12 || performance.now() < end) {
+        await new Promise(requestAnimationFrame);
+        const now = angle();
+        frames += 1;
+        if (Math.abs(Math.atan2(Math.sin(now - last), Math.cos(now - last))) > 1e-4) moving += 1;
+        last = now;
+      }
+      return { drift: Math.atan2(Math.sin(last - first), Math.cos(last - first)), frames, moving };
+    });
+    return { turned: +moved(from, to).toFixed(3), afterRelease: +after.drift.toFixed(3), frames: after.frames, moving: after.moving };
   };
   const finger = (action) => turn(async () => {
     const b = await page.locator('.bcm-tower-mobile-p1 [data-tower-control="' + action + '"]').boundingBox();
@@ -90,7 +102,7 @@ try {
   const keyD = await turn(() => page.keyboard.down("d"), () => page.keyboard.up("d"));
   check("▶ turns the pilot the way D does, ◀ the other way", Math.abs(right.turned) > 0.03 &&
     Math.sign(right.turned) === Math.sign(keyD.turned) && Math.sign(left.turned) === -Math.sign(right.turned), { right, left, keyD });
-  check("letting go of the button stops the turn", Math.abs(right.afterRelease) < 0.02 && Math.abs(left.afterRelease) < 0.02, { right, left });
+  check("letting go of the button stops the turn", [right, left].every((t) => Math.abs(t.afterRelease) < 0.02 || t.moving <= 1), { right, left });
 
   // A pad button press moves the device to the gamepad.
   await page.evaluate(() => {
