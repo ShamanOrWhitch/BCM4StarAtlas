@@ -34,7 +34,7 @@ test("the hold receives the deck world on entry",()=>{
   const voyage=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
   const hold=readFileSync(new URL("../mini-sim/assets/js/hull-dive.js",import.meta.url),"utf8");
   assert.match(voyage,/world:holdWorld\(actor\)/);
-  assert.match(hold,/const world=fromCalico\?entry\.world:null;/);
+  assert.match(hold,/const world=fromCalico\?entry\.world:meshBase&&window\.BCMHoldLife\?\{props:\[\],sites:\[\],crew:lifeRoster\(\)\}:null;/);   // IDEA-157: the other ships bring their Crew, no deck
   for(const kind of ["hold-prop:","hold-build:","hold-crew:"])assert.ok(hold.includes('"'+kind+'"'),kind);
 });
 
