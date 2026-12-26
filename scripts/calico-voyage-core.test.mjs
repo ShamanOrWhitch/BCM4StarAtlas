@@ -528,3 +528,35 @@ test("a cooked meal adds one ration only while the larder is below half of its s
   const s=open();let n=0;while(s.addMeal())n++;
   assert.equal(n,Math.ceil(initial/2));assert.equal(s.larderShort(),false);assert.equal(open().supplies().food,n,"saved");
 });
+
+test("ONI ambush weighs a richer load against losses and Calico escort",()=>{
+  const raid=voyage.supplyRun(0,false);
+  assert.ok(raid.surprise && raid.guard>3 && raid.attack);
+  assert.equal(voyage.supplyRun(0,true).attack,false);
+  assert.equal(voyage.supplyRun(1,false).attack,false);
+  assert.ok(voyage.supplyRun(2,true).attack);
+});
+
+test("ONI freight follows the running clock and resolves once across reload",()=>{
+  const data=new Map(),store={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+  const open=()=>voyage.createSession(store,"calico-evac",{normalizeState:s=>s});
+  const s=open(), live={crewActive:true};
+  s.start();
+  s.tick({crewActive:false});
+  assert.equal(s.traffic().step,0);
+  const manifest=s.traffic();
+  for(let i=1;i<manifest.duration;i++)s.tick(live);
+  const resumed=open();
+  assert.deepEqual(resumed.traffic(),s.traffic());
+  assert.equal(resumed.traffic().delivered+resumed.traffic().stolen,0);
+  let loaded=0;
+  for(let i=0;i<8;i++){
+    loaded+=resumed.traffic().crates;
+    resumed.tick(live);
+    const r=resumed.traffic();
+    assert.equal(r.serial,i+1);
+    assert.equal(r.delivered+r.stolen,loaded);
+    for(let j=1;j<r.duration;j++)resumed.tick(live);
+  }
+  assert.ok(resumed.traffic().delivered>0 && resumed.traffic().stolen>0);
+});
