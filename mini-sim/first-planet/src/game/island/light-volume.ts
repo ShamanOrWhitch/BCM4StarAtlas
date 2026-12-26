@@ -18,6 +18,7 @@ export function islandLights() {
       sphere.radius = light.distance + (light.visible ? 2 : 0);
       light.visible = light.intensity > 0 && (light.distance === 0 || frustum.intersectsSphere(sphere));
     }
+    return frustum;
   }
   return { lights, update };
 }
