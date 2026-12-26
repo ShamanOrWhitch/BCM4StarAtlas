@@ -233,6 +233,10 @@ export function ShoalRace({
       if (live && race.cars[0].finished) {
         // A first place opens the next level on this planet.
         const you = race.cars[0];
+        // The first clean victory counts even on the last unlocked track.
+        if (you.place === 1 && !you.out && !you.wrecked) {
+          window.BCMCalicoVoyageCore?.recordFirstWin?.("shoal");
+        }
         if (you.place === 1 && !you.out && race.level < MAX_RACE_LEVEL) {
           const next = recordRaceWin(planet);
           setLevel(next);
@@ -782,6 +786,7 @@ function Overlay({
 }
 declare global {
   interface Window {
+    BCMCalicoVoyageCore?: { recordFirstWin: (id: "shoal") => boolean };
     __controlsTest?: {
       getYaw: () => number;
       getSpeed: () => number;

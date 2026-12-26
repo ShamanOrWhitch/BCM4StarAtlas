@@ -463,7 +463,7 @@
 
   // First victories belong to the local crew. Bind each to one hull before
   // crediting it. Reload can retry that hull, but cannot pay a second hull.
-  const firstWins = ["tower"];
+  const firstWins = ["tower", "shoal"];
   const firstKey = id => "bcm-calico-first-1:" + id;
   function recordFirstWin(id, storage) {
     if (!firstWins.includes(id)) return false;

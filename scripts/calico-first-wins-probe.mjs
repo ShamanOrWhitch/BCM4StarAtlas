@@ -6,6 +6,20 @@ const {chromium}=createRequire(new URL("../tools/minisim-qa/package.json",import
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);
 assert.equal(url.hostname,"127.0.0.1");
 url.searchParams.set("bcm_qa_transition_cycle","1");
+async function planet(page,id,startMode) {
+  await page.waitForFunction(()=>window.BCMFirstPlanetConfig);
+  await page.evaluate(async({id,startMode})=>{
+    const cfg=window.BCMFirstPlanetConfig;
+    const css=document.createElement("link");
+    css.rel="stylesheet";css.href=cfg.styleUrl;document.head.append(css);
+    await import(cfg.bundleUrl);
+    const host=document.createElement("div");
+    host.id="profile-planet";
+    host.style.cssText="position:fixed;inset:0;z-index:99999;background:#000";
+    document.body.append(host);
+    await window.BCMFirstPlanet.mount(host,{planet:id,planetSeed:7,raceSeed:5,mode:"single",startMode});
+  },{id,startMode});
+}
 const dir=".qa-artifacts/calico-first-wins";
 await mkdir(dir,{recursive:true});
 const browser=await chromium.launch({...qaBrowser()});
@@ -29,6 +43,7 @@ try {
       await receipt.waitFor();
       assert.match(await receipt.innerText(),/Tower \+2/);
     }
+    if (amounts.length >= 3) assert.match(await receipt.innerText(),/Shoal \+2/);
     await page.screenshot({path:dir+"/"+amounts.length+".png"});
     amounts.push(amount);
     await page.locator("[data-calico-close]").click();
@@ -57,6 +72,18 @@ try {
   };
   assert.equal(await reopen(),before+2);
   assert.equal(await reopen(),before+2,"reload duplicated the Tower reward");
+  await page.reload({waitUntil:"domcontentloaded"});
+  await planet(page,"first","race");
+  await page.locator("[data-race-start]").click();
+  await page.waitForFunction(()=>window.__controlsTest?.getFleet()?.time>.1);
+  // Supply the finish result only. The game's own render loop processes it.
+  await page.evaluate(()=>{
+    const race=window.__controlsTest.race;
+    Object.assign(race.cars[0],{finished:true,place:1,finishTime:race.time});
+  });
+  await page.waitForFunction(()=>window.__controlsTest.getFleet().phase==="finish");
+  assert.equal(await reopen(),before+4);
+  assert.equal(await reopen(),before+4,"reload duplicated the Shoal reward");
   assert.deepEqual(errors,[]);
   console.log("Calico balances",amounts);
 } finally {await browser.close();}

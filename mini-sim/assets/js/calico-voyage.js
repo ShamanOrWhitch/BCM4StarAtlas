@@ -864,7 +864,7 @@
       const wins = session.awards();
       awardNode.hidden = !wins.length;
       if (wins.length) {
-        const names = { tower: "Tower" };
+        const names = { tower: "Tower", shoal: "Shoal" };
         setText(awardNode, (l === en ? "First wins · " : "Первые победы · ") +
           wins.map(id => names[id] + (l === en ? " +2 cr" : " +2 кр")).join(" · "));
       }

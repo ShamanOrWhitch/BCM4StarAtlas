@@ -133,3 +133,18 @@ test("the planet reaches the race: embed -> ShoalRace -> createRace, gates on sc
   assert.match(race, /recordRaceWin\(/, "a win never opens the next level");
   assert.match(read("mini-sim/first-planet/src/game/world.ts"), /race\.gates/, "the slalom gates are never drawn");
 });
+
+test("Shoal pays the crew only for a live first place, including the final level", async()=>{
+  const source=readFileSync(new URL("components/shoal-race.tsx",SRC),"utf8");
+  const start=source.indexOf("      if (live && race.cars[0].finished)");
+  const block=source.slice(start,source.indexOf("        if (you.place === 1 && !you.out && race.level",start));
+  assert.ok(start>=0 && block.includes("recordFirstWin"));
+  const decide=Function("window","live","race",block+"\n}");
+  const wins=[];
+  const host={BCMCalicoVoyageCore:{recordFirstWin:id=>wins.push(id)}};
+  const play=(patch,live=true)=>decide(host,live,{level:modes.MAX_RACE_LEVEL,cars:[{place:1,finished:true,out:false,wrecked:false,...patch}]});
+  play({finished:false}); play({place:2}); play({out:true}); play({wrecked:true}); play({},false);
+  assert.deepEqual(wins,[]);
+  play({});
+  assert.deepEqual(wins,["shoal"]);
+});
