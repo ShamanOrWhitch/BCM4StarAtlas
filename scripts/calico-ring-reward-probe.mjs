@@ -39,13 +39,21 @@ try {
   await page.screenshot({path:dir+"/before.png"});
   const before=await balance();
   // Fixture at the Ring/Calico boundary. Never write to Calico storage or balances.
-  await page.evaluate(()=>{window.BCMRingWeaponProgress={completedRuns:1};});
+  await page.evaluate(()=>{
+    window.BCMRingWeaponProgress={completedRuns:1};
+    window.BCMCalicoVoyageCore.recordRingRuns(window.BCMRingWeaponProgress);
+  });
+  await page.reload({waitUntil:"domcontentloaded"});
+  assert.equal(await page.evaluate(()=>window.BCMRingWeaponProgress?.completedRuns || 0),0);
   await enter();
   await page.screenshot({path:dir+"/after.png"});
   assert.match(await stock.innerText(),/Кольцо · \+2 кр/);
   assert.equal(await balance(),before+2);
   await enter();
   assert.equal(await balance(),before+2,"same Ring run paid twice");
+  await page.reload({waitUntil:"domcontentloaded"});
+  await enter();
+  assert.equal(await balance(),before+2,"reload paid an old reward again");
   assert.deepEqual(errors,[]);
   console.log("Calico credits",before,before+2,"on re-entry",before+2);
 } finally {await browser.close();}

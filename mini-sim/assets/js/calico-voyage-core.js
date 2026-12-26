@@ -439,6 +439,28 @@
     }
   }
 
+  // The weapon counter resets on navigation. Only export its new successes,
+  // leaving weapon upgrades and the next run's difficulty entirely local.
+  const rewardKey = "bcm-calico-ring-1";
+  const countOK = n => Number.isSafeInteger(n) && n >= 0;
+  function recordRingRuns(progress, storage) {
+    try {
+      storage ??= root.localStorage;
+      const ledger = JSON.parse(storage.getItem(rewardKey) || '{"earned":0,"paid":0}');
+      if (!countOK(ledger.earned) || !countOK(ledger.paid) || ledger.paid > ledger.earned) return null;
+      const completed = progress?.completedRuns ?? 0;
+      const recorded = progress?.recordedRuns ?? progress?.paidRuns ?? 0;
+      if (!countOK(completed) || !countOK(recorded) || recorded > completed) return null;
+      if (completed > recorded) {
+        ledger.earned += completed - recorded;
+        if (!countOK(ledger.earned)) return null;
+        storage.setItem(rewardKey, JSON.stringify(ledger));
+        progress.recordedRuns = completed;
+      }
+      return ledger;
+    } catch { return null; }
+  }
+
   function createSession(storage, shipId, deckCore) {
     const key = "bcm-calico-ship-1:" + encodeURIComponent(shipId);
     const read = k => { try { const raw = storage?.getItem(k); return raw ? JSON.parse(raw) : null; } catch { return null; } };
@@ -946,27 +968,47 @@
       if(options?.crewActive===true){workMaintenance(options,wasAtWork);workProduction(options,wasAtProduction);}
       if(helmCrew&&!atBridge(helmCrew))helmCrew=null;
     }
-    // The Ring counts successful exits for the current page. Claim on the
-    // shared progress object so switching hulls cannot pay the same run twice.
     let ringEarnings = bounded(saved?.ringEarnings, 1_000_000, 0);
+    let ringReceipt = countOK(saved?.ringReceipt) ? saved.ringReceipt : 0;
     function claimRingReward(progress) {
-      const completed = progress?.completedRuns;
-      const paid = progress?.paidRuns ?? 0;
-      if (!Number.isSafeInteger(completed) || !Number.isSafeInteger(paid) ||
-          paid < 0 || completed <= paid) return 0;
-      const runs = Math.min(completed - paid, Math.floor((1_000_000 - voyage.credits) / 2));
-      if (runs <= 0) return 0;
-      const amount = 2 * runs;
-      progress.paidRuns = paid + runs;
-      voyage = { ...voyage, credits: voyage.credits + amount };
-      ringEarnings = Math.min(1_000_000, ringEarnings + amount);
-      save();
-      return amount;
+      const ledger = recordRingRuns(progress, storage);
+      if (!ledger || ledger.paid === ledger.earned) return 0;
+      const write = () => storage.setItem(rewardKey, JSON.stringify(ledger));
+      try {
+        // If navigation interrupted a payout, the receipt and balance were
+        // either saved together or neither was written. Check even across hulls.
+        if (ledger.pending) {
+          const {ship, end} = ledger.pending;
+          if (!countOK(end) || end <= ledger.paid || end > ledger.earned ||
+              typeof ship !== "string" || !ship.startsWith("bcm-calico-ship-1:")) return 0;
+          const receipt = JSON.parse(storage.getItem(ship) || "null")?.ringReceipt;
+          if (receipt === end) ledger.paid = end;
+          delete ledger.pending;
+          write();
+        }
+        const runs = Math.min(ledger.earned - ledger.paid, Math.floor((1_000_000 - voyage.credits) / 2));
+        if (runs <= 0) return 0;
+        const amount = 2 * runs;
+        ledger.pending = {ship:key, end:ledger.paid + runs};
+        write();
+        const old = {voyage, ringEarnings, ringReceipt};
+        ringReceipt = ledger.pending.end;
+        voyage = { ...voyage, credits: voyage.credits + amount };
+        ringEarnings = Math.min(1_000_000, ringEarnings + amount);
+        if (!save()) {
+          ({voyage, ringEarnings, ringReceipt} = old);
+          return 0;
+        }
+        ledger.paid = ringReceipt;
+        delete ledger.pending;
+        try { write(); } catch { /* The next claim reconciles the saved receipt. */ }
+        return amount;
+      } catch { return 0; }
     }
     function save() {
       const { hull, ...trip } = voyage;
       for(const control of controls)if(control&&trip.crew[control.id])trip.crew={...trip.crew,[control.id]:{...trip.crew[control.id],target:control.target}};
-      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, helmCrew, ringEarnings, voyage:trip, lastKnownHull:hull, traffic, shift, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs, maintenance, emergencies, rescue, production })); } catch {}
+      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, helmCrew, ringEarnings, ringReceipt, voyage:trip, lastKnownHull:hull, traffic, shift, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs, maintenance, emergencies, rescue, production })); return !!storage; } catch { return false; }
     }
     if (saved?.version !== 2 && (saved || trip)) save();
     return {
@@ -1143,6 +1185,6 @@
 
   root.BCMCalicoVoyageCore = Object.freeze({
     NODES, LINKS, CREW, PORTS, RULES, MARKET, marketTick, supplyRun, PHASES, nextNode, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, WRECK_LAYERS, EXHAUSTION, AUTO_NEEDS, RESCUE, crewNeeds,
-    DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, passageOpen, compartmentAir, compartmentConditions, habitableRoom, breathableRoom, thermalExposure, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, crewSeatId, emergencyRepair
+    DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, passageOpen, compartmentAir, compartmentConditions, habitableRoom, breathableRoom, thermalExposure, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, recordRingRuns, createSession, rosterFor, crewSeatId, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);

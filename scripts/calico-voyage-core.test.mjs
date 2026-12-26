@@ -665,3 +665,53 @@ test("only completed Ring exits pay one ship, once, and the balance survives rel
   assert.equal(first.claimRingReward({completedRuns:NaN}),0);
   assert.equal(first.claimRingReward({completedRuns:1,paidRuns:-1}),0);
 });
+
+test("Ring inbox survives navigation and an interrupted ship save or acknowledgement",()=>{
+  for (const failure of ["ship","ack","none"]) {
+    const data=new Map();
+    let fail=failure;
+    const storage={getItem:k=>data.get(k),setItem(k,v){
+      if ((fail==="ship" && k.startsWith("bcm-calico-ship-1:")) ||
+          (fail==="ack" && JSON.parse(v).paid===2)) {fail=null;throw Error("quota");}
+      data.set(k,v);
+    }};
+    const ship=id=>voyage.createSession(storage,id,{normalizeState:s=>s});
+    const progress={completedRuns:2};
+    voyage.recordRingRuns(progress,storage);
+    voyage.recordRingRuns(progress,storage);
+    const first=ship("calico-evac");
+    const before=first.voyage().credits;
+    assert.equal(first.claimRingReward(undefined),failure==="ship"?0:4);
+    const other=ship("opal-jetjet");
+    assert.equal(other.claimRingReward(undefined),failure==="ship"?4:0);
+    assert.equal(ship("calico-evac").voyage().credits+ship("opal-jetjet").voyage().credits,2*before+4);
+    assert.equal(first.claimRingReward(progress),0);
+    voyage.recordRingRuns({completedRuns:1},storage);
+    assert.equal(ship("calico-evac").claimRingReward(undefined),2);
+    assert.equal(other.claimRingReward(undefined),0);
+  }
+});
+
+test("Warp records the successful Ring exit before the player opens Calico",()=>{
+  const warp=readFileSync(new URL("../mini-sim/assets/js/deep-space-warp.js",import.meta.url),"utf8");
+  const start=warp.indexOf("    function getRingPlatformer()");
+  const factory=warp.slice(start,warp.indexOf("    function stopRingAudio(",start));
+  const storage=new Map();
+  const world={BCMRingPlatformer:{create:hooks=>hooks},BCMCalicoVoyageCore:{
+    recordRingRuns:p=>voyage.recordRingRuns(p,{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)})
+  }};
+  let synced=0;
+  const hooks=Function("window","syncHullButtonVisibility",`
+    let ringPlatformerInstance,state,api,config,root,hullEnterButton,ringEnterButton,
+      startWarpAudio,warpAudio,setMazeStatus,syncRingButtonVisibility,attemptOpenRingPlatformer,hashSeed,publishAsteroidChart;
+    ${factory}
+    return getRingPlatformer();
+  `)(world,()=>synced++);
+  hooks.syncHullButtonVisibility();
+  assert.equal(storage.size,0);
+  world.BCMRingWeaponProgress={completedRuns:1};
+  hooks.syncHullButtonVisibility();
+  hooks.syncHullButtonVisibility();
+  assert.equal(synced,3);
+  assert.equal(JSON.parse(storage.get("bcm-calico-ring-1")).earned,1);
+});
