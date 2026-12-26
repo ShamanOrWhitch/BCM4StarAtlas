@@ -551,3 +551,28 @@ export function createIslandHullLifetime(free: (root: THREE.Object3D) => void = 
   }
   return { adopt, release, dispose };
 }
+
+// The nine coloured stones move together with the carrier. Keep the carrier,
+// the gait hierarchy and all original vertex attributes. Unknown rigs fall
+// back to their original meshes rather than flattening any animated joints.
+export function batchCrabShell(carrier: THREE.Object3D | null) {
+  if (!carrier || carrier.children.length < 2) return false;
+  const parts = carrier.children.slice() as THREE.Mesh[];
+  const material = parts[0].material;
+  if (!material || Array.isArray(material) || material.transparent ||
+      parts.some(m => !m.isMesh || m.children.length || !m.visible ||
+        m.material !== material || m.userData.role || !m.userData.crabHouse ||
+        (m as THREE.SkinnedMesh).isSkinnedMesh || m.morphTargetInfluences?.length)) return false;
+  const transformed = parts.map(m => {
+    if (m.matrixAutoUpdate) m.updateMatrix();
+    return m.geometry.clone().applyMatrix4(m.matrix);
+  });
+  const merged = mergeGeometries(transformed, false);
+  transformed.forEach(g => g.dispose());
+  if (!merged) return false;
+  const rock = new THREE.Mesh(merged, material);
+  rock.name = "crystal-ridge";
+  carrier.remove(...parts);
+  carrier.add(rock);
+  return true;
+}

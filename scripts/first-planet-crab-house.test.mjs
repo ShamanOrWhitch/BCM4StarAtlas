@@ -602,3 +602,43 @@ test("BUG-117: the gait follows the ground, both sides step forward, the strike 
   assert.ok(strike.armLow < -0.7, "the pincers are not raised");
   assert.ok(strike.lunge > 0.3, "the crab does not lunge");
 });
+
+test("all three loaded crystal ridges batch only the rigid shell and preserve the walking joints",async()=>{
+  const {GLTFLoader}=await import("../mini-sim/first-planet/node_modules/three/examples/jsm/loaders/GLTFLoader.js");
+  const {Vector3}=await import("../mini-sim/first-planet/node_modules/three/build/three.module.js");
+  const {fitCrabHouse,batchCrabShell}=await import(SRC+"game/island/bake.ts");
+  for(const file of CRYSTAL_FILES){
+    const input=Uint8Array.from(readFileSync(new URL(file,MESH)));
+    const {scene}=await new GLTFLoader().parseAsync(input.buffer,"");
+    const house=fitCrabHouse(scene,1.2);
+    const carrier=house.house;
+    assert.equal(carrier.children.length,9);
+    const joints=house.legs.map(l=>l.hip.parent);
+    const material=carrier.children[0].material;
+    const vertices=()=>{
+      scene.updateMatrixWorld(true);
+      return carrier.children.flatMap(m=>{
+        const {attributes:a,index}=m.geometry;
+        return Array.from(index.array,i=>{
+          const p=new Vector3().fromBufferAttribute(a.position,i).applyMatrix4(m.matrixWorld);
+          return [p,a.color.getX(i),a.color.getY(i),a.color.getZ(i)];
+        });
+      });
+    };
+    carrier.rotation.z=.17;
+    const original=vertices();
+    assert.equal(batchCrabShell(carrier),true);
+    assert.equal(carrier.children.length,1);
+    assert.equal(carrier.children[0].material,material);
+    const actual=vertices();
+    assert.equal(actual.length,original.length);
+    original.forEach(([pos,...color],i)=>{
+      assert.ok(pos.distanceTo(actual[i][0])<1e-5);
+      assert.deepEqual(actual[i].slice(1),color);
+    });
+    assert.equal(house.legs.length,8);
+    house.legs.forEach((leg,i)=>assert.equal(leg.hip.parent,joints[i]));
+    assert.equal(batchCrabShell(house.rig),false);
+    assert.ok(house.shellOnly().getObjectByName("crystal-ridge"));
+  }
+});
