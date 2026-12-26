@@ -60,6 +60,7 @@ import {
   TOWN,
   TOWN_PATH,
   onBridge,
+  type Aabb,
   type House,
 } from "./terrain";
 
@@ -1558,7 +1559,7 @@ export function createIsland(
   }
   function block(x: number, z: number, radius: number, height: number) {
     const y = groundY(x, z);
-    sim.addProp({
+    return sim.addProp({
       minX: x - radius,
       maxX: x + radius,
       minY: y,
@@ -1937,6 +1938,8 @@ export function createIsland(
       z: number;
       y: number;
       crew: string;
+      /** The solid box of a standing ship; it leaves with the ship (BUG-120). */
+      wall?: Aabb;
     }[] = [];
     // Owner 17.12 (Twinsun slow in Brave): a standing ship is drawn as one mesh
     // per material (hull-proxy.ts); Max Hog keeps its live parts.
@@ -1996,8 +1999,12 @@ export function createIsland(
         pivot.rotation.y = i * 0.55;
         scene.add(pivot);
         const y = sit(pivot, x, z);
-        block(x, z, 1.5, 1.5);
+        // BUG-120: solid up to the real hull, or a pilot on the ship would stand in the air above it.
+        pivot.updateWorldMatrix(true, true);
+        const skin = new THREE.Raycaster(new THREE.Vector3(x, y + 60, z), new THREE.Vector3(0, -1, 0)).intersectObject(hull, true)[0];
+        const wall = block(x, z, 1.5, Math.max(0.3, (skin ? skin.point.y : y + 1.5) - groundY(x, z)));
         parked.push({
+          wall,
           pivot, hull, id: spec.id, parkedFile: spec.file, flightFile: spec.flightFile,
           fitLength: spec.island, x, z, y, crew: spec.crew, driveController,
         });
@@ -3211,7 +3218,7 @@ export function createIsland(
       pivot: THREE.Group; hull: THREE.Object3D; id: string; parkedFile: string; flightFile: string;
       fitLength: number; flightHull?: THREE.Object3D | null; flightLoading?: boolean;
       driveController?: MaxhogController;
-      x: number; z: number; y: number;
+      x: number; z: number; y: number; wall?: Aabb;
     }> }).parked) ?? [];
     let near: (typeof parked)[number] | undefined;
     let bestDistance = Infinity;
@@ -3225,6 +3232,8 @@ export function createIsland(
     }
     if (!near) return false;
     boarded = near;
+    if (near.wall) sim.removeProp(near.wall);
+    near.wall = undefined;
     playerHullClaimed = true;
     if (bikeOff) bikeOff.visible = false;
     if (bikeFull) bikeFull.visible = false;

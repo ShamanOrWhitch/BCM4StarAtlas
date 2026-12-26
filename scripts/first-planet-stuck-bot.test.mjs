@@ -101,6 +101,15 @@ else {
     assert.equal(inside(s), undefined);
   });
 
+  test("a parked ship takes its solid box away when it leaves", () => {
+    const { s } = island("first", "twinsun"), y = terrain.groundY(30, 30), before = s.walls.length;
+    const box = s.addProp({ minX: 28.5, maxX: 31.5, minY: y, maxY: y + 1, minZ: 28.5, maxZ: 31.5 });
+    still(s, 30, y + 2, 30); hold(s, [], 1); assert.ok(Math.abs(s.y - y - 1) < .001);
+    s.removeProp(box); s.rebuild();
+    assert.equal(s.walls.length, before);
+    hold(s, [], 1); assert.ok(Math.abs(s.y - terrain.footY(30, 30, 0)) < .001);
+  });
+
   test("the ship comes down on a roof and the pilot steps out on the roof, not inside the house", () => {
     const { s } = island("first", "twinsun"), h = terrain.HOUSES.find((q) => q.id === "home"), roof = terrain.groundY(h.x, h.z) + h.h + .28;
     still(s, h.x, roof + 4, h.z); s.mode = "bike"; s.flightMode = true;

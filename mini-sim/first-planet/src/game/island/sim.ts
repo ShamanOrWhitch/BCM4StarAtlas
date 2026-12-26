@@ -422,6 +422,11 @@ export function createSim(seed = 0, planet?: string) {
     addProp(box: Aabb) {
       this.props.push(box);
       this.walls.push(box);
+      return box;
+    },
+    removeProp(box: Aabb) {
+      this.props = this.props.filter((b) => b !== box);
+      this.walls = this.walls.filter((b) => b !== box);
     },
     selectTape(id: string) {
       if (!this.tapes.includes(id)) return false;

@@ -25,6 +25,7 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ ...qaBrowser() });
+const shots = (process.env.BCM_SHOTS || "roof,rock3,rock6").split(",");
 const report = { tag, errors: [], spots: [] };
 try {
   for (const planet of process.argv.slice(2).length ? process.argv.slice(2) : ["first"]) {
@@ -47,9 +48,9 @@ try {
       const now = await page.evaluate(() => { const { sim } = window.__BCM_ISLAND_QA__; return { x: sim.x, y: sim.y, z: sim.z }; });
       const spot = { planet, name: t.name, stands: Math.abs(now.y - t.top) < .02, size: t.size, aside: +Math.hypot(now.x - t.x, now.z - t.z).toFixed(2), below: +(t.top - now.y).toFixed(2) };
       report.spots.push(spot); wait(JSON.stringify(spot));
-      if (t.name !== "roof" && report.spots.filter((q) => q.shot).length >= 5) continue;
+      if (!shots.includes(t.name)) continue;
       spot.shot = true;
-      await page.waitForTimeout(1500);
+      await page.waitForTimeout(9000); // the camera flies after the pilot
       await page.screenshot({ path: resolve(out, `${planet}-${t.name}-${tag}.png`) });
     }
     await page.close();
