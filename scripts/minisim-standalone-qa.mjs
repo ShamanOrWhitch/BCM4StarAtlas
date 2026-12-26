@@ -273,6 +273,7 @@ const childReports = new Map([
   ["scripts/calico-manufacture-resume-probe.mjs", ".qa-artifacts/calico-manufacture/report.json"],
   ["scripts/net-two-pilots-probe.mjs", ".qa-artifacts/net-two-pilots/report.json"],
   ["scripts/ring-warp-course-probe.mjs", ".qa-artifacts/ring-warp-course/report.json"],
+  ["scripts/strategy-pilot-down-probe.mjs", ".qa-artifacts/strategy-pilot-down/report.json"],
   ["scripts/first-planet-crab-house.qa.mjs", ".qa-artifacts/crab-house/report.json"],
 ]);
 const reportRelativePath = process.env.MINISIM_QA_CHILD

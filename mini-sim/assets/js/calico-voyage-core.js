@@ -895,6 +895,8 @@
       start(options) { if (!started) { started=true;if(options?.auto===true)for(const job of Object.values(jobs))job.auto=true;save(); } },
       helmCrewId,helmReady,
       /** Who can take the empty helm now: { id } or why nobody can. A pilot in the hold keeps to that work. */
+      /** BUG-116: the suit's kit raises the unconscious pilot when nobody else is at the helm. */
+      aidPilot(damage){return pilotIds.some(id=>!!damage?.crewSurvival?.(id)?.incapacitated&&!!damage.aidCrew?.(id));},
       pilotForHelm(damage){
         const alive=pilotIds.filter(id=>!damage?.crewSurvival?.(id)?.incapacitated);
         if(!alive.length)return {id:null,reason:"down"};

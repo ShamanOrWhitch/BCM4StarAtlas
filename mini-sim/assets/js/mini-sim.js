@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.748",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.749",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.748",
+      title: "SPACE LABYRINTH — 0.17.749",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -6502,7 +6502,7 @@
   }
   function tacticalClose() {
     if (!tactics.active) return;
-    tactics.active=false; tacticalClearOrders(); tactics.snapshot=null; tactics.course=null;
+    tactics.active=false; tacticalClearOrders(); tactics.snapshot=null; tactics.course=null; hideTow();
     if (ship.quaternion) {
       // The pilot gets the same course back, without a half-finished bank.
       const at=new THREE.Euler().setFromQuaternion(ship.quaternion,"YXZ");
@@ -6527,6 +6527,7 @@
       tactics.span=Math.max(tactics.span,Math.min(420,Math.hypot(station.x-ship.position.x,station.z-ship.position.z)*1.35+40));
       tactics.focus.x=(ship.position.x+station.x)/2;tactics.focus.z=(ship.position.z+station.z)/2;
     }
+    hideTow();
     tacticalClearOrders(); tactics.cameraReady=false; tactics.state="Готов к приказу";
     if(!tactics.camera) tactics.camera=new THREE.OrthographicCamera(-100,100,100,-100,0.1,2400);
     tactics.camera.up.set(0,0,-1);
@@ -6846,7 +6847,8 @@
           }else{
             const remaining=Math.hypot(goal.x-p.x,goal.y-p.y,goal.z-p.z);
             if(remaining<tactics.best-.35){tactics.best=remaining;tactics.progress=0;}
-            else if(!follow||tactics.waypoint)tactics.progress+=dt;
+            // With nobody at the helm the way is not blocked: the order waits for the pilot.
+            else if(!calicoHelmNote&&(!follow||tactics.waypoint))tactics.progress+=dt;
             if(tactics.progress>14){tacticalWait("Перестраиваю заблокированный маршрут",now);goal=p;}
             else if(follow&&!tactics.waypoint)tactics.state=remaining<4?"Держу дистанцию":"Сопровождение";
           }
@@ -7007,6 +7009,13 @@
       ctx.beginPath();ctx.arc(p.x,p.y,radius,0,Math.PI*2);ctx.stroke();
       if(o.id===tactics.selected||o.kind==="player"||o.kind==="station"||o.kind==="landing"){ctx.fillText(o.kind==="player"?"СВОЙ КОРАБЛЬ":(o.name||o.kind.toUpperCase()),p.x+radius+3,p.y-3);}
     }
+    // BUG-116: a ship that cannot fly says so beside itself, not only in the panel.
+    if(calicoHelmNote&&own){
+      const p=project(own);
+      ctx.save();ctx.font="700 15px system-ui";ctx.textAlign="center";
+      const half=ctx.measureText(calicoHelmNote).width/2+8,x=Math.max(half+4,Math.min(w-half-4,p.x)),y=p.y-34;
+      ctx.fillStyle="#2a1206e6";ctx.fillRect(x-half,y-17,half*2,25);ctx.fillStyle="#ffc95c";ctx.fillText(calicoHelmNote,x,y);ctx.restore();
+    }
     if(tactics.target&&own){
       const p=project(ship.position),q=project(tactics.target);
       ctx.strokeStyle="#8fffd2";ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(p.x,p.y);
@@ -7080,32 +7089,41 @@
 
   // BUG-096: a wrecked ship was saved wrecked, and the flight only stood still. When thrust is asked for and cannot come, the
   // reason and one button stay on the screen; the same button is in the settings.
-  const tow={button:null,since:0,padWas:true};
+  const tow={button:null,since:0,padWas:true,aid:false,aidedAt:-Infinity};
   function refitShip() {
     const D=bindVoyageDamage();if(!D?.refit)return false;
     if(!window.BCMCalicoVoyageHost?.refit?.(chosenFlight.id))D.refit();
     hideTow();setStatus(window.BCMDialogue?.language==="en"?"SHIP REFITTED · READY TO FLY":"КОРАБЛЬ ПОЧИНЕН · МОЖНО ЛЕТЕТЬ");
     return true;
   }
+  // BUG-116: an unconscious pilot needs first aid, not a new ship. Down again within 90 s (no air): the whole refit is offered.
+  function towPress() {
+    if(!tow.aid)return refitShip();
+    if(!window.BCMCalicoVoyageHost?.aidPilot?.(chosenFlight.id))return refitShip();
+    tow.aidedAt=performance.now();hideTow();
+    setStatus(window.BCMDialogue?.language==="en"?"THE PILOT IS UP":"ПИЛОТ НА НОГАХ");
+    return true;
+  }
   function hideTow(){tow.since=0;tow.padWas=true;if(tow.button)tow.button.hidden=true;}
-  function offerTow(reason,now=performance.now()) {
+  function offerTow(reason,now=performance.now(),down=false) {
     tow.since||=now;
     if(now-tow.since<1500)return;
     const en=window.BCMDialogue?.language==="en";
     if(!tow.button){
       const b=tow.button=document.createElement("button");b.type="button";b.dataset.shipRefit="";
       b.style.cssText="position:absolute;left:50%;bottom:16%;transform:translateX(-50%);z-index:30;min-height:52px;max-width:88vw;padding:10px 22px;border:2px solid #ffc95c;border-radius:12px;background:#0d2230f2;color:#fff3d6;font:700 17px/1.3 system-ui;cursor:pointer";
-      b.addEventListener("click",refitShip);root.append(b);
+      b.addEventListener("click",towPress);root.append(b);
     }
-    const text=reason+" — "+(en?"REPAIR THE SHIP · A / Enter":"ПОЧИНИТЬ КОРАБЛЬ · A / Enter");
+    tow.aid=down&&now-tow.aidedAt>90000;
+    const text=reason+" — "+(tow.aid?(en?"RAISE THE PILOT · A / Enter":"ПОДНЯТЬ ПИЛОТА · A / Enter"):en?"REPAIR THE SHIP · A / Enter":"ПОЧИНИТЬ КОРАБЛЬ · A / Enter");
     if(tow.button.textContent!==text)tow.button.textContent=text;
     if(tow.button.hidden)tow.padWas=true;
     tow.button.hidden=false;
-    let down=false;try{down=!!navigator.getGamepads?.()?.[pad.index]?.buttons?.[0]?.pressed;}catch(e){}
-    if(down&&!tow.padWas)refitShip();
-    tow.padWas=down;
+    let press=false;try{press=!!navigator.getGamepads?.()?.[pad.index]?.buttons?.[0]?.pressed;}catch(e){}
+    if(press&&!tow.padWas)towPress();
+    tow.padWas=press;
   }
-  window.addEventListener("keydown",e=>{if(e.code==="Enter"&&tow.button&&!tow.button.hidden&&!e.repeat){e.preventDefault();e.stopImmediatePropagation();refitShip();}},true);
+  window.addEventListener("keydown",e=>{if(e.code==="Enter"&&tow.button&&!tow.button.hidden&&!e.repeat){e.preventDefault();e.stopImmediatePropagation();towPress();}},true);
 
   // BUG-085: out of a landed ship and back into it. One button for a finger, a mouse, Enter and A.
   const foot={button:null,padWas:true};
@@ -7179,11 +7197,17 @@
         if(helm&&!helm.ready){
           localAcc.set(0,0,0);calicoHelmNote=helm.text;
           if(!externalHud&&status.textContent!==helm.text){pilotNotice={text:helm.text,until:performance.now()+600};status.textContent=helm.text;}
-          if(helm.reason!=="walking"&&helm.reason!=="deck"&&helm.reason!=="busy")offerTow(helm.text);
+          if(helm.reason!=="walking"&&helm.reason!=="deck"&&helm.reason!=="busy")offerTow(helm.text,undefined,helm.reason==="down");
+        }else if(thrustLeft>.02)hideTow();
+      }else if(tactics.active){
+        // BUG-116: the strategy said «ready for an order» over an unconscious pilot. It looks before the order too.
+        const helm=window.BCMCalicoVoyageHost?.helmStatus?.(chosenFlight.id,{english:window.BCMDialogue?.language==="en",peek:true});
+        if(helm&&!helm.ready&&(helm.reason==="down"||helm.reason==="power")){
+          calicoHelmNote=helm.text;offerTow(helm.text,undefined,helm.reason==="down");
         }else if(thrustLeft>.02)hideTow();
       }
     }
-    if(wantsThrust&&!hullHelm&&thrustLeft<=.02){calicoHelmNote=window.BCMDialogue?.language==="en"?"The engine is flooded":"Двигатель залит водой";offerTow(calicoHelmNote);}
+    if((wantsThrust||tactics.active)&&!hullHelm&&!calicoHelmNote&&thrustLeft<=.02){calicoHelmNote=window.BCMDialogue?.language==="en"?"The engine is flooded":"Двигатель залит водой";offerTow(calicoHelmNote);}
     const motion = flightCoefficients(ship.linearDrag, dt);
     const collisionStart = ship.position.clone();
     // Integrate the displacement from the OLD velocity before updating it.
@@ -9281,7 +9305,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.748") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.749") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

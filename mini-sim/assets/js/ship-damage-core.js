@@ -1154,6 +1154,7 @@
     TOOLKIT_MINT: TOOLKIT_MINT,
     postPower: postPower,
     crewSurvival: crewSurvival,
+    aidCrew: (id)=>!survivalClaims.has(id)&&firstAid(id),
     filterRemaining,filterOperating,canInstallFilter,installFilter,
     claimCrewSurvival: claimCrewSurvival,
     isCrewSurvivalClaimed: isCrewSurvivalClaimed,

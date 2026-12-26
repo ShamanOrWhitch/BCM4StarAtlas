@@ -106,3 +106,32 @@ test("BUG-096: a wrecked save is one press away from a ship that flies, and the 
   assert.equal(load().BCMCalicoVoyageHost.helmStatus("calico-evac", { now: 2 }).ready, true, "the repair is saved too");
   const sim = read("mini-sim.js"); assert.match(sim, /else if\(wantsThrust\)\{/); assert.match(sim, /dataset\.setting="refitShip"/);
 });
+
+test("BUG-116: the strategy sees an unconscious pilot before the order, and one press raises him", () => {
+  const box = vm.createContext({ console, Math, Number, String, Array, Object, JSON, Map, Set, Date, performance: { now: () => 0 },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    BCMMiniSimConfig: { shipCatalog: [{ id: "calico-evac", crewPosts: ["pilot", "navigator", "medical"] }] },
+    BCMCalicoDeckCore: { normalizeState: (s) => s }, BCMiniSimAPI: { getVoyageShip: () => ({ id: "calico-evac" }) } });
+  box.window = box;
+  for (const f of ["ship-damage-core.js", "calico-voyage-core.js", "calico-voyage-host.js"]) vm.runInContext(read(f), box);
+  const D = box.BCMShipDamage, H = box.BCMCalicoVoyageHost;
+  D.setShip({ id: "calico-evac", size: "medium" });
+  assert.equal(H.helmStatus("calico-evac", { now: 0, peek: true }).ready, true);
+  assert.equal(H.aidPilot("calico-evac"), false, "a pilot on his feet needs no aid");
+  D.part("engine").condition = 0.4;
+  D.ship().crewSurvival.pilot = { reserveMs: 0, hpMilli: 0 };
+  assert.equal(H.helmStatus("calico-evac", { now: 0, peek: true }).reason, "down");
+  const lease = D.claimCrewSurvival("pilot");
+  assert.equal(D.aidCrew("pilot"), false, "a Crew walked by a player keeps his own survival"); lease.release();
+  assert.equal(H.aidPilot("calico-evac"), true);
+  assert.equal(D.crewSurvival("pilot").incapacitated, false);
+  assert.equal(D.part("engine").condition, 0.4, "first aid does not repair the ship");
+  const after = [0, 5000].map((now) => H.helmStatus("calico-evac", { now }));
+  assert.equal(after[1].ready, true, "the pilot reaches the helm");
+});
+
+test("BUG-116: a look from the strategy does not call the pilot away from his work", () => {
+  const sim = read("mini-sim.js");
+  assert.match(sim, /else if\(tactics\.active\)\{[\s\S]{0,300}peek:true/);
+  assert.match(sim, /else if\(!calicoHelmNote&&\(!follow\|\|tactics\.waypoint\)\)tactics\.progress\+=dt;/);
+});
