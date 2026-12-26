@@ -9,6 +9,7 @@
  * (game/ships.ts), the captain a Crew model, the crate the island's chest; a simple shape stands in
  * only while a model loads (or where the repository has none yet: boards, barrels, backpacks).
  */
+import { cubeSphere } from "./cube-sphere";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { meshUrl, propUrl } from "@/game/mesh-url";
@@ -41,7 +42,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x1b2440);
   scene.fog = new THREE.Fog(0x1b2440, 160, 560);
-  const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 1800);
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 6000);
   scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x3a2c1e, 0.9));
   const sun = new THREE.DirectionalLight(0xfff0d8, 1.25);
   sun.position.set(260, 320, 180);
@@ -62,27 +63,34 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     return obj;
   };
 
-  // The planet: an icosphere displaced by the hills, coloured by height and latitude.
-  const planetGeo = keepG(new THREE.SphereGeometry(R, 200, 120)); // indexed shared vertices, no duplicated triangle corners
-  const pos = planetGeo.attributes.position as THREE.BufferAttribute;
-  const colors: number[] = [];
-  const c = new THREE.Color(), low=new THREE.Color(0x344f59), high=new THREE.Color(0xbb9b71), bandColor=new THREE.Color(0x8d6850);
-  for (let i = 0; i < pos.count; i += 1) {
-    const n = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize();
-    const h = orbisHeight(n);
-    const r = R + h;
-    pos.setXYZ(i, n.x * r, n.y * r, n.z * r);
-    // Atmospheric bands, ochre ridges and dark condensate basins; no additional texture fetch.
-    if (Math.abs(n.y) > 0.93) c.setHex(0x9a958a);
-    else {
-      const band=.5+.5*Math.sin(n.y*21+n.x*3+n.z*2);
-      c.copy(low).lerp(high,Math.max(0,Math.min(1,h/16)));
-      c.lerp(bandColor,band*.22);
+  const focus = new THREE.Vector3(HOME.x, HOME.y, HOME.z);
+  const nextFocus = new THREE.Vector3();
+  function terrain() {
+    const { vertices, indices } = cubeSphere(focus);
+    const planetGeo = new THREE.BufferGeometry();
+    const pos = new THREE.Float32BufferAttribute(new Float32Array(vertices.length * 3), 3);
+    planetGeo.setAttribute("position", pos);
+    planetGeo.setIndex(indices);
+    const colors: number[] = [];
+    const c = new THREE.Color(), low=new THREE.Color(0x344f59), high=new THREE.Color(0xbb9b71), bandColor=new THREE.Color(0x8d6850);
+    for (const [i,n] of vertices.entries()) {
+      const h = orbisHeight(n);
+      const r = R + h;
+      pos.setXYZ(i, n.x * r, n.y * r, n.z * r);
+      // Atmospheric bands, ochre ridges and dark condensate basins; no additional texture fetch.
+      if (Math.abs(n.y) > 0.93) c.setHex(0x9a958a);
+      else {
+        const band=.5+.5*Math.sin(n.y*21+n.x*3+n.z*2);
+        c.copy(low).lerp(high,Math.max(0,Math.min(1,h/16)));
+        c.lerp(bandColor,band*.22);
+      }
+      colors.push(c.r, c.g, c.b);
     }
-    colors.push(c.r, c.g, c.b);
+    planetGeo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    planetGeo.computeVertexNormals();
+    return planetGeo;
   }
-  planetGeo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  planetGeo.computeVertexNormals();
+  const planetGeo = keepG(terrain());
   const planet = new THREE.Mesh(planetGeo, keepM(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: false })));
   scene.add(planet);
 
@@ -401,6 +409,16 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     const s = game.state;
     if(s.orbit?.stage==="select"){drawOrbit();return;}
     orbitRendered=false;
+    const at = s.ship?.position ?? HOME;
+    nextFocus.set(at.x, at.y, at.z).normalize();
+    // Move the fine patch every ~18 m. Reuse the mesh and its raycast target.
+    if (focus.distanceToSquared(nextFocus) > 0.03 ** 2) {
+      focus.copy(nextFocus);
+      const old = planet.geometry;
+      planet.geometry = terrain();
+      geos[geos.indexOf(old)] = planet.geometry;
+      old.dispose();
+    }
     tiers.forEach((tier, i) => { tier.visible = i <= s.castle; });
     flag.rotation.y = Math.sin(time * 0.0013) * 0.25;
     s.towers.forEach((t, i) => {
