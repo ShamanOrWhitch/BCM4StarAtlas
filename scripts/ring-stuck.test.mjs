@@ -137,10 +137,7 @@ test("holding the direction on an edge grips it, then pulls the pilot up, for ev
   }
 });
 
-test("both hands reach for the edge while the pilot grips it", () => {
-  const core = read("crew-core.js");
-  assert.match(core, /const contact = isArm && grip && \(!grip\.pulling \|\| grip\.progress < 0\.47\) \? crewGripPose/);
-});
+// Both hands on the edge while the pilot grips it: scripts/crew-mantle.test.mjs measures the drawn hands (BUG-118).
 
 test("the Ring uses these rules, and no block lower than a hanging body is grabbed", () => {
   const ring = read("ring-platformer.js");

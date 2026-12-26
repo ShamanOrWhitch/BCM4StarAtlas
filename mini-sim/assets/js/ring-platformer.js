@@ -3564,7 +3564,7 @@
         const facing = Number(player && player.facing) < 0 ? -1 : 1;
         // Forearm sprites (Crew limbs 2 and 3) are anchored at the elbow; the
         // lower end is the hand. Prefer the hand on the facing side.
-        const arms = (player.legs || []).slice(2).filter((arm) => arm && arm.position && (arm.visible || player.sprite?.visible===false && arm.material?.map));
+        const arms = (player.legs || []).slice(2).filter((arm) => arm && arm.position && !arm.userData?.bcmMantle && (arm.visible || player.sprite?.visible===false && arm.material?.map));
         let hand = null;
         let handForward = 0.04;
         arms.forEach((arm) => {

@@ -124,5 +124,5 @@ test("the figure draws the grip and the wall coordinate the hands aim at", () =>
   assert.match(visual, /hanging: !!p\.hang/);
   assert.match(visual, /grip: p\.hang/);
   assert.match(visual, /along: a \* playerWallRadius \+ along/);
-  assert.match(core, /Number\.isFinite\(p\.along\)/);
+  // How the hands use it is measured in scripts/crew-mantle.test.mjs.
 });
