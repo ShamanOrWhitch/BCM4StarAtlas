@@ -117,6 +117,8 @@ async function serveFixture(req, res) {
         galiaAssetBase: "",
         assets: miniAssets,
         version: miniVersion,
+        // The Crew lives on the open deck by itself (IDEA-157). The older deck scenarios point at a Crew that stands still; the life has its own scenario.
+        deckLife: !calicoNetwork && !/calico-(?!deck-life)/.test(process.env.MINISIM_QA_CHILD || ""),
         calicoNetworkDeck: calicoNetwork
       };
 

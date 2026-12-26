@@ -178,9 +178,17 @@
         if (p.job?.kind === "heal") { const w = wounded().find((q) => q.id === p.job.patient); if (w) { if (Math.abs(w.x - p.x) > 0.7) p.job.x = w.x - Math.sign(w.x - p.x) * 0.5; else p.job.x = p.x; } else { p.job = null; p.doing = "idle"; } }
         // A shut bulkhead or bad air on the way: give the errand up, another one may be possible.
         if (p.job && (!open(p, p.job.x) || dryPipe(p.job.kind) || (p.job.pipe && p.job.pipe.broken === null) || (p.job.kind === "unclog" && !clogged()))) { p.job = null; p.doing = "idle"; }
+        if (p.lost > 0) { p.lost -= dt; continue; }
         if (!p.job) { p.job = choose(p); if (p.job) p.left = p.job.time = p.job.seconds ?? timeOf(p, p.job.kind); }
         const job = p.job;
         if (!job) { p.doing = "idle"; p.moving = false; continue; }
+        // On the open deck they walk the cells of the deck, not this line: true (there), "walk", or false (no way: try later).
+        if (hooks.travel) {
+          const way = hooks.travel(p.id, job);
+          if (way === false) { p.job = null; p.doing = "idle"; p.moving = false; p.lost = 3; continue; }
+          if (way !== true) { p.moving = true; p.doing = "walk"; continue; }
+          p.x = job.x;
+        }
         const d = job.x - p.x;
         if (Math.abs(d) > 0.04) { p.moving = true; p.doing = "walk"; p.facing = Math.sign(d); p.x += Math.sign(d) * Math.min(Math.abs(d), WALK * dt); continue; }
         p.moving = false; p.doing = job.kind === "stroll" ? "idle" : job.kind; p.left -= dt;
@@ -195,6 +203,8 @@
         progress: p.job && !p.moving ? clamp(1 - p.left / (p.job.time || 1), 0, 1) : 0, faster: FASTER[p.job ? skillOf(p, p.job.kind) : 0], skills: { ...p.skills }, ocean: { ...p.ocean }, needs: { ...p.needs } })),
       garden: () => ({ stage: garden.stage, grown: garden.stage === "ripe" ? 1 : garden.t / GROW }),
       meals: () => meals,
+      /** What this Crew is about now, or null: { kind, place, x, … }. The same object as long as the errand lasts. */
+      errand: (id) => people.find((p) => p.id === id)?.job || null,
       /** A harvest waits for the cook. */
       raw: () => raw > 0,
       /** The toilet: flushes since it was cleared, and whether it is clogged. */
@@ -234,7 +244,7 @@
         return list;
       },
       snapshot: () => ({ version: 1, meals, raw, toilet: { uses: toilet.uses }, garden: { ...garden }, water: { clean: tank.clean, dirty: tank.dirty, bed: tank.bed, filter: tank.filter },
-        pipes: Object.fromEntries(pipes.filter((q) => q.broken !== null).map((q) => [q.id, { broken: q.broken, spill: q.spill }])), holes: [...holes], needs: Object.fromEntries(people.map((p) => [p.id, { ...p.needs }])) })
+        pipes: Object.fromEntries(pipes.filter((q) => q.broken !== null).map((q) => [q.id, { broken: q.broken, spill: q.spill }])), holes: [...holes], needs: Object.assign({}, saved?.needs, Object.fromEntries(people.map((p) => [p.id, { ...p.needs }]))) })
     };
   }
 

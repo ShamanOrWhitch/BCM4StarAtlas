@@ -442,6 +442,10 @@ jobs:
         env:
           MINISIM_QA_CHILD: scripts/hold-party-probe.mjs
           BCM_PARTY_SHIP: plain
+      - name: The Crew lives on the open deck of the Calico (IDEA-157 step 5)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/calico-deck-life-probe.mjs
       - name: A finished Ring route pays the Calico once (IDEA-153 B2)
         run: node scripts/minisim-standalone-qa.mjs
         env:

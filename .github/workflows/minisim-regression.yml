@@ -88,6 +88,7 @@ jobs:
         run: >-
           node --test
           scripts/calico-deck-builds-live.test.mjs
+          scripts/calico-deck-life.test.mjs
           scripts/calico-deck-items.test.mjs
           scripts/calico-living-deck.test.mjs
           scripts/ship-deck-builds.test.mjs
@@ -127,7 +128,7 @@ jobs:
               scripts/hold-gases.test.mjs
               scripts/crew-damage-party.test.mjs
               scripts/hold-awake-hero.test.mjs
-              scripts/hold-life.test.mjs scripts/hold-works.test.mjs scripts/default-crew.test.mjs scripts/wallet-stock.test.mjs scripts/crew-skills.test.mjs
+              scripts/hold-life.test.mjs scripts/shared-hold.test.mjs scripts/hold-works.test.mjs scripts/default-crew.test.mjs scripts/wallet-stock.test.mjs scripts/crew-skills.test.mjs
               scripts/hold-opens.test.mjs
               scripts/gamepad-labels.test.mjs
               scripts/calico-cockpit-window.test.mjs

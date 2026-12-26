@@ -1095,7 +1095,7 @@
     const names={crate:"Груз",scrap:"Лом",ore:"Руда",food:"Еда",water:"Вода",tools:"Инструменты",airpump:"Газовый насос"};
     const saveKey=session.key+":physical-deck-v1";
     const localCrewKey=session.key+":local-crew-v1";
-    let items=null,actors=null,transport=null,grid=null,construction=null,savedSites=[],migrated=false,returningHero=null,holdReport="";
+    let items=null,actors=null,transport=null,grid=null,construction=null,savedSites=[],migrated=false,returningHero=null,holdReport="",deckLife=null;
     // Crew assignments belong to this ship's deck, not its disposable renderer.
     const selected=[null,null];
     let storedCrew=null;
@@ -1173,13 +1173,13 @@
     panel.replaceChildren(status,viewport,hint,help,evaButton,controlButton,menu,inventory,buildButton,holdButton,touchPad,buildMenu,planPanel);
     let visible=false,held=false,generation=0,raf=0,release=null,debug=null,keyboardInput=null,onHoldResume=null;
     let parked=null,parkTimer=0,park=null;
-    function dispose(){window.BCMCalicoVoyageHost?.setLedCrew?.([]);clearTimeout(parkTimer);parked=park=null;held=false;onHoldResume=null;panel.inert=false;generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();saveLocalCrew();evaButton.hidden=true;evaButton.onclick=null;buildMenu.hidden=true;buildButton.onclick=null;holdButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
+    function dispose(){window.BCMCalicoVoyageHost?.setLedCrew?.([]);clearTimeout(parkTimer);parked=park=null;held=false;onHoldResume=null;panel.inert=false;generation++;cancelAnimationFrame(raf);raf=0;deckLife?.save();deckLife=null;if(items&&grid)saveItems();saveLocalCrew();evaButton.hidden=true;evaButton.onclick=null;buildMenu.hidden=true;buildButton.onclick=null;holdButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
     let crewNames=id=>id;
     function holdWorld(hero){
       const selection=window.BCMMiniCrewSelection;
       const H=cargo.holdCellX,file=f=>new URL("../../"+f,voyageBase()).href;
       const S=c=>deck.holdSideOf?.(c)||null;
-      const props=cargo.fixedProps.filter(p=>p.file).map(p=>({kind:p.kind,system:p.system||null,side:S(p),url:file(p.file),x:H(p)})).filter(p=>Number.isFinite(p.x));
+      const props=cargo.fixedProps.filter(p=>p.file&&!p.life).map(p=>({kind:p.kind,system:p.system||null,side:S(p),url:file(p.file),x:H(p)})).filter(p=>Number.isFinite(p.x));
       const sites=(grid?.sites||[]).map(s=>{
         const def=builds.CATALOG[s.type],name=deck.buildPropFile?.(s,def?.growSeconds);if(!def||!name)return null;
         return {id:s.id,type:s.type,status:s.status,fraction:Math.min(1,Math.max(0,(s.progress||0)/def.seconds)),side:S(s.cell),url:file(name),x:H({x:s.cell.x+Math.floor((def.width-1)/2),y:s.cell.y+Math.floor((def.height-1)/2)})};
@@ -1475,7 +1475,15 @@
       function foodModel(kind){
         const group=new T.Group(),material=(color,metalness=0)=>new T.MeshStandardMaterial({color,metalness,roughness:.65});
         const add=(g,m,x,y,z)=>{const mesh=new T.Mesh(g,m);mesh.position.set(x,y,z);group.add(mesh);return mesh;};
-        if(kind==="ration"){
+        if(kind==="wc"){
+          // The toilet of the Crew: three walls, a bowl and a lamp, open to the camera above.
+          const wall=material(0x6d8a92,.2),china=material(0xeef5f5),dark=material(0x22343b),lamp=new T.Mesh(new T.BoxGeometry(.2,.06,.08),new T.MeshBasicMaterial({color:0x59f6a0}));
+          add(new T.BoxGeometry(1,.05,1),material(0x2c4a55),0,.025,0);add(new T.BoxGeometry(1,1.1,.07),wall,0,.55,-.47);
+          for(const x of [-.47,.47])add(new T.BoxGeometry(.07,1.1,1),wall,x,.55,0);
+          add(new T.BoxGeometry(.44,.42,.18),china,0,.55,-.33);add(new T.CylinderGeometry(.2,.13,.36,16),china,0,.22,-.02);
+          const seat=add(new T.TorusGeometry(.17,.05,8,20),china,0,.41,-.02);seat.rotation.x=Math.PI/2;add(new T.CylinderGeometry(.13,.13,.02,16),dark,0,.4,-.02);
+          lamp.position.set(0,1.13,-.47);lamp.name="deck-wc-lamp";group.add(lamp);
+        }else if(kind==="ration"){
           const foil=material(0xc5b996,.65),seal=material(0x485f69,.3),label=material(0x9db986);
           for(let i=0;i<2;i++){
             const y=.10+i*.14,x=i*.025;
@@ -1519,7 +1527,9 @@
         const shadow=new T.Mesh(new T.CircleGeometry(1,24),new T.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.4,depthWrite:false}));
         shadow.rotation.x=-Math.PI/2;shadow.scale.set(cellX*.46,cellZ*.43,1);shadow.position.copy(pivot.position);shadow.position.y+=.007;scene.add(shadow);
         const itemLabel=null; // physical cargo is identified by its authored shape
-        const p={...prop,pivot,shadow,itemLabel,assetKey:null};setPropBody(p,asset,prop.assetKey||prop.file);pivot.scale.setScalar(p.baseScale);props.push(p);return p;
+        const p={...prop,pivot,shadow,itemLabel,assetKey:null};setPropBody(p,asset,prop.assetKey||prop.file);// The table and the toilet are as big as the people who use them, not as one cell of the grid.
+        if(prop.life){const size=new T.Box3().setFromObject(asset).getSize(new T.Vector3());p.baseScale=(prop.kind==="wc"?1.15:.62)/Math.max(.001,size.y);shadow.visible=false;}
+        pivot.scale.setScalar(p.baseScale);props.push(p);return p;
       }
       for(const prop of [...cargo.fixedProps,...Object.entries(deck.CARGO_VISUALS).map(([kind,spec])=>({file:spec.file,kind,templateOnly:true}))]){
         const key=prop.file||prop.kind;
@@ -1626,6 +1636,56 @@
               if(j.kind==="forearm")j.node.rotation.x=j.rest-.85;
             }
           }
+      }
+      // IDEA-157: the Crew nobody leads lives on the deck by the rules of the hold (calico-deck-life.js): eats, sleeps, goes to the toilet.
+      const messSeat=helmSeat.clone();scene.add(messSeat);
+      const lifeMats=new Map(),lifeHatches=new Map(),wcLamps=[];
+      for(const p of props)if(p.kind==="wc")p.pivot.traverse(o=>{if(o.name==="deck-wc-lamp"){o.material=o.material.clone();wcLamps.push(o);}});
+      const lifeWord=p=>{const kind=p.doing==="walk"?p.going:p.doing,word=window.BCMHoldLife?.WORDS[kind]?.[hooks.english?.()?1:0];return !word||p.doing==="alarm"?"":(p.doing==="walk"?"→ ":"")+word;};
+      function stepLife(elapsed,damage){
+        const make=window.BCMCalicoDeckLife;if(!make||!window.BCMHoldLife||!damage||window.BCMMiniSimConfig?.deckLife===false)return;
+        const claimed=a=>!!damage.crewSurvival?.(a.id)?.incapacitated||!!damage.isCrewSurvivalClaimed?.(a.id);
+        deckLife??=make.create({actors,grid,items,hooks:{storage:window.localStorage,shipId:damage.shipInfo?.().id||session.shipId,
+          busy:a=>selected.includes(a.id)||onAlarm.has(a.id)||!!a.carrying||!!construction.job(a)||!!transport.task(a)||repairOrder?.actor===a||evaApproach?.actor===a||eva?.actor===a||!!session.emergency(a.id)||!!session.rescue(a.id)||claimed(a),
+          blocked:c=>cargo.fixedBlocked(c)||builds.isOccupied(grid,c),canCross:(a,b)=>deck.passageOpen(a,b,window.BCMCalicoVoyageHost?.damage(session.shipId)),
+          safe:c=>{const D=window.BCMCalicoVoyageHost?.damage(session.shipId),room=window.BCMCalicoVoyageCore?.compartmentConditions(c.room||"corridor",D);return !room||window.BCMCalicoVoyageCore.habitableRoom(room);},
+          profile:a=>voyageCrewProfile(session.shipId,a.index,selection),home:a=>{const room=session.job(a.id)?.duty;return deck.WALK_ROOMS[room]?room:roster[a.index]?.room||a.cell.room;},
+          seated:a=>{const watch=WATCH_POSTS[roster[a.index]?.post];return !!watch&&!watch.roomy;},
+          power:()=>(window.BCMCalicoVoyageHost?.damage(session.shipId)?.equipmentPower?.("life")??1)>0,
+          plates:()=>(window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.().parts||[]).filter(p=>p.kind==="plate")}});
+        deckLife.step(elapsed*(window.BCM_LIFE_SPEED||1));
+      }
+      function drawLife(now){
+        messSeat.visible=false;for(const m of lifeMats.values())m.visible=false;for(const m of lifeHatches.values())m.visible=false;
+        for(const m of models.values())m.pivot.visible=true;
+        const people=deckLife?.people()||[];
+        for(const p of people){
+          const a=actors.find(a=>a.id===p.id),m=models.get(p.id),word=lifeWord(p);
+          if((m.label.dataset.doing||"")!==word){m.label.dataset.doing=word;m.tagWidth=0;}
+          m.pivot.visible=!p.hidden;
+          if(p.below){
+            let hatchUnder=lifeHatches.get(p.id);
+            if(!hatchUnder){hatchUnder=new T.Group();const hole=new T.Mesh(new T.CircleGeometry(.36,28),new T.MeshBasicMaterial({color:0x04090d})),rim=new T.Mesh(new T.RingGeometry(.36,.46,28),new T.MeshBasicMaterial({color:0xe2a93b}));hole.rotation.x=rim.rotation.x=-Math.PI/2;hatchUnder.add(hole,rim);scene.add(hatchUnder);lifeHatches.set(p.id,hatchUnder);}
+            hatchUnder.visible=true;hatchUnder.position.copy(m.pivot.position);hatchUnder.position.y+=.03;continue;
+          }
+          if(p.hidden||a.moving)continue;
+          if(p.doing==="food"&&p.look){
+            poseAtConsole(messSeat,p.look,a);
+            // The table is wider than its cell: the seat stands back from it.
+            const turn=m.pivot.rotation.y,back=.34;for(const o of [m.pivot,messSeat]){o.position.x-=Math.sin(turn)*back;o.position.z-=Math.cos(turn)*back;}
+            const bite=Math.max(0,Math.sin(now*.004));for(const j of m.joints)if(j.side==="R"){if(j.kind==="upper_arm")j.node.rotation.x=j.rest-.6-.35*bite;if(j.kind==="forearm")j.node.rotation.x=j.rest-.85-1.05*bite;}
+          }else if(p.mat){
+            let mat=lifeMats.get(p.id);
+            if(!mat){mat=new T.Group();const cloth=new T.Mesh(new T.BoxGeometry(.7,.06,1.75),new T.MeshBasicMaterial({color:0x3f6f9a})),pillow=new T.Mesh(new T.BoxGeometry(.5,.12,.3),new T.MeshBasicMaterial({color:0xd8dde0}));pillow.position.set(0,.05,-.72);mat.add(cloth,pillow);scene.add(mat);lifeMats.set(p.id,mat);}
+            mat.visible=true;mat.position.copy(m.pivot.position);mat.position.y+=.03;mat.position.z+=m.bodyHeight/2;
+            m.pivot.rotation.y=0;m.mesh.rotation.x=-Math.PI/2;m.pivot.position.y+=.16;m.pivot.position.z+=m.bodyHeight;
+          }else if(p.look){
+            m.pivot.rotation.y=Math.atan2((p.look.x-a.x)*cellX,(p.look.y-a.y)*cellZ);
+            if(["unclog","cook"].includes(p.doing))for(const j of m.joints)if(j.kind==="upper_arm"||j.kind==="forearm")j.node.rotation.x=j.rest-.6+Math.sin(now*.012)*.28;
+          }
+        }
+        const clogged=deckLife?.toilet().clogged,inside=people.some(p=>p.doing==="toilet");
+        for(const l of wcLamps)l.material.color.setHex(clogged?0xff5a45:inside?0xffb642:0x59f6a0);
       }
       function seatState(seat,a,model){
         if(!seat.visible||seat.userData.operator!==a.id)return null;
@@ -2455,7 +2515,7 @@
         const rect=canvas.getBoundingClientRect();
         if(!staticQA)staticQA=computeStaticQA();
         let liveMeshes=0;scene.traverse(o=>{if(o.isMesh)liveMeshes++;});
-        lastSnapshot={eva:eva?{crewId:eva.actor.id,x:eva.x,y:eva.y,loot:eva.loot,air:eva.lease.read()?.airSeconds,sector:eva.sectorKey}:null,airlock:hatch.visible?{cell:airlockCell(actors.find(a=>a.id===selected[0])),screen:screen(hatch.position)}:null,transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,helmSeat:seatState(helmSeat,a,model),radarSeat:seatState(radarSeat,a,model),x:a.x,y:a.y,cell:a.cell,face:a.face||[0,1],moving:a.moving,carrying:a.carrying?.id??null,restingBunk:a.restingBunk??null,sleeperFit:a.restingBunk?sleeperFit(a,model):null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot,system,systemVisual})=>({room,file,x,y,system,systemVisual,frame:projectedFrame(pivot)})),
+        lastSnapshot={life:deckLife?{people:deckLife.people().map(p=>({...p,word:lifeWord(p),shown:models.get(p.id).pivot.visible})),meals:deckLife.meals(),toilet:deckLife.toilet(),water:deckLife.water(),seat:messSeat.visible,fixtures:props.filter(p=>p.life).map(p=>({kind:p.kind,x:p.x,y:p.y,screen:screen(p.pivot.position)}))}:null,eva:eva?{crewId:eva.actor.id,x:eva.x,y:eva.y,loot:eva.loot,air:eva.lease.read()?.airSeconds,sector:eva.sectorKey}:null,airlock:hatch.visible?{cell:airlockCell(actors.find(a=>a.id===selected[0])),screen:screen(hatch.position)}:null,transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,helmSeat:seatState(helmSeat,a,model),radarSeat:seatState(radarSeat,a,model),x:a.x,y:a.y,cell:a.cell,face:a.face||[0,1],moving:a.moving,carrying:a.carrying?.id??null,restingBunk:a.restingBunk??null,sleeperFit:a.restingBunk?sleeperFit(a,model):null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot,system,systemVisual})=>({room,file,x,y,system,systemVisual,frame:projectedFrame(pivot)})),
           items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,visual:p.kind,model:p.file||"procedural:"+p.kind,modelSize:p.modelSize,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),gauge:g.filter.children[0].visible,filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
@@ -2700,7 +2760,8 @@
           showStock();status.textContent=crewTitle(actor.id)+(actor.carrying?" · несёт "+names[actor.carrying.type]:" · груз доставлен");
         }
         // Idle Crew takes over an abandoned blueprint (H4). Players' heroes, the bridge watch and manual orders stay put.
-        const helper=construction.assist(elapsed,a=>!onAlarm.has(a.id)&&!selected.includes(a.id)&&!a.restingBunk&&!["pilot","navigator"].includes(roster[a.index]?.post)&&
+        stepLife(elapsed,damage);
+        const helper=construction.assist(elapsed,a=>!onAlarm.has(a.id)&&!deckLife?.errand(a.id)&&!selected.includes(a.id)&&!a.restingBunk&&!["pilot","navigator"].includes(roster[a.index]?.post)&&
           repairOrder?.actor!==a&&evaApproach?.actor!==a&&eva?.actor!==a&&!damage?.isCrewSurvivalClaimed?.(a.id)&&
           (!session.started()||session.job(a.id)?.auto===true));
         if(helper)status.textContent=crewTitle(helper.actor.id)+" → "+(helper.kind==="cook"?"трюм · готовит еду":buildNames[helper.site.type]+({crop:" · ухаживает сам",manufacture:" · работает сам",study:" · исследует руду"}[helper.kind]||" · строит сам"));
@@ -2709,7 +2770,7 @@
         if(session.shipId==="calico-evac")for(const a of actors){
           const post=roster[a.index]?.post,watch=WATCH_POSTS[post],station=watch&&props.find(p=>p.system===watch.system);if(!station)continue;
           const job=session.job(a.id);
-          const onDuty=!onAlarm.has(a.id)&&!selected.includes(a.id)&&!a.restingBunk&&repairOrder?.actor!==a&&evaApproach?.actor!==a&&eva?.actor!==a&&
+          const onDuty=!onAlarm.has(a.id)&&!deckLife?.errand(a.id)&&!selected.includes(a.id)&&!a.restingBunk&&repairOrder?.actor!==a&&evaApproach?.actor!==a&&eva?.actor!==a&&
             !session.emergency(a.id)&&!session.rescue(a.id)&&!damage?.isCrewSurvivalClaimed?.(a.id)&&job?.task==="duty"&&job.duty===station.room;
           if(construction.keepWatch(elapsed,a,{x:station.x,y:station.y,room:station.room,roomy:!!watch.roomy},onDuty))
             status.textContent=crewTitle(a.id)+" → "+watch.to;
@@ -2809,6 +2870,7 @@
             !damage?.isCrewSurvivalClaimed?.(a.id));
           poseAtConsole(radarSeat,radar,nav);
         }
+        drawLife(now);
         // Model state uses the same physical damage and power as the side view.
         for(const p of props){
           if(!["pump","shields","helm"].includes(p.system)||p.system==="helm"&&session.shipId!=="calico-evac")continue;
@@ -2941,7 +3003,7 @@
           return site&&!a.moving&&!a.path?.length&&!a.carrying&&!construction.job(a)&&!transport.task(a)&&site.cells.some(c=>c.x===a.cell.x&&c.y===a.cell.y);
         }).map(a=>[a.id,a.cell.room]));
       },
-      suspendForHold(){held=true;saveItems();},
+      suspendForHold(){held=true;saveItems();deckLife?.save();deckLife=null;},
       resumeFromHold(){held=false;onHoldResume?.();},
       returnFromHold(result){
         const actor=actors?.find(a=>a.id===result.crewId);if(!actor)return;

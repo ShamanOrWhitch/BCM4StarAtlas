@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.17.801
+ * Version: 0.17.802
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.17.801');
+define('BCM_MINI_SIM_VERSION', '0.17.802');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
@@ -902,9 +902,10 @@ function bcm_mini_sim_enqueue_assets()
     wp_enqueue_script('bcm-calico-deck-core', BCM_MINI_SIM_URL . 'assets/js/calico-deck-core.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-deck-items', BCM_MINI_SIM_URL . 'assets/js/calico-deck-items.js', array('bcm-calico-deck-core', 'bcm-ship-deck-items'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-deck-builds-live', BCM_MINI_SIM_URL . 'assets/js/calico-deck-builds-live.js', array('bcm-calico-deck-items', 'bcm-ship-deck-builds'), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-calico-deck-life', BCM_MINI_SIM_URL . 'assets/js/calico-deck-life.js', array('bcm-calico-deck-items', 'bcm-hold-life'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-voyage-core', BCM_MINI_SIM_URL . 'assets/js/calico-voyage-core.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-voyage-host', BCM_MINI_SIM_URL . 'assets/js/calico-voyage-host.js', array('bcm-deep-space-warp'), BCM_MINI_SIM_VERSION, true);
-    wp_enqueue_script('bcm-calico-voyage', BCM_MINI_SIM_URL . 'assets/js/calico-voyage.js', array('bcm-calico-voyage-core', 'bcm-calico-voyage-host', 'bcm-hold-kits', 'bcm-calico-deck-items', 'bcm-ship-deck-builds', 'bcm-calico-deck-builds-live', 'bcm-scene-transition'), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-calico-voyage', BCM_MINI_SIM_URL . 'assets/js/calico-voyage.js', array('bcm-calico-voyage-core', 'bcm-calico-voyage-host', 'bcm-hold-kits', 'bcm-calico-deck-items', 'bcm-ship-deck-builds', 'bcm-calico-deck-builds-live', 'bcm-calico-deck-life', 'bcm-scene-transition'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-deck', BCM_MINI_SIM_URL . 'assets/js/calico-deck.js', array('bcm-calico-deck-core', 'bcm-calico-voyage', 'bcm-crew-core'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-ui-layer-audit', BCM_MINI_SIM_URL . 'assets/js/ui-layer-audit.js', array('bcm-deep-space-warp'), BCM_MINI_SIM_VERSION, true);
     wp_localize_script('bcm-mini-sim', 'BCMMiniSimConfig', array(
@@ -997,7 +998,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.801</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.802</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>

@@ -410,7 +410,7 @@
     turret:DP+"turret_post.glb",rack:DP+"weapon_rack.glb",
     reactor:DP+"reactor_crystal.glb",barrel:DP+"barrel_water.glb",
     pump:DP+"water_filter.glb",shields:DP+"radar.glb",
-    workbench:DP+"workbench.glb",scrap:DP+"scrap_pile.glb",
+    table:DP+"mess_table.glb",workbench:DP+"workbench.glb",scrap:DP+"scrap_pile.glb",
     steel:DP+"crate_steel.glb",rusted:DP+"crate_rusted.glb"
   });
   // What a finished build looks like, on the deck and in the hold's side view (one ship, two angles).
@@ -465,6 +465,17 @@
         return neighbours.length>0&&neighbours.every(p=>walkPath(neighbours[0],p,n=>impassable(n)||n===c));
       });
       if(c)result.push(Object.freeze({room,x:c.x,y:c.y,kind:system,system,file:DECK_PROP_FILES[system]}));
+    }
+    // IDEA-157: the mess table and the toilet of the Crew, at the same places along the hull as in the hold.
+    for(const [room,x,y,kind] of [["medbay",3,24,"table"],["power",0,40,"wc"]]){
+      const blocked=c=>result.some(p=>p.x===c.x&&p.y===c.y);
+      const impassable=p=>blocked(p)||built.has(walkKey(p.x,p.y));
+      const c=WALK_CELLS.filter(c=>c.room===room&&!c.door&&!taken.has(walkKey(c.x,c.y))&&!impassable(c))
+        .sort((a,b)=>Math.abs(a.x-x)+Math.abs(a.y-y)-Math.abs(b.x-x)-Math.abs(b.y-y)).find(c=>{
+          const sides=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>walkCell(c.x+dx,c.y+dy)).filter(p=>p&&!impassable(p));
+          return sides.length>0&&!sides.some(p=>p.door)&&sides.every(p=>walkPath(sides[0],p,n=>impassable(n)||n===c));
+        });
+      if(c)result.push(Object.freeze({room,x:c.x,y:c.y,kind,system:null,life:true,file:DECK_PROP_FILES[kind]||null}));
     }
     fittedProps=Object.freeze(result);return fittedProps;
   }
