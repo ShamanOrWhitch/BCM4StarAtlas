@@ -52,6 +52,7 @@ on:
       - "scripts/minisim-standalone-qa.mjs"
       - "scripts/tactical-sector-probe.mjs"
       - "scripts/calico-deck-probe.mjs"
+      - "scripts/calico-first-wins-probe.mjs"
       - "scripts/calico-deck-network-probe.mjs"
       - "scripts/net-two-pilots-probe.mjs"
       - "scripts/net-tower-two-pilots-probe.mjs"
@@ -93,6 +94,7 @@ on:
       - "scripts/embedded-pointer-probe.mjs"
       - "scripts/tactical-sector-probe.mjs"
       - "scripts/calico-deck-probe.mjs"
+      - "scripts/calico-first-wins-probe.mjs"
       - "scripts/calico-deck-network-probe.mjs"
       - "scripts/net-two-pilots-probe.mjs"
       - "scripts/net-tower-two-pilots-probe.mjs"
@@ -296,7 +298,7 @@ jobs:
   standalone-calico-recovery:
     name: standalone-calico (two-controller EVA and vented Hold recovery)
     runs-on: ubuntu-latest
-    timeout-minutes: 23
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -337,12 +339,19 @@ jobs:
         env:
           MINISIM_QA_CHILD: scripts/calico-hero-touch-probe.mjs
           BCM_QA_HERO_MENU: "1"
+      - name: Verify Tower, Shoal and Room 0 first rewards survive reload without duplicates
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        timeout-minutes: 7
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/calico-first-wins-probe.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: minisim-calico-recovery-qa
           path: |
             .qa-artifacts/calico-eva-pad2/
+            .qa-artifacts/calico-first-wins/
             .qa-artifacts/calico-hold-repair/
           include-hidden-files: true
           if-no-files-found: warn

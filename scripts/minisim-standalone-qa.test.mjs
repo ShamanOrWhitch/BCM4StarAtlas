@@ -59,3 +59,11 @@ test("standalone QA report labels its fixture honestly instead of calling it Wor
   assert.match(runner, /standalone\?"Standalone QA fixture responds successfully":"WordPress page responds successfully"/);
   assert.match(runner, /standalone\?"Mini-Sim fixture root is present":"Mini-Sim shortcode is present"/);
 });
+
+test("Calico first victories run in standalone QA and retain the balance screenshots", async () => {
+  const workflow = await read(".github/workflows/minisim-standalone-browser-qa.yml");
+  const job = workflow.slice(workflow.indexOf("  standalone-calico-recovery:"), workflow.indexOf("  standalone-net:"));
+  assert.match(job, /run: node scripts\/minisim-standalone-qa\.mjs\s+env:\s+MINISIM_QA_CHILD: scripts\/calico-first-wins-probe\.mjs/);
+  assert.match(job, /actions\/upload-artifact@[^\n]+[\s\S]*\.qa-artifacts\/calico-first-wins\//);
+  assert.equal(workflow.split('"scripts/calico-first-wins-probe.mjs"').length - 1, 2);
+});
