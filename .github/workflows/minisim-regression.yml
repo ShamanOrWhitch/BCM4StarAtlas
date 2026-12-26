@@ -162,6 +162,8 @@ jobs:
               scripts/first-planet-planet-rules.test.mjs
               scripts/twinsun-survival-bot.test.mjs
               scripts/first-planet-stuck-bot.test.mjs
+              scripts/race-stuck-bot.test.mjs
+              scripts/tower-stuck-bot.test.mjs
               scripts/deck-props.test.mjs
               scripts/tower-creatures.test.mjs
               scripts/calico-hold-world.test.mjs

@@ -1,7 +1,7 @@
 import { createSeededRandom } from "./seed";
 import {createLapGhost,ghostTrackKey} from "./race-ghost";
 import {velocity,pairImpulse,wallImpulse,damageSystems,sweptContact,ramContactScale,restoreSystems,type ContactPoint} from "./race-contact";
-import {createOpenRoadWorld,gateCrossing} from "./race-open-world";
+import {createOpenRoadWorld,gateCrossing,ROOF_ID} from "./race-open-world";
 import {stepElevation,sameElevation,guideViaduct,rampHeight,type DeckGoal} from "./race-elevation";
 import { loadRaceKind, loadRaceLevel, raceModeFor, type RaceKind, type RaceMode } from "./race-modes";
 import { createPlanetMap, pickRoute, type PlanetMap, type Route } from "./world-map";
@@ -1006,11 +1006,13 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
     if(car.airT<=0&&car.deck===null){
       if(ground.water&&!surfaces.some(s=>s.deck!==null&&sameElevation(s.height,car.altitude,.9))){car.x=oldX;car.z=oldZ;car.speed*=-.18;car.lat*=.2;}
       else if(!ground.road){car.speed*=Math.exp(-.48*dt);car.lat*=Math.exp(-1.2*dt);}
-      for(const h of open.nearbyHouses(car.x,car.z)){
-        const dx=car.x-h.x,dz=car.z-h.z,dist=Math.hypot(dx,dz),reach=h.r+1.3;
-        if(dist>=reach)continue;
-        const nx=dist>1e-6?dx/dist:Math.cos(car.yaw),nz=dist>1e-6?dz/dist:-Math.sin(car.yaw);
-        car.x=h.x+nx*reach;car.z=h.z+nz*reach;
+    }
+    // Houses are solid for a car in the air too, up to their roof; a roof is a surface to land on (BUG-120).
+    // A bypass deck passes over the houses beside it.
+    if(car.deck===null||car.deck>=ROOF_ID){
+      const out=open.pushOut(car.x,car.z,car.altitude);
+      if(out.blocked){car.x=oldX;car.z=oldZ;}else{car.x=out.x;car.z=out.z;}
+      for(const {nx,nz} of out.hits){
         const into=wallImpulse(car,nx,nz);
         if(into>6&&car.wreckCd<=0){
           const damage=(race.mode.kind==="derby"?derbyImpactCost(into):into-6)*(car.armour>0?.5:1);car.hull=Math.max(0,car.hull-damage);
