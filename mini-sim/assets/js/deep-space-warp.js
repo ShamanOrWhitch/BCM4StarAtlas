@@ -2159,7 +2159,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const onChosen = active === galaxyMap || active === overlay || active === document.body ||
         !!(active && active.dataset && active.dataset.sectorId && active.dataset.sectorId === state.target.id);
       if (!onChosen) return false;
-      if (startButton.disabled) selectedElement.textContent = "НЕ ХВАТАЕТ ТОПЛИВА · " + sectorText(state.target) + " · " + warpFuelNote(state.target);
+      if (startButton.disabled) selectedElement.textContent = (window.BCMDialogue?.language === "en" ? "NOT ENOUGH WARP CHARGE · " : "НЕ ХВАТАЕТ ЗАРЯДА WARP · ") + sectorText(state.target) + " · " + warpFuelNote(state.target);
       else startButton.click();
       return true;
     }
@@ -2256,7 +2256,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     }
     function warpFuelNote(sector) {
       const cost = sector ? warpFuelCost(sector) : null;
-      return "ТОПЛИВО " + warpFuelNow() + "%" + (cost == null ? "" : " · ПЕРЕХОД −" + cost + "%");
+      // The ship's own charge, 0–100. It is not the Star Atlas Fuel token (DATA_SOURCES.md).
+      const en = window.BCMDialogue?.language === "en";
+      return (en ? "WARP CHARGE " : "ЗАРЯД WARP ") + warpFuelNow() + "%" + (cost == null ? "" : (en ? " · JUMP −" : " · ПЕРЕХОД −") + cost + "%");
     }
     function warpSpendFuel(amount) {
       const cost = Math.max(0, Number(amount) || 0);
@@ -2453,8 +2455,10 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const fuelCost = warpFuelCost(state.target);
       if (!warpFuelEnough(state.target)) {
         const fuelStatus = root.querySelector(".bcm-mini-sim-status");
-        if (fuelStatus) fuelStatus.textContent = "WARP · НЕ ХВАТАЕТ ТОПЛИВА · НУЖНО " + fuelCost + "% · ЕСТЬ " + warpFuelNow() + "%";
-        if (selectedElement) selectedElement.textContent = "ТОПЛИВО " + warpFuelNow() + "% · ПЕРЕХОД СТОИТ " + fuelCost + "%";
+        if (fuelStatus) fuelStatus.textContent = window.BCMDialogue?.language === "en"
+          ? "NOT ENOUGH WARP CHARGE · NEED " + fuelCost + "% · HAVE " + warpFuelNow() + "%"
+          : "НЕ ХВАТАЕТ ЗАРЯДА WARP · НУЖНО " + fuelCost + "% · ЕСТЬ " + warpFuelNow() + "%";
+        if (selectedElement) selectedElement.textContent = warpFuelNote(state.target);
         startButton.disabled = true;
         try { console.warn("deep-space-warp: не хватает топлива", fuelCost, warpFuelNow()); } catch (e) {}
         return;
@@ -2676,7 +2680,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const en = dialogue.language === "en";
       const title = String(name || "");
       const phrases = {
-        station: en ? "Docking sector reached. Fuel replenished." : "Сектор базы достигнут. Топливо пополнено.",
+        station: en ? "Docking sector reached. Warp charge restored." : "Сектор базы достигнут. Заряд Warp пополнен.",
         atmosphere: en ? "Gas giant ahead. Stay aboard; atmospheric flight." : "Впереди газовый гигант. Оставайтесь в корабле: атмосферный полёт.",
         planet: en ? "Planet ahead. Approach the landing gate." : "Впереди планета. Подойдите к посадочному шлюзу.",
         lore: en ? "Local sector reached. Check the station and its surroundings." : "Сектор достигнут. Исследуйте станцию и окрестности.",
@@ -7466,7 +7470,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
     startButton.addEventListener("click", startTubeSafely);
     // The start says in words what it waits for.
     const nameStart = () => {
-      const en = window.BCMDialogue?.language === "en", text = !startButton.disabled ? (en ? "START WARP" : "СТАРТ") : state.target ? (en ? "NOT ENOUGH FUEL" : "НЕ ХВАТАЕТ ТОПЛИВА") : (en ? "CHOOSE A SECTOR" : "ВЫБЕРИ СЕКТОР НА КАРТЕ");
+      const en = window.BCMDialogue?.language === "en", text = !startButton.disabled ? (en ? "START WARP" : "СТАРТ") : state.target ? (en ? "NOT ENOUGH CHARGE" : "НЕ ХВАТАЕТ ЗАРЯДА") : (en ? "CHOOSE A SECTOR" : "ВЫБЕРИ СЕКТОР НА КАРТЕ");
       if (startButton.textContent !== text) startButton.textContent = text;
     };
     if (typeof MutationObserver === "function" && startButton.nodeType) new MutationObserver(nameStart).observe(startButton, { attributes: true, attributeFilter: ["disabled"] });

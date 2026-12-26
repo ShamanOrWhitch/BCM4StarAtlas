@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.773",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.774",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.773",
+      title: "SPACE LABYRINTH — 0.17.774",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -419,7 +419,7 @@
       dance: {"ru":{"controlsKeyboard":"Танец: W — топрок, пробел — 99, Q — фриз, E — передать ход, R — выход.","controlsGamepad":"Танец: стик вверх — топрок, A — 99, LB — фриз, X — передать ход, B — выход.","controlsTouch":"Танец: «Топрок», «99», «Фриз», «Ход» — передать ход, «Выход»."},"en":{"controlsKeyboard":"Dance: W toprock, Space 99, Q freeze, E pass turn, R exit.","controlsGamepad":"Dance: stick up toprock, A 99, LB freeze, X pass turn, B exit.","controlsTouch":"Dance: Toprock, 99, Freeze, Turn passes, Exit."}},
       race: {"ru":{"controlsKeyboard":"Гонка: WASD — газ, тормоз и руль, Shift — дрифт, Z — ручник, E — предмет, V — камера, Esc — пауза.","controlsGamepad":"Гонка: стик — руль, RT — газ, LT — тормоз, A/RB — дрифт, B — ручник, X — предмет, Y — камера, Start — пауза.","controlsTouch":"Гонка: экранный стик — руль, «Газ», «Тормоз», «Дрифт», «Предмет». TILT — наклоны."},"en":{"controlsKeyboard":"Race: WASD throttle, brake and steer; Shift drift, Z handbrake, E item, V camera, Esc pause.","controlsGamepad":"Race: stick steers, RT throttle, LT brake, A/RB drift, B handbrake, X item, Y camera, Start pause.","controlsTouch":"Race: onscreen stick steers; Gas, Brake, Drift, Item. TILT enables tilt steering."}},
       ring: {
-        ru: {controlsKeyboard:"Ring: A/D — бег; ↑/↓ — вертикаль в астральных полях; Space/W — прыжок; в фиолетовом поле держи — джетпак летит, пока жмёшь, и тратит топливо; E — дверь; R — этаж; Q — лазер; Shift/C — рывок.",controlsTouch:"Ring: ◀ ▶ — бег, ↑ ↓ — вертикаль; ПРЫЖОК — прыжок, держи — джетпак; ЭТАЖ — сменить этаж; ДВЕРЬ — пройти; ЛАЗЕР — выстрел; РЫВОК — ускорение.",controlsGamepad:"Ring: стик — бег/вертикаль; A — прыжок, держи — джетпак; X — дверь; LB — этаж; Y — лазер; RB — перезарядка; RT — удар; B — рывок."},
+        ru: {controlsKeyboard:"Ring: A/D — бег; ↑/↓ — вертикаль в астральных полях; Space/W — прыжок; в фиолетовом поле держи — джетпак летит, пока жмёшь, и тратит заряд ранца; E — дверь; R — этаж; Q — лазер; Shift/C — рывок.",controlsTouch:"Ring: ◀ ▶ — бег, ↑ ↓ — вертикаль; ПРЫЖОК — прыжок, держи — джетпак; ЭТАЖ — сменить этаж; ДВЕРЬ — пройти; ЛАЗЕР — выстрел; РЫВОК — ускорение.",controlsGamepad:"Ring: стик — бег/вертикаль; A — прыжок, держи — джетпак; X — дверь; LB — этаж; Y — лазер; RB — перезарядка; RT — удар; B — рывок."},
         en: {controlsKeyboard:"Ring: A/D move; Up/Down steer in astral fields; Space/W jumps and pulses the jetpack in purple fields; E uses the door; R changes floor; Q fires; Shift/C dashes.",controlsTouch:"Ring: ◀ ▶ move, ↑ ↓ steer; JUMP jumps/pulses; FLOOR changes levels; DOOR enters; LASER fires; DASH dodges.",controlsGamepad:"Ring: stick moves/steers; A jumps/pulses; X door; LB floor; Y fire; RB reload; RT melee; B dash."}
       },
       hull: {
@@ -919,7 +919,25 @@
     });
   }
 
+  /** What the wallet holds, apart from what the game holds: two lists, two labels, never one sum (IDEA-160, D3). */
+  function renderWalletStock(scan) {
+    const box = crewPreflight?.querySelector("[data-crew-stock]");
+    if (!box) return;
+    const rows = scan && window.BCMCrewWallet?.stockOf ? window.BCMCrewWallet.stockOf(scan.inventory) : null;
+    box.hidden = !rows;
+    if (!rows) return;
+    const en = interfaceLanguage === "en";
+    const hold = window.BCMShipDamage?.cargo?.().toolkits;
+    box.innerHTML = '<p data-stock="wallet"><strong>' + (en ? "Wallet · Star Atlas tokens" : "Кошелёк · токены Star Atlas") + '</strong>' +
+      rows.map((row) => '<span data-stock-item="' + row.id + '">' + escapeHtml(row.name[en ? 1 : 0]) + ' <b>' + row.amount.toLocaleString(en ? "en-US" : "ru-RU") + '</b></span>').join("") +
+      '<em>' + (en ? "Read only. The game never spends them; Toolkits only add to its own repair count." : "Только чтение. Игра их не тратит; Toolkit лишь прибавляются к её счёту ремонта.") + '</em></p>' +
+      '<p data-stock="game"><strong>' + (en ? "Game · the ship's own stock" : "Игра · запасы корабля") + '</strong>' +
+      (Number.isFinite(hold) ? '<span data-stock-item="hold">' + (en ? "Toolkits in the hold" : "Toolkits в трюме") + ' <b>' + hold + '</b></span>' : "") +
+      '<em>' + (en ? "Food, water, ammo and warp charge in flight belong to the game, not to the wallet." : "Еда, вода, боезапас и заряд Warp в рейсе игровые, к кошельку не относятся.") + '</em></p>';
+  }
+
   function applyWalletScan(scan) {
+    renderWalletStock(scan);
     const found = Array.isArray(scan?.crew) ? scan.crew : [];
     fleetCapacityData = calculateFleetCapacity(scan);
     playerCapacity = fleetCapacityData.capacity;
@@ -1035,6 +1053,14 @@
     if (incomingCrew.length) {
       crewRoster = incomingCrew;
       crewDrafts.clear();
+    }
+
+    // Galia read the wallet itself: its Toolkits reach the hold the same way as after a scan here. An older Galia sends
+    // no inventory; then another wallet's count must not stay.
+    if (detail.source === "wallet" && detail.owner && window.BCMShipDamage?.setWalletToolkits) {
+      const ship = window.BCMShipDamage;
+      if (Array.isArray(detail.inventory)) ship.setWalletToolkits(ship.toolkitsFromInventory(detail.inventory), detail.owner);
+      else if (!ship.isWallet(detail.owner)) ship.setWalletToolkits(0, detail.owner);
     }
 
     const requestedCapacity = Math.max(2, Math.floor(Number(detail.maxPlayers || 2)));
@@ -9319,7 +9345,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.773") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.774") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

@@ -845,6 +845,29 @@
   font: 11px/1.45 ui-monospace, monospace;
 }
 
+.bcm-mini-sim-crew-stock {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.bcm-mini-sim-crew-stock[hidden] { display: none; }
+.bcm-mini-sim-crew-stock p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid #59f6df;
+  background: rgba(16, 32, 44, .7);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.bcm-mini-sim-crew-stock p[data-stock="wallet"] { border-left-color: #b79cff; }
+.bcm-mini-sim-crew-stock strong,
+.bcm-mini-sim-crew-stock em { flex: 1 1 100%; }
+.bcm-mini-sim-crew-stock em { font-style: normal; color: #9eb6c4; }
+
 .bcm-mini-sim-crew-preflight-status {
   margin-top: 10px;
   min-height: 18px;

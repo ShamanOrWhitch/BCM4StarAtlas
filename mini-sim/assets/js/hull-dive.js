@@ -278,6 +278,7 @@
       '<div data-hull-footer style="position:absolute;left:12px;right:12px;bottom:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px">' +
       '<span data-hull-ox style="font-variant-numeric:tabular-nums">O2 —</span>' +
       '<span data-hull-weld>TOOLKITS</span>' +
+      '<span data-hull-wallet hidden style="color:#c9b6ff"></span>' +
       '<span data-hull-hazards style="font-variant-numeric:tabular-nums"></span>' +
       '<span data-hull-posts style="font-variant-numeric:tabular-nums"></span>' +
       '<span data-hull-ammo>6/6</span>' +
@@ -356,6 +357,7 @@
     const progressEl = root.querySelector("[data-hull-repair-progress]");
     const oxEl = root.querySelector("[data-hull-ox]");
     const weldEl = root.querySelector("[data-hull-weld]");
+    const walletEl = root.querySelector("[data-hull-wallet]");
     const crewEl = root.querySelector("[data-hull-crew]");
     const ammoEl = root.querySelector("[data-hull-ammo]");
     const hazardsEl = root.querySelector("[data-hull-hazards]");
@@ -2630,6 +2632,7 @@
       // The status line: what is being worked on, else what is broken worst, else the ship is whole.
       const fx = D ? D.effects() : null;
       const kits = D ? D.cargo().toolkits : 0;
+      const walletLeft = D ? D.walletLeft() : 0;
       const broken = D ? D.ship().parts.filter((p) => p.condition < 100 || p.breach > 0).sort((a, b) => (b.breach - a.breach) || (a.condition - b.condition)) : [];
       showWork(mending);
       progressEl.hidden = !mending.length;
@@ -2645,6 +2648,8 @@
           : m.r.stage === "fixing" ? say("Ремонт: ", "Repairing: ") + m.part.name + " " + Math.round(m.r.condition) + "%"
           : m.r.stage === "needs-toolkit" ? say("Нужен toolkit: ", "A toolkit is needed: ") + m.part.name + " " + Math.round(m.r.condition) + "%"
           : say("Готово: ", "Done: ") + m.part.name;
+        // The hold is empty and the work goes on: say whose toolkits are counted now.
+        if (!kits && walletLeft && (m.r.stage === "closing" || m.r.stage === "welding" || m.r.stage === "fixing")) status.textContent += say(" · в счёт кошелька", " · on the wallet's count");
       } else if (broken.length) {
         const w = broken[0];
         status.textContent = say("Корпус ", "Hull ") + Math.round(fx.hull) + "%. " + (w.breach > 0
@@ -2652,7 +2657,7 @@
           : say("Повреждено: ", "Damaged: ") + w.name + " " + Math.round(w.condition) + "%") + repairGuide(w)
           + (helmOwner >= 0 && players.length < 2 ? say(" Сначала отпусти штурвал ({post}).", " Release the helm first ({post}).") : "");
       } else {
-        status.textContent = say("Корабль цел. Toolkits: ", "The ship is whole. Toolkits: ") + kits;
+        status.textContent = say("Корабль цел. Toolkits в трюме: ", "The ship is whole. Toolkits in the hold: ") + kits;
       }
       if(!mending.length&&emergencyActions.length){
         const work=emergencyActions[0],r=D.ship().rooms[work.room];
@@ -2668,9 +2673,11 @@
         if(players.some(p=>p.recovering))status.textContent=players[0].recovering?say("Герой приходит в себя","The hero is coming round"):say((players.find(p=>p.recovering).name||"Crew")+" лежит · подойди и уведи в отсек с воздухом",(players.find(p=>p.recovering).name||"Crew")+" is down · walk him to a room with air");
         else if(survival.some(v=>v&&v.airSeconds<=0))status.textContent=say("Воздух кончился. Уйди в отсек с воздухом и заделай пробоину.", "Oxygen depleted. Get to a compartment with air and close the breach.");
       }
-      const walletLeft = D ? Math.max(0, D.cargo().wallet - D.cargo().walletSpent) : 0;
+      // The game's own toolkits and the wallet's are two counts with two labels (IDEA-160, D3).
+      walletEl.hidden = !(D && D.cargo().wallet > 0);
+      if (!walletEl.hidden) walletEl.textContent = say("КОШЕЛЁК: TOOLKIT ", "WALLET: TOOLKIT ") + walletLeft + "/" + D.cargo().wallet;
       const box=toolbox();
-      weldEl.textContent = "TOOLKITS " + kits + (box?box.carried?say(" в руках"," in hand"):toolboxNear(players[0],0)?say(" рядом"," near"):" "+(box.x<players[0].x?"←":"→"):"") + (walletLeft ? " +" + walletLeft + say(" кошелёк", " wallet") : "")
+      weldEl.textContent = say("В ТРЮМЕ: TOOLKITS ", "HOLD: TOOLKITS ") + kits + (box?box.carried?say(" в руках"," in hand"):toolboxNear(players[0],0)?say(" рядом"," near"):" "+(box.x<players[0].x?"←":"→"):"")
         + (fx ? " · HP " + Math.round(D.hp()) + "/" + Math.round(D.maxHp()) + " · " + say("КОРПУС ", "HULL ") + Math.round(fx.hull) + "%" : "");
       const activeReload = Math.max(reloadProgress[0], reloadProgress[1]);
       if (ammoEl) ammoEl.textContent = say("БОЕЗАПАС ", "AMMO ") + ammo + "/" + maxAmmo + (activeReload > 0 ? " · " + say("ЗАРЯДКА ", "RELOADING ") + Math.round(activeReload / 1.05 * 100) + "%" : "");

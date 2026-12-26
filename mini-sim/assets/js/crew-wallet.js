@@ -479,10 +479,23 @@
       const ship = window.BCMShipDamage;
       if (scan && ship && typeof ship.setWalletToolkits === "function") {
         scan.toolkits = ship.toolkitsFromInventory(scan.inventory);
-        ship.setWalletToolkits(scan.toolkits);
+        ship.setWalletToolkits(scan.toolkits, scan.owner);
       }
     } catch (_) {}
     return scan;
+  }
+
+  /** The four Star Atlas resources that have a namesake in the game. By mint: names may repeat. For show only. */
+  const STOCK = [
+    { id: "food", mint: "foodQJAztMzX1DKpLaiounNe2BDMds5RNuPC6jsNrDG", name: ["Еда", "Food"] },
+    { id: "fuel", mint: "fueL3hBZjLLLJHiFH9cqZoozTG3XQZ53diwFPwbzNim", name: ["Топливо", "Fuel"] },
+    { id: "ammo", mint: "ammoK8AkX2wnebQb35cDAZtTkvsXQbi82cGeTnUvvfK", name: ["Боезапас", "Ammunition"] },
+    { id: "toolkit", mint: "tooLsNYLiVqzg8o4m3L2Uetbn62mvMWRqkog6PQeYKL", name: ["Toolkit", "Toolkit"] }
+  ];
+  function stockOf(inventory) {
+    const rows = Array.isArray(inventory) ? inventory : [];
+    return STOCK.map((kind) => ({ id: kind.id, name: kind.name, amount: rows.reduce((sum, item) =>
+      sum + (String(item?.mint || "") === kind.mint ? Math.max(0, Math.floor(Number(item.amount) || 0)) : 0), 0) }));
   }
 
   async function scanWallet(owner) {
@@ -555,6 +568,7 @@
     provider,
     connectAndScan,
     scanWallet,
+    stockOf,
     loadCrewForWallet,
     loadInventoryForWallet,
     loadCatalog: loadCrewIndex,

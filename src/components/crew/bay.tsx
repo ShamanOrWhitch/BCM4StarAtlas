@@ -196,6 +196,9 @@ export function CrewBay() {
       owner: live ? localStorage.getItem("galia-owner") || "" : "",
       crew: source,
       ships,
+      inventory: live
+        ? walletItems.filter((item) => item.kind === "resource").map((item) => ({ mint: item.mint, amount: Number(item.amount || 0) }))
+        : undefined,
       selectedId: selected?.id ?? null,
     });
   }, [live, walletItems, source, selected]);

@@ -1,11 +1,14 @@
 type PlayShip = { quantity?: number; crew?: number };
 type PlayCrew = { id?: string };
+type PlayItem = { mint: string; amount: number };
 
 type Ready = {
   source: "wallet" | "default";
   owner: string;
   crew: PlayCrew[];
   ships: PlayShip[];
+  /** Resources of the wallet, read only: the game shows them apart from its own stock. */
+  inventory?: PlayItem[];
   selectedId: string | null;
 };
 
@@ -26,6 +29,7 @@ export function launchPlay(selectedId?: string | null) {
     owner: ready.owner,
     crew,
     ships: ready.ships,
+    inventory: ready.inventory,
     maxPlayers: capacity,
     startMode: "space-labyrinth",
   };

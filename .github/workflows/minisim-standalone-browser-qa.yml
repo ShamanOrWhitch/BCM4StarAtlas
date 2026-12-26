@@ -381,6 +381,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/net-lobby-probe.mjs
+      - name: The wallet's tokens and the game's stock are two lists (IDEA-160 D3)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/wallet-stock-probe.mjs
       - name: Check two pilots across Tower and Twinsun (NET-2)
         run: node scripts/minisim-standalone-qa.mjs
         env:
@@ -398,6 +402,7 @@ jobs:
           path: |
             .qa-artifacts/net-two-pilots/
             .qa-artifacts/net-lobby/
+            .qa-artifacts/wallet-stock/
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14

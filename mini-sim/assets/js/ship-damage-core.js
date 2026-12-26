@@ -18,7 +18,7 @@
      BCMShipDamage.postPower(id)             how well a post works: manned, its system, its compartment (air, water)
      BCMShipDamage.setShieldFocus(room) / setGunAim(yaw, pitch)  the shields crew's compartment, the gunner's aim
      BCMShipDamage.setShip({ id, size, hp }) / maxHp() / hp()  the ship's own hit points (by its class, or given)
-     BCMShipDamage.setWalletToolkits(n) / toolkitsFromInventory(list) / available()  toolkits in the wallet, read only
+     BCMShipDamage.setWalletToolkits(n, owner) / walletLeft() / toolkitsFromInventory(list) / available()  toolkits in the wallet, read only
      BCMShipDamage.cargo() / addToolkits(n, source)
      BCMShipDamage.save() / reset()
 */
@@ -393,6 +393,8 @@
   var CLASS_HP = { "xx-small": 60, "x-small": 100, small: 180, medium: 320, large: 560, capital: 1000, commander: 1800, titan: 3000 };
   var TOOLKIT_MINT = "tooLsNYLiVqzg8o4m3L2Uetbn62mvMWRqkog6PQeYKL";
 
+  var WALLETS_KEPT = 8;        // wallets whose tally is remembered
+
   function fresh() {
     return {
       version: 1,
@@ -400,7 +402,7 @@
       parts: PARTS.map(function (p) {
         return { id: p.id, kind: p.kind, room: p.room, x: p.x, y: p.y, name: p.name, condition: 100, breach: 0, patched: false, work: 0, owed: 0, breakerTripped:false };
       }),
-      cargo: { toolkits: START_TOOLKITS, wallet: 0, walletSpent: 0, log: [] },
+      cargo: { toolkits: START_TOOLKITS, wallet: 0, walletSpent: 0, walletKey: "", spentBy: {}, log: [] },
       bulkheads: [{open:true},{open:true}],
       // Separate, normally isolated passive ducts; a closed hatch still blocks Crew and water.
       ducts: Array.from({length:2},()=>({open:false,fan:0,flow:0,filter:freshDuctFilter()})),
@@ -459,6 +461,10 @@
         s.cargo.toolkits = Math.max(0, Math.floor(num(saved.cargo.toolkits, START_TOOLKITS)));
         s.cargo.wallet = Math.max(0, Math.floor(num(saved.cargo.wallet, 0)));
         s.cargo.walletSpent = Math.max(0, Math.floor(num(saved.cargo.walletSpent, 0)));
+        s.cargo.walletKey = /^w[0-9a-z]{1,8}$/.test(saved.cargo.walletKey) ? saved.cargo.walletKey : "";
+        if (saved.cargo.spentBy && typeof saved.cargo.spentBy === "object") Object.entries(saved.cargo.spentBy).slice(-WALLETS_KEPT).forEach(function ([k, v]) {
+          if (/^w[0-9a-z]{1,8}$/.test(k)) s.cargo.spentBy[k] = Math.max(0, Math.floor(num(v, 0)));
+        });
       }
       if (saved?.crewSurvival && typeof saved.crewSurvival === "object") {
         Object.entries(saved.crewSurvival).slice(0,512).forEach(function ([id,v]) {
@@ -926,12 +932,14 @@
 
   /** Toolkits the crew can use: the game's own, plus the wallet's not yet used up in this game. */
   function available() {
-    return state.cargo.toolkits + Math.max(0, state.cargo.wallet - state.cargo.walletSpent);
+    return state.cargo.toolkits + walletLeft();
   }
+  /** What is left of the wallet's toolkits in the game's own tally. The tokens themselves stay where they are. */
+  function walletLeft() { return Math.max(0, state.cargo.wallet - state.cargo.walletSpent); }
   function spend() {
     if (state.cargo.toolkits >= 1) {
       state.cargo.toolkits -= 1;
-    } else if (state.cargo.wallet - state.cargo.walletSpent >= 1) {
+    } else if (walletLeft() >= 1) {
       // Read only: the wallet is never touched; the game keeps its own tally of the wallet's toolkits it has used.
       state.cargo.walletSpent += 1;
     } else {
@@ -1067,8 +1075,26 @@
       return n + (item && String(item.mint) === TOOLKIT_MINT ? Math.max(0, Math.floor(num(item.amount, 0))) : 0);
     }, 0);
   }
-  function setWalletToolkits(n) {
-    state.cargo.wallet = Math.max(0, Math.floor(num(n, 0)));
+  // A short mark of the wallet, so that the address itself is not written into the save.
+  function walletMark(owner) {
+    var h = 2166136261, text = String(owner);
+    for (var i = 0; i < text.length; i += 1) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    return "w" + (h >>> 0).toString(36);
+  }
+  /** The toolkits of one wallet. Each wallet has its own tally of what the game has used (IDEA-160, D3). */
+  function setWalletToolkits(n, owner) {
+    var c = state.cargo, key = owner ? walletMark(owner) : c.walletKey;
+    if (key !== c.walletKey) {
+      // A save from before D3 has a tally and no wallet: it belongs to the first wallet that is read.
+      if (c.walletKey) {
+        delete c.spentBy[c.walletKey]; c.spentBy[c.walletKey] = c.walletSpent;
+        c.walletSpent = c.spentBy[key] || 0;
+        delete c.spentBy[key];
+        Object.keys(c.spentBy).slice(0, -WALLETS_KEPT).forEach(function (k) { delete c.spentBy[k]; });
+      }
+      c.walletKey = key;
+    }
+    c.wallet = Math.max(0, Math.floor(num(n, 0)));
     save();
     return available();
   }
@@ -1106,7 +1132,7 @@
     try {
       if (root.localStorage) {
         const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, bulkheads: state.bulkheads, ducts: state.ducts.map(d=>({open:d.open,fan:d.fan,tripped:!!d.tripped,filter:d.filter})), equipment: state.equipment, gasPump: state.gasPump, hits: state.hits, crewSurvival: state.crewSurvival, filterSeconds:state.filterSeconds };
-        root.localStorage.setItem(KEY, JSON.stringify({ ...physical, cargo: { toolkits: state.cargo.toolkits, wallet: state.cargo.wallet, walletSpent: state.cargo.walletSpent } }));
+        root.localStorage.setItem(KEY, JSON.stringify({ ...physical, cargo: { toolkits: state.cargo.toolkits, wallet: state.cargo.wallet, walletSpent: state.cargo.walletSpent, walletKey: state.cargo.walletKey, spentBy: state.cargo.spentBy } }));
         if (physical.shipId) root.localStorage.setItem(damageKey(physical.shipId), JSON.stringify(physical));
       }
       return true;
@@ -1149,6 +1175,8 @@
     maxHp: maxHp,
     hp: hp,
     available: available,
+    walletLeft: walletLeft,
+    isWallet: function (owner) { return !!owner && state.cargo.walletKey === walletMark(owner); },
     toolkitsFromInventory: toolkitsFromInventory,
     setWalletToolkits: setWalletToolkits,
     TOOLKIT_MINT: TOOLKIT_MINT,

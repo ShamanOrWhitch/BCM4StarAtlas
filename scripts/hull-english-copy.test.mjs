@@ -47,7 +47,7 @@ test("Cabin runtime feedback also follows the selected language", () => {
     "Welding: ",
     "Repairing: ",
     "A toolkit is needed: ",
-    "The ship is whole. Toolkits: ",
+    "The ship is whole. Toolkits in the hold: ",
     "Oxygen depleted. Get to a compartment with air and close the breach."
   ]) assert.ok(hull.includes(phrase), "missing English runtime feedback: " + phrase);
   assert.match(hull, /say\("КОРПУС ", "HULL "\)/);
