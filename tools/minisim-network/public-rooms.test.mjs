@@ -126,10 +126,10 @@ test("a silent dead connection loses its place, a live one keeps it", () =>
     const alive = room("ABC234");
     await Promise.all([welcome(dead), welcome(alive)]);
     await once(dead, "close");
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, 900));
     assert.equal(alive.readyState, WebSocket.OPEN);
     assert.equal((await (await fetch(`http://${host}/health`)).json()).pilots, 1);
-  }, { heartbeatMs: 50 }));
+  }, { heartbeatMs: 300 }));
 
 test("a friend's ship, name and Warp run reach the room only (IDEA-159, N3)", () =>
   withRooms(async ({ room }) => {
