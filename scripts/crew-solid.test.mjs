@@ -55,7 +55,7 @@ test("backs seen in the owner's videos: tails of two races, the stripes of the U
   const mierese = build(...card("mierese male"), "Mierese", "Male");
   assert.deepEqual(mierese.parts.filter((p) => p.parent === "head").map((p) => p.name).sort(), ["headtail_L", "headtail_R"]);
   const plain = build(...card("ustur 1"), "Ustur", "Body 1"), piped = build(...card("ustur 1"), "Ustur", "Body 1", 1.8, "161"), { width, height } = plain.atlas;
-  let front = 0, back = 0; for (let i = 0; i < plain.atlas.data.length; i++) if (plain.atlas.data[i] !== piped.atlas.data[i]) (i / 4 / width | 0) >= height / 2 ? back++ : front++;
+  let front = 0, back = 0; for (let i = 0; i < plain.atlas.data.length; i++) if (plain.atlas.data[i] !== piped.atlas.data[i]) { const x = (i / 4 | 0) % width, y = i / 4 / width | 0, round = (x - width / 2) / (width / 2); y < height / 2 && x >= width / 2 && (round < .3 || round > .7) ? back++ : front++; } // the trunk is unrolled top right, its front in the middle
   assert.ok(back > 2000 && front === 0, `only the back is drawn: ${back}, ${front}`);
 });
 

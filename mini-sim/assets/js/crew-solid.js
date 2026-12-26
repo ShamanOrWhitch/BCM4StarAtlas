@@ -203,12 +203,15 @@
       if (body.tails === "head" && best > (owner[i] === 0 ? 1.3 : /^(hand|foot)/.test(list[owner[i]].name) ? 1.8 : list[owner[i]].arm && list[owner[i]].side === (body.look ? "L" : "R") ? (String(suit) === "894" ? 1.35 : y > (body.L.sh[1] + 1) * k ? .92 : 1) : 1.35)) { owner[i] = -1; loose[i] = 1; }
     }
     const under = list.map((b) => !b.arm && b.name !== "head");
+    // The neck and the collar around it are the trunk's: a ring that grows out of the shoulders, not lumps on the head.
+    const throat = (face.chin - body.r[0] * .42) * k, headX = body.head[0] / 100 * W, chinX = headX + Math.sin(face.turn * Math.PI / 180) * body.r[0] * k * .9, gadget = (x) => Math.abs(x - headX) > body.r[0] * k * 1.45;
+    const collar = (x, y) => y > throat && !gadget(x) && (y > (face.chin + .15) * k || Math.abs(x - chinX) > body.r[0] * k * .72);
     // --- The skin: the picture; the same without arms and head; the back; the head from close by.
     const page = shrink(px, w, h, [0, 0, w, h], PAGE_W, PAGE_H), cell = (x, y) => Math.min(H - 1, y * H / PAGE_H | 0) * W + Math.min(W - 1, x * W / PAGE_W | 0);
     const front = page.rgb.slice(), below = page.rgb.slice(), fw = new Float32Array(PAGE_W * PAGE_H), bw = new Float32Array(PAGE_W * PAGE_H);
-    for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) { const i = y * PAGE_W + x, o = owner[cell(x, y)], full = page.alpha[i] > .97 ? 1 : 0; fw[i] = o >= 0 || loose[cell(x, y)] ? full : 0; bw[i] = o >= 0 && under[o] ? full : 0; }
+    for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) { const i = y * PAGE_W + x, o = owner[cell(x, y)], full = page.alpha[i] > .97 ? 1 : 0; fw[i] = o >= 0 || loose[cell(x, y)] ? full : 0; bw[i] = o >= 0 && (under[o] || (o === 0 && collar(x * W / PAGE_W, y * H / PAGE_H))) ? full : 0; }
     // An arm leaves a dark seam on the cloth beside it: keep two cells away from it.
-    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) { const o = owner[y * W + x]; if (o < 0 || under[o]) continue; for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const X = (x + u + .5) * PAGE_W / W | 0, Y = (y + v + .5) * PAGE_H / H | 0; bw[Y * PAGE_W + X] = 0; } }
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) { const o = owner[y * W + x]; if (o < 0 || under[o] || (o === 0 && y > throat)) continue; for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const X = (x + u + .5) * PAGE_W / W | 0, Y = (y + v + .5) * PAGE_H / H | 0; bw[Y * PAGE_W + X] = 0; } }
     fill(front, fw, PAGE_W, PAGE_H); fill(below, bw, PAGE_W, PAGE_H);
 
     // Thin cords leave crumbs behind: a piece under an eighth of the largest one goes.
@@ -227,6 +230,7 @@
         const i = y * W + x, o = owner[i]; if (o < 0) continue;
         let take = o === b.id;
         if (!take && (b.name === "torso" || b.name.startsWith("thigh"))) take = list[o].name !== "head" ? gap(b, x, y) < .96 : gap(b, x, y) < .8;
+        if (!take && b.name === "torso" && o === 0) take = y > throat && !gadget(x);
         if (!take && (chain(list[o], b))) take = Math.hypot(x - b.joint[0], y - b.joint[1]) < cap || kids.some(([c, r]) => Math.hypot(x - c.joint[0], y - c.joint[1]) < r);
         if (!take && b.name === "head" && list[o].name === "torso") take = Math.hypot(x - b.joint[0], y - b.joint[1]) < b.r * .42;
         if (!take && b.name.startsWith("upper_arm") && list[o].name === "torso") take = Math.hypot(x - b.joint[0], y - b.joint[1]) < b.r * .95;
@@ -268,7 +272,7 @@
       const strand = (x, y) => { const bow = (x - PAGE_W * body.head[0] / 100) * .012 * (y - PAGE_H * body.head[1] / 100) * .1, a = x + bow; return (noise(a * coat[0], y * coat[1]) + .6 * noise(a * coat[0] * .37 + 90, y * coat[1] * .6)) * 2.6 * lively; };
       if (head) { const last = Math.round(face.mouth / 100 * PAGE_H), calm = soft.map((_, y) => { const t = [0, 0, 0]; let n = 0; for (let j = Math.max(0, Math.min(y, last) - 14); j <= Math.min(last, y + 14); j++) if (soft[j]) { n++; soft[j].forEach((v, c) => { t[c] += v; }); } return n ? t.map((v) => v / n) : null; }); hairRows = calm; hairStrand = strand; for (let y = 0; y < PAGE_H; y++) if (soft[y] && calm[y]) soft[y] = calm[y]; }
       for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) {
-        const c = cell(x, y); if (!masks[b.id].m[c] || (!head && owner[c] >= 0 && list[owner[c]].name === "head" && y < face.chin / 100 * PAGE_H) || !soft[y]) continue;
+        const c = cell(x, y); if (!masks[b.id].m[c] || (!head && owner[c] >= 0 && list[owner[c]].name === "head" && y * H / PAGE_H < throat) || !soft[y]) continue;
         if (head && ((!/^(high|profound)/.test(kind) && y > (face.chin - .3) / 100 * PAGE_H) || (/^(human|sogmian)/.test(kind) && Math.abs(x * W / PAGE_W - at(body.head)[0]) > body.r[0] * k * 1.2))) { const g = (y * PAGE_W + x) * 3; for (let n = 0; n < 3; n++) back[g + n] = src[g + n]; continue; }
         if (head) { const g = (y * PAGE_W + x) * 3, o = strand(x, y) - (/^ustur/.test(kind) ? [.42, .7].reduce((t, q) => t + Math.max(0, 1.6 - Math.abs(y / PAGE_H * 100 - (body.head[1] * 2 - body.chin) - (body.chin * 2 - body.head[1] * 2) * q) * PAGE_H / 100) * 26, 0) : 0), tone = Math.max(.35, (soft[y][0] + soft[y][1] + soft[y][2]) / 480); for (let n = 0; n < 3; n++) back[g + n] = Math.max(0, Math.min(255, soft[y][n] * (1 - .1 * Math.min(1, Math.max(0, 3 - d[c]) / 3)) + o * tone)); continue; }
         const j = (y * PAGE_W + x) * 3, from = head ? (y * PAGE_W + (turn > 0 ? ends[y][0] + Math.min(x - ends[y][0], ends[y][1] - x) : ends[y][1] - Math.min(x - ends[y][0], ends[y][1] - x))) * 3 : j, t = Math.max(0, Math.min(1, (d[c] - (head ? 1 : 1.5)) / 5)), e = t * t * (3 - 2 * t);
@@ -292,7 +296,7 @@
       const ink = { glow: best(vivid, 0, .02), plate: best(shell, .05, .4), sleeve: best(sleeve, .3, .7), pack: best(cloth, .7, .95).map((v) => v * .8 + 14), collar: best(collar, .15, .6).map((v) => Math.min(225, v * 1.05)), dark: best(cloth, .85, 1).map((v) => v * .5), seam: [24, 24, 27] };
       const plain = back.slice();
       for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) {
-        const c = cell(x, y); if (!torso[c] || owner[c] === 0) continue;
+        const c = cell(x, y); if (!torso[c] || (owner[c] === 0 && y * H / PAGE_H < throat)) continue;
         const [u, v] = chart(x * W / PAGE_W, y * H / PAGE_H), j = (y * PAGE_W + x) * 3; if (v < -.12 || v > 1.2) continue;
         const own = [plain[j], plain[j + 1], plain[j + 2]], colour = (name) => name === "cloth" ? own.map((q) => Math.min(235, q * 1.12 + 16)) : name === "cord" ? own.map((q) => Math.min(150, q * 1.1 + 46)) : name === "fold" ? own.map((q) => q * .5) : name === "pale" ? own.map((q, n) => q * .4 + [205, 192, 172][n] * .6) : ink[name];
         // The hollow of the spine and the shoulder blades, as light would draw them.
@@ -401,15 +405,70 @@
     // Beside the skull stay the ears, crests, buns and locks, each as thick as it is wide, and the neck under the jaw.
     const furry2 = /^(high|profound)/.test(kind), twins = furry2 || kind.startsWith("mierese"), earLine = skull.bottom - skull.half * (furry2 ? .82 : .9);
     { const m = headMask.m, neckTop = [skull.axis - skull.sin * skull.half * .25, skull.bottom - skull.half * .75], neckEnd = [list[0].joint[0], list[0].joint[1] + 1.5 * k], wide = traits.neck * skull.half;
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const X = hx0 + x / zoom, Y = hy0 + y / zoom, i = y * W + x, neck = near(X, Y, neckTop, neckEnd) < wide && Y < neckEnd[1] + wide * .3; m[i] = neck || (m[i] && !skull.inside(X, Y, .9)) ? 1 : 0; }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const X = hx0 + x / zoom, Y = hy0 + y / zoom, i = y * W + x, keep = m[i] && !skull.inside(X, Y, .9) && (Y < throat || gadget(X)); m[i] = keep ? 1 : 0; }
       if (twins) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const X = hx0 + x / zoom, Y = hy0 + y / zoom, far = (X - skull.axis) * Math.sign(skull.sin) > -skull.half * .12; if (Y > earLine - 1 && Y < earLine + 1.5) m[y * W + x] = 0; else if (Y <= earLine && (far || (furry2 && Y > face.eyes * k - 1.5 * k))) m[y * W + x] = 0; }
       // A sliver along the outline is not a lock: what is thinner than a finger goes.
       const deep2 = depthOf(m), seed = new Uint8Array(W * H); for (let i = 0; i < seed.length; i++) seed[i] = deep2[i] > 3.6 ? 0 : 1; const back3 = depthOf(seed); for (let i = 0; i < m.length; i++) if (m[i] && back3[i] > 4.6) m[i] = 0;
-      if (/^(high|profound)/.test(kind)) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const X = hx0 + x / zoom, Y = hy0 + y / zoom; if (Y > earLine && near(X, Y, neckTop, neckEnd) >= wide) m[y * W + x] = 0; }
+      if (/^(high|profound)/.test(kind)) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const X = hx0 + x / zoom, Y = hy0 + y / zoom; if (Y > earLine && !gadget(X)) m[y * W + x] = 0; }
       tidy(headMask, 60); }
     const beside = (X, Y) => { const side = -(X - skull.axis) / skull.cos * skull.sin - skull.half * .08, low = Math.max(0, Math.min(1, (Y - skull.bottom + skull.half * .9) / (skull.half * .6))) * (Math.abs(X - skull.axis) < skull.half * .85 ? 1 : 0); return side * (1 - low) - skull.half * (furry2 ? .04 : .2) * low; };
 
+    /* Trunk and limbs: a barrel along the bone. Every ring runs through the outline of the picture on both sides and is as deep as
+       anatomy says; its skin is unrolled into a chart of its own: the picture in front, the back behind, and between them, where
+       the picture sees nothing, the cloth of the edge goes round. */
+    const charts = { torso: [1, 0, 0, PAGE_W, PAGE_H], skirt: [2, 0, 344, PAGE_W, 168] }; ["thigh_R", "shin_R", "thigh_L", "shin_L", "upper_arm_R", "forearm_R", "upper_arm_L", "forearm_L"].forEach((n, q) => { charts[n] = [2, (q & 3) * 102, (q >> 2) * 172, 102, 170]; });
+    const paper = [null, new Float32Array(PAGE_W * PAGE_H * 3).fill(70), new Float32Array(PAGE_W * PAGE_H * 3).fill(70)];
+    const barrel = (b) => {
+      const { m: m0 } = masks[b.id], trunk = b.name === "torso", cloth = b.name === "skirt", d0 = depthOf(m0), wear = trunk ? 3 : 1.2, core = new Uint8Array(W * H); for (let i = 0; i < core.length; i++) core[i] = d0[i] > wear ? 0 : 1;
+      const grown = depthOf(core), at5 = (x, y) => { const X = Math.round(x), Y = Math.round(y), i = Y * W + X; return X >= 0 && Y >= 0 && X < W && Y < H && m0[i] && grown[i] <= wear + .6; };
+      const upright = trunk || cloth, a = upright ? null : b.seg[0][0], z0 = upright ? null : b.seg[0][1], len2 = upright ? 1 : Math.hypot(z0[0] - a[0], z0[1] - a[1]), dir = upright ? [0, 1] : [(z0[0] - a[0]) / len2, (z0[1] - a[1]) / len2], n = [dir[1], -dir[0]], rings = [];
+      const low = upright ? masks[b.id].box[1] : -b.r * 1.6, high = upright ? masks[b.id].box[3] + 1 : len2 + b.r * 1.6;
+      for (let t = low; t <= high; t += .75) {
+        let c = upright ? [rows0.a + (rows0.b - rows0.a) * Math.max(0, Math.min(1, chart(0, t)[1])), t] : [a[0] + dir[0] * t, a[1] + dir[1] * t]; if (trunk && t < rows0.top) { const e = Math.min(1, (rows0.top - t) / (3 * k)); c[0] += (headX - c[0]) * e * .5; } if (cloth) c[0] = b.seg[0][0][0] + (b.seg[0][1][0] - b.seg[0][0][0]) * Math.max(0, Math.min(1, (t - b.seg[0][0][1]) / (b.seg[0][1][1] - b.seg[0][0][1])));
+        let start = null; for (let e = 0; e < (trunk ? 9 : b.r * .8) && start === null; e += .5) for (const q of [e, -e]) if (at5(c[0] + n[0] * q, c[1] + n[1] * q)) { start = q; break; }
+        if (start === null) { if (rings.length > 6) break; rings.length = 0; continue; }
+        const most = trunk ? W : b.r * (cloth ? 2 : 2.4); let r2 = start, l2 = start; while (r2 < most && at5(c[0] + n[0] * r2, c[1] + n[1] * r2)) r2 += .5; while (-l2 < most && at5(c[0] + n[0] * l2, c[1] + n[1] * l2)) l2 -= .5;
+        const mid = (r2 + l2) / 2; rings.push({ x: c[0] + n[0] * mid, y: c[1] + n[1] * mid, h: Math.max(.6, (r2 - l2) / 2 - .25), t });
+      }
+      if (rings.length < 6) return null;
+      for (let pass = 0; pass < (trunk ? 4 : 5); pass++) { const o = rings.map((q) => ({ ...q })); for (let i = 1; i < rings.length - 1; i++) for (const w2 of ["x", "y", "h"]) rings[i][w2] = (o[i - 1][w2] + o[i][w2] * 2 + o[i + 1][w2]) / 4; }
+      const from3 = rings[0].t, span3 = rings[rings.length - 1].t - from3, TALL2 = trunk ? 46 : cloth ? 18 : 16, ROUND2 = trunk ? 44 : cloth ? 32 : 20, src2 = b.arm ? front : below;
+      for (const q of rings) {
+        const e = (q.t - from3) / span3, end = Math.min(1, Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, Math.min(e, 1 - e) / (trunk ? .05 : .09))) ** 2)) + .08);
+        if (upright) { const v = chart(0, q.t)[1], shape = (w2) => along(form.torso, v, w2) * bulk * tallCells; q.f = shape(1); q.b = shape(2); if (trunk && v < .06) { const e2 = Math.min(1, (.06 - v) * 6); q.f += (q.h * .72 - q.f) * e2; q.b += (q.h * .86 - q.b) * e2; } if (cloth) { q.f = Math.max(q.h * .5, along(form.torso, 1.05, 1) * bulk * tallCells) + .8 * k; q.b = Math.max(q.h * .5, along(form.torso, 1.05, 2) * bulk * tallCells) + .6 * k; } q.f *= end; q.b *= end; }
+        else { const t = Math.max(0, Math.min(1, q.t / len2)), h = q.h * form.limb, s2 = b.name.startsWith("thigh") ? [.14 - .14 * t, .34 * (1 - t) ** 1.5] : b.name.startsWith("shin") ? [-.12 * Math.sin(Math.PI * t), .34 * Math.sin(Math.PI * Math.min(1, t * 1.35)) ** 2 * (t < .74 ? 1 : 0)] : [0, 0]; q.f = h * (1 + s2[0]); q.b = h * (1 + s2[1]); }
+      }
+      const at6 = (j) => { const p = Math.max(0, Math.min(rings.length - 1.001, j * (rings.length - 1))), i = p | 0, e = p - i, A = rings[i], B = rings[i + 1], g = {}; for (const w2 of ["x", "y", "h", "f", "b", "t"]) g[w2] = A[w2] + (B[w2] - A[w2]) * e; return g; };
+      const round = (v) => Math.sign(v) * Math.abs(v) ** (trunk || cloth ? .88 : .95);
+      const point = (an, j) => { const q = at6(j), si = round(Math.sin(an)) * q.h, co = Math.cos(an), x = q.x + n[0] * si, y = q.y + n[1] * si; let z = round(co) * (co > 0 ? q.f : q.b); if (trunk && co < 0) z -= rise(x, y) * Math.min(1, -co * 2.2); return [x, y, z + ahead(b, y)]; };
+      // The chart.
+      const [pg, X0, Y0, CW, CH] = charts[b.name], G = 48, V = 40, grid = []; for (let i = 0; i <= G; i++) for (let j = 0; j <= V; j++) grid.push(point((i / G * 2 - 1) * Math.PI, j / V));
+      const look = grid.map((_, q) => { const i = q / (V + 1) | 0, j = q % (V + 1), g = (u, v) => grid[u * (V + 1) + v], p = g(Math.min(G, i + 1), j), o = g(Math.max(0, i - 1), j), u = g(i, Math.min(V, j + 1)), v = g(i, Math.max(0, j - 1)), A = [0, 1, 2].map((c) => p[c] - o[c]), B = [0, 1, 2].map((c) => u[c] - v[c]), N = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]], l = Math.hypot(...N) || 1; return N[2] / l; });
+      const sign2 = look[(G / 2) * (V + 1) + (V >> 1)] < 0 ? -1 : 1, mixGrid = (list2, i, j, c) => { const a2 = Math.min(G - 1, i | 0), b2 = Math.min(V - 1, j | 0), u = i - a2, v = j - b2, g = (p, q) => c === undefined ? list2[p * (V + 1) + q] : list2[p * (V + 1) + q][c]; return (g(a2, b2) * (1 - u) + g(a2 + 1, b2) * u) * (1 - v) + (g(a2, b2 + 1) * (1 - u) + g(a2 + 1, b2 + 1) * u) * v; };
+      const take = (page2, x, y) => { const u = Math.max(0, Math.min(PAGE_W - 1.01, x * PAGE_W / W - .5)), v = Math.max(0, Math.min(PAGE_H - 1.01, y * PAGE_H / H - .5)), x0 = u | 0, y0 = v | 0, e = u - x0, g = v - y0, q = (y0 * PAGE_W + x0) * 3, w2 = q + PAGE_W * 3; return [0, 1, 2].map((c) => (page2[q + c] * (1 - e) + page2[q + 3 + c] * e) * (1 - g) + (page2[w2 + c] * (1 - e) + page2[w2 + 3 + c] * e) * g); };
+      // The cloth at both edges, a few cells inside the outline.
+      const edge = [-1, 1].map((side) => { const raw = Array.from({ length: CH }, (_, v) => { const q = at6(v / (CH - 1)), t = [0, 0, 0]; let c2 = 0; for (let e = .74; e <= .92; e += .045) { const p = take(src2, q.x + n[0] * side * q.h * e, q.y + n[1] * side * q.h * e); c2++; for (let c = 0; c < 3; c++) t[c] += p[c]; } return t.map((w2) => w2 / c2); }); return raw.map((_, v) => { const t = [0, 0, 0]; let c2 = 0; for (let e = -3; e <= 3; e++) { const q = raw[v + e]; if (q) { c2++; for (let c = 0; c < 3; c++) t[c] += q[c]; } } return t.map((w2) => w2 / c2); }); });
+      for (let v = 0; v < CH; v++) for (let u = 0; u < CW; u++) {
+        const i = u / (CW - 1) * G, j = v / (CH - 1) * V, x = mixGrid(grid, i, j, 0), y = mixGrid(grid, i, j, 1), nz = mixGrid(look, i, j) * sign2, an = (i / G * 2 - 1) * Math.PI, wf = open01(.16, .5, nz), wb = open01(.16, .5, -nz), ws = 1 - wf - wb, o = ((Y0 + v) * PAGE_W + X0 + u) * 3;
+        const F = wf ? take(src2, x, y) : null, K = wb ? take(trunk ? back : src2, x, y) : null, E2 = edge[Math.sin(an) > 0 ? 1 : 0][v], fold3 = ws > .02 ? 1 + .05 * Math.sin(u * .55 + v * .035) + .035 * Math.sin(u * .23 - v * .06) - .06 : 1;
+        for (let c = 0; c < 3; c++) paper[pg][o + c] = (F ? F[c] * wf : 0) + (K ? K[c] * wb * (trunk ? 1 : .94) : 0) + E2[c] * ws * fold3;
+      }
+      // The net.
+      const pos = [], uv = [], idx = [], pivot = place(b, b.joint[0], b.joint[1], ahead(b, b.joint[1])), put = (p, u, v) => { const q = place(b, p[0], p[1], p[2]); pos.push(q[0] - pivot[0], q[1] - pivot[1], q[2] - pivot[2]); const U = (X0 + .5 + u * (CW - 1)) / PAGE_W, V2 = (Y0 + .5 + v * (CH - 1)) / PAGE_H; uv.push(((pg & 1) + U) / 2, 1 - ((pg >> 1) + V2) / 2); };
+      for (let i = 0; i <= ROUND2; i++) for (let j = 0; j <= TALL2; j++) put(point(((i % ROUND2) / ROUND2 * 2 - 1) * Math.PI, j / TALL2), i / ROUND2, j / TALL2);
+      const spot2 = (i, j) => i * (TALL2 + 1) + j, tris = []; for (const j of [0, TALL2]) { const q = at6(j / TALL2), cap = [q.x, q.y, (q.f - q.b) / 2 + ahead(b, q.y)]; put(cap, .5, j / TALL2); }
+      const top2 = pos.length / 3 - 2, end2 = top2 + 1;
+      for (let i = 0; i < ROUND2; i++) { for (let j = 0; j < TALL2; j++) tris.push([spot2(i, j), spot2(i, j + 1), spot2(i + 1, j)], [spot2(i + 1, j), spot2(i, j + 1), spot2(i + 1, j + 1)]); tris.push([top2, spot2(i, 0), spot2(i + 1, 0)], [spot2(i, TALL2), end2, spot2(i + 1, TALL2)]); }
+      let volume = 0; const P3 = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]; for (const [p, q, o] of tris) { const A = P3(p), B = P3(q), C = P3(o); volume += A[0] * (B[1] * C[2] - B[2] * C[1]) + A[1] * (B[2] * C[0] - B[0] * C[2]) + A[2] * (B[0] * C[1] - B[1] * C[0]); }
+      for (const t of tris) idx.push(...(volume < 0 ? [t[0], t[2], t[1]] : t));
+      const sums = new Map(), key = (i) => [0, 1, 2].map((c) => Math.round(pos[i * 3 + c] * 1e5)).join(), nor = new Array(pos.length).fill(0);
+      for (let q = 0; q < idx.length; q += 3) { const [A, B, C] = [P3(idx[q]), P3(idx[q + 1]), P3(idx[q + 2])], u = [0, 1, 2].map((c) => B[c] - A[c]), v = [0, 1, 2].map((c) => C[c] - A[c]), N = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; for (const w2 of [key(idx[q]), key(idx[q + 1]), key(idx[q + 2])]) { let g = sums.get(w2); if (!g) sums.set(w2, g = [0, 0, 0]); for (let c = 0; c < 3; c++) g[c] += N[c]; } }
+      for (let i = 0; i < pos.length / 3; i++) { const g = sums.get(key(i)) || [0, 0, 1], l = Math.hypot(...g); for (let c = 0; c < 3; c++) nor[i * 3 + c] = l > 1e-14 ? g[c] / l : c === 2 ? 1 : 0; }
+      return { name: b.name, parent: b.parent || null, pivot, position: pos, uv, index: idx, normal: nor };
+    };
+
     const parts = list.map((b) => {
+      if (charts[b.name] && !(b.name === "skirt" && body.skirt[2] < 9)) { const made = barrel(b); if (made) return made; }
       const head = b.name === "head", { m, box } = head ? headMask : masks[b.id], z1 = head ? zoom : 1, ox = head ? hx0 : 0, oy = head ? hy0 : 0, STEP = head ? HEAD_STEP : BODY_STEP;
       const X = (x) => ox + x / z1, Y = (y) => oy + y / z1; // from the cells of this net to the cells of the card
       const card = [], pos = [], uv = [], idx = [], pivot = place(b, b.joint[0], b.joint[1], ahead(b, b.joint[1]));
@@ -441,7 +500,7 @@
       for (let t = 0; t < 3; t++) { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = y * W + x; tmp[i] = (soft[i] * 4 + soft[i - 1] * 2 + soft[i + 1] * 2 + soft[i - W] * 2 + soft[i + W] * 2 + soft[i - W - 1] + soft[i - W + 1] + soft[i + W - 1] + soft[i + W + 1]) / 16; } for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) soft[y * W + x] = tmp[y * W + x]; }
       const inward = (x, y) => { const ax = smooth(soft, x + 1, y) - smooth(soft, x - 1, y), ay = smooth(soft, x, y + 1) - smooth(soft, x, y - 1), l = Math.hypot(ax, ay); return l > 1e-6 ? [ax / l, ay / l] : [0, 0]; };
       const nodes = new Map(), foot = b.name.startsWith("foot");
-      const fp = under[b.id] ? 1 : 0, bp = b.arm ? 0 : b.leg ? 1 : 2, vertex = (x, y, zz, page, sx, sy) => { const p = place(b, X(x), Y(y), zz / z1 + ahead(b, Y(y))); pos.push(p[0] - pivot[0], p[1] - pivot[1], p[2] - pivot[2]); const nape = head && page === 2 && /^(high|profound)/.test(kind) && Y(sy) > skull.bottom - skull.half * .6; uv.push(...uvAt(page, nape ? skull.axis + (X(sx) - skull.axis) * .6 : X(sx), nape ? skull.bottom - skull.half * .6 : Y(sy))); if (head) card.push([X(x), Y(y), zz / z1]); return pos.length / 3 - 1; };
+      const fp = 0, bp = head ? 2 : 0, vertex = (x, y, zz, page, sx, sy) => { const p = place(b, X(x), Y(y), zz / z1 + ahead(b, Y(y))); pos.push(p[0] - pivot[0], p[1] - pivot[1], p[2] - pivot[2]); if (head && page === 2) { const t = Math.max(.06, Math.min(.85, (Y(sy) - skull.top) / (skull.bottom - skull.top))), v = .03 + .11 * Math.max(0, Math.min(1, (X(sx) - skull.axis) / skull.half * .4 + .5)); uv.push((1 + t) / 2, (1 - v) / 2); } else uv.push(...uvAt(page, X(sx), Y(sy))); if (head) card.push([X(x), Y(y), zz / z1]); return pos.length / 3 - 1; };
       const node = (gx, gy) => {
         const key = gy * 1000 + gx; if (nodes.has(key)) return nodes.get(key);
         let x = gx * STEP, y = gy * STEP, e = smooth(soft, x, y);
@@ -463,7 +522,7 @@
         // Head and trunk: the skin of the back comes round to the front edge. Limbs: a narrow fold of the picture.
         const along = whole ? Math.min((n.f - n.r) * .8, smooth(body3, n.x, n.y) * .85) * (1 - t) + 1.6 * z1 : Math.min(2.6, (n.f - n.r) * .5, smooth(body3, n.x, n.y) * .5) * (1 - Math.abs(1 - 2 * t)) + 1.6;
         let sx = n.x + n.g[0] * along, sy = n.y + n.g[1] * along;
-        return vertex(n.x, n.y, zz, whole ? 2 : fp, sx, sy);
+        return vertex(n.x, n.y, zz, head && !gadget(X(n.x)) ? 2 : fp, sx, sy);
       });
       const any = (gx, gy) => { let n = 0; for (let y = 0; y <= STEP; y++) for (let x = 0; x <= STEP; x++) if (inside(gx * STEP + x, gy * STEP + y)) n++; return n > (STEP + 1) ** 2 * .5; };
       const cells = new Set(); for (let gy = Math.max(0, Math.floor(box[1] / STEP) - 1); gy <= box[3] / STEP + 1; gy++) for (let gx = Math.max(0, Math.floor(box[0] / STEP) - 1); gx <= box[2] / STEP + 1; gx++) if (any(gx, gy)) cells.add(gy * 1000 + gx);
@@ -506,8 +565,9 @@
       if (volume < 0) for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]];
       parts.push({ name, parent, pivot, position: pos, uv, index: idx, normal: nor });
     };
-    if (body.tails === "hip") { const hold = along(form.torso, 1.02, 2) * bulk * .72, q = body.R, a = at(q.kn), b = at(q.an), wide = body.r[3] * k * .5, up = (ground - at(q.hip)[1]) / (ground - top); tail("tail", "torso", [[0, up + .03, -hold + .03, .03], [0, up - .03, -hold - .05, .044], [0, .17, -hold - .135, .052], [0, .085, -hold - .23, .047], [0, .065, -hold - .33, .034], [0, .1, -hold - .4, .012]], [a[0] - wide, a[1] + 2 * k, a[0] + wide, b[1] - 2 * k, 1]); }
+    if (body.tails === "hip") { const hold = along(form.torso, 1.02, 2) * bulk * .72, q = body.R, a = at(q.kn), b = at(q.an), wide = body.r[3] * k * .5, up = (ground - at(q.hip)[1]) / (ground - top); tail("tail", "torso", [[0, up + .03, -hold + .03, .03], [0, up - .03, -hold - .05, .044], [0, .17, -hold - .135, .052], [0, .085, -hold - .23, .047], [0, .065, -hold - .33, .034], [0, .1, -hold - .4, .012]], [a[0] - wide, a[1] + 2 * k, a[0] + wide, b[1] - 2 * k, 0]); }
     if (body.tails === "head") { const [x, y] = at(body.head), q = body.r[0] * k, u = (ground - y) / (ground - top), rear = (parts[0].position.reduce((m2, v, n) => n % 3 === 2 && v < m2 ? v : m2, 0) + parts[0].pivot[2]) / tall * .8, deep = depthOf(loose), i = deep.reduce((a, v, n) => v > deep[a] ? n : a, 0), e = deep[i] * .32, patch = deep[i] > 2 ? [i % W - e, (i / W | 0) - e * 2, i % W + e, (i / W | 0) + e * 2, 0] : [x - q * .4, y - q * .8, x + q * .4, y - q * .35, 0]; for (const [S, d] of [["R", -1], ["L", 1]]) tail("headtail_" + S, "head", [[d * .012, u + .004, rear + .012, .013], [d * .02, u - .012, rear - .026, .017], [d * .028, u - .1, rear - .045, .0155], [d * .036, u - .22, rear - .05, .012], [d * .05, u - .33, rear - .062, .008], [d * .068, u - .39, rear - .09, .003]], patch); }
+    [1, 2].forEach((n) => { for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) { const j = (y * PAGE_W + x) * 3, o = ((y + (n >> 1) * PAGE_H) * PAGE_W * 2 + x + (n & 1) * PAGE_W) * 4; atlas.data[o] = paper[n][j]; atlas.data[o + 1] = paper[n][j + 1]; atlas.data[o + 2] = paper[n][j + 2]; } });
     // A drone or a halo beside the head: one flat card of the picture, for the level to hang where it likes.
     const lone = [W, H, 0, 0]; for (let y = 0; y < floor * .8; y++) for (let x = 0; x < W; x++) if (!solid[y * W + x] && alpha[y * W + x] > .25) { let by = false; for (let v = -2; v <= 2 && !by; v++) for (let u = -2; u <= 2; u++) if (solid[(y + v) * W + x + u]) { by = true; break; } if (!by) { lone[0] = Math.min(lone[0], x); lone[1] = Math.min(lone[1], y); lone[2] = Math.max(lone[2], x); lone[3] = Math.max(lone[3], y); } }
     return { kind, height: tall, turn: skull.sin >= 0 ? Math.acos(skull.cos) : -Math.acos(skull.cos), parts, atlas, stray: lone[2] > lone[0] ? lone.map((v, i) => v / (i & 1 ? H : W)) : null };
