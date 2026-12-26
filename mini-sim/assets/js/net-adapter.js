@@ -36,9 +36,10 @@
   let socket, pilotId, scene, geometry, material, badge, renderThree;
   let localRoom = idle, requestedRoom, sequence = 0;
   let status = roomCode && !url ? "unavailable" : "offline", rtt = null, nextPing = 0, pingSent = null, lastPong = 0;
-  let retryAt = 0, retryDelay = 500, everConnected = false, suspended = false;
+  let retryAt = 0, retryDelay = 500, everConnected = false, suspended = false, pilotsInRoom = 0;
 
   function updateBadge() {
+    if (roomCode) window.BCMNetLobby?.room({ status, pilots: pilotsInRoom });
     if (!badge) return;
     const label = { offline: "OFFLINE", reconnecting: "RECONNECTING", connected: "CONNECTED",
       unavailable: "NO SERVER", full: "ROOM FULL" }[status];
@@ -138,6 +139,9 @@
         rtt = Math.round(lastPong - pingSent);
         pingSent = null;
         updateBadge();
+      } else if (message?.type === "room" && Number.isInteger(message.count)) {
+        pilotsInRoom = message.count;
+        updateBadge();
       } else if (message?.type === "snapshot" && pilotId && Array.isArray(message.pilots) && renderThree) {
         applySnapshot(message, renderThree);
       }
@@ -147,6 +151,7 @@
       if (opened !== socket) return;
       socket = pilotId = requestedRoom = undefined;
       rtt = pingSent = null;
+      pilotsInRoom = 0;
       clearPeers();
       const full = code === 4001 || code === 4002;
       status = full ? "full" : navigator.onLine && everConnected && !suspended ? "reconnecting" : "offline";
@@ -186,7 +191,8 @@
     const now = performance.now();
     if (!url || !navigator.onLine) return;
     if (!socket) {
-      if ((surface || runtime?.running) && now >= retryAt) connect(now);
+      // With a code the room opens already in the menu: friends see each other arrive before the flight.
+      if ((roomCode || surface || runtime?.running) && now >= retryAt) connect(now);
       return;
     }
     if (now - lastPong > 15000) {

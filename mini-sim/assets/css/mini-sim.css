@@ -2207,3 +2207,45 @@ body:has(#bcm-hull-dive) .bcm-comic-dialog-operator{top:8px;bottom:auto;left:8px
     line-height: 1.25;
   }
 }
+/* IDEA-159, N2: the room panel over the menu (net-lobby.js). */
+.bcm-net-lobby{
+  position:absolute;
+  bottom:100%;
+  width:100%;
+  box-sizing:border-box;
+  display:grid;
+  gap:8px;
+  margin:0 0 8px;
+  padding:12px;
+  border:1px solid rgba(90,170,255,.45);
+  background:rgba(5,11,18,.96);
+  color:#fff;
+}
+.bcm-net-lobby[hidden]{display:none}
+.bcm-net-lobby .bcm-mini-sim-network-status{position:static;margin:0;padding:0;border:0;background:none;font-size:13px}
+.bcm-net-lobby form{display:grid;grid-template-columns:1fr auto;gap:8px;margin:0}
+.bcm-net-lobby button,
+.bcm-net-lobby input{
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:44px;
+  margin:0;
+  padding:6px 10px;
+  border:1px solid rgba(148,213,231,.45);
+  border-radius:0;
+  background:rgba(20,40,62,.9);
+  color:#fff;
+  font:700 13px/1.2 Arial,sans-serif;
+  letter-spacing:1px;
+}
+.bcm-net-lobby button{cursor:pointer}
+.bcm-net-lobby input{background:#02070c;font-size:16px;text-transform:uppercase}
+.bcm-net-lobby input::placeholder{font-size:12px;color:#8fa8b5}
+.bcm-net-lobby :is(button,input):is(:focus-visible,.bcm-gamepad-focused){outline:2px solid #5ef0ff;outline-offset:1px}
+.bcm-net-code{display:block;text-align:center;font:700 30px/1.1 Consolas,monospace;letter-spacing:7px;text-indent:7px;color:#5ef0ff;user-select:all}
+@media (max-height:480px){
+  .bcm-net-lobby:has(.bcm-net-code){grid-template-columns:1fr 1fr}
+  .bcm-net-lobby :is(.bcm-net-code,.bcm-mini-sim-network-status){grid-column:1/-1}
+  .bcm-net-lobby:has(.bcm-net-code) button{padding:4px 6px;font-size:11px;letter-spacing:0}
+}

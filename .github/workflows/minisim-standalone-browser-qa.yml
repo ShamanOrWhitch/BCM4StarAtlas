@@ -377,6 +377,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/net-two-pilots-probe.mjs
+      - name: Create and join a room from the menu by mouse, touch and gamepad (IDEA-159 N2)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/net-lobby-probe.mjs
       - name: Check two pilots across Tower and Twinsun (NET-2)
         run: node scripts/minisim-standalone-qa.mjs
         env:
@@ -391,7 +395,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: minisim-standalone-net-qa
-          path: .qa-artifacts/net-two-pilots/
+          path: |
+            .qa-artifacts/net-two-pilots/
+            .qa-artifacts/net-lobby/
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14

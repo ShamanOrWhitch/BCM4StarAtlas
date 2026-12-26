@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.771",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.772",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.771",
+      title: "SPACE LABYRINTH — 0.17.772",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -175,6 +175,7 @@
     startButton.textContent = textForLanguage("play");
     if (networkSummary) networkSummary.textContent = textForLanguage("network");
     if (networkStatus) networkStatus.textContent = textForLanguage("networkStatus");
+    window.BCMNetLobby?.render(modeMenu, interfaceLanguage);
     const title = root.querySelector(".bcm-mini-sim-title");
     const mission = root.querySelector(".bcm-mini-sim-mission");
     if (title) title.textContent = textForLanguage("title");
@@ -2081,6 +2082,13 @@
       }
       return true;
     };
+    // A friend's room code (net-lobby.js): the pad turns its letters.
+    const typed = focusedList?.matches?.("[data-net-code]") &&
+      window.BCMNetLobby?.pad(focusedList, { left, right, confirm, back }, gamepadMenuNav.previous, now);
+    if (typed) {
+      if (typed === "next") move(1);
+      gamepadMenuNav.previous = { up, down, left, right, confirm, back, start: button(9) }; return true;
+    }
     // Start in the crew menu is ВЫЛЕТ from anywhere in it.
     const start = button(9);
     if (start && !gamepadMenuNav.previous.start && menu.classList.contains("bcm-mini-sim-crew-preflight")) {
@@ -9311,7 +9319,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.771") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.772") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

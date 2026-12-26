@@ -158,6 +158,13 @@ export function createNetworkLabServer({
     return [...pilots.values()].filter((pilot) => pilot.code === code).length;
   }
 
+  // Friends learn how many of them are in the room before anyone flies.
+  function broadcastCode(code) {
+    if (!code) return;
+    const friends = [...pilots.values()].filter((pilot) => pilot.code === code);
+    for (const { socket } of friends) send(socket, { type: "room", count: friends.length });
+  }
+
   // Public servers answer only the health check: no lab page and no files.
   function servePublic(request, response) {
     if (request.method !== "GET" || request.url !== "/health") {
@@ -470,10 +477,12 @@ export function createNetworkLabServer({
     socket.on("close", () => {
       rooms.leave({ roomId: pilot.roomId, clientId: id });
       pilots.delete(id);
+      broadcastCode(code);
       broadcast(pilot.roomId);
       if (pilot.deckSubscribed) broadcastDeck(pilot.roomId);
     });
     send(socket, { type: "welcome", pilotId: id, locations: LOCATIONS });
+    broadcastCode(code);
     broadcast(room.roomId);
   });
 

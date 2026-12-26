@@ -69,6 +69,20 @@ test("friends with one code meet, and another code in the same place stays apart
     assert.deepEqual([...new Set(strangers)], [ids[2]]);
   }));
 
+test("friends learn how many are in their room, and nobody else's", () =>
+  withRooms(async ({ room }) => {
+    const count = (socket, n) => until(() => socket.inbox.findLast(({ type }) => type === "room")?.count === n);
+    const a = room("ABC234");
+    await count(a, 1);
+    const stranger = room("XYZ789");
+    await count(stranger, 1);
+    const b = room("ABC234");
+    await Promise.all([count(a, 2), count(b, 2)]);
+    b.close();
+    await count(a, 1);
+    assert.ok(stranger.inbox.every(({ type, count: seen }) => type !== "room" || seen === 1));
+  }));
+
 test("a public server refuses other sites, missing codes and the lab", () =>
   withRooms(async ({ host, join, room }) => {
     assert.equal(await refusal(room("ABC234", { origin: "https://other.example" })), 403);
