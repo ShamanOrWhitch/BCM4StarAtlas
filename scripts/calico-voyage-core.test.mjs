@@ -528,3 +528,109 @@ test("a cooked meal adds one ration only while the larder is below half of its s
   const s=open();let n=0;while(s.addMeal())n++;
   assert.equal(n,Math.ceil(initial/2));assert.equal(s.larderShort(),false);assert.equal(open().supplies().food,n,"saved");
 });
+
+test("ONI ambush weighs a richer load against losses and Calico escort",()=>{
+  const raid=voyage.supplyRun(0,false);
+  assert.ok(raid.surprise && raid.guard>3 && raid.attack);
+  assert.equal(voyage.supplyRun(0,true).attack,false);
+  assert.equal(voyage.supplyRun(1,false).attack,false);
+  assert.ok(voyage.supplyRun(2,true).attack);
+});
+
+test("ONI freight follows the running clock and resolves once across reload",()=>{
+  const data=new Map(),store={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+  const open=()=>voyage.createSession(store,"calico-evac",{normalizeState:s=>s});
+  const s=open(), live={crewActive:true};
+  s.start();
+  s.tick({crewActive:false});
+  assert.equal(s.traffic().step,0);
+  const manifest=s.traffic();
+  for(let i=1;i<manifest.duration;i++)s.tick(live);
+  const resumed=open();
+  assert.deepEqual(resumed.traffic(),s.traffic());
+  assert.equal(resumed.traffic().delivered+resumed.traffic().stolen,0);
+  let loaded=0;
+  for(let i=0;i<8;i++){
+    loaded+=resumed.traffic().crates;
+    resumed.tick(live);
+    const r=resumed.traffic();
+    assert.equal(r.serial,i+1);
+    assert.equal(r.delivered+r.stolen,loaded);
+    for(let j=1;j<r.duration;j++)resumed.tick(live);
+  }
+  assert.ok(resumed.traffic().delivered>0 && resumed.traffic().stolen>0);
+});
+
+test("ONI shift counts actual work across travel, pauses, reload, return and collection",()=>{
+  const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+  const open=()=>voyage.createSession(storage,"calico-evac",{normalizeState:s=>s});
+  const s=open(), live={crewActive:true}, travel={...live,encounterActive:false,inTransit:true};
+  s.start();
+  s.setVoyage(voyage.locate(s.voyage(),voyage.PORTS.oni));
+  for(let i=0;i<48;i++)s.tick(live);
+  const supplies=s.supplies();
+  assert.equal(s.stationShift().kits,3);
+  s.tick({...live,encounterActive:false});
+  assert.equal(s.stationShift().away,false,"map is not travel");
+  const dt=voyage.VOYAGE_TICK_MS;
+  s.advanceTo(0,travel);
+  s.advanceTo(dt*11,travel);
+  assert.equal(s.stationShift().jobs,0);
+  assert.equal(s.stationShift().kits,3);
+  s.suspend();
+  s.advanceTo(1000000,travel);
+  assert.equal(s.stationShift().elapsed,11);
+  const next=open();
+  assert.deepEqual(next.stationShift(),s.stationShift());
+  next.tick(travel);
+  assert.equal(next.stationShift().completed,1);
+  assert.equal(next.stationShift().kits,2);
+  assert.equal(next.collectStationScrap(),0);
+  next.setVoyage(voyage.locate(next.voyage(),voyage.PORTS.opus));
+  for(let i=0;i<160;i++)next.tick(live);
+  const shift=next.stationShift();
+  assert.equal(shift.bin,shift.capacity);
+  assert.equal(shift.jobs,shift.bin);
+  assert.equal(shift.jobs+shift.kits,next.traffic().delivered);
+  assert.equal(next.collectStationScrap(),0);
+  next.setVoyage(voyage.locate(next.voyage(),voyage.PORTS.oni));
+  next.tick(live);
+  assert.equal(next.stationShift().elapsed,172);
+  assert.equal(next.collectStationScrap(),shift.bin);
+  assert.equal(open().collectStationScrap(),0);
+  assert.equal(open().workshopStock().scrap,shift.bin);
+  assert.deepEqual(next.supplies(),supplies,"the base uses its own rations");
+  next.tick(travel);
+  assert.equal(next.stationShift().completed,0);
+  assert.equal(next.stationShift().jobs,shift.jobs);
+});
+
+test("no ONI production in preflight or without a delivered kit",()=>{
+  const s=voyage.createSession(null,"calico-evac",{normalizeState:s=>s});
+  s.start();
+  s.setVoyage(voyage.locate(s.voyage(),voyage.PORTS.opus));
+  for(let i=0;i<30;i++)s.tick({crewActive:false});
+  assert.equal(s.stationShift().elapsed,0);
+  for(let i=0;i<23;i++)s.tick({crewActive:true});
+  assert.equal(s.stationShift().progress,0);
+  assert.equal(s.stationShift().bin,0);
+});
+
+test("ONI unloading leaves excess scrap at the station, even on reload",()=>{
+  const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};
+  const open=()=>voyage.createSession(storage,"calico-evac",{normalizeState:s=>s});
+  const s=open();
+  s.start();
+  s.setVoyage(voyage.locate(s.voyage(),voyage.PORTS.oni));
+  const save=JSON.parse(map.get(s.key));
+  save.workshopStock.scrap=s.workshopStock().capacity-1;
+  save.traffic.delivered=5;
+  save.shift={jobs:3,bin:3,start:0,elapsed:36};
+  map.set(s.key,JSON.stringify(save));
+  const full=open();
+  assert.equal(full.collectStationScrap(),1);
+  assert.equal(full.workshopStock().scrap,full.workshopStock().capacity);
+  assert.equal(open().collectStationScrap(),0);
+  assert.equal(open().stationShift().bin,2);
+  assert.equal(open().stationShift().jobs,3);
+});
