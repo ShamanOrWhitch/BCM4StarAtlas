@@ -231,7 +231,8 @@
     const legsCut = !!(measurement && measurement.splittable);
     const armsCut = armGaps.some(function (a) { return a.splittable; });
     if ((legsCut || armsCut) && THREE && THREE.CanvasTexture) {
-      const tex = (canvas) => prepareCrewTexture(THREE, new THREE.CanvasTexture(canvas));
+      // The parts are as bright as the whole: a level that draws without an sRGB output says so on its texture.
+      const tex = (canvas) => { const part = prepareCrewTexture(THREE, new THREE.CanvasTexture(canvas)); if (texture.encoding !== undefined) part.encoding = texture.encoding; return part; };
       const body = cropToCanvas(source, 0, 0, w, h);
       if (legsCut) {
         const rig = window.BCMCrewRig;
@@ -848,6 +849,37 @@
     return bare ? text : "";
   }
 
+  // The default Crew (IDEA-160): real NFTs in assets/crew-roster.json with light local cutouts in assets/crew-cut.
+  // A picture of anybody else's Crew is not in index.json and goes the usual way.
+  let bundledList = null;
+  let defaultList = null;
+  function rosterUrl() {
+    return String((window.BCMMiniSimConfig && window.BCMMiniSimConfig.crewRosterUrl) || "");
+  }
+  function bundledBase() {
+    const url = rosterUrl();
+    return /crew-roster\.json/.test(url) ? url.replace(/crew-roster\.json.*$/, "crew-cut/") : "";
+  }
+  async function bundledCutoutUrl(url) {
+    const number = (String(url || "").match(/^https?:\/\/cdn\.staratlas\.com\/crew\/v1\/(\d+)(?:_full)?\.(?:jpe?g|png|webp)(?:\?.*)?$/i) || [])[1];
+    const base = number && bundledBase();
+    if (!base || typeof fetch !== "function") return "";
+    if (!bundledList) {
+      const version = (rosterUrl().match(/\?.*$/) || [""])[0];
+      bundledList = fetch(base + "index.json" + version).then((r) => (r.ok ? r.json() : [])).then((rows) => new Set(rows.map(String))).catch(() => { bundledList = null; return new Set(); });
+    }
+    return (await bundledList).has(number) ? base + number + ".webp" : "";
+  }
+  // The same people for every game that starts without a chosen Crew.
+  function defaultCrew() {
+    if (!defaultList) {
+      const url = rosterUrl();
+      defaultList = (url ? fetch(url, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : [])) : Promise.resolve([]))
+        .then((rows) => (Array.isArray(rows) ? rows : [])).catch(() => { defaultList = null; return []; });
+    }
+    return defaultList;
+  }
+
   function crewImageUrl(crewOrUrl) {
     if (typeof crewOrUrl === "string") return crewOrUrl.trim();
     return String((crewOrUrl && crewOrUrl.image) || "").trim();
@@ -1118,7 +1150,8 @@
 
     let image = null;
     let usedUrl = "";
-    for (const candidate of candidates) {
+    const bundled = await bundledCutoutUrl(sourceUrl);
+    for (const candidate of bundled ? [bundled, ...candidates] : candidates) {
       try {
         image = await loadImage(candidate);
         usedUrl = candidate;
@@ -1142,7 +1175,7 @@
     if (crewImageHasCutoutAlpha(frame.data)) {
       const feetPadRatio = cropCrewCanvas(canvas, ctx, frame);
       if (feetPadRatio < 0) throw new Error("Crew alpha image has no silhouette");
-      return { canvas, feetPadRatio, official: usedUrl === officialUrl, cached: false };
+      return { canvas, feetPadRatio, official: usedUrl === officialUrl || usedUrl === bundled, cached: false };
     }
 
     await applyCrewMatte(canvas, ctx, frame);
@@ -2682,6 +2715,8 @@
     crewHeldWeaponPose: crewHeldWeaponPose,
     disposeCrewFigureTexture: disposeCrewFigureTexture,
     officialCrewCutoutUrl: officialCrewCutoutUrl,
+    bundledCutoutUrl: bundledCutoutUrl,
+    defaultCrew: defaultCrew,
     crewCutout: crewCutout,
     requestCrewTexture: requestCrewTexture,
     loadCrewTexture: loadCrewTexture

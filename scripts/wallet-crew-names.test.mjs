@@ -69,7 +69,7 @@ function fakeNetwork() {
 test("the browser wallet reader names the crew and shows their portrait from Galaxy", async () => {
   fakeNetwork();
   const { directWallet } = await import("../src/lib/desk-direct.ts");
-  const scan = await directWallet("6p5qiitHPQN3iK5boUAxCXdYoZQCoBY1UdBKgT4jZfNY");
+  const scan = await directWallet("11111111111111111111111111111111");
   const crew = scan.items.filter((item) => item.kind === "crew");
   assert.equal(crew.length, 2);
   const a = crew.find((item) => item.mint === MINT);

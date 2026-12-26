@@ -187,7 +187,11 @@
     if (!window.BCMCrewCore || !window.BCMCrewCore.loadCrewTexture) {
       return Promise.reject(new Error("BCMCrewCore is not loaded"));
     }
-    return window.BCMCrewCore.loadCrewTexture(THREE, crew);
+    // The hold's renderer writes colours as they are; a texture marked sRGB came out nearly black here (owner 26.12.2026).
+    return window.BCMCrewCore.loadCrewTexture(THREE, crew).then((texture) => {
+      if (THREE.LinearEncoding !== undefined) { texture.encoding = THREE.LinearEncoding; texture.needsUpdate = true; }
+      return texture;
+    });
   }
 
   window.BCMCrewCutout = {
@@ -1553,9 +1557,17 @@
       const meshBase=(()=>{try{return new URL("../../",new URL(window.BCMMiniSimConfig.gltfLoaderUrl,window.location.href)).href;}catch{return null;}})();
       const lifeRoster=()=>{
         const ship=core()?.shipInfo?.().id,list=voyageCore?.rosterFor?.(ship)||[],played=players.map((p,i)=>p.crew?voyageCore?.crewSeatId?.(ship,p.crew.shipSeat,p.crew.shipDuty):list[i]?.id);
-        const models=["hahnemann","ja_victorn"];
-        return list.filter(m=>m.post!=="pilot"&&!played.includes(m.id)).slice(0,4).map((m,i)=>({id:m.id,profile:null,side:null,x:[-2.6,1.6,3.6,-.4][i],height:1.78,
-          url:meshBase+"assets/mesh/characters 3d/human/"+models[i%2]+"_prototype_jointed.glb"}));
+        // Owner 26.12.2026: the people here are the chosen Crew NFTs, cut out; a GLB is another thing and stands in only without a picture.
+        // A seat left empty before the flight stays empty; with no choice at all the default Crew takes the seats (see crewReady).
+        const chosen=window.BCMMiniCrewSelection?.shipId===ship&&Array.isArray(window.BCMMiniCrewSelection.players)?window.BCMMiniCrewSelection.players:null;
+        return list.map((m,seat)=>({...m,seat,person:chosen?.find(p=>p?.shipSeat===seat)||null}))
+          .filter(m=>m.post!=="pilot"&&!played.includes(m.id)&&(!chosen||m.person)).slice(0,4).map((m,i)=>({id:m.id,seat:m.seat,profile:m.person?.image?m.person:null,
+            name:m.person?.name||"",side:null,x:[-2.6,1.6,3.6,-.4][i],height:1.78,url:meshBase+"assets/mesh/characters 3d/human/hahnemann_prototype_jointed.glb"}));
+      };
+      const crewReady=()=>{
+        const nobody=fromCalico?[]:(world.crew||[]).filter(c=>!c.profile&&!c.name);
+        if(!nobody.length||!window.BCMCrewCore?.defaultCrew)return Promise.resolve();
+        return window.BCMCrewCore.defaultCrew().then(rows=>{for(const c of nobody)if(rows[c.seat]?.image){c.profile=rows[c.seat];c.name=rows[c.seat].name;}});
       };
       const world=fromCalico?entry.world:meshBase&&window.BCMHoldLife?{props:[],sites:[],crew:lifeRoster()}:null;
       const dressWorld=()=>{
@@ -1587,14 +1599,16 @@
             busy:id=>{const w=core()?.partyState?.().find(q=>q.id===id);return w?.part?{x:w.x}:null;},
             reach:(from,to)=>{const D=core();return !D?.constrainCrewX||Math.abs(D.constrainCrewX(from,to)-to)<.05;},
             safe:x=>{const r=core()?.ship?.().rooms[roomAt(x)];return !r||r.air>.3&&r.fire<.05&&r.water<.35&&r.smoke<.5;}}});
-          lifeView=window.BCMHoldLife.mount({THREE,scene,floor,places:lifePlaces,life,english:en,load:file=>model(meshBase+file)});
+          const who=id=>world.crew.find(c=>c.id===id);
+          lifeView=window.BCMHoldLife.mount({THREE,scene,floor,places:lifePlaces,life,english:en,load:file=>model(meshBase+file),
+            name:id=>who(id)?.profile?.name||"",face:id=>crewViews.get(id)?.canvas||null});
           window.BCMHullDive.life=()=>({people:life.people(),garden:life.garden(),meals:life.meals(),alerts:life.alerts(),figures:crewViews.size});
         }
         moveParty=(dt)=>{
           const D=core(),working=new Map((D?.partyState?.()||[]).map(w=>[w.id,w])),living=new Map();
           if(life){
             life.step(dt*(window.BCM_LIFE_SPEED||1));for(const p of life.people())living.set(p.id,p);
-            lifeView.step(dt);lifeSaved+=dt;
+            lifeView.step(dt,id=>crewViews.get(id)?.tall);lifeSaved+=dt;
             if(lifeSaved>5){lifeSaved=0;try{localStorage.setItem(lifeKey,JSON.stringify(life.snapshot()));}catch{}}
           }
           for(const [id,v] of crewViews){
@@ -1677,7 +1691,7 @@
               for(const limb of legs||[])limb.material.depthTest=false;
               window.BCMCrewCore.applyCrewFigure(THREE,sprite,legs,{crew:c.profile,facing:1,moving:false,grounded:true,speed:0,vy:0},0,
                 {texture,height:1.42,feetY:floor+.08,place:(along,y)=>({x:along,y,z:0})});
-              holder.userData.cutout=true;crewViews.set(c.id,{g:holder,home:c.x,side:c.side||null,pose:(state,dt)=>window.BCMCrewCore.applyCrewFigure(THREE,sprite,legs,{crew:c.profile,...state},dt,{texture,height:1.42,feetY:floor+.08,place:(along,y)=>({x:along,y,z:0})})});
+              holder.userData.cutout=true;crewViews.set(c.id,{g:holder,home:c.x,side:c.side||null,canvas:texture.image,tall:1.42*(window.BCMCrewCore.crewSize?.(c.profile.species)||1),pose:(state,dt)=>window.BCMCrewCore.applyCrewFigure(THREE,sprite,legs,{crew:c.profile,...state},dt,{texture,height:1.42,feetY:floor+.08,place:(along,y)=>({x:along,y,z:0})})});
             }).catch(()=>{if(!closed){holder.visible=false;holder.name="";const i=sideObjects.indexOf(holder);if(i>=0)sideObjects.splice(i,1);scene?.remove(holder);
               place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true,side:c.side||null}).then(g=>{if(g)crewViews.set(c.id,modelCrewView(g,c));});}});
             continue;
@@ -1700,10 +1714,11 @@
           drawn:scene.children.filter(o=>(/^hold-(prop|build|crew):/).test(o.name)).map(o=>o.name)});
       };
       if(world){
-        if(THREE.GLTFLoader)dressWorld();
+        const dress=()=>crewReady().then(()=>{if(!closed&&scene)dressWorld();});
+        if(THREE.GLTFLoader){if(fromCalico)dressWorld();else dress();}
         else if(!fromCalico&&window.BCMMiniSimConfig?.gltfLoaderUrl){
           const script=document.createElement("script");script.src=window.BCMMiniSimConfig.gltfLoaderUrl;
-          script.onload=()=>{if(!closed&&scene&&THREE.GLTFLoader)dressWorld();};document.head.appendChild(script);
+          script.onload=()=>{if(!closed&&scene&&THREE.GLTFLoader)dress();};document.head.appendChild(script);
         }
       }
 

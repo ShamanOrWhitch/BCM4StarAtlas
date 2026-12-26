@@ -729,9 +729,11 @@
       if (Array.isArray(galia) && galia.length) return galia;
       return null;
     }
+    // Nobody chose a Crew: the first two of the game's default Crew play (IDEA-160), not two nameless figures.
+    let defaultPeople = null;
 
     function syncCrewSelectionFromMiniSim() {
-      const selected = towerCrewSource();
+      const selected = towerCrewSource() || defaultPeople;
       if (!selected) return false;
 
       const standIn = crewRoster[1] || { id: "default-crew-2", name: "Default Crew 2", source: "fallback" };
@@ -4356,7 +4358,7 @@
     // Mini Sim commits its Crew selection only when the player starts.
     // Refresh the Tower preview then, because boot() may already have built it
     // with fallback Crew before the selection existed.
-    window.addEventListener("bcm:minicrew-selection-changed", () => {
+    const refreshCrewPreview = () => {
       const synced = syncCrewSelectionFromMiniSim();
       if (!synced || !tower || gameStarted) return;
       try {
@@ -4368,6 +4370,12 @@
       } catch (error) {
         console.warn("Tower Crew preview refresh failed", error);
       }
+    };
+    window.addEventListener("bcm:minicrew-selection-changed", refreshCrewPreview);
+    if (!inlineConfig.crewImage && !towerCrewSource()) window.BCMCrewCore?.defaultCrew?.().then((rows) => {
+      if (!rows.length || towerCrewSource()) return;
+      defaultPeople = rows.slice(0, 2);
+      refreshCrewPreview();
     });
 
     let modeStartLock = 0;

@@ -1,0 +1,50 @@
+// IDEA-160, owner 26.12.2026: the default Crew is a snapshot of real NFTs, and it does not tell whose wallet it is.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import vm from "node:vm";
+import { crewRow, mergeRoster } from "../tools/crew-roster/refresh.mjs";
+
+const file = (p) => new URL("../mini-sim/assets/" + p, import.meta.url), text = readFileSync(file("crew-roster.json"), "utf8"), rows = JSON.parse(text);
+const number = (row) => /\/crew\/v1\/(\d+)_full\./.exec(row.image)[1];
+
+test("every default Crew is a named NFT with its race, character and abilities", () => {
+  assert.ok(rows.length >= 96); assert.equal(new Set(rows.map((r) => r.id)).size, rows.length);
+  for (const r of rows) {
+    assert.ok(r.name && !/^crew\b/i.test(r.name), r.id); assert.ok(["Ustur", "High Punaab", "Profound Punaab", "Sogmian", "Human", "Mierese"].includes(r.species), r.species);
+    assert.equal(r.rarity, r.official.toLowerCase()); assert.ok(r.aptitudes.length); for (const k of ["o", "c", "e", "a", "n"]) assert.ok(r[k] >= 0 && r[k] <= 100);
+  }
+});
+
+test("the snapshot names no wallet", () => {
+  const mints = new Set(rows.map((r) => r.mint));
+  for (const word of text.match(/\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/g)) assert.ok(mints.has(word), "лишний адрес в снимке");
+  assert.doesNotMatch(text, /кошел|wallet|owner/i);
+});
+
+test("each of them has a light local cutout, so the game does not need the CDN", () => {
+  const list = JSON.parse(readFileSync(file("crew-cut/index.json"), "utf8")).map(String);
+  for (const r of rows) { const n = number(r); assert.ok(list.includes(n), r.name); assert.ok(existsSync(file("crew-cut/" + n + ".webp")), n); assert.ok(statSync(file("crew-cut/" + n + ".webp")).size < 120000, n); }
+});
+
+test("a refresh keeps the places, adds the new and drops the sold", () => {
+  const row = (id, name) => ({ id, name });
+  assert.deepEqual(mergeRoster([row("a", 1), row("b", 1), row("c", 1)], [row("d", 2), row("c", 2), row("a", 2)]).map((r) => r.id + r.name), ["a2", "c2", "d2"]);
+  const made = crewRow({ dasID: "x", name: "Crudzor Lexi Eko", species: "Mierese", sex: "Male", rarity: "Rare", imageUrl: "u", openness: 0.06, aptitudes: { Flight: "major", Science: "minor" } });
+  assert.equal(made.family, "Lexi Eko"); assert.deepEqual(made.characteristics.aptitudes, { Flight: 50, Science: 25 }); assert.equal(made.source, "default");
+});
+
+test("crew-core takes the local cutout first, and leaves other people's Crew alone", async () => {
+  const asked = [], window = { BCMMiniSimConfig: { crewRosterUrl: "https://site.test/p/assets/crew-roster.json?ver=1" } };
+  const context = vm.createContext({ window, console, URL, Request, setTimeout, document: {}, fetch: async (u) => { asked.push(u); return { ok: true, json: async () => (/index/.test(u) ? [42] : [{ name: "A" }]) }; } });
+  vm.runInContext(readFileSync(file("js/crew-core.js"), "utf8"), context);
+  const C = window.BCMCrewCore, cdn = "https://cdn.staratlas.com/crew/v1/";
+  assert.equal(await C.bundledCutoutUrl(cdn + "42_full.jpeg"), "https://site.test/p/assets/crew-cut/42.webp");
+  assert.equal(await C.bundledCutoutUrl(cdn + "43_full.jpeg"), ""); assert.equal(await C.bundledCutoutUrl("https://else.test/42.png"), "");
+  assert.equal(asked.length, 1, "the list is asked for once"); assert.equal((await C.defaultCrew())[0].name, "A");
+});
+
+test("the hold shows the chosen people, never two nameless models by turns", () => {
+  const hold = readFileSync(file("js/hull-dive.js"), "utf8");
+  assert.doesNotMatch(hold, /ja_victorn/); assert.match(hold, /chosen\?\.find\(p=>p\?\.shipSeat===seat\)/); assert.match(hold, /BCMCrewCore\.defaultCrew\(\)/);
+});

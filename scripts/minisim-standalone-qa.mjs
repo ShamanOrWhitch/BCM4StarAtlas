@@ -113,7 +113,7 @@ async function serveFixture(req, res) {
         room2RightVideo: pick(["doorwallbotright.mp4"], "video"),
         backsideTextures,
         crewRosterUrl: assetUrl("assets/crew-roster.json") + "?ver=" + encodeURIComponent(miniVersion),
-        crewRosterDefaultCount: 96,
+        crewRosterDefaultCount: 106,
         galiaAssetBase: "",
         assets: miniAssets,
         version: miniVersion,

@@ -121,7 +121,7 @@
     else { line([32, 54], [32, 26]); for (const d of [-1, 1]) { g.beginPath(); g.ellipse(32 + d * 11, 22, 12, 6, d * -0.6, 0, 7); g.fill(); } if (kind === "harvest") line([14, 54], [50, 54]); }
   }
   /** Draws the four places and says above each head what they do. figure(id) → the object to hide while its owner is behind a door or under a blanket. */
-  function mount({ THREE, scene, floor, places, life, english = false, load, z = 0.42 }) {
+  function mount({ THREE, scene, floor, places, life, english = false, load, name, face, z = 0.42 }) {
     const group = new THREE.Group(); group.name = "hold-life"; scene.add(group);
     const paint = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; };
     const plain = (color, extra) => new THREE.MeshBasicMaterial({ color, ...extra });
@@ -166,7 +166,26 @@
 
     // Over each head: what they do now. One word and its sign; a plain walk says where to.
     const signs = new Map(), labels = {};
-    const label = (kind) => (labels[kind] ||= paint(256, 72, (g) => { const text = WORDS[kind][english ? 1 : 0]; g.font = "600 34px system-ui"; const w = 78 + g.measureText(text).width, x = (256 - w) / 2; g.fillStyle = "rgba(8,20,28,.86)"; g.strokeStyle = TINT[kind]; g.lineWidth = 3; g.beginPath(); g.moveTo(x + 20, 3); g.arcTo(x + w, 3, x + w, 69, 20); g.arcTo(x + w, 69, x, 69, 20); g.arcTo(x, 69, x, 3, 20); g.arcTo(x, 3, x + w, 3, 20); g.closePath(); g.fill(); g.stroke(); g.save(); g.translate(x + 6, 4); icon(g, kind); g.restore(); g.fillStyle = "#f2f7f7"; g.textBaseline = "middle"; g.fillText(text, x + 62, 38); }));
+    // The Crew's own first name stands under it, and stays when there is nothing to tell.
+    const label = (kind, who) => (labels[(kind || "") + "|" + who] ||= paint(256, 112, (g) => {
+      g.textBaseline = "middle"; g.lineWidth = 3;
+      if (kind) {
+        const text = WORDS[kind][english ? 1 : 0]; g.font = "600 34px system-ui"; const w = 78 + g.measureText(text).width, x = (256 - w) / 2;
+        g.fillStyle = "rgba(8,20,28,.86)"; g.strokeStyle = TINT[kind]; g.beginPath(); g.moveTo(x + 20, 3); g.arcTo(x + w, 3, x + w, 69, 20); g.arcTo(x + w, 69, x, 69, 20); g.arcTo(x, 69, x, 3, 20); g.arcTo(x, 3, x + w, 3, 20); g.closePath(); g.fill(); g.stroke();
+        g.save(); g.translate(x + 6, 4); icon(g, kind); g.restore(); g.fillStyle = "#f2f7f7"; g.fillText(text, x + 62, 38);
+      }
+      if (who) { g.font = "600 27px system-ui"; g.textAlign = "center"; g.lineWidth = 6; g.strokeStyle = "rgba(6,14,20,.9)"; g.lineJoin = "round"; g.strokeText(who, 128, 93); g.fillStyle = "#cfe6ea"; g.fillText(who, 128, 93); }
+    }));
+    const firstName = (id) => String(name?.(id) || "").trim().split(/\s+/)[0].slice(0, 14);
+    // The sleeper's own head on the pillow: the top of the cutout, turned to lie down.
+    const faces = new Map(), pillowFace = add(bed, new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.05, depthWrite: false }), -0.42, 0.05, 0.12);
+    pillowFace.rotation.z = Math.PI / 2; pillowFace.visible = false; pillowFace.renderOrder = 17;
+    function faceOf(id) {
+      if (faces.has(id)) return faces.get(id);
+      const from = face?.(id); if (!from) return null;
+      const side = Math.min(from.width, Math.round(from.height * 0.27)), t = paint(128, 128, (g) => g.drawImage(from, (from.width - side) / 2, 0, side, side, 0, 0, 128, 128));
+      faces.set(id, t); return t;
+    }
     let time = 0, doorAt = 1;
     return {
       group,
@@ -175,18 +194,18 @@
       step(dt, heads) {
         time += dt; const people = life.people(), garden = life.garden(), busy = people.some((p) => p.doing === "toilet"), near = people.some((p) => p.going === "toilet" && Math.abs(p.x - places.toilet) < 0.7);
         doorAt += ((near && !busy ? 1 : 0) - doorAt) * Math.min(1, dt * 7); door.position.x = 0; door.scale.x = Math.max(0.04, 1 - doorAt); door.position.x = -W * 0.47 * doorAt; lamp.color.setHex(busy ? 0xff5a48 : 0x59f6a0);
-        const sleeper = people.some((p) => p.doing === "rest"); blanket.visible = head.visible = sleeper; blanket.scale.y = 1 + 0.03 * Math.sin(time * 2.2); cloth3.position.y = sleeper ? -0.03 : 0; bed.rotation.z = 0.02 * Math.sin(time * 1.1);
+        const sleeper = people.find((p) => p.doing === "rest"), pillow = sleeper && faceOf(sleeper.id); blanket.visible = !!sleeper; head.visible = !!sleeper && !pillow; pillowFace.visible = !!pillow; if (pillow && pillowFace.material.map !== pillow) { pillowFace.material.map = pillow; pillowFace.material.needsUpdate = true; } blanket.scale.y = 1 + 0.03 * Math.sin(time * 2.2); cloth3.position.y = sleeper ? -0.03 : 0; bed.rotation.z = 0.02 * Math.sin(time * 1.1);
         for (const n in beds) beds[n].visible = +n === shown[garden.stage];
         const grown = beds[shown[garden.stage]]; if (grown) grown.position.y = 0; glow.material.opacity = garden.stage === "growing" ? 0.9 : 0.45;
         for (const p of people) {
           let sign = signs.get(p.id);
-          if (!sign) { sign = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false })); sign.renderOrder = 30; sign.scale.set(1.3, 0.366, 1); sign.name = "hold-life:sign"; group.add(sign); signs.set(p.id, sign); }
+          if (!sign) { sign = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false })); sign.renderOrder = 30; sign.scale.set(1.3, 0.569, 1); sign.center.set(0.5, 0.35); sign.name = "hold-life:sign"; group.add(sign); signs.set(p.id, sign); }
           const kind = p.doing === "walk" ? p.going : p.doing;
-          sign.visible = !!WORDS[kind]; if (!sign.visible) continue;
-          if (sign.userData.kind !== kind) { sign.userData.kind = kind; sign.material.map = label(kind); sign.material.needsUpdate = true; }
-          sign.material.opacity = p.doing === "walk" ? 0.62 : 1;
+          const who = firstName(p.id), key = (WORDS[kind] ? kind : "") + "|" + who; sign.visible = key !== "|"; if (!sign.visible) continue;
+          if (sign.userData.kind !== key) { sign.userData.kind = key; sign.material.map = label(WORDS[kind] ? kind : "", who); sign.material.needsUpdate = true; }
+          sign.material.opacity = p.doing === "walk" || p.doing === "idle" ? 0.72 : 1;
           const up = p.doing === "toilet" ? H + 0.24 : p.doing === "rest" ? 1.42 : (heads?.(p.id) || 1.42) + 0.22;
-          sign.position.set(p.doing === "walk" || !heads ? p.x : p.x, floor + up + 0.02 * Math.sin(time * 3 + p.x), 1.2);
+          sign.position.set(p.x, floor + up + 0.02 * Math.sin(time * 3 + p.x), 1.2);
         }
       },
       dispose() { closed = true; scene.remove(group); }
