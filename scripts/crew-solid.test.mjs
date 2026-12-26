@@ -1,0 +1,48 @@
+// IDEA-160 D5: a 3D figure made from the picture of the NFT. A drawn stand-in card is enough to check the solids themselves;
+// real pictures are looked at with tools/crew-lab/solid.mjs.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import "../mini-sim/assets/js/crew-solid.js";
+const { BODIES, bodyFor, build } = globalThis.BCMCrewSolid;
+
+const near = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0; return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t); };
+function card(kind, w = 384, h = 480) {
+  const B = BODIES[kind], P = (p) => [p[0] / 100 * w, p[1] / 100 * h], k = h / 100, [rh, rc, ra, rl] = B.r, px = new Uint8ClampedArray(w * h * 4), rods = [[P(B.head), P(B.head), rh * k], [P([B.head[0], B.chin]), P([B.head[0], B.R.sh[1] + 4]), ra * k]];
+  const m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; rods.push([m(P(B.R.sh), P(B.L.sh)), m(P(B.R.hip), P(B.L.hip)), rc * k], [P(B.R.sh), P(B.L.sh), ra * k]);
+  for (const s of [B.R, B.L]) rods.push([P(s.sh), P(s.el), ra * k], [P(s.el), P(s.wr), ra * .9 * k], [P(s.wr), P(s.tip), ra * .8 * k], [P(s.hip), P(s.kn), rl * k], [P(s.kn), P(s.an), rl * .8 * k], [P(s.an), P(s.toe), rl * .6 * k]);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (rods.some(([a, b, r]) => near(x, y, a, b) < r)) px.set([200 - y / h * 120, 90 + x / w * 80, 120, 255], (y * w + x) * 4);
+  return [px, w, h];
+}
+
+test("every race and sex has its body", () => {
+  assert.deepEqual(["Ustur/Body 2", "High Punaab/Female", "Profound Punaab/Male", "Sogmian/Male", "Mierese/Female", "Human/Male"].map((x) => bodyFor(...x.split("/"))),
+    ["ustur 2", "high female", "profound male", "sogmian male", "mierese female", "human male"]);
+});
+
+for (const [kind, species, sex] of [["human male", "Human", "Male"], ["high female", "High Punaab", "Female"], ["ustur 1", "Ustur", "Body 1"]]) test(`${kind}: whole solids on the joints the walks use`, () => {
+  const made = build(...card(kind), species, sex), names = made.parts.map((p) => p.name);
+  assert.equal(made.kind, kind);
+  for (const s of ["L", "R"]) for (const [a, b, c] of [["thigh", "shin", "foot"], ["upper_arm", "forearm", "hand"]]) {
+    const of = (n) => made.parts.find((p) => p.name === n + "_" + s);
+    assert.equal(of(b).parent, a + "_" + s); assert.equal(of(c).parent, b + "_" + s);
+    assert.ok(of(a).pivot[1] > of(b).pivot[1] && of(b).pivot[1] > of(c).pivot[1], `${a} ${s} hangs down`);
+    assert.ok(s === "L" ? of(a).pivot[0] > 0 : of(a).pivot[0] < 0, "the left hand is at +x");
+  }
+  assert.ok(names.includes("head") && names.includes("torso"));
+  let low = 9, top = -9, all = 0;
+  for (const p of made.parts) {
+    assert.ok(p.index.length > 60, p.name + " is there");
+    assert.ok([...p.position, ...p.normal, ...p.uv].every(Number.isFinite), p.name + " has only numbers");
+    assert.ok(p.uv.every((v) => v >= 0 && v <= 1), p.name + " stays on the atlas");
+    // No holes: every side of every triangle has its neighbour, running the other way.
+    const spot = (i) => [0, 1, 2].map((c) => Math.round(p.position[i * 3 + c] * 1e6)).join(), sides = new Map();
+    for (let i = 0; i < p.index.length; i += 3) { const t = [0, 1, 2].map((k) => spot(p.index[i + k])); if (new Set(t).size < 3) continue; t.forEach((a, k) => { const b = t[(k + 1) % 3]; sides.set(a + ">" + b, (sides.get(a + ">" + b) || 0) + 1); }); }
+    const open = [...sides].filter(([key, n]) => { const [a, b] = key.split(">"); return (sides.get(b + ">" + a) || 0) !== n; }).length;
+    assert.equal(open, 0, `${p.name} is closed`);
+    for (let i = 1; i < p.position.length; i += 3) { low = Math.min(low, p.position[i] + p.pivot[1]); top = Math.max(top, p.position[i] + p.pivot[1]); }
+    all += p.index.length / 3;
+  }
+  assert.ok(Math.abs(low) < .04 && Math.abs(top - 1.8) < .06, `from the floor to 1.8 m: ${low}…${top}`);
+  const head = made.parts[0].index.length / 3;
+  assert.ok(all < 30000 && head > all * .4, `the face gets the polygons: ${head} of ${all}`);
+});
