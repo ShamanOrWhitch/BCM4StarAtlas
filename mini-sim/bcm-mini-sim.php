@@ -858,7 +858,9 @@ function bcm_mini_sim_enqueue_assets()
     wp_enqueue_script('bcm-hold-kits-atlas', BCM_MINI_SIM_URL . 'assets/js/hold-kits-atlas.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-hold-kits', BCM_MINI_SIM_URL . 'assets/js/hold-kits.js', array('bcm-hold-kits-atlas'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-scene-transition', BCM_MINI_SIM_URL . 'assets/js/scene-transition.js', array(), BCM_MINI_SIM_VERSION, true);
-    wp_enqueue_script('bcm-hull-dive', BCM_MINI_SIM_URL . 'assets/js/hull-dive.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ship-damage-core', 'bcm-hold-kits', 'bcm-input-device', 'bcm-scene-transition'), BCM_MINI_SIM_VERSION, true);
+    // IDEA-157: the daily life of the Crew in the hold.
+    wp_enqueue_script('bcm-hold-life', BCM_MINI_SIM_URL . 'assets/js/hold-life.js', array(), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-hull-dive', BCM_MINI_SIM_URL . 'assets/js/hull-dive.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ship-damage-core', 'bcm-hold-kits', 'bcm-hold-life', 'bcm-input-device', 'bcm-scene-transition'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-warp-sector-core', BCM_MINI_SIM_URL . 'assets/js/warp-sector-core.js', array('bcm-mini-sim'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-warp-sector-scene', BCM_MINI_SIM_URL . 'assets/js/warp-sector-scene.js', array('bcm-mini-sim', 'bcm-warp-sector-core', 'bcm-sector-kinds', 'bcm-memory-guard'), BCM_MINI_SIM_VERSION, true);
     // One SAGE map with Galia (generated from Galia src/data, IDEA-014).

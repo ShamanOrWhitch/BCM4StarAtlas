@@ -1549,8 +1549,16 @@
       // One ship, two angles (owner 17.12): what stands on the Calico deck stands here too, at the same
       // place along the hull — room furniture, builds (blueprints as blue ghosts) and the other Crew in
       // their own race models. Models are in metres; the side view draws a 1.78 m human 1.42 high.
-      const world=fromCalico?entry.world:null;
-      if(world&&THREE.GLTFLoader){
+      // IDEA-157 (owner 26.12): in the other ships' holds the Crew that is not played lives too, not only on the Calico.
+      const meshBase=(()=>{try{return new URL("../../",new URL(window.BCMMiniSimConfig?.gltfLoaderUrl||"",location.href)).href;}catch{return null;}})();
+      const lifeRoster=()=>{
+        const ship=core()?.shipInfo?.().id,list=voyageCore?.rosterFor?.(ship)||[],played=players.map((p,i)=>p.crew?voyageCore?.crewSeatId?.(ship,p.crew.shipSeat,p.crew.shipDuty):list[i]?.id);
+        const models=["hahnemann","ja_victorn"];
+        return list.filter(m=>m.post!=="pilot"&&!played.includes(m.id)).slice(0,4).map((m,i)=>({id:m.id,profile:null,side:null,x:[-2.6,1.6,3.6,-.4][i],height:1.78,
+          url:meshBase+"assets/mesh/characters 3d/human/"+models[i%2]+"_prototype_jointed.glb"}));
+      };
+      const world=fromCalico?entry.world:meshBase&&window.BCMHoldLife?{props:[],sites:[],crew:lifeRoster()}:null;
+      const dressWorld=()=>{
         const gl=new THREE.GLTFLoader(),cache=new Map(),scale=1.42/1.78;
         const model=url=>{if(!cache.has(url))cache.set(url,gl.loadAsync(url).then(g=>g.scene));return cache.get(url);};
         const sideObjects=[];
@@ -1567,9 +1575,35 @@
               state.action&&(j.kind==="upper_arm"||j.kind==="forearm")?-.8+.3*Math.sin(phase+j.s):0);
           }};
         };
+        // IDEA-157: who is free lives here, by the rules of hold-life.js. The pilot stays at the helm, the unconscious lie where they are.
+        const lifeKey="bcm-hold-life-1:"+(core()?.shipInfo?.().id||""),lifePlaces=window.BCMHoldLife?.PLACES[fromCalico?"calico":"plain"];
+        const alive=c=>!/^pilot/.test(c.id)&&!c.restingBunk&&!core()?.crewSurvival?.(c.id)?.incapacitated;
+        let life=null,lifeView=null,lifeSaved=0;
+        if(window.BCMHoldLife&&(world.crew||[]).some(alive)){
+          let saved=null;try{saved=JSON.parse(localStorage.getItem(lifeKey));}catch{}
+          life=window.BCMHoldLife.create({crew:world.crew.filter(alive).map(c=>({id:c.id,x:c.x})),stations:lifePlaces,saved,hooks:{
+            busy:id=>{const w=core()?.partyState?.().find(q=>q.id===id);return w?.part?{x:w.x}:null;},
+            reach:(from,to)=>{const D=core();return !D?.constrainCrewX||Math.abs(D.constrainCrewX(from,to)-to)<.05;},
+            safe:x=>{const r=core()?.ship?.().rooms[roomAt(x)];return !r||r.air>.3&&r.fire<.05&&r.water<.35&&r.smoke<.5;}}});
+          lifeView=window.BCMHoldLife.mount({THREE,scene,floor,places:lifePlaces,life,english:en,load:file=>model((fromCalico?new URL("../../",new URL(window.BCMMiniSimConfig?.gltfLoaderUrl||"",location.href)).href:meshBase)+file)});
+          window.BCMHullDive.life=()=>({people:life.people(),garden:life.garden(),meals:life.meals(),alerts:life.alerts(),figures:crewViews.size});
+        }
         moveParty=(dt)=>{
-          const D=core(),working=new Map((D?.partyState?.()||[]).map(w=>[w.id,w]));
+          const D=core(),working=new Map((D?.partyState?.()||[]).map(w=>[w.id,w])),living=new Map();
+          if(life){
+            life.step(dt*(window.BCM_LIFE_SPEED||1));for(const p of life.people())living.set(p.id,p);
+            lifeView.step(dt);lifeSaved+=dt;
+            if(lifeSaved>5){lifeSaved=0;try{localStorage.setItem(lifeKey,JSON.stringify(life.snapshot()));}catch{}}
+          }
           for(const [id,v] of crewViews){
+            const p=living.get(id);
+            if(p){
+              // Shown a little behind the rules, never in a jump: the alarm may call from another place.
+              const dx=p.x-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),4*dt*(window.BCM_LIFE_SPEED||1)),moving=p.moving||Math.abs(dx)>.03;
+              v.g.position.x+=step;v.g.visible=!lifeView.hidden(p);
+              v.pose({facing:moving?Math.sign(dx)||p.facing:p.facing,moving,speed:moving?1.5:0,grounded:true,vy:0,action:!moving&&["plant","water","harvest","food","alarm"].includes(p.doing)?"repair":""},dt);
+              continue;
+            }
             const w=working.get(id),busy=!!w?.part,goal=busy?w.x:v.home,dx=goal-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),(busy?4:1.6)*dt);
             const moving=Math.abs(dx)>.03;
             if(!busy&&!moving&&!v.live)continue;
@@ -1662,6 +1696,13 @@
         root._sideObjects=sideObjects;
         window.BCMHullDive.worldState=()=>({side:holdSide(),hero:!!players[0].model||!!players[0].cutout,heroLook:players[0].cutout?"nft":players[0].model?"model":"waiting",props:(world.props||[]).length,sites:(world.sites||[]).length,crew:(world.crew||[]).length,
           drawn:scene.children.filter(o=>(/^hold-(prop|build|crew):/).test(o.name)).map(o=>o.name)});
+      };
+      if(world){
+        if(THREE.GLTFLoader)dressWorld();
+        else if(!fromCalico&&window.BCMMiniSimConfig?.gltfLoaderUrl){
+          const script=document.createElement("script");script.src=window.BCMMiniSimConfig.gltfLoaderUrl;
+          script.onload=()=>{if(!closed&&scene&&THREE.GLTFLoader)dressWorld();};document.head.appendChild(script);
+        }
       }
 
       const hullMetal = new THREE.MeshStandardMaterial({ color: 0x426171, metalness: 0.62, roughness: 0.38 });

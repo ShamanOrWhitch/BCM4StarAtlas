@@ -99,5 +99,98 @@
       snapshot: () => ({ version: 1, meals, garden: { ...garden }, needs: Object.fromEntries(people.map((p) => [p.id, { ...p.needs }])) })
     };
   }
-  root.BCMHoldLife = Object.freeze({ create, NEEDS, ASK, WORK, GROW, PICK, MEALS_MAX, WALK });
+
+  // ── The picture ──────────────────────────────────────────────────────────────────────────────────────────────
+  const PROPS = "first-planet/mesh/library/deck_props/";
+  // Where the four places stand. The floor of the cut is full of machines: the garden and the hammock hang on the wall above them.
+  const PLACES = Object.freeze({
+    plain: Object.freeze({ toilet: 4.8, table: -3.5, bed: 3.45, garden: -0.55 }),
+    calico: Object.freeze({ toilet: 5.55, table: -3.15, bed: 0.55, garden: -1.5 })
+  });
+  const WORDS = { toilet: ["туалет", "toilet"], food: ["ест", "eats"], rest: ["спит", "sleeps"], plant: ["сажает", "plants"], water: ["поливает", "waters"],
+    harvest: ["собирает", "picks"], wait: ["терпит", "waits"], alarm: ["авария", "alarm"] };
+  const TINT = { toilet: "#8fd3ff", food: "#ffcf7a", rest: "#c3b4ff", plant: "#9be38a", water: "#7cc9ff", harvest: "#b8f08a", wait: "#ffb08a", alarm: "#ff8a7a" };
+  function icon(g, kind) {
+    g.lineWidth = 5; g.lineCap = g.lineJoin = "round"; g.strokeStyle = g.fillStyle = TINT[kind];
+    const line = (...p) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
+    if (kind === "toilet" || kind === "wait") { line([20, 14], [20, 34], [44, 34]); g.beginPath(); g.arc(33, 34, 12, 0, Math.PI); g.fill(); line([28, 46], [28, 52], [40, 52]); }
+    else if (kind === "food") { line([22, 12], [22, 52]); line([14, 12], [14, 24], [30, 24], [30, 12]); line([44, 52], [44, 12], [50, 26], [44, 32]); }
+    else if (kind === "rest") { line([14, 14], [32, 14], [14, 34], [32, 34]); line([36, 32], [50, 32], [36, 50], [50, 50]); }
+    else if (kind === "water") { g.beginPath(); g.moveTo(32, 10); g.bezierCurveTo(52, 34, 46, 52, 32, 52); g.bezierCurveTo(18, 52, 12, 34, 32, 10); g.fill(); }
+    else if (kind === "alarm") { line([32, 12], [32, 36]); g.beginPath(); g.arc(32, 50, 4, 0, 7); g.fill(); }
+    else { line([32, 54], [32, 26]); for (const d of [-1, 1]) { g.beginPath(); g.ellipse(32 + d * 11, 22, 12, 6, d * -0.6, 0, 7); g.fill(); } if (kind === "harvest") line([14, 54], [50, 54]); }
+  }
+  /** Draws the four places and says above each head what they do. figure(id) → the object to hide while its owner is behind a door or under a blanket. */
+  function mount({ THREE, scene, floor, places, life, english = false, load, z = 0.42 }) {
+    const group = new THREE.Group(); group.name = "hold-life"; scene.add(group);
+    const paint = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; };
+    const plain = (color, extra) => new THREE.MeshBasicMaterial({ color, ...extra });
+    const add = (to, geometry, material, x, y, at = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, at); to.add(m); return m; };
+    let closed = false;
+
+    // The toilet: a cabin with a door that slides open for the next one; behind it a real bowl.
+    const wc = new THREE.Group(); wc.position.set(places.toilet, floor, z); wc.name = "hold-life:toilet"; group.add(wc);
+    const W = 0.84, H = 1.72;
+    const tiles = paint(128, 256, (g, w, h) => { g.fillStyle = "#27444f"; g.fillRect(0, 0, w, h); g.strokeStyle = "#3d6472"; g.lineWidth = 3; for (let y = 0; y <= h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } for (let x = 0; x <= w; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } const f = g.createLinearGradient(0, 0, 0, h); f.addColorStop(0, "rgba(255,240,205,.5)"); f.addColorStop(0.5, "rgba(0,0,0,0)"); f.addColorStop(1, "rgba(0,0,0,.5)"); g.fillStyle = f; g.fillRect(0, 0, w, h); });
+    add(wc, new THREE.PlaneGeometry(W, H), plain(0xffffff, { map: tiles }), 0, H / 2);
+    const bowl = new THREE.Group(); bowl.position.set(0, 0, 0.12); wc.add(bowl);
+    const china = plain(0xdfe9ea), shade = plain(0x9fb4b8);
+    const profile = [[0.1, 0], [0.12, 0.04], [0.08, 0.14], [0.1, 0.24], [0.2, 0.36], [0.21, 0.41]].map(([x, y]) => new THREE.Vector2(x, y));
+    add(bowl, new THREE.LatheGeometry(profile, 20), china, 0, 0); add(bowl, new THREE.TorusGeometry(0.17, 0.035, 8, 20), shade, 0, 0.6, -0.02).scale.set(1, 1.15, 1);
+    add(bowl, new THREE.CylinderGeometry(0.15, 0.13, 0.26, 16), china, 0, 0.88, -0.05); add(bowl, new THREE.SphereGeometry(0.025, 10, 8), plain(0xffcf7a), 0, 1.03, 0);
+    const door = new THREE.Group(); door.position.z = 0.16; wc.add(door);
+    const panel = paint(192, 384, (g, w, h) => { const f = g.createLinearGradient(0, 0, w, 0); f.addColorStop(0, "#3f5a63"); f.addColorStop(0.5, "#6d8a92"); f.addColorStop(1, "#3a535b"); g.fillStyle = f; g.fillRect(0, 0, w, h); g.strokeStyle = "#22343b"; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12); g.lineWidth = 4; g.strokeRect(26, 190, w - 52, 160); g.fillStyle = "#e9f3f2"; g.font = "bold 58px system-ui"; g.textAlign = "center"; g.fillText("WC", w / 2, 116); g.fillStyle = "#d3a24a"; g.fillRect(w - 34, 196, 12, 46); });
+    add(door, new THREE.PlaneGeometry(W * 0.94, H * 0.96), plain(0xffffff, { map: panel }), 0, H / 2);
+    const frame = plain(0x5b717a), lamp = plain(0x59f6a0);
+    add(wc, new THREE.PlaneGeometry(0.06, H + 0.08), frame, -W / 2, H / 2, 0.2); add(wc, new THREE.PlaneGeometry(0.06, H + 0.08), frame, W / 2, H / 2, 0.2); add(wc, new THREE.PlaneGeometry(W + 0.06, 0.09), frame, 0, H + 0.02, 0.2);
+    add(wc, new THREE.CircleGeometry(0.045, 16), lamp, 0, H + 0.02, 0.21);
+
+    // The hammock: cloth between two hooks; a sleeper is the shape under the blanket.
+    const bed = new THREE.Group(); bed.position.set(places.bed, floor + 1.02, z); bed.name = "hold-life:bed"; group.add(bed);
+    const sag = (x, deep) => -deep * (1 - (x / 0.62) ** 2), cloth = paint(256, 32, (g, w, h) => { for (let i = 0; i < 16; i += 1) { g.fillStyle = i % 2 ? "#b98a55" : "#8f6238"; g.fillRect(i * 16, 0, 16, h); } g.fillStyle = "rgba(0,0,0,.3)"; g.fillRect(0, h * 0.6, w, h); });
+    const strip = (top, low) => { const g = new THREE.PlaneGeometry(1.24, 1, 24, 1), p = g.attributes.position; for (let i = 0; i < p.count; i += 1) { const x = p.getX(i); p.setY(i, p.getY(i) > 0 ? top(x) : low(x)); } return g; };
+    const cloth3 = add(bed, strip((x) => sag(x, 0.2), (x) => sag(x, 0.34)), plain(0xffffff, { map: cloth, side: THREE.DoubleSide }), 0, 0, 0.1);
+    const blanket = add(bed, strip((x) => sag(x, 0.2) + 0.2 * Math.max(0, 1 - (x / 0.56) ** 2) ** 0.6, (x) => sag(x, 0.22)), plain(0x3f6f9a, { side: THREE.DoubleSide }), 0, 0, 0.09);
+    const head = add(bed, new THREE.SphereGeometry(0.115, 16, 12), plain(0xd9a37c), -0.44, 0.06, 0.08); add(bed, new THREE.PlaneGeometry(0.26, 0.1), plain(0xd8dde0), -0.46, -0.02, 0.07);
+    for (const d of [-1, 1]) { const rope = add(bed, new THREE.PlaneGeometry(0.025, 0.42), plain(0xc9b48a), d * 0.68, 0.17, 0.1); rope.rotation.z = -d * 0.35; add(bed, new THREE.CircleGeometry(0.05, 14), plain(0x8b9aa0), d * 0.75, 0.37, 0.11); }
+
+    // The garden: the owner's hydroponic bed on a wall shelf under its lamp, the plants of the stage it is in.
+    const plot = new THREE.Group(); plot.position.set(places.garden, floor + 0.98, z); plot.name = "hold-life:garden"; group.add(plot);
+    const glow = add(plot, new THREE.PlaneGeometry(1.5, 1), plain(0xd58cff, { map: paint(64, 64, (g) => { const f = g.createLinearGradient(0, 0, 0, 64); f.addColorStop(0, "rgba(255,255,255,.55)"); f.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = f; g.beginPath(); g.moveTo(16, 0); g.lineTo(48, 0); g.lineTo(64, 64); g.lineTo(0, 64); g.fill(); }), transparent: true, depthWrite: false }), 0, 0.42, -0.06);
+    add(plot, new THREE.PlaneGeometry(0.8, 0.05), plain(0xf3d7ff), 0, 0.93, 0); add(plot, new THREE.PlaneGeometry(1.24, 0.05), plain(0x6b7f88), 0, -0.02, 0.3);
+    const beds = {}, shown = { empty: 1, sown: 1, growing: 2, ripe: 3 };
+    const fit = (src, width, tall) => { const body = src.clone(true), box = new THREE.Box3().setFromObject(body), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3()), g = new THREE.Group(); body.position.set(-mid.x, -box.min.y, -mid.z); g.add(body); g.scale.setScalar(width ? width / Math.max(0.01, size.x) : tall / Math.max(0.01, size.y)); return g; };
+    const bring = (name, then) => load(PROPS + name).then((src) => { if (!closed && src) then(src); }).catch(() => {});
+    for (const n of [1, 2, 3]) bring("hydro_bed_" + n + ".glb", (src) => { beds[n] = fit(src, 1.15); beds[n].visible = false; plot.add(beds[n]); });
+    bring("mess_table.glb", (src) => { const g = fit(src, 0, 0.62); g.position.set(places.table, floor, z); g.name = "hold-life:table"; group.add(g); });
+
+    // Over each head: what they do now. One word and its sign; a plain walk says where to.
+    const signs = new Map(), labels = {};
+    const label = (kind) => (labels[kind] ||= paint(256, 72, (g) => { const text = WORDS[kind][english ? 1 : 0]; g.font = "600 34px system-ui"; const w = 78 + g.measureText(text).width, x = (256 - w) / 2; g.fillStyle = "rgba(8,20,28,.86)"; g.strokeStyle = TINT[kind]; g.lineWidth = 3; g.beginPath(); g.moveTo(x + 20, 3); g.arcTo(x + w, 3, x + w, 69, 20); g.arcTo(x + w, 69, x, 69, 20); g.arcTo(x, 69, x, 3, 20); g.arcTo(x, 3, x + w, 3, 20); g.closePath(); g.fill(); g.stroke(); g.save(); g.translate(x + 6, 4); icon(g, kind); g.restore(); g.fillStyle = "#f2f7f7"; g.textBaseline = "middle"; g.fillText(text, x + 62, 38); }));
+    let time = 0, doorAt = 1;
+    return {
+      group,
+      /** A person's figure is not drawn while they are behind the door or under the blanket. */
+      hidden: (p) => p.doing === "toilet" || p.doing === "rest",
+      step(dt, heads) {
+        time += dt; const people = life.people(), garden = life.garden(), busy = people.some((p) => p.doing === "toilet"), near = people.some((p) => p.going === "toilet" && Math.abs(p.x - places.toilet) < 0.7);
+        doorAt += ((near && !busy ? 1 : 0) - doorAt) * Math.min(1, dt * 7); door.position.x = 0; door.scale.x = Math.max(0.04, 1 - doorAt); door.position.x = -W * 0.47 * doorAt; lamp.color.setHex(busy ? 0xff5a48 : 0x59f6a0);
+        const sleeper = people.some((p) => p.doing === "rest"); blanket.visible = head.visible = sleeper; blanket.scale.y = 1 + 0.03 * Math.sin(time * 2.2); cloth3.position.y = sleeper ? -0.03 : 0; bed.rotation.z = 0.02 * Math.sin(time * 1.1);
+        for (const n in beds) beds[n].visible = +n === shown[garden.stage];
+        const grown = beds[shown[garden.stage]]; if (grown) grown.position.y = 0; glow.material.opacity = garden.stage === "growing" ? 0.9 : 0.45;
+        for (const p of people) {
+          let sign = signs.get(p.id);
+          if (!sign) { sign = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false })); sign.renderOrder = 30; sign.scale.set(1.0, 0.28, 1); sign.name = "hold-life:sign"; group.add(sign); signs.set(p.id, sign); }
+          const kind = p.doing === "walk" ? p.going : p.doing;
+          sign.visible = !!WORDS[kind]; if (!sign.visible) continue;
+          if (sign.userData.kind !== kind) { sign.userData.kind = kind; sign.material.map = label(kind); sign.material.needsUpdate = true; }
+          sign.material.opacity = p.doing === "walk" ? 0.62 : 1;
+          const up = p.doing === "toilet" ? H + 0.24 : p.doing === "rest" ? 1.42 : (heads?.(p.id) || 1.42) + 0.22;
+          sign.position.set(p.doing === "walk" || !heads ? p.x : p.x, floor + up + 0.02 * Math.sin(time * 3 + p.x), 1.2);
+        }
+      },
+      dispose() { closed = true; scene.remove(group); }
+    };
+  }
+  root.BCMHoldLife = Object.freeze({ create, mount, PLACES, WORDS, NEEDS, ASK, WORK, GROW, PICK, MEALS_MAX, WALK });
 })(typeof window !== "undefined" ? window : globalThis);
