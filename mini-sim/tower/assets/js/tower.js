@@ -3653,6 +3653,9 @@
       const activePlayers = players.slice(0, mode === "multi" ? 2 : 1);
       if (!activePlayers.length || !activePlayers.every((player) => player.finished)) return;
 
+      if (activePlayers.length === (mode === "multi" ? 2 : 1)) {
+        window.BCMCalicoVoyageCore?.recordFirstWin?.("tower");
+      }
       planetHandoffStarted = true;
       if (restartButton) restartButton.hidden = true;
       if (transitionClose) transitionClose.hidden = true;

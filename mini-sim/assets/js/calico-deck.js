@@ -212,7 +212,10 @@
         livingPanel.replaceChildren(status,retry);
       }
     }
-    if (showLiving && dialog.open) session?.claimRingReward(window.BCMRingWeaponProgress);
+    if (showLiving && dialog.open) {
+      session?.claimRingReward(window.BCMRingWeaponProgress);
+      session?.claimFirstWins();
+    }
     const changed = voyagePanel.hidden === showVoyage || livingPanel.hidden === showLiving;
     // Main view is not a modal. Only the legacy menu uses the top layer.
     if(dialog.open && dialog.matches(":modal")===showLiving){

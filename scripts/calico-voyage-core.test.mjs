@@ -715,3 +715,42 @@ test("Warp records the successful Ring exit before the player opens Calico",()=>
   assert.equal(synced,3);
   assert.equal(JSON.parse(storage.get("bcm-calico-ring-1")).earned,1);
 });
+
+test("Tower first descent: full party only, no ascent, repeat or second hull payout",()=>{
+  const src=readFileSync(new URL("../mini-sim/tower/assets/js/tower.js",import.meta.url),"utf8");
+  const start=src.indexOf("    function beginFirstPlanetHandoff()");
+  const body=src.slice(start,src.indexOf("      planetHandoffStarted = true;",start));
+  const finish=Function("window","mode","players","ascentMode",`
+    const beginReverseSpaceLabyrinthReturn=()=>{},planetHandoffStarted=false;
+    ${body} }
+    beginFirstPlanetHandoff();
+  `);
+  const data=new Map();
+  let deny=false;
+  const storage={getItem:k=>data.get(k),setItem:(k,v)=>{
+    if (deny && k.startsWith("bcm-calico-ship-1:")) throw Error("quota");
+    data.set(k,v);
+  }};
+  const ship=id=>voyage.createSession(storage,id,{normalizeState:s=>s});
+  const world={BCMCalicoVoyageCore:{recordFirstWin:id=>voyage.recordFirstWin(id,storage)}};
+  const done={finished:true};
+  finish(world,"single",[done],true);
+  finish(world,"multi",[done],false);
+  finish(world,"multi",[done,{finished:false}],false);
+  assert.equal(voyage.recordFirstWin("unknown",storage),false);
+  assert.equal(data.size,0);
+  finish(world,"multi",[done,done],false);
+  const first=ship("calico-evac"), credits=first.voyage().credits;
+  deny=true;
+  assert.equal(first.claimFirstWins(),0);
+  assert.equal(first.voyage().credits,credits);
+  deny=false;
+  assert.equal(ship("opal-jetjet").claimFirstWins(),0);
+  assert.equal(ship("calico-evac").claimFirstWins(),2);
+  finish(world,"single",[done],false);
+  const reloaded=ship("calico-evac");
+  assert.equal(reloaded.claimFirstWins(),0);
+  assert.equal(reloaded.voyage().credits,credits+2);
+  assert.deepEqual([...reloaded.awards()],["tower"]);
+  assert.equal(ship("opal-jetjet").claimFirstWins(),0);
+});

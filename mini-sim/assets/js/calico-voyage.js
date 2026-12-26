@@ -462,7 +462,7 @@
       '<aside class="calico-voyage-ops"><div class="calico-voyage-stats">' +
       ["credits", "ore", "hull", "charge", "food", "water", "scrap", "filter"].map(key =>
         '<div><span data-voyage-label="' + key + '"></span><strong data-voyage-stat="' + key + '"></strong></div>'
-      ).join("") + '</div><div class="calico-run" data-oni-run hidden><strong></strong><div class="calico-track"><i></i></div><span></span></div><div class="calico-run" data-oni-shift hidden><strong></strong><div></div><button type="button" data-oni-collect></button></div><p class="calico-voyage-market" data-voyage-market></p><div class="calico-voyage-contact" data-voyage-contact hidden></div>' +
+      ).join("") + '</div><small data-voyage-awards hidden></small><div class="calico-run" data-oni-run hidden><strong></strong><div class="calico-track"><i></i></div><span></span></div><div class="calico-run" data-oni-shift hidden><strong></strong><div></div><button type="button" data-oni-collect></button></div><p class="calico-voyage-market" data-voyage-market></p><div class="calico-voyage-contact" data-voyage-contact hidden></div>' +
       '<div class="calico-voyage-actions">' +
       ["helm", "warp", "autoCrew", "buy", "sell", "fire", "repair", "emergency", "eat", "drink", "buyFood", "buyWater", "buyScrap", "salvageScrap", "refillSuit", "craftFilter", "installFilter"].map(action =>
         '<button type="button" data-voyage-action="' + action + '" data-voyage-label="' + action + '"></button>'
@@ -502,6 +502,7 @@
     let deckView=null;
     const crewNodes = new Map();
     const rooms = new Map();
+    const awardNode = container.querySelector("[data-voyage-awards]");
     const statNodes = new Map([...container.querySelectorAll("[data-voyage-stat]")]
       .map(node => [node.dataset.voyageStat, node]));
     const actions = new Map([...container.querySelectorAll("[data-voyage-action]")]
@@ -860,6 +861,13 @@
         (market.vein ? l.marketVein + " " + market.vein : l.marketDry + " " + survey) + "\nOpus: " +
         (market.opus < core.MARKET.opusMax ? l.marketPay + " " + status.sellPrice : l.marketFull) + " · " + l.marketStock + " " + market.opus);
       setText(statNodes.get("credits"), state.credits);
+      const wins = session.awards();
+      awardNode.hidden = !wins.length;
+      if (wins.length) {
+        const names = { tower: "Tower" };
+        setText(awardNode, (l === en ? "First wins · " : "Первые победы · ") +
+          wins.map(id => names[id] + (l === en ? " +2 cr" : " +2 кр")).join(" · "));
+      }
       setText(statNodes.get("ore"), state.ore + " / " + core.RULES.maxOre);
       setText(statNodes.get("hull"), D ? Math.round(D.hp()) + " / " + D.maxHp() : state.hull + " / " + core.RULES.maxHull);
       setText(statNodes.get("charge"), state.charge + " / " + core.RULES.maxCharge);
