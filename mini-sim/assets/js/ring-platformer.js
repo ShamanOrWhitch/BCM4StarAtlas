@@ -2875,6 +2875,7 @@
           });
         });
         for(const p of path.poisonFx?.pool||[])p.mesh.visible=p.life>0&&p.node===node;
+        path.gore?.draw(node);
         if (!nodeOverride) world.inLargeCell = !!node.large;
         world.group.visible = !!node.large;
         path.room.visible = !node.large;
@@ -3601,7 +3602,7 @@
           x0:mob.mesh.position.x-.45,x1:mob.mesh.position.x+.45,
           y0:mob.mesh.position.y-.45,y1:mob.mesh.position.y+.75};
       }
-      function damageCellMob(mob, fromX, damage, now, knockback = 0) {
+      function damageCellMob(mob, fromX, damage, now, knockback = 0, hitY = NaN) {
         const path = worldState.cellPath;
         if (!mob || !mob.alive || !mob.ai || !path) return false;
         const hits = Math.max(1, Math.min(8, Math.floor(Number(damage) || 1)));
@@ -3613,6 +3614,7 @@
           if ((Number(mob.ai.hp) || 0) < before) damaged = true;
           if (down) { defeated = true; break; }
         }
+        if (damaged || defeated) spillCellGore(path, mob, fromX, hitY, defeated);
         if (defeated) {
           mob.alive = false;
           if(mob.crabColor||mob.slime)releaseCellCrab(mob);
@@ -3858,7 +3860,15 @@
             end.set(plug.x,plug.vertical?1.42:start.y,plug.vertical?.62:start.z);
             if(maze.damageRockPlug?.(plug.plug))updateHud(plug.plug.broken?"PASSAGE OPEN · ПРОХОД ОТКРЫТ":"RUBBLE · ЗАВАЛ "+(2-plug.plug.hp)+"/2");
           } else if(hit?.mob) {
-            if(damageCellMob(hit.mob,player.worldX,shot.damage,now))comicPop("✦",end.x,end.y+.2);
+            // The blood and the wound answer the shot now; the star that popped here covered both.
+            damageCellMob(hit.mob,player.worldX,shot.damage,now,0,end.y);
+          } else {
+            // The side wall stops the beam above the door and wherever the door is sealed; an open door lets it out.
+            const wallX=path.homeX+player.facing*(path.half-.24);
+            const closed=start.y>2.35||(player.facing>0?path.sealedWallRight:path.sealedWallLeft)?.visible;
+            const atWall=!trace.blocked&&!path.flight&&closed&&(end.x-wallX)*player.facing>=0;
+            if(atWall)end.x=wallX;
+            if(trace.blocked||atWall)burnCellWall(path,playerNode,end.x,end.y);
           }
         } else {
           let nearest=Infinity;
@@ -4249,6 +4259,140 @@
           p.mesh.visible=p.life>0&&p.node===path.current;
         }
       }
+      // IDEA-155: what a hit leaves. Three instanced meshes for the whole maze: marks on the wall and floor,
+      // burns and wounds, flying drops and chunks. Marks belong to their cell and wait there for the pilot.
+      const GORE_MARKS=80, GORE_BURNS=24, GORE_FLYING=90, GORE_WALL_Z=-1.5;
+      function cellGore(path){
+        if(path.gore)return path.gore;
+        const texture=(paint)=>{
+          const canvas=document.createElement("canvas");canvas.width=canvas.height=128;
+          const ctx=canvas.getContext("2d");if(!ctx)return null;
+          paint(ctx);const tex=new THREE.CanvasTexture(canvas);worldState.textures.push(tex);return tex;
+        };
+        const blot=texture(ctx=>{
+          ctx.fillStyle="#fff";
+          const dot=(x,y,r)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();};
+          ctx.beginPath();
+          for(let i=0;i<=40;i++){const a=i/40*Math.PI*2,r=31+7*Math.sin(a*3+.6)+5*Math.sin(a*7);ctx.lineTo(60+Math.cos(a)*r,64+Math.sin(a)*r);}
+          ctx.fill();
+          [[102,58,8],[113,72,5],[95,88,6],[88,30,5],[28,30,5],[22,80,6],[60,108,5],[119,54,3],[106,98,3],[40,14,3]].forEach(v=>dot(...v));
+        });
+        const burn=texture(ctx=>{
+          const g=ctx.createRadialGradient(64,64,6,64,64,60);
+          g.addColorStop(0,"rgba(255,255,255,1)");g.addColorStop(.38,"rgba(255,255,255,.95)");g.addColorStop(.55,"rgba(255,255,255,.45)");g.addColorStop(1,"rgba(255,255,255,0)");
+          ctx.fillStyle=g;ctx.fillRect(0,0,128,128);
+        });
+        const plane=new THREE.PlaneGeometry(1,1),ball=new THREE.SphereGeometry(1,7,5);
+        const make=(name,geometry,options,count,order,Material=THREE.MeshBasicMaterial)=>{
+          const material=new Material(Object.assign({color:0xffffff},options));
+          const mesh=new THREE.InstancedMesh(geometry,material,count);
+          mesh.name=name;mesh.frustumCulled=false;mesh.renderOrder=order;
+          // The colour buffer has to exist before the first compile (r128).
+          for(let i=0;i<count;i++)mesh.setColorAt(i,new THREE.Color(0xffffff));
+          mesh.count=0;mesh.visible=false;path.room.add(mesh);worldState.materials.push(material);
+          return mesh;
+        };
+        worldState.specialGeometry.push(plane,ball);
+        const flat={map:blot,transparent:true,depthWrite:false,side:THREE.DoubleSide};
+        const gore=path.gore={seed:1,flying:[],cells:new Map(),
+          marks:make("ring-gore-marks",plane,flat,GORE_MARKS*2,1),
+          // Burns sit on the edge of a wall seen from its side, so they are drawn over it, under the figures.
+          burns:make("ring-shot-burns",plane,{map:burn,transparent:true,depthWrite:false,depthTest:false},GORE_BURNS*2,2),
+          wounds:make("ring-shot-wounds",plane,{map:burn,transparent:true,depthWrite:false,depthTest:false},24,5),
+          drops:make("ring-gore-drops",ball,{},GORE_FLYING,3,THREE.MeshLambertMaterial)};
+        const at=new THREE.Object3D(),tint=new THREE.Color(),dark=new THREE.Color(0x120b0a),hot=new THREE.Color(0xffd27a);
+        const put=(mesh,n,color)=>{at.updateMatrix();mesh.setMatrixAt(n,at.matrix);mesh.setColorAt(n,color);};
+        const done=(mesh,n)=>{mesh.count=n;mesh.visible=n>0;mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;};
+        gore.cell=(node)=>{let c=gore.cells.get(node);if(!c)gore.cells.set(node,c={marks:[],burns:[]});return c;};
+        gore.draw=(node)=>{
+          const cell=gore.cells.get(node);let n=0;
+          (cell?.marks||[]).forEach((m,i)=>{
+            tint.setHex(m.color).multiplyScalar(.82-.32*Math.min(1,m.age/20));
+            const grow=Math.min(1,.5+m.age*7);
+            if(m.surface==="wall"){at.position.set(m.x,m.y,GORE_WALL_Z+.02+i*.0004);at.rotation.set(0,0,m.angle);}
+            else{at.position.set(m.x,m.y+.012+i*.0002,m.z);at.rotation.set(-Math.PI/2,0,m.angle);}
+            at.scale.set(m.r*2.4*m.stretch*grow,m.r*2.4*grow,1);put(gore.marks,n++,tint);
+            if(m.drip){
+              // A drip runs down the wall and stops.
+              const long=m.drip*(1-Math.exp(-m.age*.9));
+              at.position.set(m.x,m.y-long/2,GORE_WALL_Z+.02+i*.0004);at.rotation.set(0,0,0);
+              at.scale.set(m.r*.5,long+m.r*.6,1);put(gore.marks,n++,tint);
+            }
+          });
+          done(gore.marks,n);n=0;
+          for(const b of cell?.burns||[]){
+            const heat=Math.max(0,1-b.age/.9);
+            at.rotation.set(0,0,0);at.position.set(b.x,b.y,.9);
+            at.scale.set(.46,.46,1);put(gore.burns,n++,dark);
+            if(heat>0){tint.copy(hot).multiplyScalar(.4+heat*.6);at.scale.setScalar(.1+heat*.24);put(gore.burns,n++,tint);}
+          }
+          done(gore.burns,n);n=0;
+          for(const mob of node?.mobs||[]){
+            if(!mob.alive||!mob.wounds?.length||!mob.out)continue;
+            const box=mobWorldBox(mob);
+            for(const w of mob.wounds){
+              if(n>=24)break;
+              at.rotation.set(0,0,0);
+              at.position.set((box.x0+box.x1)/2+w.u*(box.x1-box.x0)*(mob.out.facing<0?-1:1),box.y0+w.v*(box.y1-box.y0),.95);
+              at.scale.setScalar(.24);tint.setHex(w.color).multiplyScalar(.45);put(gore.wounds,n++,tint);
+              if(n<24){at.scale.setScalar(.12);put(gore.wounds,n++,dark);}
+            }
+          }
+          done(gore.wounds,n);n=0;
+          for(const p of gore.flying){
+            if(p.node!==node||n>=GORE_FLYING)continue;
+            const fade=p.chunk?Math.min(1,p.life/1.2):1;
+            at.position.set(p.x,p.y,p.z);at.rotation.set(0,0,p.chunk?p.spin:Math.atan2(p.vy,p.vx));
+            at.scale.set(p.r*(p.chunk?1.9:1.7)*fade,p.r*fade,p.r*fade);
+            tint.setHex(p.color);put(gore.drops,n++,tint);
+          }
+          done(gore.drops,n);
+        };
+        return gore;
+      }
+      function spillCellGore(path,mob,fromX,hitY,down){
+        const M=window.BCMRingMobs;
+        if(!M?.goreBurst||!mob.out)return;
+        let node=null;
+        path.nodes.forEach(other=>{if(!node&&(other.mobs||[]).includes(mob))node=other;});
+        if(!node)return;
+        const gore=cellGore(path),box=mobWorldBox(mob),middle=(box.x0+box.x1)/2;
+        const y=Math.max(box.y0+.12,Math.min(box.y1-.08,Number.isFinite(hitY)?hitY:(box.y0+box.y1)/2));
+        const dir=fromX<=middle?1:-1,look=M.goreLook(mob.kind,mob.crabColor),seed=(maze.seed^Math.imul(++gore.seed,0x9e3779b1))>>>0;
+        for(const p of M.goreBurst({x:middle,y,z:mob.mesh.position.z,dir,down,seed})){
+          if(gore.flying.length>=GORE_FLYING)gore.flying.shift();
+          gore.flying.push(Object.assign(p,{node,color:p.chunk?look.flesh:look.blood,blood:look.blood,life:p.chunk?9:3}));
+        }
+        if(down)mob.wounds=null;
+        else{
+          const facing=mob.out.facing<0?-1:1;
+          (mob.wounds||(mob.wounds=[])).push({u:-dir*facing*(.12+(seed%16)/100),v:(y-box.y0)/Math.max(.1,box.y1-box.y0),color:look.blood});
+          if(mob.wounds.length>4)mob.wounds.shift();
+        }
+      }
+      function burnCellWall(path,node,x,y){
+        const burns=cellGore(path).cell(node).burns;
+        if(burns.length>=GORE_BURNS)burns.shift();
+        burns.push({x,y,age:0});
+      }
+      function updateCellGore(path,dt){
+        const gore=path.gore;if(!gore)return;
+        const solid=(x,y)=>path.solidAt(x,y,y);
+        gore.flying=gore.flying.filter(p=>{
+          p.life-=dt;if(p.life<=0)return false;
+          // solidAt answers for the cell on stage: a drop left in another room just waits out its life.
+          if(p.node!==path.current)return p.chunk;
+          const mark=window.BCMRingMobs.goreStep(p,dt,{wallZ:GORE_WALL_Z,solid});
+          if(!mark)return true;
+          if(mark.surface==="gone"||Math.abs(mark.x-path.homeX)>path.half||mark.y>path.cellHeight)return false;
+          const marks=gore.cell(p.node).marks;
+          if(marks.length>=GORE_MARKS)marks.shift();
+          marks.push(Object.assign(mark,{color:p.blood,age:0,drip:mark.surface==="wall"&&mark.r>.22?Math.min(mark.y,mark.r*2.4):0}));
+          return false;
+        });
+        gore.cells.forEach(cell=>{for(const m of cell.marks)m.age+=dt;for(const b of cell.burns)b.age+=dt;});
+        gore.draw(path.current);
+      }
       function updateCellMobs(dt, now) {
         const path = worldState.cellPath;
         if (!path) return;
@@ -4339,6 +4483,7 @@
         });
         for(const player of players)if(!activeNodes.has(player.ringCurrent||path.current))player.poisonFoot=null;
         updatePoisonEffects(path,dt);
+        updateCellGore(path,dt);
       }
 
       // ---- Runner chase (owner 23.11.2026 "Погоня Гонщика") ----------------------

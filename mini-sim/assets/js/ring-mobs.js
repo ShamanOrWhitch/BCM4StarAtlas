@@ -399,7 +399,67 @@
     return {x,wet,travel:splash?0:travel,trail,printClock:print?.13:Math.max(0,(old.printClock||0)-dt),
       splash,print,strength:jump?1.4:Math.min(1.2,.55+move/Math.max(dt,.001)*.1),dir:Math.sign(delta)||1};
   }
-  var api = { poisonFootstep,slimeVariant,crabFit,crabVariant,KINDS: KINDS, SPEC: SPEC, ART: ART, ASPECT: ASPECT, create: create, kindAt: kindAt, artUV:artUV, artSize:artSize,clearBody:clearBody,sweepBody:sweepBody,lineClear:lineClear };
+  // IDEA-155 (owner 26.12.2026): "пролетала кровь на стенах, сзади него появлялась, и чтобы выстрелы было
+  // видно в стене, в монстре". A hit throws drops along the shot and towards the wall behind the mob; where a
+  // drop lands it leaves a mark. Seeded: the same hit always sprays the same way. Visual only, never damage.
+  const GORE={
+    base:[0xb3121f,0xd9707c],spiky:[0xa80f2c,0xd9707c],drill:[0xa31a14,0xc86a5c],tank:[0x8f1a12,0xb8604c],
+    spider:[0x7a1030,0xb04a78],angel:[0xd01c3c,0xf0a0ac],ice:[0x3f9fd0,0xb4e6f8],toxic:[0x5fb51e,0xb8e86a],amethyst:[0x8a35c8,0xd0a0f0]
+  };
+  function goreLook(kind,crabColor){
+    const own=GORE[kind]||GORE.base;
+    // The T34 crabs bleed the colour of their crystal, not the pig's red.
+    const crab={teal:[0x1fa99a,0x8ff0e0],blue:[0x2f6fd8,0xa0c8ff],violet:[0x8a35c8,0xd0a0f0]}[crabColor];
+    const pair=crab||own;
+    return {blood:pair[0],flesh:pair[1]};
+  }
+  function goreRandom(seed){
+    let a=seed>>>0;
+    return ()=>{a=(a+0x6d2b79f5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};
+  }
+  // from: the point of the hit; dir: where the shot flies, -1 or 1; down: the mob dies of it.
+  function goreBurst({x,y,z=0,dir=1,down=false,seed=1}){
+    const rnd=goreRandom(seed),side=dir<0?-1:1,list=[];
+    for(let i=0;i<(down?26:9);i++){
+      const spread=down&&i%3===0?-.6:1;
+      list.push({x,y,z,vx:side*spread*(1+rnd()*4.4),vy:(rnd()-.28)*4.6,vz:-(1.6+rnd()*5),r:.035+rnd()*rnd()*(down?.11:.07),spin:rnd()*6.28,chunk:false});
+    }
+    // What falls out of a dead one stays by the body, in front of the wall.
+    if(down)for(let i=0;i<8;i++)list.push({x:x+(rnd()-.5)*.4,y:y+(rnd()-.4)*.3,z:z+(rnd()-.5)*.3,
+      vx:side*(.2+rnd()*2.2)*(i%4===3?-1:1),vy:1.6+rnd()*2.6,vz:(rnd()-.5)*.9,r:.07+rnd()*.07,spin:rnd()*6.28,chunk:true,bounces:0});
+    return list;
+  }
+  // One drop, dt seconds. Returns null while it flies, else {surface:"wall"|"floor",x,y,z,r,angle,stretch} or {surface:"gone"}.
+  // A chunk never returns a mark: it bounces, then lies still (rest = true).
+  function goreStep(p,dt,{wallZ=-1.5,solid=null}={}){
+    if(p.rest)return null;
+    const steps=Math.max(1,Math.min(20,Math.ceil(dt*120))),d=Math.min(dt,.17)/steps;
+    for(let i=0;i<steps;i++){
+      const x=p.x,y=p.y;
+      p.vy-=9.8*d;p.x+=p.vx*d;p.y+=p.vy*d;p.z+=p.vz*d;
+      if(p.chunk){
+        p.spin+=p.vx*d*3;
+        const low=p.r*.6;
+        const side=typeof solid==="function"&&solid(p.x,y);
+        if(side){p.x=x;p.vx*=-.3;}
+        if(p.y<=low||typeof solid==="function"&&p.vy<0&&solid(p.x,p.y-low)){
+          p.y=p.y<=low?low:y;p.vy=Math.abs(p.vy)*.3;p.vx*=.5;p.vz*=.5;
+          if(++p.bounces>=3||p.vy<.5){p.rest=true;p.vx=p.vy=p.vz=0;return null;}
+        }
+        continue;
+      }
+      if(p.y<=0)return {surface:"floor",x:p.x,y:0,z:Math.max(p.z,wallZ+.05),r:p.r*2.6,angle:p.spin,stretch:1.2};
+      if(p.z<=wallZ){
+        const speed=Math.hypot(p.vx,p.vy);
+        return {surface:"wall",x:p.x,y:p.y,z:wallZ,r:p.r*3.2,angle:Math.atan2(p.vy,p.vx),stretch:1+Math.min(1.4,speed*.2)};
+      }
+      if(typeof solid==="function"&&solid(p.x,p.y)){
+        return p.vy<0&&!solid(p.x,y)?{surface:"floor",x:p.x,y,z:p.z,r:p.r*2.2,angle:p.spin,stretch:1.2}:{surface:"gone"};
+      }
+    }
+    return null;
+  }
+  var api = { goreLook,goreBurst,goreStep,poisonFootstep,slimeVariant,crabFit,crabVariant,KINDS: KINDS, SPEC: SPEC, ART: ART, ASPECT: ASPECT, create: create, kindAt: kindAt, artUV:artUV, artSize:artSize,clearBody:clearBody,sweepBody:sweepBody,lineClear:lineClear };
   root.BCMRingMobs = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

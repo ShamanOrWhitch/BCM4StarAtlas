@@ -462,7 +462,7 @@
       '<aside class="calico-voyage-ops"><div class="calico-voyage-stats">' +
       ["credits", "ore", "hull", "charge", "food", "water", "scrap", "filter"].map(key =>
         '<div><span data-voyage-label="' + key + '"></span><strong data-voyage-stat="' + key + '"></strong></div>'
-      ).join("") + '</div><p class="calico-voyage-market" data-voyage-market></p><div class="calico-voyage-contact" data-voyage-contact hidden></div>' +
+      ).join("") + '</div><div class="calico-run" data-oni-run hidden><strong></strong><div class="calico-track"><i></i></div><span></span></div><div class="calico-run" data-oni-shift hidden><strong></strong><div></div><button type="button" data-oni-collect></button></div><p class="calico-voyage-market" data-voyage-market></p><div class="calico-voyage-contact" data-voyage-contact hidden></div>' +
       '<div class="calico-voyage-actions">' +
       ["helm", "warp", "autoCrew", "buy", "sell", "fire", "repair", "emergency", "eat", "drink", "buyFood", "buyWater", "buyScrap", "salvageScrap", "refillSuit", "craftFilter", "installFilter"].map(action =>
         '<button type="button" data-voyage-action="' + action + '" data-voyage-label="' + action + '"></button>'
@@ -483,6 +483,16 @@
     const phaseNode=container.querySelector("[data-voyage-phase]");
     const intent = container.querySelector("[data-voyage-intent]");
     const contact = container.querySelector("[data-voyage-contact]");
+    const shiftNode = container.querySelector("[data-oni-shift]");
+    const collect = shiftNode.querySelector("button");
+    collect.addEventListener("click",()=>{
+      if(!host.running() || host.selectedShip()?.id!==session.shipId)return;
+      const here=refreshLocation();
+      if(!here || here.x!==core.PORTS.oni.x || here.y!==core.PORTS.oni.y)return;
+      session.collectStationScrap();
+      render(here);
+    });
+    const runNode = container.querySelector("[data-oni-run]");
     const marketNode = container.querySelector("[data-voyage-market]");
     const feedback = container.querySelector("[data-voyage-message]");
     const paths = container.querySelector(".calico-voyage-paths");
@@ -802,6 +812,46 @@
       else if (status.port === "oni") instruction = state.ore ? "carrying" : state.market.oni ? "buying" : "dockEmpty";
       else if (status.port === "opus") instruction = !state.ore ? "homeBound" : state.market.opus < core.MARKET.opusMax ? "selling" : "portFull";
       if (intent.textContent !== l[instruction]) intent.textContent = l[instruction];
+      // Show the committed decision, not a new roll every render.
+      runNode.hidden = !sector || status.port !== "oni";
+      if (!runNode.hidden) {
+        const r=session.traffic(), enUI=l===en;
+        const say=(ru,en)=>enUI?en:ru;
+        const verdict = !r.attack ? say("отступил","withdrew") :
+          r.step < 15 ? say("атакует","attacking") :
+          r.seized ? say("забрал груз","took cargo") : say("отбит","repelled");
+        const cargo = r.step>=15 && r.seized ? 0 : r.crates;
+        setText(runNode.querySelector("strong"),say("Транспорт","Freighter")+" #"+(r.serial+1)+
+          " → ONI CSS · "+say("припасы","supplies")+" ×"+cargo);
+        runNode.dataset.attack=String(r.attack);
+        runNode.querySelector("i").style.left=(100*r.step/(r.duration-1))+"%";
+        setText(runNode.querySelector("span"),say("Пират","Pirate")+" · "+verdict+" · "+
+          Math.round(r.chance*100)+"% "+say("на победу","win chance")+
+          (r.surprise?say(" · засада"," · ambush"):"")+
+          (r.escort?say(" · прикрытие Calico"," · Calico escort"):"")+
+          "\n"+say("Доставлено ","Delivered ")+r.delivered+say(" · похищено "," · stolen ")+r.stolen);
+      }
+      const shift=session.stationShift();
+      shiftNode.hidden=!sector || (!shift.elapsed && status.port!=="oni");
+      if (!shiftNode.hidden) {
+        const say=(ru,en)=>l===en?en:ru;
+        const n=shift.completed;
+        setText(shiftNode.querySelector("strong"),say("Бригада ONI","ONI crew")+
+          (shift.elapsed?" · "+shift.seconds+say(" с в рейсе"," s away"):say(" · разбор обломков"," · salvaging")));
+        const reason = shift.bin===shift.capacity ? say("Склад полон","Storage full") :
+          !shift.kits ? say("Ждут припасы","Awaiting supplies") :
+          shift.away ? say("В работе ","Sorting ")+shift.progress+"/"+shift.required :
+          say("В резерве: ","In reserve: ")+shift.kits;
+        setText(shiftNode.querySelector("div"),(shift.elapsed ?
+          say("Лом +","Scrap +")+n+say(" · опыт +"," · XP +")+n+say(" · еда −"," · food −")+n+say(" · вода −"," · water −")+n+"\n":
+          say("В отлёте: еда + вода → лом и опыт\n","While away: food + water → scrap and XP\n"))+
+          reason+say(" · на базе "," · stored ")+shift.bin+"/"+shift.capacity);
+        collect.hidden=shift.away || !shift.bin || status.port!=="oni";
+        const stock=session.workshopStock();
+        collect.disabled=stock.scrap>=stock.capacity || !state.hull;
+        setText(collect,stock.scrap>=stock.capacity?say("Трюм полон","Hold full"):
+          say("Забрать лом ×","Collect scrap ×")+Math.min(shift.bin,stock.capacity-stock.scrap));
+      }
       // IDEA-148: both ports are told at once, so the trip can be weighed before it is flown.
       const market = state.market;
       const survey = Math.floor(market.survey * 100 / core.MARKET.surveySteps) + "%";
@@ -999,7 +1049,7 @@
       const sector = refreshLocation(), D = host.damage(session.shipId);
       // Flight/Hull Dive already own the clock when active. Preflight has
       // no elapsed simulation while its panels are closed or the tab is hidden.
-      state = session.advanceTo(performance.now(),{ powered: hooks.powered(), damage: D, encounterActive: !!sector, crewActive:running, deckRest:hooks.deckRest?.(),
+      state = session.advanceTo(performance.now(),{ powered: hooks.powered(), damage: D, encounterActive: !!sector, crewActive:running, inTransit:globalThis.BCMDeepSpaceWarpState?.()?.mode==="tube", deckRest:hooks.deckRest?.(),
         beforeTick(){if(D&&host.damageIdle(preflightActive))for(let i=0;i<17;i++)D.step(.05,"space");} });
       if (active) render(sector);
     }

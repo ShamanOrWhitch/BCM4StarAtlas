@@ -518,3 +518,27 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
+
+.bcm-calico-deck .calico-run {
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  background: #0b232c;
+  border-left: 3px solid #60dbbd;
+  white-space: pre-line;
+  color: #d1e8ef;
+  font: 13px/1.4 system-ui;
+}
+.bcm-calico-deck .calico-run[data-attack="true"] { border-color: #ff9972; }
+.bcm-calico-deck .calico-track {
+  position: relative;
+  margin: 9px 6px;
+  height: 2px;
+  background: #396472;
+}
+.bcm-calico-deck .calico-track i {
+  position: absolute;
+  top: -4px;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-left: 10px solid #7cf6cb;
+}
