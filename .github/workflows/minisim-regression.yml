@@ -126,6 +126,7 @@ jobs:
               scripts/hold-gases.test.mjs
               scripts/crew-damage-party.test.mjs
               scripts/hold-awake-hero.test.mjs
+              scripts/hold-life.test.mjs
               scripts/hold-opens.test.mjs
               scripts/gamepad-labels.test.mjs
               scripts/calico-cockpit-window.test.mjs
