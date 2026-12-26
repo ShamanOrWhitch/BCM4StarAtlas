@@ -203,6 +203,7 @@ jobs:
               scripts/ship-core.test.mjs
               scripts/bboy-room.test.mjs
               scripts/crew-joint-split.test.mjs
+              scripts/crew-solid.test.mjs
               scripts/ship-crew-star-atlas.test.mjs
               scripts/memory-guard.test.mjs
               scripts/crew-variant.test.mjs
@@ -211,6 +212,7 @@ jobs:
               scripts/island-hull-proxy.test.mjs
               scripts/island-town.test.mjs
               scripts/island-budget.test.mjs
+              scripts/island-pad-level.test.mjs
               scripts/scene-metrics.test.mjs
               scripts/island-resident-stroll.test.mjs
               scripts/scene-transition.test.mjs
