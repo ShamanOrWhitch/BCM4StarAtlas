@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8"><title>Crew from the NFT picture</title>
+<style>html,body{margin:0;background:#4a525c;overflow:hidden}canvas{display:block}</style>
+<script src="../../mini-sim/assets/js/three.min.js"></script>
+<script src="../../mini-sim/assets/js/crew-solid.js"></script>
+<body><script>
+/* Developer harness: the picture of an NFT and the solid figure made from it. ?image=<url>&species=&sex=  */
+(async () => {
+  const q = new URLSearchParams(location.search), im = new Image(); im.src = q.get("image"); await im.decode();
+  const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext("2d"); g.drawImage(im, 0, 0);
+  const t0 = performance.now(), made = BCMCrewSolid.build(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height, q.get("species"), q.get("sex")), ms = performance.now() - t0;
+  const W = innerWidth, H = innerHeight, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  r.setSize(W, H); r.outputEncoding = THREE.sRGBEncoding; r.autoClear = false; r.setScissorTest(true); document.body.append(r.domElement);
+  const a = document.createElement("canvas"); a.width = made.atlas.width; a.height = made.atlas.height; a.getContext("2d").putImageData(new ImageData(made.atlas.data, a.width, a.height), 0, 0);
+  const map = new THREE.CanvasTexture(a); map.encoding = THREE.sRGBEncoding; map.anisotropy = 4;
+  // The light is already painted in the picture: half of it shines by itself, half answers to the lamps.
+  const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: .55, roughness: .8, metalness: 0 });
+  const nodes = {}, root = new THREE.Group(); let tris = 0;
+  for (const p of made.parts) { const b = new THREE.BufferGeometry(); b.setAttribute("position", new THREE.Float32BufferAttribute(p.position, 3)); b.setAttribute("normal", new THREE.Float32BufferAttribute(p.normal, 3)); b.setAttribute("uv", new THREE.Float32BufferAttribute(p.uv, 2)); b.setIndex(p.index); tris += p.index.length / 3; const m = new THREE.Mesh(b, mat); m.name = p.name; nodes[p.name] = { m, p }; }
+  for (const { m, p } of Object.values(nodes)) { const up = p.parent && nodes[p.parent]; m.position.fromArray(p.pivot).sub(new THREE.Vector3().fromArray(up ? up.p.pivot : [0, 0, 0])); (up ? up.m : root).add(m); }
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x4a525c); scene.add(new THREE.HemisphereLight(0xf5faff, 0x495963, .75), root); const key = new THREE.DirectionalLight(0xfff1db, .7); key.position.set(-2, 5, 6); scene.add(key);
+  const shot = (x, y, w, h, target, size, turn) => { const cam = new THREE.OrthographicCamera(-size * w / h / 2, size * w / h / 2, size / 2, -size / 2, .01, 50); cam.position.set(target.x + Math.sin(turn) * 9, target.y + .5, target.z + Math.cos(turn) * 9); cam.lookAt(target); r.setViewport(x, H - y - h, w, h); r.setScissor(x, H - y - h, w, h); r.clear(); r.render(scene, cam); };
+  const mid = new THREE.Vector3(0, .9, 0), w = W / 7, h = H * .6; scene.updateMatrixWorld(true);
+  const pic = document.createElement("div"); pic.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px;background:#4a525c url(${JSON.stringify(q.get("image"))}) center/auto 100% no-repeat`; document.body.append(pic);
+  [0, .7, Math.PI / 2, Math.PI].forEach((t, i) => shot((i + 1) * w, 0, w, h, mid, 1.98, t));
+  const head = new THREE.Box3().setFromObject(nodes.head.m).getCenter(new THREE.Vector3()), size = new THREE.Box3().setFromObject(nodes.head.m).getSize(new THREE.Vector3()).y * 1.15;
+  [0, .6, -.9, 2.4].forEach((t, i) => shot(i * W / 4, h, W / 4, H - h, head, size, t));
+  const bend = { thigh_L: -.9, shin_L: 1.2, thigh_R: .3, shin_R: .4, upper_arm_L: -.8, forearm_L: -1.2, upper_arm_R: .4, forearm_R: -.8 }; for (const n in bend) nodes[n].m.rotation.x = bend[n];
+  [.6, Math.PI / 2].forEach((t, i) => shot((i + 5) * w, 0, w, h, mid, 1.98, t));
+  window.__ready = { kind: made.kind, ms: Math.round(ms), tris, stray: made.stray };
+})().catch((e) => { window.__ready = { error: String(e.stack || e) }; });
+</script>

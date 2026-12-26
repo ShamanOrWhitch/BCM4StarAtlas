@@ -1,0 +1,255 @@
+/* A 3D figure made from the picture of the Crew NFT itself (owner 26.12.2026, IDEA-160: "take the picture of every
+   person and work from it; our meshes are at most a frame").
+   Every picture of one race and sex has the same pose and camera, so one set of joints per body fits them all.
+   The outline is cut into limbs, each limb is blown up into a round closed solid that turns about its joint, and the
+   picture is its skin. What the picture does not show is worked out from it: cloth under an arm is filled from its
+   edges, the back continues the colours of the sides, without the face and the badge. That back is a guess.
+   Pure numbers: no DOM, no THREE. build() takes RGBA pixels and returns meshes and one atlas. */
+(function (root) {
+  "use strict";
+
+  // [x, y] in per cent of the whole card (1536 × 1920). R is the person's right hand: the left side of the picture.
+  // head: centre, chin; sh, el, wr, tip: the arm; hip, kn, an, toe: the leg. r: thickness of [head, chest, arm, leg].
+  const BODIES = {
+    "ustur 1": { head: [49, 13.5], chin: 19.5, r: [6, 8, 3.3, 5], R: { sh: [35.7, 22.5], el: [32, 38.6], wr: [27.5, 53.5], tip: [29, 61], hip: [43.4, 52], kn: [40, 68], an: [36.8, 90], toe: [36.3, 96] }, L: { sh: [61, 22], el: [63.5, 37.7], wr: [69, 53], tip: [66.4, 59.6], hip: [55.5, 52], kn: [58.2, 67.5], an: [58.8, 88.6], toe: [66.4, 93] } },
+    "ustur 2": { head: [47.8, 12.5], chin: 19, r: [6.5, 12, 4.6, 6], skirt: [[52, 50], [53, 70], 5], R: { sh: [29.7, 23], el: [25.3, 40.5], wr: [25.9, 56], tip: [27.5, 68.5], hip: [44, 49], kn: [40.7, 73], an: [36.3, 88.6], toe: [37.4, 95.6] }, L: { sh: [67, 22], el: [70.3, 40], wr: [74.1, 56], tip: [73, 66.5], hip: [58.2, 49], kn: [62.6, 72], an: [59.3, 86.8], toe: [72.5, 91.6] } },
+    "human male": { head: [48.9, 11], chin: 17, r: [6, 8.5, 3.2, 5], R: { sh: [36.8, 22], el: [33, 37.7], wr: [34.6, 49], tip: [36.8, 57], hip: [45, 49], kn: [41.2, 72], an: [39, 87.7], toe: [39, 94.7] }, L: { sh: [60.4, 21.5], el: [63.2, 37], wr: [65, 50.4], tip: [64.8, 56.6], hip: [56, 49], kn: [57.1, 71], an: [58.2, 85.5], toe: [68.6, 90] } },
+    "human female": { head: [48.9, 10], chin: 16.5, r: [6.2, 7.5, 2.9, 5], R: { sh: [38.5, 22.8], el: [35.2, 37.7], wr: [36.3, 48.7], tip: [39, 56.6], hip: [44, 50], kn: [40.1, 72.8], an: [37.9, 89.5], toe: [37.4, 96] }, L: { sh: [59.3, 22.8], el: [63.2, 36.4], wr: [64.3, 47.4], tip: [64.8, 54.4], hip: [56, 50], kn: [57.7, 71], an: [59.3, 85.5], toe: [68.6, 90.4] } },
+    "sogmian male": { head: [50.5, 11.8], chin: 19, r: [6.3, 9, 3.4, 5.2], R: { sh: [36.8, 23.7], el: [33.6, 38.6], wr: [34.1, 50], tip: [36.8, 57.5], hip: [44.5, 51.8], kn: [39.6, 72.8], an: [37.9, 88.6], toe: [37.4, 94.3] }, L: { sh: [60.4, 23.7], el: [65.4, 37.7], wr: [68.6, 51], tip: [69, 57.5], hip: [56, 51.8], kn: [59.9, 72.8], an: [61, 87.7], toe: [67, 94.3] } },
+    "sogmian female": { head: [47.3, 12.7], chin: 19.5, r: [6.2, 8, 3, 5], R: { sh: [36.8, 26.3], el: [36.1, 38.6], wr: [35.7, 51.8], tip: [36.8, 61.4], hip: [45.6, 49], kn: [40.7, 70.2], an: [36, 89.5], toe: [36, 95.2] }, L: { sh: [57.1, 27], el: [59.9, 36], wr: [58.4, 45.6], tip: [59.9, 50], hip: [57.1, 49], kn: [57.1, 70], an: [59.3, 86], toe: [65.9, 91.2] } },
+    "mierese male": { head: [48.7, 12.7], chin: 19.5, r: [5.4, 7, 2.6, 4.2], R: { sh: [39.6, 27.2], el: [37.4, 38.6], wr: [36.3, 50.4], tip: [38.5, 58.3], hip: [45.6, 52.6], kn: [42.3, 72.8], an: [39, 90.4], toe: [38.3, 97.4] }, L: { sh: [58.8, 26.3], el: [62, 38.6], wr: [63.7, 49.6], tip: [63.2, 57.5], hip: [55.5, 52.6], kn: [57.1, 72], an: [58.2, 86], toe: [65.4, 93.9] } },
+    "mierese female": { head: [49.7, 12.3], chin: 18.5, r: [5.4, 6, 2.1, 4], R: { sh: [40.7, 27.2], el: [40.5, 39.5], wr: [39.8, 50.4], tip: [40.5, 60.5], hip: [47.3, 52.6], kn: [43.4, 69.3], an: [41.2, 84.2], toe: [40.9, 90.4] }, L: { sh: [57.7, 27.2], el: [60.4, 37.7], wr: [62.6, 46.5], tip: [63.2, 54], hip: [55.5, 52.6], kn: [54.4, 72], an: [53, 86.8], toe: [56, 94.7] } },
+    "high male": { head: [47.8, 22], chin: 32, nose: [57, 26, 4], r: [12, 14, 5, 6], skirt: [[52, 64], [52, 90], 5.5], R: { sh: [29.7, 39], el: [24.2, 55], wr: [24.2, 68.4], tip: [27.5, 80.7], hip: [38.5, 66.7], kn: [37.4, 77.2], an: [35.7, 86.4], toe: [35.2, 91.2] }, L: { sh: [67.5, 38], el: [71.4, 55], wr: [70.8, 66.7], tip: [69.2, 78.5], hip: [61.5, 66.7], kn: [63.2, 76.3], an: [62.6, 85], toe: [68, 88.2] } },
+    "high female": { head: [50.5, 21], chin: 32, nose: [58, 26.5, 4], r: [12, 13, 4.4, 5], skirt: [[51, 66], [51, 84], 13], R: { sh: [32.5, 36.8], el: [27.5, 52.6], wr: [25.9, 69.3], tip: [28, 80.7], hip: [41.8, 66.7], kn: [37.4, 78], an: [35.2, 87.7], toe: [35.2, 91.7] }, L: { sh: [65.9, 36.8], el: [70.8, 49], wr: [70.8, 56], tip: [68.6, 66.7], hip: [59.3, 66.7], kn: [63.7, 77], an: [64.8, 86], toe: [66.4, 88.6] } },
+    "profound male": { head: [48.9, 20.6], chin: 31, nose: [55, 26, 4], r: [11, 11, 4.4, 5.5], R: { sh: [34.6, 39.5], el: [29.7, 52.6], wr: [27, 65.8], tip: [30.3, 77.6], hip: [43.4, 65.8], kn: [40.7, 77], an: [37.4, 88.6], toe: [36.8, 93.4] }, L: { sh: [63.2, 38.6], el: [67, 52.6], wr: [69.2, 66.7], tip: [68, 75.4], hip: [57.7, 65.8], kn: [58.2, 77], an: [59.3, 87.7], toe: [63.2, 91.7] } },
+    "profound female": { head: [48.9, 22], chin: 33, nose: [53.5, 26.5, 4], r: [11, 10, 4.2, 5], skirt: [[47, 66], [44, 78], 8], R: { sh: [34.6, 40.4], el: [27.5, 53.5], wr: [26.4, 67.5], tip: [30.3, 79], hip: [41.8, 65], kn: [37.4, 77], an: [37.4, 87.7], toe: [36.3, 92.5] }, L: { sh: [62.6, 40.4], el: [68.6, 50.9], wr: [65.9, 57.9], tip: [63.7, 64.5], hip: [56, 65], kn: [59.3, 76.3], an: [60.4, 86.8], toe: [62.6, 91.2] } }
+  };
+
+  function bodyFor(species, sex) {
+    const s = String(species || "").toLowerCase(), f = /female/i.test(String(sex || ""));
+    if (s.includes("ustur")) return /2/.test(String(sex || "")) ? "ustur 2" : "ustur 1";
+    const race = s.includes("high") ? "high" : s.includes("punaab") || s.includes("profound") ? "profound" : s.includes("sogmian") ? "sogmian" : s.includes("mierese") ? "mierese" : "human";
+    return race + (f ? " female" : " male");
+  }
+
+  // The grid of the outline; one per cent of the card's height is H / 100 cells.
+  const W = 256, H = 320, STEP = 3, PAGE_W = 410, PAGE_H = 512;
+
+  /* Fills the holes of a picture from their edges (push-pull): half the size until nothing is empty, then back up. */
+  function fill(rgb, weight, w, h) {
+    if (w < 2 && h < 2) return;
+    const w2 = Math.max(1, w + 1 >> 1), h2 = Math.max(1, h + 1 >> 1), small = new Float32Array(w2 * h2 * 3), sw = new Float32Array(w2 * h2);
+    let holes = false;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, k = (y >> 1) * w2 + (x >> 1), a = weight[i];
+      if (a < 1) holes = true;
+      if (a) { sw[k] += a; for (let c = 0; c < 3; c++) small[k * 3 + c] += rgb[i * 3 + c] * a; }
+    }
+    if (!holes) return;
+    for (let k = 0; k < sw.length; k++) if (sw[k]) { for (let c = 0; c < 3; c++) small[k * 3 + c] /= sw[k]; sw[k] = 1; }
+    if (w2 < w || h2 < h) fill(small, sw, w2, h2);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, a = weight[i]; if (a >= 1) continue;
+      const fx = Math.max(0, Math.min(w2 - 1, x / 2 - .25)), fy = Math.max(0, Math.min(h2 - 1, y / 2 - .25)), x0 = fx | 0, y0 = fy | 0, x1 = Math.min(w2 - 1, x0 + 1), y1 = Math.min(h2 - 1, y0 + 1), u = fx - x0, v = fy - y0;
+      for (let c = 0; c < 3; c++) {
+        const s = (small[(y0 * w2 + x0) * 3 + c] * (1 - u) + small[(y0 * w2 + x1) * 3 + c] * u) * (1 - v) + (small[(y1 * w2 + x0) * 3 + c] * (1 - u) + small[(y1 * w2 + x1) * 3 + c] * u) * v;
+        rgb[i * 3 + c] = rgb[i * 3 + c] * a + s * (1 - a);
+      }
+      weight[i] = 1;
+    }
+  }
+
+  /** A box of the picture, averaged down to w × h, colours multiplied by alpha while they are averaged. */
+  function shrink(px, pw, ph, box, w, h) {
+    const rgb = new Float32Array(w * h * 3), alpha = new Float32Array(w * h), sx = (box[2] - box[0]) / w, sy = (box[3] - box[1]) / h;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const x0 = Math.floor(box[0] + x * sx), y0 = Math.floor(box[1] + y * sy), x1 = Math.max(x0 + 1, Math.floor(box[0] + (x + 1) * sx)), y1 = Math.max(y0 + 1, Math.floor(box[1] + (y + 1) * sy));
+      let r = 0, g = 0, b = 0, a = 0, n = 0;
+      for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { n++; if (i < 0 || j < 0 || i >= pw || j >= ph) continue; const k = (j * pw + i) * 4, q = px[k + 3]; r += px[k] * q; g += px[k + 1] * q; b += px[k + 2] * q; a += q; }
+      const i = y * w + x; alpha[i] = a / n / 255; if (a) { rgb[i * 3] = r / a; rgb[i * 3 + 1] = g / a; rgb[i * 3 + 2] = b / a; }
+    }
+    return { rgb, alpha };
+  }
+
+  // Distance to the nearest cell outside the mask, in cells (two sweeps, diagonals 1.41).
+  function depthOf(mask) {
+    const d = new Float32Array(W * H), D = Math.SQRT2;
+    for (let i = 0; i < d.length; i++) d[i] = mask[i] ? 1e4 : 0;
+    const see = (i, x, y, dx, dy, c) => { const u = x + dx, v = y + dy, e = u < 0 || v < 0 || u >= W || v >= H ? c : d[v * W + u] + c; if (e < d[i]) d[i] = e; };
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (d[i]) { see(i, x, y, -1, 0, 1); see(i, x, y, 0, -1, 1); see(i, x, y, -1, -1, D); see(i, x, y, 1, -1, D); } }
+    for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const i = y * W + x; if (d[i]) { see(i, x, y, 1, 0, 1); see(i, x, y, 0, 1, 1); see(i, x, y, 1, 1, D); see(i, x, y, -1, 1, D); } }
+    return d;
+  }
+
+  /* The round body over an outline: u'' = -2 with u = 0 on the edge, height √u. A strip gives a half circle. */
+  function blow(mask, box) {
+    const [x0, y0, x1, y1] = box, u = new Float32Array(W * H), turns = 90 + (Math.min(x1 - x0, y1 - y0) * 2 | 0);
+    for (let t = 0; t < turns; t++) for (let odd = 0; odd < 2; odd++) for (let y = Math.max(1, y0); y <= Math.min(H - 2, y1); y++) for (let x = Math.max(1, x0) + (x0 + y + odd & 1); x <= Math.min(W - 2, x1); x += 2) {
+      const i = y * W + x; if (mask[i]) u[i] += 1.85 * ((u[i - 1] + u[i + 1] + u[i - W] + u[i + W] + 2) / 4 - u[i]);
+    }
+    for (let i = 0; i < u.length; i++) u[i] = Math.sqrt(Math.max(0, u[i]));
+    return u;
+  }
+
+  const near = (px, py, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / l)) : 0; return Math.hypot(px - a[0] - dx * t, py - a[1] - dy * t); };
+
+  function bonesOf(kind) {
+    const B = BODIES[kind], at = (p) => [p[0] / 100 * W, p[1] / 100 * H], k = H / 100, [rh, rc, ra, rl] = B.r;
+    const mid = (a, b, t = .5) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const neck = [(B.R.sh[0] + B.L.sh[0]) / 2 * .5 + B.head[0] * .5, B.chin + .5], pelvis = mid(B.R.hip, B.L.hip);
+    const chest = [(B.R.sh[0] + B.L.sh[0]) / 2, (B.R.sh[1] + B.L.sh[1]) / 2 + rc * .75];
+    const wide = Math.abs(B.L.sh[0] - B.R.sh[0]) * .8 / 2 - ra;
+    const list = [
+      { name: "head", joint: neck, seg: [[mid(B.head, [B.head[0], B.chin], -.1), mid(B.head, [B.head[0], B.chin], .45)]], r: rh, deep: .95 },
+      { name: "torso", joint: pelvis, seg: [[chest, pelvis], [[B.R.sh[0] + 5, B.R.sh[1] + 1], [B.L.sh[0] - 5, B.L.sh[1] + 1]], [neck, chest]], rs: [Math.min(rc, wide + 1), ra * .8, ra], r: rc, deep: .78 }
+    ];
+    if (B.skirt) list.push({ name: "skirt", parent: "torso", joint: pelvis, seg: [[B.skirt[0], B.skirt[1]]], r: B.skirt[2], deep: .5 });
+    for (const S of ["R", "L"]) {
+      const q = B[S];
+      list.push({ name: "thigh_" + S, side: S, leg: 1, joint: q.hip, seg: [[q.hip, q.kn]], r: rl, deep: .95 });
+      list.push({ name: "shin_" + S, side: S, leg: 1, parent: "thigh_" + S, joint: q.kn, seg: [[q.kn, q.an]], r: rl * .78, deep: 1 });
+      list.push({ name: "foot_" + S, side: S, leg: 1, parent: "shin_" + S, joint: q.an, seg: [[mid(q.an, q.toe, .3), q.toe]], r: rl * .62, deep: 1 });
+      list.push({ name: "upper_arm_" + S, side: S, arm: 1, joint: q.sh, seg: [[q.sh, q.el]], r: ra, deep: .95 });
+      list.push({ name: "forearm_" + S, side: S, arm: 1, parent: "upper_arm_" + S, joint: q.el, seg: [[q.el, q.wr]], r: ra * .92, deep: 1 });
+      list.push({ name: "hand_" + S, side: S, arm: 1, parent: "forearm_" + S, joint: q.wr, seg: [[mid(q.wr, q.tip, .35), mid(q.wr, q.tip, .8)]], r: ra * .95, deep: .8 });
+    }
+    for (const b of list) { b.joint = at(b.joint); b.seg = b.seg.map((s) => s.map(at)); b.rs = (b.rs || b.seg.map(() => b.r)).map((r) => r * k); b.r *= k; b.id = list.indexOf(b); }
+    return { list, body: B, at, k };
+  }
+
+  /** px: RGBA of the whole card; w, h: its size. Returns { height, parts, atlas, stray }, metres for a person `tall` high. */
+  function build(px, w, h, species, sex, tall = 1.8) {
+    const kind = bodyFor(species, sex), { list, body, at, k } = bonesOf(kind);
+    const { rgb, alpha } = shrink(px, w, h, [0, 0, w, h], W, H);
+    // The body is the piece the chest stands on. A drone or a halo is not part of it, nor is the soft shadow at the feet.
+    const solid = new Uint8Array(W * H), stack = [], floor = Math.min(body.R.an[1], body.L.an[1]) / 100 * H;
+    const hard = (i) => { const y = i / W | 0; if (y < floor) return alpha[i] > .5; return alpha[i] > .9; };
+    const start = list[1].seg[0][0]; stack.push(Math.round(start[1]) * W + Math.round(start[0]));
+    while (stack.length) { const i = stack.pop(); if (i < 0 || i >= W * H || solid[i] || !hard(i)) continue; solid[i] = 1; const x = i % W; if (x) stack.push(i - 1); if (x < W - 1) stack.push(i + 1); stack.push(i - W, i + W); }
+    // Whose cell it is: the bone nearest for its thickness.
+    const owner = new Int8Array(W * H).fill(-1), gap = (b, x, y) => { let g = 1e9; b.seg.forEach((s, n) => { g = Math.min(g, near(x, y, s[0], s[1]) / b.rs[n]); }); return g; };
+    const chin = body.chin / 100 * H, crotch = Math.min(body.R.hip[1], body.L.hip[1]) / 100 * H;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; if (!solid[i]) continue;
+      let best = 1e9;
+      for (const b of list) {
+        if (b.name === "head" && y > chin + 2.5 * k) continue;
+        if (b.leg && y < crotch) continue;
+        const g = gap(b, x, y); if (g < best) { best = g; owner[i] = b.id; }
+      }
+    }
+    const under = list.map((b) => !b.arm && b.name !== "head");
+    // --- The skin: the picture; the same without arms and head; the back; the head from close by.
+    const page = shrink(px, w, h, [0, 0, w, h], PAGE_W, PAGE_H), cell = (x, y) => Math.min(H - 1, y * H / PAGE_H | 0) * W + Math.min(W - 1, x * W / PAGE_W | 0);
+    const front = page.rgb.slice(), below = page.rgb.slice(), fw = new Float32Array(PAGE_W * PAGE_H), bw = new Float32Array(PAGE_W * PAGE_H);
+    for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) { const i = y * PAGE_W + x, o = owner[cell(x, y)], full = page.alpha[i] > .97 ? 1 : 0; fw[i] = o >= 0 ? full : 0; bw[i] = o >= 0 && under[o] ? full : 0; }
+    // An arm leaves a dark seam on the cloth beside it: keep two cells away from it.
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) { const o = owner[y * W + x]; if (o < 0 || under[o]) continue; for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const X = (x + u + .5) * PAGE_W / W | 0, Y = (y + v + .5) * PAGE_H / H | 0; bw[Y * PAGE_W + X] = 0; } }
+    fill(front, fw, PAGE_W, PAGE_H); fill(below, bw, PAGE_W, PAGE_H);
+
+    // --- Outlines of the parts, with the overlap that keeps a joint closed when it bends.
+    const chain = (a, b) => a.side === b.side && !!a.arm === !!b.arm && (a.parent === b.name || b.parent === a.name);
+    const masks = list.map((b) => {
+      const m = new Uint8Array(W * H), box = [W, H, 0, 0], wideAt = (p) => { let r = 0; for (let y = Math.max(0, p[1] - 1 | 0); y <= p[1] + 1; y++) { let l = 0, q = 0; const o = (x) => { const v = owner[y * W + x]; return v >= 0 && (list[v] === b || chain(list[v], b)); }; while (l < b.r * 1.8 && o(Math.round(p[0]) - l)) l++; while (q < b.r * 1.8 && o(Math.round(p[0]) + q)) q++; r = Math.max(r, Math.min(l, q)); } return Math.max(b.r * .5, r); };
+      const cap = b.parent && b.parent !== "torso" ? wideAt(b.joint) : 0, kids = list.filter((c) => c.parent === b.name && c.name !== "skirt").map((c) => [c, wideAt(c.joint)]);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = y * W + x, o = owner[i]; if (o < 0) continue;
+        let take = o === b.id;
+        if (!take && (b.name === "torso" || b.name.startsWith("thigh"))) take = list[o].name !== "head" ? gap(b, x, y) < .96 : gap(b, x, y) < .8;
+        if (!take && (chain(list[o], b))) take = Math.hypot(x - b.joint[0], y - b.joint[1]) < cap || kids.some(([c, r]) => Math.hypot(x - c.joint[0], y - c.joint[1]) < r);
+        if (!take && b.name === "head" && list[o].name === "torso") take = Math.hypot(x - b.joint[0], y - b.joint[1]) < b.r * .42;
+        if (!take && b.name.startsWith("upper_arm") && list[o].name === "torso") take = Math.hypot(x - b.joint[0], y - b.joint[1]) < b.r * .95;
+        if (take) { m[i] = 1; box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }
+      }
+      return { m, box };
+    });
+
+    // --- The back page: along the edge the picture goes on, the middle takes the colour of its row.
+    const back = below.slice();
+    for (const b of list) {
+      if (b.arm || b.leg) continue;
+      const head = b.name === "head", src = head ? front : below, d = depthOf(masks[b.id].m), rows = [];
+      const deepest = d.reduce((a, v) => Math.max(a, v), 0), rim = head ? 5 : Math.max(6, deepest * .5);
+      for (let y = 0; y < PAGE_H; y++) {
+        const list3 = [];
+        for (let x = 0; x < PAGE_W; x++) { const e = d[cell(x, y)]; if (e > 1.5 && e < rim) { const j = (y * PAGE_W + x) * 3; list3.push([src[j], src[j + 1], src[j + 2], src[j] * .3 + src[j + 1] * .6 + src[j + 2] * .1]); } }
+        list3.sort((a, c) => a[3] - c[3]); const cut = list3.slice(list3.length * .25 | 0, Math.ceil(list3.length * .75));
+        rows.push(cut.length ? [0, 1, 2].map((c) => cut.reduce((s, q) => s + q[c], 0) / cut.length) : null);
+      }
+      const soft = rows.map((_, y) => { const s = [0, 0, 0]; let n = 0; for (let j = Math.max(0, y - 5); j <= Math.min(PAGE_H - 1, y + 5); j++) if (rows[j]) { n++; rows[j].forEach((v, c) => { s[c] += v; }); } return n ? s.map((v) => v / n) : null; });
+      for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) {
+        const c = cell(x, y); if (!masks[b.id].m[c] || (!head && owner[c] >= 0 && list[owner[c]].name === "head" && d[c] < 2) || !soft[y]) continue;
+        const j = (y * PAGE_W + x) * 3, t = Math.max(0, Math.min(1, (d[c] - (head ? 1 : 3)) / (head ? 5 : 8))), e = t * t * (3 - 2 * t);
+        // The weave and the fur: small differences of the picture stay, large shapes do not.
+        const q = Math.min(PAGE_W - 1, x + 3), l = (Math.max(0, y - 3) * PAGE_W + Math.max(0, x - 3)) * 3, g = (Math.min(PAGE_H - 1, y + 3) * PAGE_W + q) * 3;
+        for (let n = 0; n < 3; n++) { const grain = Math.max(-16, Math.min(16, src[j + n] - (src[l + n] + src[g + n]) / 2)); back[j + n] = src[j + n] * (1 - e) + (soft[y][n] + grain * .7) * e; }
+      }
+    }
+    // The head once more, as sharp as the picture allows.
+    const hm = masks[0].box, pad = 3, hx = (hm[0] + hm[2]) / 2, hy = (hm[1] + hm[3]) / 2, hh = Math.max((hm[3] - hm[1]) / 2 + pad, ((hm[2] - hm[0]) / 2 + pad) * H / W * 1), hw = hh * W / H;
+    const close = [(hx - hw) / W, (hy - hh) / H, (hx + hw + 1) / W, (hy + hh + 1) / H], big = shrink(px, w, h, [close[0] * w, close[1] * h, close[2] * w, close[3] * h], PAGE_W, PAGE_H), gw = big.alpha.map((a) => a > .97 ? 1 : 0);
+    fill(big.rgb, gw, PAGE_W, PAGE_H);
+    const atlas = { width: PAGE_W * 2, height: PAGE_H * 2, data: new Uint8ClampedArray(PAGE_W * PAGE_H * 16) };
+    [front, below, back, big.rgb].forEach((p, n) => { for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) { const j = (y * PAGE_W + x) * 3, o = ((y + (n >> 1) * PAGE_H) * PAGE_W * 2 + x + (n & 1) * PAGE_W) * 4; atlas.data[o] = p[j]; atlas.data[o + 1] = p[j + 1]; atlas.data[o + 2] = p[j + 2]; atlas.data[o + 3] = 255; } });
+    const uvAt = (n, x, y) => { let u = x / W, v = y / H; if (n === 3) { u = (u - close[0]) / (close[2] - close[0]); v = (v - close[1]) / (close[3] - close[1]); } const e = .002; return [((n & 1) + Math.max(e, Math.min(1 - e, u))) / 2, 1 - ((n >> 1) + Math.max(e, Math.min(1 - e, v))) / 2]; };
+
+    // --- Metres. Both soles on the floor: the camera looked down a little and the far foot stands higher on the card.
+    let top = H; for (let i = 0; i < W * H; i++) if (owner[i] >= 0) { top = i / W | 0; break; }
+    const sole = {}; for (const S of ["R", "L"]) sole[S] = masks[list.find((b) => b.name === "foot_" + S).id].box[3] + 1;
+    const ground = Math.max(sole.R, sole.L), unit = tall / (ground - top), cx = list[1].joint[0];
+    const place = (b, x, y, z) => { const hip = b.leg ? body[b.side].hip[1] / 100 * H : 0; return [(x - cx) * unit, (ground - (b.leg && y > hip ? hip + (y - hip) * (ground - hip) / (sole[b.side] - hip) : y)) * unit, z * unit]; };
+    // Forearms hang a little ahead of the hips.
+    const ahead = (b, y) => { if (!b.arm) return 0; const q = body[b.side], e = q.el[1] / 100 * H, t = q.tip[1] / 100 * H; return Math.max(0, Math.min(1, (y - e) / (t - e))) * 3.2 * k * .8; };
+    const parts = list.map((b) => {
+      const { m, box } = masks[b.id], pos = [], uv = [], idx = [], pivot = place(b, b.joint[0], b.joint[1], ahead(b, b.joint[1]));
+      const out = { name: b.name, parent: b.parent || null, pivot, position: pos, uv, index: idx, normal: [] };
+      if (box[2] < box[0]) return out;
+      const d = depthOf(m), z = blow(m, box), inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H && m[y * W + x];
+      const smooth = (f, x, y) => { const x0 = Math.max(0, Math.min(W - 2, x | 0)), y0 = Math.max(0, Math.min(H - 2, y | 0)), u = x - x0, v = y - y0, i = y0 * W + x0; return (f[i] * (1 - u) + f[i + 1] * u) * (1 - v) + (f[i + W] * (1 - u) + f[i + W + 1] * u) * v; };
+      const soft = new Float32Array(W * H), tmp = new Float32Array(W * H);
+      // Signed distance, a little blurred: a smooth edge to lay the outer corners on.
+      const nm = new Uint8Array(W * H); for (let i = 0; i < nm.length; i++) nm[i] = m[i] ? 0 : 1; const dn = depthOf(nm);
+      for (let i = 0; i < soft.length; i++) soft[i] = m[i] ? d[i] - .5 : .5 - dn[i];
+      for (let t = 0; t < 2; t++) { for (let y = Math.max(1, box[1] - 5); y < Math.min(H - 1, box[3] + 6); y++) for (let x = Math.max(1, box[0] - 5); x < Math.min(W - 1, box[2] + 6); x++) { const i = y * W + x; tmp[i] = (soft[i] * 4 + soft[i - 1] * 2 + soft[i + 1] * 2 + soft[i - W] * 2 + soft[i + W] * 2 + soft[i - W - 1] + soft[i - W + 1] + soft[i + W - 1] + soft[i + W + 1]) / 16; } for (let y = Math.max(1, box[1] - 5); y < Math.min(H - 1, box[3] + 6); y++) for (let x = Math.max(1, box[0] - 5); x < Math.min(W - 1, box[2] + 6); x++) soft[y * W + x] = tmp[y * W + x]; }
+      const nodes = new Map(), foot = b.name.startsWith("foot"), nose = b.name === "head" && body.nose ? [...at(body.nose), body.nose[2] * k] : null;
+      const node = (gx, gy) => {
+        const key = gy * 1000 + gx; if (nodes.has(key)) return nodes.get(key);
+        let x = gx * STEP, y = gy * STEP, e = smooth(soft, x, y), edge = false;
+        if (e < 1.2) for (let t = 0; t < 4; t++) { const ax = smooth(soft, x + 1, y) - smooth(soft, x - 1, y), ay = smooth(soft, x, y + 1) - smooth(soft, x, y - 1), l = Math.hypot(ax, ay) || 1; x -= ax / l * e; y -= ay / l * e; e = smooth(soft, x, y); edge = true; }
+        let depth = edge ? 0 : smooth(z, x, y) * b.deep, f = depth, r = -depth;
+        if (nose && !edge) { const q = Math.hypot((x - nose[0]) / 1.25, y - nose[1]) / (nose[2] * 1.7); if (q < 1) f += nose[2] * (1 - q * q) ** 2; }
+        if (foot) { const q = body[b.side], a = q.an[1] / 100 * H, t = Math.max(0, Math.min(1, (y - a) / Math.max(1, sole[b.side] - a))); f += t * 4.2 * k; }
+        const lift = ahead(b, y), ax = smooth(soft, x + 1, y) - smooth(soft, x - 1, y), ay = smooth(soft, x, y + 1) - smooth(soft, x, y - 1), l = Math.hypot(ax, ay) || 1, pull = Math.max(0, 2.2 - Math.max(0, e));
+        // Along the edge the skin is taken a little further in, where the picture is whole.
+        const sx = x + ax / l * pull, sy = y + ay / l * pull, fp = b.name === "head" ? 3 : under[b.id] ? 1 : 0, bp = b.arm ? 0 : b.leg ? 1 : 2;
+        const base = pos.length / 3, P = (zz) => { const p = place(b, x, y, zz + lift); pos.push(p[0] - pivot[0], p[1] - pivot[1], p[2] - pivot[2]); };
+        P(f); uv.push(...uvAt(fp, sx, sy)); P(edge && !foot ? f : r); uv.push(...uvAt(bp, sx, sy));
+        const n = { f: base, b: base + 1, edge }; nodes.set(key, n); return n;
+      };
+      const any = (gx, gy) => { let n = 0; for (let y = 0; y <= STEP; y++) for (let x = 0; x <= STEP; x++) if (inside(gx * STEP + x, gy * STEP + y)) n++; return n > STEP * STEP * .45; };
+      const cells = new Set(); for (let gy = Math.floor(box[1] / STEP) - 1; gy <= box[3] / STEP + 1; gy++) for (let gx = Math.floor(box[0] / STEP) - 1; gx <= box[2] / STEP + 1; gx++) if (gx >= 0 && gy >= 0 && any(gx, gy)) cells.add(gy * 1000 + gx);
+      const has = (gx, gy) => cells.has(gy * 1000 + gx), same = [];
+      for (const c of cells) {
+        const gx = c % 1000, gy = c / 1000 | 0, q = [node(gx, gy), node(gx + 1, gy), node(gx + 1, gy + 1), node(gx, gy + 1)];
+        idx.push(q[0].f, q[3].f, q[1].f, q[1].f, q[3].f, q[2].f, q[0].b, q[1].b, q[3].b, q[1].b, q[2].b, q[3].b);
+        // The wall between the front and the back net closes the solid.
+        [[0, -1, 1, 0], [1, 0, 2, 1], [0, 1, 3, 2], [-1, 0, 0, 3]].forEach(([dx, dy, s, t]) => { if (!has(gx + dx, gy + dy)) idx.push(q[s].f, q[t].f, q[t].b, q[s].f, q[t].b, q[s].b); });
+      }
+      for (const n of nodes.values()) if (n.edge && !foot) same.push(n);
+      // Round normals, shared by the two sides where they meet.
+      const N = new Float32Array(pos.length);
+      for (let i = 0; i < idx.length; i += 3) { const [A, B2, C] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3], ux = pos[B2] - pos[A], uy = pos[B2 + 1] - pos[A + 1], uz = pos[B2 + 2] - pos[A + 2], vx = pos[C] - pos[A], vy = pos[C + 1] - pos[A + 1], vz = pos[C + 2] - pos[A + 2], n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; for (const q of [A, B2, C]) for (let c = 0; c < 3; c++) N[q + c] += n[c]; }
+      for (const n of same) for (let c = 0; c < 3; c++) { const s = N[n.f * 3 + c] + N[n.b * 3 + c]; N[n.f * 3 + c] = N[n.b * 3 + c] = s; }
+      for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; }
+      out.normal = Array.from(N);
+      return out;
+    });
+    // A drone or a halo beside the head: one flat card of the picture, for the level to hang where it likes.
+    const lone = [W, H, 0, 0]; for (let y = 0; y < floor * .8; y++) for (let x = 0; x < W; x++) if (!solid[y * W + x] && alpha[y * W + x] > .25) { let by = false; for (let v = -2; v <= 2 && !by; v++) for (let u = -2; u <= 2; u++) if (solid[(y + v) * W + x + u]) { by = true; break; } if (!by) { lone[0] = Math.min(lone[0], x); lone[1] = Math.min(lone[1], y); lone[2] = Math.max(lone[2], x); lone[3] = Math.max(lone[3], y); } }
+    return { kind, height: tall, parts, atlas, stray: lone[2] > lone[0] ? lone.map((v, i) => v / (i & 1 ? H : W)) : null };
+  }
+
+  const api = { BODIES, bodyFor, build };
+  root.BCMCrewSolid = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);
