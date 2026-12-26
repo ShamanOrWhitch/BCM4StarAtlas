@@ -44,6 +44,15 @@ test("crew-core takes the local cutout first, and leaves other people's Crew alo
   assert.equal(asked.length, 1, "the list is asked for once"); assert.equal((await C.defaultCrew())[0].name, "A");
 });
 
+test("the crew menu names professions, whatever shape the abilities come in", () => {
+  const src = readFileSync(file("js/mini-sim.js"), "utf8"), from = src.indexOf("  const PROFESSION_LABELS"), to = src.indexOf("  function crewPersonName");
+  assert.ok(from > 0 && to > from);
+  const list = (value) => Array.from(vm.runInNewContext(src.slice(from, to) + ";professionList")(value));
+  for (const r of rows) { const got = list(r); assert.equal(got.length, r.aptitudes.length, r.name + ": " + got); assert.ok(got.every((p) => /^[А-ЯЁа-яё]+$/.test(p)), r.name + ": " + got); }
+  assert.deepEqual(list({ aptitudes: { Flight: "major", Science: "minor" } }), ["Пилот", "Учёный"]);
+  assert.deepEqual(list({ traits: [{ trait: "Medical", value: "major" }, { trait: "Openness", value: "40" }] }), ["Медик"]);
+});
+
 test("the hold shows the chosen people, never two nameless models by turns", () => {
   const hold = readFileSync(file("js/hull-dive.js"), "utf8");
   assert.doesNotMatch(hold, /ja_victorn/); assert.match(hold, /chosen\?\.find\(p=>p\?\.shipSeat===seat\)/); assert.match(hold, /BCMCrewCore\.defaultCrew\(\)/);
