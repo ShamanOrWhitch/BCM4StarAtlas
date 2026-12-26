@@ -18,6 +18,7 @@ export type CrewRig = {
   /** The pivots the rig made, for other drivers (the B-boy mocap, bboy/mocap.ts). */
   joints: ReadonlyArray<RigJoint>;
   /** Procedural waist flex for the hall; reset before walking or mocap. */
+  setStance: (stance: 'walk'|'dance'|'stealth')=>void;
   setBow: (angle: number) => void;
   bowAngle: () => number;
   setTutting:(flow:TutFlow)=>boolean;
@@ -234,6 +235,13 @@ export function bindCrewRig(root: THREE.Object3D, species = "", sex = ""): CrewR
     const b = new THREE.Box3().setFromObject(root).applyMatrix4(toRoot);
     return b.isEmpty() ? 1.7 : b.max.y - b.min.y;
   })();
+  let stance:"walk"|"dance"|"stealth"="walk",flex=0;
+  const legs=[-1,1].map(side=>{
+    const joint=(kind:RigJoint["kind"])=>joints.find(j=>j.kind===kind&&j.side===side);
+    const knee=joint("knee"),foot=joint("foot");
+    return knee&&foot?Math.abs(knee.pivot.position.y)+Math.abs(foot.pivot.position.y):0;
+  });
+  const legLength=Math.min(...legs);
   const baseY = root.position.y;
   const baseZ = root.rotation.z;
   const hasLegs = joints.some((j) => j.kind === "hip");
@@ -296,6 +304,7 @@ export function bindCrewRig(root: THREE.Object3D, species = "", sex = ""): CrewR
   };
   return {
     joints,
+    setStance(value){stance=value;},
     setTutting(flow) {
       if(tutArms===null)prepareTut();
       if(tutArms!.length!==2)return false;
@@ -326,6 +335,10 @@ export function bindCrewRig(root: THREE.Object3D, species = "", sex = ""): CrewR
       const rest = 1 - stride;
       const inhale = Math.sin(breath * Math.PI * 2);
       const pose = api.walkPose(phase, profile);
+      // Flex both knees under load. Counter-rotate the ankle so a planted
+      // sole stays level, lowering the pelvis by the lost leg extension.
+      const bend=stance==="stealth"?.58:stance==="dance"?.24+.15*Math.cos(phase*Math.PI*4):.085*stride;
+      flex+=((legLength>0?bend:0)-flex)*(1-Math.exp(-step*14));
       for (const j of joints) {
         // The model faces +z and +x is its left, so L is side +1.
         const left = j.side > 0;
@@ -339,6 +352,8 @@ export function bindCrewRig(root: THREE.Object3D, species = "", sex = ""): CrewR
         else if (j.kind === "wrist") angle = 0;
         // Arms swing with the step; at rest they drift a little with the breath.
         else angle = (left ? pose.armL : pose.armR) * stride + inhale * 0.035 * rest * (left ? 1 : -1);
+        if(j.kind==="hip"||j.kind==="foot")angle+=flex;
+        if(j.kind==="knee")angle-=2*flex;
         j.pivot.rotation.set(j.rest.x - angle, j.rest.y, j.rest.z);
       }
       const scale = root.scale.y || 1;
@@ -346,7 +361,7 @@ export function bindCrewRig(root: THREE.Object3D, species = "", sex = ""): CrewR
       // 1.7 m figure), so a standing crew member is never a frozen statue.
       const breathLift = (inhale * 0.5 + 0.5) * height * 0.007 * rest;
       if (hasLegs) {
-        root.position.y = baseY + (pose.bob * height * 0.35 * stride + breathLift) * scale;
+        root.position.y = baseY + (-legLength*(1-Math.cos(flex)) + pose.bob * height * 0.35 * stride + breathLift) * scale;
         root.rotation.z = baseZ + pose.sway * stride + inhale * 0.006 * rest;
         // The feet stay on the ground while the chest breathes.
         for (const [joint, y] of hipRestY) joint.pivot.position.y = y - breathLift;

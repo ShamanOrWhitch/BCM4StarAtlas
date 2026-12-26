@@ -118,8 +118,14 @@ export function attachCrewPortrait(body: THREE.Object3D, person?: CrewPerson,
   const size = box.getSize(new THREE.Vector3());
   if (size.x <= 0 || size.y <= 0) return () => {};
   const center = box.getCenter(new THREE.Vector3());
+  // Freeze only the neutral transforms: the async cutout may arrive mid-stride.
+  const surfaces:THREE.Mesh[]=[];
   let front = box.max.z;
   body.traverse(obj => {
+    if((obj as THREE.Mesh).isMesh&&(obj===head||/^(head|helmet|face|lower_face|muzzle|cheek|nose|visor)(?:_|$)/i.test(obj.name))){
+      const surface=new THREE.Mesh((obj as THREE.Mesh).geometry,(obj as THREE.Mesh).material);
+      surface.matrixWorld.copy(obj.matrixWorld);surfaces.push(surface);
+    }
     if (!/^(nose|face|lower_face|visor|eye)(?:_|$)/i.test(obj.name)) return;
     const detail = new THREE.Box3().setFromObject(obj);
     if (!detail.isEmpty() && detail.min.y <= box.max.y && detail.max.y >= box.min.y) front = Math.max(front, detail.max.z);
@@ -130,7 +136,7 @@ export function attachCrewPortrait(body: THREE.Object3D, person?: CrewPerson,
   head.attach(anchor);
   let cancelled = false;
   let restorePalette: (() => void) | undefined;
-  let portrait: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | undefined;
+  let portrait: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined;
   Promise.resolve().then(() => cancelled ? null : cutout(person.image!)).then(result => {
     if (cancelled || !result) return;
     const canvas = result.canvas;
@@ -146,8 +152,26 @@ export function attachCrewPortrait(body: THREE.Object3D, person?: CrewPerson,
     texture.offset.set(crop.x/canvas.width,1-(crop.y+crop.h)/canvas.height);
     const aspect = crop.w/crop.h;
     const height = Math.min(size.y*.84,size.x*.88/aspect);
-    portrait = new THREE.Mesh(new THREE.PlaneGeometry(height*aspect,height),
-      new THREE.MeshBasicMaterial({map:texture,alphaTest:.42,side:THREE.FrontSide,depthWrite:true,toneMapped:false}));
+    // Drape the portrait over the actual model. Discard missed rays and
+    // corners instead of leaving a rectangular card beyond the silhouette.
+    const vertices:number[]=[],uv:number[]=[],tri:number[]=[],valid:boolean[]=[];
+    const ray=new THREE.Raycaster(),forward=new THREE.Vector3(0,0,-1);
+    const n=20,depth=front+size.y*.015;
+    for(let y=0;y<=n;y++)for(let x=0;x<=n;x++){
+      const u=x/n,v=y/n,dx=(u-.5)*height*aspect,dy=(v-.5)*height;
+      ray.set(new THREE.Vector3(center.x+dx,center.y+dy,depth+size.z),forward);
+      const hit=ray.intersectObjects(surfaces,false)[0];
+      valid.push(!!hit&&(u-.5)**2+(v-.5)**2<=.25);
+      vertices.push(dx,dy,hit?hit.point.z-depth+size.y*.004:0);uv.push(u,v);
+      const k=valid.length-1;
+      if(x&&y)for(const t of [[k-n-2,k-n-1,k],[k-n-2,k,k-1]])if(t.every(i=>valid[i]))tri.push(...t);
+    }
+    if(!tri.length){texture.dispose();return;}
+    const skin=new THREE.BufferGeometry();
+    skin.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
+    skin.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+    skin.setIndex(tri);skin.computeVertexNormals();
+    portrait = new THREE.Mesh(skin,new THREE.MeshStandardMaterial({map:texture,alphaTest:.42,side:THREE.FrontSide,roughness:.87,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
     portrait.name = "bcm_nft_portrait";
     anchor.add(portrait);
   }).catch(() => { /* Unavailable cutout: keep the authored race model. */ });
