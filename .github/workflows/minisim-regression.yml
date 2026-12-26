@@ -112,6 +112,7 @@ jobs:
               scripts/galia-fleet-and-tower-crew.test.mjs
               scripts/ring-panels.test.mjs
               scripts/ring-stuck.test.mjs
+              scripts/crew-mantle.test.mjs
               scripts/ring-wall-jump.test.mjs
               scripts/ring-wall-pose.test.mjs
               scripts/ring-room-look.test.mjs
@@ -160,6 +161,7 @@ jobs:
               scripts/first-planet-opus-carpet.test.mjs
               scripts/first-planet-planet-rules.test.mjs
               scripts/twinsun-survival-bot.test.mjs
+              scripts/first-planet-stuck-bot.test.mjs
               scripts/deck-props.test.mjs
               scripts/tower-creatures.test.mjs
               scripts/calico-hold-world.test.mjs

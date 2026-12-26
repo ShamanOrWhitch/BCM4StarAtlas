@@ -199,6 +199,55 @@ function collide(x: number, z: number, y: number, walls: Aabb[]) {
   return { x: px, z: pz };
 }
 
+/* BUG-120: roofs and rocks are solid from above and from below too, not only from the sides. */
+const BODY_R = 0.38;
+const BODY_H = 1.55;
+
+function reach(x: number, z: number, b: Aabb) {
+  return Math.hypot(x - Math.min(Math.max(x, b.minX), b.maxX), z - Math.min(Math.max(z, b.minZ), b.maxZ));
+}
+
+function buried(x: number, z: number, y: number, walls: Aabb[]) {
+  return walls.some((b) => y <= b.maxY - 0.02 && y + BODY_H >= b.minY && reach(x, z, b) < BODY_R - 0.03);
+}
+
+/** collide(), but never leaving the body inside a second wall: it stays where it was, or goes to the nearest free place. */
+function moveBody(fromX: number, fromZ: number, x: number, z: number, y: number, walls: Aabb[]) {
+  const hit = collide(x, z, y, walls);
+  if (!buried(hit.x, hit.z, y, walls)) return hit;
+  if (!buried(fromX, fromZ, y, walls)) return { x: fromX, z: fromZ };
+  for (let r = 0.4; r <= 16; r += 0.4) {
+    for (let k = 0; k < 16; k += 1) {
+      const a = (k / 16) * Math.PI * 2;
+      const px = hit.x + Math.cos(a) * r;
+      const pz = hit.z + Math.sin(a) * r;
+      if (!buried(px, pz, y, walls)) return { x: px, z: pz };
+    }
+  }
+  return hit;
+}
+
+/** Ground, or the top of the roof or rock the feet are above. nextY: where a falling body is going to be. */
+function standY(x: number, z: number, y: number, walls: Aabb[], nextY = y) {
+  let top = footY(x, z, y);
+  for (const b of walls) if (b.maxY > top && b.maxY <= y + 0.02 && reach(x, z, b) < 0.2) top = b.maxY;
+  if (nextY < y && nextY > top) {
+    // A gap narrower than the body holds it on the edges instead of swallowing it.
+    const hit = collide(x, z, nextY, walls);
+    if (buried(hit.x, hit.z, nextY, walls)) {
+      for (const b of walls) if (b.maxY > top && b.maxY <= y + 0.02 && reach(x, z, b) < BODY_R) top = b.maxY;
+    }
+  }
+  return top;
+}
+
+/** The highest the feet can rise to before the head meets a roof. */
+function headroom(x: number, z: number, y: number, walls: Aabb[]) {
+  let limit = Infinity;
+  for (const b of walls) if (y + BODY_H <= b.minY + 0.001 && reach(x, z, b) < BODY_R) limit = Math.min(limit, b.minY - BODY_H - 0.001);
+  return limit;
+}
+
 const JAHMAN_LINES = [
   "Я Джаман. Учу йоге, брейкингу и другим танцам. В тренировочном зале спрашивай об элементах и выбирай музыку.",
   "Ящик — видеомагнитофон. Сказка живёт на кассете, не в эфире.",
@@ -609,7 +658,7 @@ export function createSim(seed = 0, planet?: string) {
     },
     dismount() {
       if (this.mode !== "bike") return false;
-      const land = footY(this.x, this.z, this.y);
+      const land = standY(this.x, this.z, this.y, this.walls);
       const water = land < -0.45 && !(this.y > 10 && Math.hypot(this.x - SKY_NOTE.x, this.z - SKY_NOTE.z) < 5);
       if (water) {
         this.say("Байк", ["Подо мной вода. На дюну или на висячий остров — там есть куда встать."]);
@@ -932,11 +981,11 @@ export function createSim(seed = 0, planet?: string) {
             this.speed = 0;
           }
         }
-        const hit = collide(nx, nz, this.y, this.walls);
+        const hit = moveBody(this.x, this.z, nx, nz, this.y, this.walls);
         this.x = hit.x;
         this.z = hit.z;
         if (this.mode === "foot") {
-          const ground = footY(this.x, this.z, this.y);
+          const ground = standY(this.x, this.z, this.y, this.walls);
           const airborne = this.y > ground + 0.08;
           if (keys.has("Space") && !this.jumpPrev && !airborne && this.mood !== "stealth") {
             if (this.mood === "fight") {
@@ -949,7 +998,14 @@ export function createSim(seed = 0, planet?: string) {
           // Ioki: low gravity and a slow fall (planet-rules.ts).
           this.vy = Math.max(-this.rules.fallCap, this.vy - 24 * this.rules.gravity * dt);
           let ny = this.y + this.vy * dt;
-          let landed = footY(this.x, this.z, ny);
+          if (this.vy > 0) {
+            const limit = headroom(this.x, this.z, this.y, this.walls);
+            if (ny > limit) {
+              ny = Math.max(this.y, limit);
+              this.vy = 0;
+            }
+          }
+          let landed = Math.max(footY(this.x, this.z, ny), standY(this.x, this.z, this.y, this.walls, ny));
           if (this.rules.swim) {
             const water = stepWater(this.body, this.x, this.z, landed, dt);
             if (water.rescued) {
@@ -972,7 +1028,7 @@ export function createSim(seed = 0, planet?: string) {
           this.engineForward = 0;
           this.engineVertical = 0;
         } else if (!this.flightMode) {
-          const floor = hoverFloor(this.x, this.z, this.y);
+          const floor = Math.max(hoverFloor(this.x, this.z, this.y), standY(this.x, this.z, this.y - 0.8, this.walls) + 0.82);
           if (this.y > floor + 0.04) {
             this.vy = Math.max(-12, this.vy - 18 * dt);
             this.y = Math.max(floor, this.y + this.vy * dt);
@@ -996,13 +1052,15 @@ export function createSim(seed = 0, planet?: string) {
           if (climb !== 0) this.vy += climb * 26 * dt;
           else this.vy *= Math.exp(-2.4 * dt);
           this.vy = Math.min(12, Math.max(-12, this.vy));
+          const from = this.y - 0.8;
           this.y += this.vy * dt;
-          const floor = hoverFloor(this.x, this.z, this.y);
+          const ground = hoverFloor(this.x, this.z, this.y);
+          const floor = Math.max(ground, standY(this.x, this.z, from, this.walls) + 0.82);
           if (this.y < floor) {
             this.y = floor;
             this.vy = 0;
           }
-          const ceil = floor + 28;
+          const ceil = Math.max(ground + 28, floor);
           if (this.y > ceil) {
             this.y = ceil;
             this.vy = 0;
