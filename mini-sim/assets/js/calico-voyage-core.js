@@ -461,6 +461,20 @@
     } catch { return null; }
   }
 
+  // First victories belong to the local crew. Bind each to one hull before
+  // crediting it. Reload can retry that hull, but cannot pay a second hull.
+  const firstWins = ["tower"];
+  const firstKey = id => "bcm-calico-first-1:" + id;
+  function recordFirstWin(id, storage) {
+    if (!firstWins.includes(id)) return false;
+    try {
+      storage ??= root.localStorage;
+      if (storage.getItem(firstKey(id)) != null) return false;
+      storage.setItem(firstKey(id), "ready");
+      return true;
+    } catch { return false; }
+  }
+
   function createSession(storage, shipId, deckCore) {
     const key = "bcm-calico-ship-1:" + encodeURIComponent(shipId);
     const read = k => { try { const raw = storage?.getItem(k); return raw ? JSON.parse(raw) : null; } catch { return null; } };
@@ -968,6 +982,26 @@
       if(options?.crewActive===true){workMaintenance(options,wasAtWork);workProduction(options,wasAtProduction);}
       if(helmCrew&&!atBridge(helmCrew))helmCrew=null;
     }
+    const awards = firstWins.filter(id => Array.isArray(saved?.awards) && saved.awards.includes(id));
+    function claimFirstWins() {
+      let total = 0;
+      for (const id of firstWins) {
+        if (awards.includes(id) || voyage.credits > 999998) continue;
+        try {
+          const owner = storage.getItem(firstKey(id));
+          if (owner === "ready") storage.setItem(firstKey(id), key);
+          else if (owner !== key) continue;
+          // Balance and receipt are a single localStorage write.
+          if (read(key)?.awards?.includes?.(id)) continue;
+          const before = voyage;
+          voyage = { ...voyage, credits: voyage.credits + 2 };
+          awards.push(id);
+          if (save()) total += 2;
+          else { awards.pop(); voyage = before; }
+        } catch { /* Storage unavailable: leave the victory unclaimed. */ }
+      }
+      return total;
+    }
     let ringEarnings = bounded(saved?.ringEarnings, 1_000_000, 0);
     let ringReceipt = countOK(saved?.ringReceipt) ? saved.ringReceipt : 0;
     function claimRingReward(progress) {
@@ -1008,10 +1042,11 @@
     function save() {
       const { hull, ...trip } = voyage;
       for(const control of controls)if(control&&trip.crew[control.id])trip.crew={...trip.crew,[control.id]:{...trip.crew[control.id],target:control.target}};
-      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, helmCrew, ringEarnings, ringReceipt, voyage:trip, lastKnownHull:hull, traffic, shift, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs, maintenance, emergencies, rescue, production })); return !!storage; } catch { return false; }
+      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, helmCrew, awards, ringEarnings, ringReceipt, voyage:trip, lastKnownHull:hull, traffic, shift, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs, maintenance, emergencies, rescue, production })); return !!storage; } catch { return false; }
     }
     if (saved?.version !== 2 && (saved || trip)) save();
     return {
+      claimFirstWins, awards: () => awards.slice(),
       claimRingReward, ringEarnings: () => ringEarnings,
       key, shipId, roster: () => roster, fit: () => fit, voyage: () => voyage, started: () => started, ticks: () => ticks,
       start(options) { if (!started) { started=true;if(options?.auto===true)for(const job of Object.values(jobs))job.auto=true;save(); } },
@@ -1185,6 +1220,6 @@
 
   root.BCMCalicoVoyageCore = Object.freeze({
     NODES, LINKS, CREW, PORTS, RULES, MARKET, marketTick, supplyRun, PHASES, nextNode, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, WRECK_LAYERS, EXHAUSTION, AUTO_NEEDS, RESCUE, crewNeeds,
-    DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, passageOpen, compartmentAir, compartmentConditions, habitableRoom, breathableRoom, thermalExposure, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, recordRingRuns, createSession, rosterFor, crewSeatId, emergencyRepair
+    DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, passageOpen, compartmentAir, compartmentConditions, habitableRoom, breathableRoom, thermalExposure, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, recordFirstWin, recordRingRuns, createSession, rosterFor, crewSeatId, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);
