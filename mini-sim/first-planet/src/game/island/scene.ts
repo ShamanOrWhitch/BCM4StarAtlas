@@ -17,8 +17,9 @@ import { activeKeys } from "../input";
 import { createDanceRoom, type DanceRoom } from "../bboy/room";
 import { createSim, type Sim, type SurfaceSurvival } from "./sim";
 import { escortPosition } from "./escort";
-import { CRAB_RULES } from "./crab";
+import { CRAB_RULES, crabAct } from "./crab";
 import { animateCrabHouse, crabAlert } from "./crab-rig";
+import { createCrabSand, type CrabSand } from "./crab-sand";
 import { createCargoPresentation, cargoLandingBounce, cargoPickupPose } from "./events";
 import { shipLandingBounce } from "../spring";
 import { createOpusLook } from "./opus-look";
@@ -1235,6 +1236,8 @@ export function createIsland(
   const crabHousesInScene: CrabHouse[] = [];
   /** the sand ring that shows where a crab comes up, and its life */
   const crabPuffs: THREE.Mesh[] = [];
+  /** BUG-117: the grains and the travelling mound of every crab */
+  const crabSands: CrabSand[] = [];
   const puffT: number[] = [];
   /** the phase of a crab in the last frame, to see the change */
   const lastCrabPhase: string[] = [];
@@ -2084,6 +2087,12 @@ export function createIsland(
       puffT.push(0);
       lastCrabPhase.push("home");
     }
+    for (let i = 0; i < CRYSTALS.length; i += 1) {
+      const sand = createCrabSand(i, planet.ground.sand);
+      geos.add(sand.grains.geometry); geos.add(sand.mound.geometry); mats.add(sand.material);
+      scene.add(sand.grains, sand.mound);
+      crabSands.push(sand);
+    }
     const decorCrystal=drop(greenCrystal??crabHouses[0].shellOnly(), -20, 24, 0.4);
     decorCrystal.scale.setScalar(0.55);
     if(greenCrystal&&greenFile){decorCrystal.name=greenFile;planetProps.push({file:greenFile,kind:"scatter",count:1,triangles:propTriangles(greenCrystal)});}
@@ -2570,6 +2579,7 @@ export function createIsland(
       const house = crabHousesInScene[i];
       pivot.visible = !sim.crystals[i];
       if (!crab || !house) return;
+      if (sim.crystals[i]) crabSands[i]?.hide();
       const ground = surfaceY(crab.x, crab.z);
       pivot.position.x = crab.x;
       pivot.position.z = crab.z;
@@ -2589,9 +2599,14 @@ export function createIsland(
       animateCrabHouse(house, {
         phase: crab.phase,
         time: elapsed + i * 1.7,
+        x: crab.x,
+        z: crab.z,
+        heading: crab.heading,
+        act: crabAct(crab, reach),
         sink: crab.sink,
         alert: crabAlert(reach, CRAB_RULES.catchRadius, CRAB_RULES.spotRadius),
       });
+      if (!sim.crystals[i]) crabSands[i]?.update(crab, elapsed, surfaceY);
       // the sand ring that shows where the crab comes up
       const puff = crabPuffs[i];
       if (puff) {
@@ -3024,7 +3039,7 @@ export function createIsland(
           legs: house.legs.map((leg) => ({
             y: leg.hip.rotation.y,
             x: leg.hip.rotation.z,
-            knee: leg.knee ? leg.knee.rotation.y : null,
+            knee: leg.knee ? leg.knee.rotation.z : null,
             side: leg.side,
             row: leg.row,
           })),
@@ -3037,6 +3052,10 @@ export function createIsland(
           markerVisible: mark ? mark.visible : false,
           markerAt: mark ? mark.position.toArray() : null,
           puffVisible: puff ? puff.visible : false,
+          act: crab ? crabAct(crab, Math.hypot(sim.x - crab.x, sim.z - crab.z))?.act ?? null : null,
+          arms: house.arms.map((arm) => arm.rotation.x),
+          grains: crabSands[i]?.grains.visible ? crabSands[i].grains.count : 0,
+          moundVisible: crabSands[i]?.mound.visible ?? false,
           triangles: (() => {
             let sum = 0;
             house.root.traverse((obj) => {

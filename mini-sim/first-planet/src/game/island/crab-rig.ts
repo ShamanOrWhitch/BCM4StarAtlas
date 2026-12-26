@@ -12,125 +12,155 @@
  * pose, so the walk can be replayed, tested and screenshotted.
  *
  * The rules of the owner (11.12.2026) reach the animation too: the crab never
- * runs faster than the player, it never moves while it waits to be caught,
- * and it is only alive - walking, digging, hiding - while the player can see
+ * runs faster than the player, it is always busy while it waits to be caught
+ * (BUG-117), and it is only alive - walking, digging, hiding - while the player can see
  * what it does.
  */
 import type { CrabHouse } from "./bake";
-import type { CrabPhase } from "./crab";
+import type { CrabAct, CrabPhase } from "./crab";
 
 export type CrabPose = {
   /** what the crab is doing right now */
   phase: CrabPhase;
   /** seconds of scene time */
   time: number;
+  /** where the crab stands and looks: the gait follows the way it really went */
+  x: number;
+  z: number;
+  heading: number;
+  /** the action above ground and its progress from 0 to 1 */
+  act: { act: CrabAct; u: number } | null;
   /** 0 above the sand, 1 under it */
   sink: number;
   /** how close the player is: 0 far away, 1 right in front of the crab */
   alert: number;
 };
 
-/** What the crab does in each phase: how hard the legs work and how fast. */
-type Mood = {
-  /** the work of the legs, 0 stands still, 1 walks */
-  stride: number;
-  /** the speed of the legs */
-  rate: number;
-  /** how high the pincers are held */
-  guard: number;
-  /** how wide the eyes stand */
-  stare: number;
-};
+/** How much of every movement is in the pose; the weights glide, so nothing snaps. */
+type Weights = { ahead: number; aside: number; dig: number; shake: number; strike: number; threat: number; feed: number; awake: number };
+type Motion = { time: number; x: number; z: number; gait: number; w: Weights; rootX: number; rootZ: number };
+const motions = new WeakMap<CrabHouse, Motion>();
 
-const MOODS: Record<CrabPhase, Mood> = {
-  /* the ridge waits on its anchor and the crab sleeps under it */
-  home: { stride: 0, rate: 1.4, guard: 0.1, stare: 0 },
-  /* the crab bolts with the ridge on its back */
-  running: { stride: 1, rate: 6.4, guard: 0.55, stare: 1 },
-  /* the ridge screws itself into the sand */
-  burrowing: { stride: 0.62, rate: 11, guard: 0.3, stare: 0.3 },
-  /* under the sand: nothing of the crab is visible */
-  buried: { stride: 0, rate: 1, guard: 0, stare: 0 },
-  /* the ridge comes up somewhere else */
-  surfacing: { stride: 0.45, rate: 4.6, guard: 0.35, stare: 0.5 },
-  /* above the sand, waiting to be caught: the crab does not move, it only
-     watches the player, so the legs stay planted */
-  exposed: { stride: 0, rate: 1.6, guard: 0.25, stare: 0.6 },
-  /* taken: the crab is gone */
-  caught: { stride: 0, rate: 1, guard: 0, stare: 0 },
+/** The turn of the gait per metre: three full strides a second at a sprint. */
+const GAIT_PER_METRE = 5;
+const smooth = (from: number, to: number, v: number) => {
+  const t = Math.max(0, Math.min(1, (v - from) / (to - from)));
+  return t * t * (3 - 2 * t);
 };
 
 /**
  * Move the crab.
  *
- * The feet stay on the sand while the body bobs: every hip is pushed down
- * by exactly as much as the carapace rose, so the crab walks instead of
- * floating.  The rows of legs alternate and the sides are half a cycle
- * apart, so the diagonal pairs push together - the walk of a real crab.
+ * The gait is driven by the metres the crab went, forward and sideways, so
+ * the legs stop when the crab stops. A foot pushes back on the sand, then it
+ * is lifted and carried to the front. The feet stay on the sand while the
+ * body bobs: every hip is pushed down by exactly as much as the carapace rose.
  */
 export function animateCrabHouse(house: CrabHouse, pose: CrabPose) {
   const { phase, time, sink, alert } = pose;
-  const mood = MOODS[phase] ?? MOODS.home;
-  const gait = time * mood.rate;
-  const stride = mood.stride;
+  let m = motions.get(house);
+  if (!m) {
+    m = {
+      time, x: pose.x, z: pose.z, gait: 0, rootX: house.root.position.x, rootZ: house.root.position.z,
+      w: { ahead: 0, aside: 0, dig: 0, shake: 0, strike: 0, threat: 0, feed: 0, awake: 0 },
+    };
+    motions.set(house, m);
+  }
+  const dt = Math.max(0, Math.min(0.1, time - m.time));
+  const dx = pose.x - m.x, dz = pose.z - m.z;
+  m.time = time; m.x = pose.x; m.z = pose.z;
+  const moved = phase === "buried" ? 0 : Math.min(1, Math.hypot(dx, dz));
+  const speed = dt > 0 ? moved / dt : 0;
+  const ahead = moved > 1e-6 ? (dx * Math.sin(pose.heading) + dz * Math.cos(pose.heading)) / Math.hypot(dx, dz) : 0;
+  const aside = moved > 1e-6 ? (dx * Math.cos(pose.heading) - dz * Math.sin(pose.heading)) / Math.hypot(dx, dz) : 0;
+  const pace = Math.min(1, speed / 1.1);
+  const digging = phase === "burrowing" || phase === "surfacing" ? 1 : 0;
+  const act = pose.act?.act;
+  const target: Weights = {
+    ahead: ahead * pace, aside: aside * pace, dig: digging,
+    shake: act === "shake" ? 1 : 0, strike: act === "strike" ? 1 : 0,
+    threat: act === "threat" ? 1 : 0, feed: act === "feed" ? 1 : 0,
+    awake: phase === "home" ? 0 : 1,
+  };
+  const w = m.w;
+  const glide = 1 - Math.exp(-14 * dt);
+  for (const key of Object.keys(target) as (keyof Weights)[]) w[key] += (target[key] - w[key]) * glide;
+  m.gait = (m.gait + moved * GAIT_PER_METRE + dt * 17 * digging) % (Math.PI * 2);
+  const gait = m.gait;
+  const stride = Math.min(1, Math.hypot(w.ahead, w.aside));
+
+  /* the strike: the pincers go back and up, then the crab lunges */
+  const u = pose.act?.u ?? 0;
+  const wind = w.strike * smooth(0, 0.34, u) * (1 - smooth(0.38, 0.48, u));
+  const hit = w.strike * smooth(0.38, 0.48, u) * (1 - smooth(0.6, 0.95, u));
+  const shiver = Math.sin(time * 34) * w.shake * (1 - (act === "shake" ? u : 1) * 0.7);
+  const wriggle = Math.sin(time * 15) * w.dig;
+
+  /* the whole animal: the lunge, the shiver and the wriggle into the sand */
+  const facing = wriggle * 0.2 + shiver * 0.05;
+  house.root.rotation.y = facing;
+  house.root.rotation.z = shiver * 0.07;
+  house.root.position.x = m.rootX;
+  house.root.position.z = m.rootZ + hit * 0.42 - wind * 0.16;
 
   /* the body: it bobs twice per step and breathes when it stands still */
-  const bob = Math.sin(gait * 2) * 0.030 * stride + Math.sin(time * 1.7) * 0.009 * (1 - stride);
+  const breath = Math.sin(time * 2.4) * 0.014 * (1 - stride);
+  const bob = Math.sin(gait * 2) * 0.03 * stride + breath + w.threat * 0.05 - wind * 0.04;
   if (house.body) {
     house.body.position.y = house.bodyBase + bob;
-    house.body.rotation.z = Math.sin(gait) * 0.055 * stride;
-    house.body.rotation.x = Math.sin(gait * 2 + 1.1) * 0.030 * stride - sink * 0.10;
+    house.body.rotation.z = Math.sin(gait) * 0.05 * stride;
+    house.body.rotation.x = Math.sin(gait * 2 + 1.1) * 0.025 * stride - sink * 0.1 - w.threat * 0.1 - wind * 0.1 + hit * 0.1;
   }
 
-  /* the legs */
+  /* the legs: neighbours are a quarter of a cycle apart, the sides a half, so
+     the swing is wide and two legs still never cross (owner 17.12) */
   for (const leg of house.legs) {
-    const row = (leg.row % 2) * Math.PI;
-    const side = leg.side > 0 ? 0 : Math.PI;
-    const phaseOfLeg = gait + row + side;
-    const swing = Math.sin(phaseOfLeg);
-    /* the hip swings the leg forward and back */
-    /* Owner 17.12: «ноги между собой переплетаются» — neighbouring rows swing in opposite phase, so the
-       swing stays small enough that two legs never cross. */
-    leg.hip.rotation.y = swing * 0.2 * stride;
-    /* the knee folds on the way back, the way a crab pulls its leg in */
-    leg.hip.rotation.z = -leg.side * (0.04 + 0.05 * stride) - Math.max(0, swing) * 0.06 * stride;
+    const at = gait + leg.row * Math.PI / 2 + (leg.side > 0 ? 0 : Math.PI);
+    const reach = Math.cos(at);
+    const lift = Math.max(0, -Math.sin(at));
+    const work = Math.min(1, stride + w.dig);
+    /* the same turn carries a left foot back and a right foot forward */
+    leg.hip.rotation.y = -leg.side * reach * (0.26 * w.ahead + 0.2 * w.dig);
+    leg.hip.rotation.z = leg.side * lift * 0.3 * work;
     if (leg.knee) {
-      const bend = Math.max(0, -swing);
-      leg.knee.rotation.y = -bend * 0.60 * stride;
-      leg.knee.rotation.z = leg.side * bend * 0.10 * stride;
+      leg.knee.rotation.y = 0;
+      /* sideways the foot swings out and in under the knee */
+      leg.knee.rotation.z = reach * 0.3 * w.aside - leg.side * lift * 0.22 * work;
     }
-    /* the feet stay on the sand while the body bobs */
     leg.hip.position.y = leg.hipY - bob;
   }
 
   /* the eyes: they follow the player and they stand wider when it is close */
-  const look = Math.sin(time * 0.9) * 0.22 + (alert - 0.5) * 0.5;
-  const stare = mood.stare * (0.35 + alert * 0.65);
+  const stare = w.awake * (0.35 + alert * 0.65);
   house.eyes.forEach((eye, index) => {
     const mirror = index % 2 === 0 ? 1 : -1;
-    eye.rotation.y = look * mirror * (0.5 + stare);
-    eye.rotation.x = -0.08 - stare * 0.22 + Math.sin(time * 1.6 + index) * 0.05;
-    eye.rotation.z = mirror * stare * 0.12;
+    eye.rotation.y = Math.sin(time * 0.9) * 0.18 * mirror;
+    eye.rotation.x = -0.08 - stare * 0.2 + Math.sin(time * 1.6 + index) * 0.05 + sink * 0.7;
+    eye.rotation.z = -mirror * stare * 0.12;
   });
 
-  /* the pincers: they are held up in front and they snap from time to time */
-  const snap = Math.pow(Math.max(0, Math.sin(time * 1.9 + 0.6)), 6);
+  /* the pincers: up in a threat, back and forward in a strike, in turns when it digs or eats */
+  const snap = Math.pow(Math.max(0, Math.sin(time * 1.9 + 0.6)), 6) * w.awake;
   house.arms.forEach((arm, index) => {
     const mirror = index % 2 === 0 ? 1 : -1;
-    arm.rotation.y = mirror * (0.10 + mood.guard * 0.22 + snap * 0.18);
-    arm.rotation.z = -mirror * (0.14 - mood.guard * 0.10);
-    arm.rotation.x = -mood.guard * 0.16;
+    const turn = Math.sin(time * 15 + index * Math.PI) * w.dig;
+    const meal = Math.max(0, Math.sin(time * 5 + index * Math.PI)) * w.feed;
+    const wave = Math.sin(time * 8 + index * Math.PI) * 0.16 * w.threat;
+    arm.rotation.x = -0.1 * w.awake - w.threat * 0.8 - wave - wind * 0.95 + hit * 0.12 + turn * 0.4 + w.dig * 0.15 + meal * 0.35;
+    arm.rotation.y = mirror * (0.1 + 0.12 * w.awake + w.threat * 0.3 + wind * 0.45 - hit * 0.6 - meal * 0.4);
+    arm.rotation.z = -mirror * 0.08 * w.awake;
   });
   house.claws.forEach((claw, index) => {
     const mirror = index % 2 === 0 ? 1 : -1;
-    claw.rotation.y = mirror * (0.06 + snap * 0.34);
-    claw.rotation.x = -snap * 0.12;
+    const meal = Math.max(0, Math.sin(time * 5 + index * Math.PI)) * w.feed;
+    claw.rotation.y = mirror * (0.06 + snap * 0.3 + w.threat * (0.15 + 0.2 * Math.sin(time * 11)) + wind * 0.4 - hit * 0.55 - meal * 0.3);
+    claw.rotation.x = -snap * 0.12 - wind * 0.35 + hit * 0.1 - w.threat * 0.2;
   });
 
   /* the rock rides on the back and swings with every step */
   if (house.house) {
-    house.house.rotation.z = Math.sin(gait + 0.6) * 0.040 * stride;
-    house.house.rotation.x = Math.sin(gait * 2) * 0.022 * stride + sink * 0.16;
+    house.house.rotation.z = Math.sin(gait + 0.6) * 0.04 * stride + shiver * 0.05;
+    house.house.rotation.x = Math.sin(gait * 2) * 0.022 * stride + sink * 0.16 - w.threat * 0.06 + hit * 0.07;
   }
 
   /* the crab noses into the sand while it hides */

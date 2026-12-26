@@ -535,3 +535,70 @@ test("First Planet escort cannot walk through an impassable wall or over a cliff
  for(let i=0;i<50;i++)stepEscort(e,foot,.1,ground,(x,z)=>z<p.z+.1);
  assert.ok(e.distance<.11);assert.equal(e.detour,undefined);
 });
+
+// BUG-117 (owner 26.12.2026): "he dug himself out next to me and just stood there".
+const { crabAct } = await import(SRC + "game/island/crab.ts");
+const { animateCrabHouse } = await import(SRC + "game/island/crab-rig.ts");
+
+test("BUG-117: a crab above the sand always does something and never leaves walkable ground", () => {
+  for (const reach of [2, 8, 20]) {
+    const herd = createCrabHerd(7);
+    const crab = herd.crabs[0];
+    let px = crab.x + CRAB_RULES.wakeRadius - 2, pz = crab.z;
+    const acts = new Set();
+    let went = 0, ticks = 0;
+    for (let i = 0; i < 60 * 40; i += 1) {
+      const was = crab.phase, x = crab.x, z = crab.z;
+      if (crab.phase === "surfacing") { px = crab.x + reach; pz = crab.z; }
+      herd.step(1 / 60, px, pz);
+      if (was !== "exposed") { if (ticks) break; continue; }
+      if (crab.phase !== "exposed") break;
+      ticks += 1;
+      went += Math.hypot(crab.x - x, crab.z - z);
+      const now = crabAct(crab, Math.hypot(px - crab.x, pz - crab.z));
+      assert.ok(now && now.u >= 0 && now.u < 1 + 1e-9, "an exposed crab has no action");
+      acts.add(now.act);
+      assert.ok(terrain.surfaceY(crab.x, crab.z) > CRAB_RULES.seaLevel);
+    }
+    assert.ok(ticks > 300, "the catch window became shorter");
+    assert.ok(went > 0.5 && went < 6, `the crab stood or ran away: ${went}`);
+    assert.ok(acts.has("shake") && acts.has("sidle"));
+    assert.ok(acts.has(reach < 3.8 ? "strike" : reach < 12 ? "threat" : "feed"), [...acts].join());
+  }
+});
+
+test("BUG-117: the gait follows the ground, both sides step forward, the strike raises and throws the pincers", () => {
+  const joint = () => ({ position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } });
+  const house = {
+    root: joint(), house: joint(), rig: joint(), body: joint(), bodyBase: 0, depth: 1,
+    legs: [0, 1, 2, 3].flatMap((row) => [1, -1].map((side) => ({ hip: joint(), knee: joint(), side, row, hipY: 0 }))),
+    eyes: [joint(), joint()], arms: [joint(), joint()], claws: [joint(), joint()],
+  };
+  let time = 0, z = 0;
+  const go = (seconds, speed, phase, act = null) => {
+    let swing = 0, armLow = 0, lunge = 0;
+    const steps = Math.round(seconds * 60);
+    for (let i = 0; i < steps; i += 1) {
+      const before = house.legs.map((leg) => leg.hip.rotation.y);
+      time += 1 / 60; z += speed / 60;
+      animateCrabHouse(house, { phase, time, x: 0, z, heading: 0, sink: 0, alert: 1, act: act && { act, u: i / steps } });
+      house.legs.forEach((leg, n) => {
+        swing = Math.max(swing, Math.abs(leg.hip.rotation.y - before[n]));
+        // a lifted foot goes up on both sides, and it travels to the front (+Z)
+        assert.ok(leg.side * leg.hip.rotation.z >= -1e-9, "a foot is pushed under the sand");
+        if (speed > 0 && i > 30 && leg.side * leg.hip.rotation.z > 0.1) {
+          assert.ok(-leg.side * (leg.hip.rotation.y - before[n]) > 0, "a lifted foot goes backwards");
+        }
+      });
+      armLow = Math.min(armLow, house.arms[0].rotation.x);
+      lunge = Math.max(lunge, house.root.position.z);
+    }
+    return { swing, armLow, lunge };
+  };
+  assert.ok(go(1, 3, "running").swing > 0.03, "the legs of a running crab stand still");
+  go(1, 0, "exposed");
+  assert.ok(go(0.5, 0, "exposed").swing < 1e-3, "the legs run on the spot");
+  const strike = go(CRAB_RULES.actSeconds, 0, "exposed", "strike");
+  assert.ok(strike.armLow < -0.7, "the pincers are not raised");
+  assert.ok(strike.lunge > 0.3, "the crab does not lunge");
+});

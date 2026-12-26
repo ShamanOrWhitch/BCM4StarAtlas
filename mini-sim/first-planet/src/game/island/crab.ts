@@ -69,11 +69,11 @@ export const CRAB_RULES = {
   /** seconds of the visible walk */
   runSeconds: 3.4,
   /** seconds of sinking into the sand */
-  burrowSeconds: 0.85,
+  burrowSeconds: 1.1,
   /** seconds under the sand */
   buriedSeconds: 4.2,
   /** seconds of coming up */
-  surfaceSeconds: 0.85,
+  surfaceSeconds: 1,
   /** seconds the crab waits above ground - the window to catch it */
   exposedSeconds: 6.5,
   /** how far the new spot may be from the player */
@@ -81,6 +81,18 @@ export const CRAB_RULES = {
   maxStep: 21,
   /** how close the player has to be to notice that the ridge is alive */
   spotRadius: 26,
+  /** BUG-117: how fast the crab turns its body, radians per second */
+  turnRate: 7,
+  /** the sideways step of a crab that waits above ground: a slow walk of the player beats it */
+  sidleSpeed: 1.3,
+  /** the crab shakes the sand off as soon as it is up */
+  shakeSeconds: 0.9,
+  /** one action above ground: a strike, a threat, a sidestep or a meal */
+  actSeconds: 1.4,
+  /** closer than this the crab strikes with its pincers */
+  strikeRadius: 3.8,
+  /** closer than this it raises the pincers as a warning */
+  threatRadius: 12,
   /** the island is bigger than this, the crab never leaves it */
   worldLimit: 62,
   /** the sea is below this height */
@@ -89,6 +101,41 @@ export const CRAB_RULES = {
 
 function distance(ax: number, az: number, bx: number, bz: number) {
   return Math.hypot(ax - bx, az - bz);
+}
+
+/** BUG-117: what a crab above ground is doing. It is never idle. */
+export type CrabAct = "shake" | "strike" | "threat" | "sidle" | "feed";
+
+/**
+ * The action of an exposed crab and its progress from 0 to 1. It follows from
+ * the phase timer and the distance alone, so a save needs no extra field.
+ */
+export function crabAct(crab: Pick<CrabAgent, "phase" | "timer">, reach: number): { act: CrabAct; u: number; turn: number } | null {
+  if (crab.phase !== "exposed") return null;
+  const t = Math.max(0, CRAB_RULES.exposedSeconds - crab.timer);
+  if (t < CRAB_RULES.shakeSeconds) return { act: "shake", u: t / CRAB_RULES.shakeSeconds, turn: 0 };
+  const cycles = (t - CRAB_RULES.shakeSeconds) / CRAB_RULES.actSeconds;
+  const turn = Math.floor(cycles);
+  const first = turn % 2 === 0;
+  const act: CrabAct = reach < CRAB_RULES.strikeRadius ? (first ? "strike" : "sidle")
+    : reach < CRAB_RULES.threatRadius ? (first ? "threat" : "sidle")
+      : first ? "feed" : "sidle";
+  return { act, u: cycles - turn, turn };
+}
+
+/** Turn a heading towards another one by the short way. */
+function turned(from: number, to: number, most: number) {
+  const gap = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  return from + Math.max(-most, Math.min(most, gap));
+}
+
+/** May a crab that is already here take one small step to that place? */
+function steppable(x: number, z: number, fromX: number, fromZ: number) {
+  if (Math.abs(x) > CRAB_RULES.worldLimit || Math.abs(z) > CRAB_RULES.worldLimit) return false;
+  const y = surfaceY(x, z);
+  if (!(y > CRAB_RULES.seaLevel) || Math.abs(y - surfaceY(fromX, fromZ)) > 0.5 * distance(x, z, fromX, fromZ)) return false;
+  return !HOUSES.some((house) =>
+    Math.abs(x - house.x) < house.w / 2 + 1.4 && Math.abs(z - house.z) < house.d / 2 + 1.4);
 }
 
 /** The ground under a spot has to carry a crab and a player. */
@@ -228,7 +275,7 @@ export function createCrabHerd(seed: number, taken: boolean[] = [], saved?: Crab
             const step = Math.min(length, CRAB_RULES.runSpeed * dt);
             crab.x += (dx / length) * step;
             crab.z += (dz / length) * step;
-            crab.heading = Math.atan2(dx, dz);
+            crab.heading = turned(crab.heading, Math.atan2(dx, dz), CRAB_RULES.turnRate * dt);
           } else {
             crab.timer = Math.min(crab.timer, 0);
           }
@@ -268,6 +315,8 @@ export function createCrabHerd(seed: number, taken: boolean[] = [], saved?: Crab
           if (crab.timer <= 0) {
             crab.x = crab.targetX;
             crab.z = crab.targetZ;
+            // it comes up with its eyes on the player
+            crab.heading = Math.atan2(playerX - crab.x, playerZ - crab.z);
             crab.phase = "surfacing";
             crab.timer = CRAB_RULES.surfaceSeconds;
           }
@@ -285,6 +334,22 @@ export function createCrabHerd(seed: number, taken: boolean[] = [], saved?: Crab
         }
         case "exposed": {
           crab.timer -= dt;
+          const toX = playerX - crab.x, toZ = playerZ - crab.z;
+          const reach = Math.hypot(toX, toZ);
+          const now = crabAct(crab, reach);
+          if (now && now.act !== "shake" && reach > 0.3) {
+            crab.heading = turned(crab.heading, Math.atan2(toX, toZ), CRAB_RULES.turnRate * 0.6 * dt);
+          }
+          if (now?.act === "sidle") {
+            // sideways, the way a crab walks; at a wall or a drop it goes the other way
+            const pace = Math.sin(Math.PI * now.u) * CRAB_RULES.sidleSpeed * dt;
+            const way = (Math.floor(now.turn / 2) + crab.id) % 2 === 0 ? 1 : -1;
+            for (const side of [way, -way]) {
+              const x = crab.x + Math.cos(crab.heading) * side * pace;
+              const z = crab.z - Math.sin(crab.heading) * side * pace;
+              if (pace > 0 && steppable(x, z, crab.x, crab.z)) { crab.x = x; crab.z = z; break; }
+            }
+          }
           if (crab.timer <= 0) {
             // the window closed: the crab walks on and the player gets another
             const target = pickRunTarget(crab, random, playerX, playerZ);
