@@ -8161,6 +8161,31 @@
       damageClockActive: !!document.getElementById("bcm-hull-dive") || (running && !externalPause && !settings.open && !transitionBusy) });
     window.BCMiniSimAPI.getTacticalState = () => ({active:tactics.active,selected:tactics.selected,target:tactics.target?{...tactics.target}:null,state:tactics.state,route:tactics.route.map(o=>({...o})),orders:tactics.orders.map(o=>({...o})),objects:tactics.snapshot?.objects.map(o=>({...o}))||[]});
     window.BCMiniSimAPI.getFlightPadIndex = () => pad.index;
+    // IDEA-159, N3: a friend's ship by the same catalogue and with the same seat as one's own.
+    // false: the model loader is not here yet, ask again later; null: there is no such ship.
+    window.BCMiniSimAPI.loadPeerHull = (shipId, shipFile, done) => {
+      const spec = resolveFlightHull({ shipId, shipFile }), url = spec && assetUrl(spec.file);
+      if (!url) return null;
+      if (!window.THREE?.GLTFLoader) return false;
+      new window.THREE.GLTFLoader().load(url, (gltf) => {
+        const hull = gltf?.scene || gltf?.scenes?.[0];
+        if (hull) {
+          hull.name = spec.name;
+          seatCockpit(hull, spec.length || 12, spec.id);
+        }
+        done(hull || null, spec);
+      }, undefined, () => done(null, spec));
+      return spec;
+    };
+    window.BCMiniSimAPI.disposePeerHull = disposeFlightVisual;
+    window.BCMiniSimAPI.getFlightHull = () => ({ id: chosenFlight.id, file: chosenFlight.file, length: chosenFlight.length || 12 });
+    // Where a point of the scene stands on the screen, or on its edge with the arrow's turn.
+    window.BCMiniSimAPI.placeFlightMark = (point) => {
+      camera.updateMatrixWorld();
+      const p = point.clone().applyMatrix4(camera.matrixWorldInverse), behind = p.z >= 0;
+      p.applyMatrix4(camera.projectionMatrix);
+      return goalMarkPlace(p.x, p.y, behind, root.clientWidth, root.clientHeight);
+    };
     window.BCMiniSimAPI.getVoyageShip = () => ({ id: chosenFlight.id, name: chosenFlight.name });
     window.BCMiniSimAPI.getFlightInversion = () => ({ pitch: settings.invertPitch, yaw: settings.invertYaw }); // Orbis flies with the same boxes
     window.BCMiniSimAPI.bindVoyageDamage = bindVoyageDamage;

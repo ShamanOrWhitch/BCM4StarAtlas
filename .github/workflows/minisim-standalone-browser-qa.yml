@@ -381,6 +381,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/net-lobby-probe.mjs
+      - name: See the friend's own ship and follow it into Warp (IDEA-159 N3)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/net-ship-probe.mjs
       - name: The wallet's tokens and the game's stock are two lists (IDEA-160 D3)
         run: node scripts/minisim-standalone-qa.mjs
         env:
@@ -407,6 +411,7 @@ jobs:
           path: |
             .qa-artifacts/net-two-pilots/
             .qa-artifacts/net-lobby/
+            .qa-artifacts/net-ship/
             .qa-artifacts/wallet-stock/
             .qa-artifacts/hold-alarms/
           include-hidden-files: true

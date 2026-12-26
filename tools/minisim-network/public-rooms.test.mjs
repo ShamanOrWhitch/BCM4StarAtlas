@@ -130,3 +130,28 @@ test("a silent dead connection loses its place, a live one keeps it", () =>
     assert.equal(alive.readyState, WebSocket.OPEN);
     assert.equal((await (await fetch(`http://${host}/health`)).json()).pilots, 1);
   }, { heartbeatMs: 50 }));
+
+test("a friend's ship, name and Warp run reach the room only (IDEA-159, N3)", () =>
+  withRooms(async ({ room }) => {
+    const [a, stranger] = [room("ABC234"), room("XYZ789")];
+    const [{ pilotId }] = await Promise.all([a, stranger].map(welcome));
+    const say = (message) => a.send(JSON.stringify(message));
+    const file = "mesh/ships/xxsmall/opal_jet/opal_jet_teal_flight.glb";
+    say({ type: "flight:ship", shipId: "opal", shipFile: file, name: "  Юки\u0000\n " + "я".repeat(40) });
+    await until(() => a.inbox.some(({ type, ships }) => type === "ships" && ships.length === 1));
+    // A friend who comes later learns the ship too.
+    const b = room("ABC234");
+    const { ships } = await until(() => b.inbox.find(({ type }) => type === "ships"));
+    assert.deepEqual(ships, [{ id: pilotId, shipId: "opal", shipFile: file, name: "Юки " + "я".repeat(20) }]);
+    say({ type: "flight:warp", x: -41, y: 30 });
+    assert.deepEqual(await until(() => b.inbox.find(({ type }) => type === "warp")), { type: "warp", id: pilotId, x: -41, y: 30 });
+    for (const bad of [{ type: "flight:warp", x: 900, y: 0 }, { type: "flight:warp", x: 0.5, y: 0 },
+      { type: "flight:ship", shipId: "opal", shipFile: "https://other.example/x.glb", name: "" },
+      { type: "flight:ship", shipId: { a: 1 }, shipFile: "", name: "" }]) {
+      a.inbox.length = 0;
+      say(bad);
+      assert.equal((await until(() => a.inbox.find(({ type }) => type === "error"))).code, "INVALID_MESSAGE");
+    }
+    assert.ok(stranger.inbox.every(({ type, ships: seen }) => type !== "warp" && (type !== "ships" || !seen.length)));
+    assert.equal(a.inbox.some(({ type }) => type === "warp"), false);
+  }));

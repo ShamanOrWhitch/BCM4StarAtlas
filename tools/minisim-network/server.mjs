@@ -47,6 +47,8 @@ const clientFields = new Map([
   ["travel", ["type", "locationId"]],
   ["input", ["type", "sequence", "moveX", "moveY"]],
   ["flight:pose", ["type", "sequence", "locationId", "position", "quaternion"]],
+  ["flight:ship", ["type", "shipId", "shipFile", "name"]],
+  ["flight:warp", ["type", "x", "y"]],
   ["ping", ["type", "nonce"]],
   ["deck:get", ["type"]],
   ["deck:command", ["type", "revision", "action", "cellId", "module"]]
@@ -87,6 +89,15 @@ function acceptFlightPose(pilot, { sequence, locationId, position, quaternion })
   if (sequence <= pilot.flightSequence) return;
   pilot.flightSequence = sequence;
   pilot.pose = { position, quaternion: quaternion.map((n) => n / length) };
+}
+
+// IDEA-159, N3: which ship a friend flies and who sits at its helm. The game looks the ship up in its own catalogue.
+function acceptFlightShip(pilot, { shipId, shipFile, name }) {
+  if (!pilot.flight || typeof shipId !== "string" || !/^[a-z0-9_-]{1,48}$/i.test(shipId) ||
+      typeof shipFile !== "string" || !/^[\w./-]{0,160}$/.test(shipFile) || typeof name !== "string") {
+    throw new TypeError("Invalid ship");
+  }
+  pilot.ship = { shipId, shipFile, name: [...name.replace(/[\p{C}\s]+/gu, " ").trim()].slice(0, 24).join("") };
 }
 
 function isLoopbackRequest(request) {
@@ -208,6 +219,23 @@ export function createNetworkLabServer({
       if (peer.pose) frame.pilots.push({ id: peer.id, ...peer.pose });
     }
     for (const peer of audience) send(peer.socket, frame);
+  }
+
+  const flightFriends = (pilot) => [...pilots.values()].filter((peer) => peer.flight && peer.sessionId === pilot.sessionId);
+
+  // Sent when a ship is named and when a friend joins, not with every pose.
+  function broadcastShips(pilot) {
+    const friends = flightFriends(pilot);
+    const ships = friends.filter(({ ship }) => ship).map(({ id, ship }) => ({ id, ...ship }));
+    for (const { socket } of friends) send(socket, { type: "ships", ships });
+  }
+
+  // A friend starts a Warp run: everyone else in the room learns where to.
+  function broadcastWarp(pilot, { x, y }) {
+    if (!pilot.flight || ![x, y].every((n) => Number.isInteger(n) && Math.abs(n) <= 50)) throw new TypeError("Invalid sector");
+    for (const peer of flightFriends(pilot)) {
+      if (peer !== pilot) send(peer.socket, { type: "warp", id: pilot.id, x, y });
+    }
   }
 
   function sendDeckState(pilot, { code, ack } = {}) {
@@ -353,6 +381,13 @@ export function createNetworkLabServer({
         case "flight:pose":
           acceptFlightPose(pilot, message);
           break;
+        case "flight:ship":
+          acceptFlightShip(pilot, message);
+          broadcastShips(pilot);
+          break;
+        case "flight:warp":
+          broadcastWarp(pilot, message);
+          break;
         case "input": {
           if (pilot.flight) throw new TypeError("Flight uses world-space poses");
           const { sequence, moveX, moveY } = message;
@@ -461,6 +496,7 @@ export function createNetworkLabServer({
       flight,
       flightSequence: -1,
       pose: null,
+      ship: null,
       spawn: startingPosition(slot),
       visit: 0,
       lastInputAt: -Infinity,
@@ -483,6 +519,7 @@ export function createNetworkLabServer({
     });
     send(socket, { type: "welcome", pilotId: id, locations: LOCATIONS });
     broadcastCode(code);
+    if (flight) broadcastShips(pilot);
     broadcast(room.roomId);
   });
 

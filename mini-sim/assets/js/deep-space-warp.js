@@ -2381,6 +2381,10 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       resizeBackdrop();
       renderGalaxyMap();
       focusInitialMapChoice();
+      // IDEA-159, N3: a friend has left for this sector, so the map opens with it already chosen.
+      const follow = window.BCMDeepSpaceWarpFollow;
+      const beside = follow && (state.nav.targets || []).find((sector) => sector.x === follow.x && sector.y === follow.y);
+      if (beside) selectTarget(beside);
       startBackdropLoop();
     }
 

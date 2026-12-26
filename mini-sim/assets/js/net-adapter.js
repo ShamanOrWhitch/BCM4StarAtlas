@@ -36,6 +36,9 @@
   let socket, pilotId, scene, geometry, material, badge, renderThree;
   let localRoom = idle, requestedRoom, sequence = 0;
   let status = roomCode && !url ? "unavailable" : "offline", rtt = null, nextPing = 0, pingSent = null, lastPong = 0;
+  // IDEA-159, N3: who flies what (id -> { shipId, shipFile, name }), and the last call to follow a friend into Warp.
+  const ships = new Map();
+  let shipSent = "", warpSent = "", call = null, callNode = null, lastFrame = 0;
   let retryAt = 0, retryDelay = 500, everConnected = false, suspended = false, pilotsInRoom = 0;
 
   function updateBadge() {
@@ -49,8 +52,137 @@
   }
 
   function clearPeers() {
-    for (const marker of peers.values()) marker.parent?.remove(marker);
+    for (const marker of peers.values()) dropPeer(marker);
     peers.clear();
+  }
+
+  // Two ships that start from one berth would stand inside each other. The picture of the friend's ship steps aside:
+  // ahead and to the right for one pilot, to the left for the other. The marker itself keeps the true place.
+  function berthStep(apart, room) {
+    return Math.max(0, room - apart);
+  }
+
+  function dressPeer(id, marker, THREE, api) {
+    const ship = ships.get(id);
+    if (!ship) return null;
+    let friend = marker.userData.friend;
+    const key = ship.shipId + "|" + ship.shipFile;
+    if (friend && friend.key !== key) {
+      if (friend.hull) api.disposePeerHull(friend.hull);
+      friend.holder.parent?.remove(friend.holder);
+      friend.node.remove();
+      friend = marker.userData.friend = null;
+    }
+    if (!friend) {
+      const own = api.getRuntime().ship.quaternion;
+      friend = marker.userData.friend = { key, holder: new THREE.Group(), node: document.createElement("div"),
+        shown: marker.position.clone(), turn: marker.quaternion.clone(), asked: false, retry: 0, hull: null, spec: null,
+        side: new THREE.Vector3(pilotId < id ? 0.3 : -0.3, 0, -0.95).applyQuaternion(own) };
+      marker.add(friend.holder);
+      friend.node.className = "bcm-flight-goal bcm-net-friend";
+      friend.node.innerHTML = '<i class="bcm-flight-goal-ring"></i><i class="bcm-flight-goal-arrow">➤</i><span></span>';
+      api.getRuntime().root.appendChild(friend.node);
+    }
+    if (!friend.asked && performance.now() >= friend.retry) {
+      const spec = api.loadPeerHull(ship.shipId, ship.shipFile, (hull) => {
+        if (!hull) return;
+        // The friend may have left or changed the ship while the model was on its way.
+        if (marker.userData.friend !== friend) { api.disposePeerHull(hull); return; }
+        friend.hull = hull;
+        // From behind and away from the sun a hull is black on black; a little light of its own keeps the friend in sight.
+        hull.traverse((node) => {
+          for (const paint of node.isMesh ? [node.material].flat() : []) {
+            if (!paint?.emissive || paint.emissive.getHex() || paint.emissiveMap) continue;
+            paint.emissive.copy(paint.color).multiplyScalar(0.22);
+            paint.emissiveMap = paint.map || null;
+            paint.needsUpdate = true;
+          }
+        });
+        friend.holder.add(hull);
+        // The cone stays only for a friend whose model did not come.
+        marker.material = new THREE.MeshBasicMaterial({ visible: false });
+      });
+      if (spec === false) friend.retry = performance.now() + 1000;
+      else { friend.asked = true; friend.spec = spec; }
+    }
+    return friend;
+  }
+
+  // Poses come ten times a second; every frame the ship glides towards the last one.
+  function drawPeers(now) {
+    window.requestAnimationFrame(drawPeers);
+    const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000));
+    lastFrame = now;
+    const api = window.BCMiniSimAPI, THREE = renderThree;
+    if (!peers.size || !localRoom.startsWith("flight-") || !THREE || !api?.loadPeerHull) return;
+    const own = api.getRuntime().ship;
+    const english = window.BCMDialogue?.language === "en";
+    for (const [id, marker] of peers) {
+      const friend = dressPeer(id, marker, THREE, api);
+      if (!friend) continue;
+      const room = ((friend.spec?.length || 12) + api.getFlightHull().length) / 2 + 6;
+      const apart = marker.position.distanceTo(own.position);
+      const goal = marker.position.clone().addScaledVector(friend.side, berthStep(apart, room));
+      const ease = friend.shown.distanceTo(goal) > 60 ? 1 : 1 - Math.exp(-9 * dt);
+      friend.shown.lerp(goal, ease);
+      friend.turn.slerp(marker.quaternion, ease);
+      const back = marker.quaternion.clone().invert();
+      friend.holder.position.copy(friend.shown).sub(marker.position).applyQuaternion(back);
+      friend.holder.quaternion.copy(back).multiply(friend.turn);
+      const place = api.placeFlightMark(friend.shown);
+      friend.node.classList.toggle("is-off", place.off);
+      friend.node.style.transform = `translate(${place.x.toFixed(1)}px,${place.y.toFixed(1)}px)`;
+      friend.node.querySelector(".bcm-flight-goal-arrow").style.transform = `rotate(${place.turn.toFixed(0)}deg)`;
+      const far = apart < room ? (english ? "beside you" : "рядом") : Math.round(apart) + (english ? " m" : " м");
+      // Crew names are long; the first word is enough above a ship.
+      const text = [ships.get(id).name.split(" ")[0], friend.spec?.name, far].filter(Boolean).join(" · ");
+      const words = friend.node.querySelector("span");
+      if (words.textContent !== text) {
+        words.textContent = text;
+        friend.half = words.offsetWidth / 2 + 6;
+      }
+      // At the edge of a phone the words slide inwards and stay whole.
+      const width = api.getRuntime().root.clientWidth, half = friend.half;
+      words.style.left = (Math.max(half, Math.min(width - half, place.x)) - place.x).toFixed(1) + "px";
+    }
+  }
+
+  // «The friend went to Warp»: a line and a button. V, the pad's map button or a tap opens the map with that sector chosen.
+  function showCall(root) {
+    const here = window.BCMDeepSpaceWarpGetNetFlightSector?.();
+    if (call && (performance.now() > call.until || (here && here.x === call.x && here.y === call.y))) call = null;
+    window.BCMDeepSpaceWarpFollow = call && { x: call.x, y: call.y };
+    if (!callNode) {
+      if (!call || !root) return;
+      callNode = document.createElement("button");
+      callNode.type = "button";
+      callNode.className = "bcm-net-warp";
+      callNode.addEventListener("click", () => { callNode.blur(); window.BCMDeepSpaceWarpToggle?.(); });
+      root.appendChild(callNode);
+    }
+    callNode.hidden = !call || localRoom === idle;
+    if (!call) return;
+    const english = window.BCMDialogue?.language === "en";
+    const name = ships.get(call.id)?.name.split(" ")[0] || (english ? "Your friend" : "Друг");
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    const text = english ? `${name} is in Warp to X ${call.x}, Y ${call.y}. ${touch ? "Tap" : "V"}: follow`
+      : `${name}: прыжок Warp в X ${call.x}, Y ${call.y}. ${touch ? "Нажми" : "V"} — лететь следом`;
+    if (callNode.textContent !== text) callNode.textContent = text;
+  }
+
+  function announce(api) {
+    const hull = api.getFlightHull?.();
+    if (hull) {
+      const name = String(window.BCMMiniCrewSelection?.players?.[0]?.name || "").slice(0, 24);
+      const ship = { type: "flight:ship", shipId: hull.id, shipFile: hull.file, name };
+      const key = JSON.stringify(ship);
+      if (key !== shipSent && send(ship)) shipSent = key;
+    }
+    const nav = window.BCMDeepSpaceWarpGetReturnSnapshot?.();
+    const target = nav?.mode === "tube" && nav.targets.find(({ id }) => id === nav.targetSectorId);
+    if (nav?.mode !== "tube") warpSent = "";
+    else if (target && warpSent !== target.id && Number.isInteger(target.x) && Number.isInteger(target.y) &&
+      send({ type: "flight:warp", x: target.x, y: target.y })) warpSent = target.id;
   }
 
   function applySnapshot(message, THREE) {
@@ -88,9 +220,18 @@
     }
     for (const [id, marker] of peers) {
       if (present.has(id)) continue;
-      marker.parent?.remove(marker);
+      dropPeer(marker);
       peers.delete(id);
     }
+  }
+
+  function dropPeer(marker) {
+    marker.parent?.remove(marker);
+    const friend = marker.userData.friend;
+    marker.userData.friend = null;
+    if (!friend) return;
+    friend.node?.remove();
+    if (friend.hull) window.BCMiniSimAPI.disposePeerHull?.(friend.hull);
   }
 
   function locationFor(api) {
@@ -139,6 +280,11 @@
         rtt = Math.round(lastPong - pingSent);
         pingSent = null;
         updateBadge();
+      } else if (message?.type === "ships" && Array.isArray(message.ships)) {
+        ships.clear();
+        for (const ship of message.ships) if (ship && typeof ship.id === "string") ships.set(ship.id, ship);
+      } else if (message?.type === "warp" && Number.isInteger(message.x) && Number.isInteger(message.y)) {
+        call = { id: message.id, x: message.x, y: message.y, until: performance.now() + 120000 };
       } else if (message?.type === "room" && Number.isInteger(message.count)) {
         pilotsInRoom = message.count;
         updateBadge();
@@ -152,6 +298,8 @@
       socket = pilotId = requestedRoom = undefined;
       rtt = pingSent = null;
       pilotsInRoom = 0;
+      shipSent = warpSent = "";
+      ships.clear();
       clearPeers();
       const full = code === 4001 || code === 4002;
       status = full ? "full" : navigator.onLine && everConnected && !suspended ? "reconnecting" : "offline";
@@ -188,6 +336,7 @@
       localRoom = current;
       clearPeers();
     }
+    showCall(runtime?.root);
     const now = performance.now();
     if (!url || !navigator.onLine) return;
     if (!socket) {
@@ -200,6 +349,7 @@
       return;
     }
     if (!pilotId) return;
+    if (api) announce(api);
     if (localRoom !== requestedRoom && send({ type: "travel", locationId: localRoom })) requestedRoom = localRoom;
     if (pingSent === null && now >= nextPing && send({ type: "ping", nonce: now })) {
       pingSent = now;
@@ -227,4 +377,5 @@
   });
   window.addEventListener("pageshow", () => { suspended = false; });
   window.setInterval(tick, 100);
+  window.requestAnimationFrame(drawPeers);
 })();

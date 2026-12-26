@@ -2211,6 +2211,12 @@ body:has(#bcm-hull-dive) .bcm-comic-dialog-operator{top:8px;bottom:auto;left:8px
 .bcm-flight-goal span{position:absolute;top:18px;left:0;transform:translateX(-50%);white-space:nowrap;padding:3px 8px;border-radius:4px;background:rgba(5,10,18,.72)}
 .bcm-flight-goal.is-off .bcm-flight-goal-arrow{display:block}
 .bcm-flight-goal.is-off .bcm-flight-goal-ring,.bcm-flight-goal[data-goal="warp"] .bcm-flight-goal-ring{display:none}
+/* IDEA-159 N3: a friend's ship. The words stand above the mark, the goal's words below it. */
+.bcm-flight-goal.bcm-net-friend{color:#8cecff}
+.bcm-flight-goal.bcm-net-friend .bcm-flight-goal-ring{border-color:#5ef0ff}
+.bcm-flight-goal.bcm-net-friend span{top:auto;bottom:18px;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+.bcm-net-warp{position:absolute;left:50%;top:27%;transform:translateX(-50%);z-index:13;max-width:min(92%,460px);min-height:44px;padding:8px 14px;border:1px solid #5ef0ff;border-radius:6px;background:rgba(5,16,28,.86);color:#d8faff;font:700 14px/1.3 Arial,sans-serif;pointer-events:auto;cursor:pointer}
+.bcm-net-warp[hidden],.bcm-mini-sim:not(.game-active) .bcm-net-warp,.bcm-mini-sim.bcm-warp-open .bcm-net-warp{display:none}
 /* The flight pad lay over the main menu and the crew screen of a phone. */
 .bcm-mini-sim:not(.game-active) .bcm-mini-sim-mobile{display:none!important}
 
