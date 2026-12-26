@@ -189,3 +189,9 @@ body:has(dialog[data-calico-deck][open]) > .bcm-warp-hull-enter {display:none;}
   .bcm-calico-living-open .calico-living-hint.is-open {display:block;z-index:5;top:136px;bottom:auto;left:auto;right:12px;width:min(290px,calc(100% - 24px));padding:10px;background:#10202bf5;border:1px solid #5d9caf;border-radius:6px;text-align:left;line-height:1.35;}
 }
 .bcm-calico-living-open [data-calico-eva]:not([hidden]) {position:absolute;z-index:4;right:12px;top:141px;min-height:44px;max-width:140px;padding:7px;background:#10202bed;border:1px solid #68def3;color:#e3f4f5;}
+/* BUG-125: on a phone held sideways the column of view tools lay over Close, Build and Hold. There it is a row left of Close. */
+@media (max-height:500px) and (min-width:701px) {
+  .calico-view-tools {top:8px;right:108px;left:auto;transform:none;grid-auto-flow:column;gap:6px;}
+  .calico-view-tools button {width:44px;height:44px;font-size:22px;}
+  .calico-view-tools hr {display:none;}
+}

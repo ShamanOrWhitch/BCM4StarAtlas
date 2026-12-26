@@ -1687,7 +1687,10 @@
           let saved=null;try{saved=JSON.parse(localStorage.getItem(lifeKey));}catch{}
           life=window.BCMHoldLife.create({crew:world.crew.filter(alive).map(c=>({id:c.id,x:c.x,profile:c.profile})),stations:lifePlaces,saved,hooks:{
             power:()=>{const D=core();return D?.equipmentPower?D.equipmentPower("life")>0:true;},
-            busy:id=>{const w=core()?.partyState?.().find(q=>q.id===id);return w?.part?{x:w.x}:null;},
+            busy:id=>{const w=core()?.partyState?.().find(q=>q.id===id);if(!w?.part)return null;
+              // What the emergency is, where it burns or leaks, and how high over the floor: the tool and the pose follow from it.
+              const at=core().part?.(w.part),i=+w.part.split(":")[1],r=!at&&core().ship?.().rooms[i];
+              return {x:w.x,kind:w.doing,facing:w.facing,plate:at?.kind==="plate",at:at?at.x:r?(r.x0+r.x1)/2+(w.doing==="pump"?.5:0):w.x,y:at?at.y-floor:0};},
             reach:(from,to)=>{const D=core();return !D?.constrainCrewX||Math.abs(D.constrainCrewX(from,to)-to)<.05;},
             // IDEA-160, D4: a medic treats the played Crew and the others alike. The unconscious are for the rescue, not for this.
             patients:()=>{const D=core();return [...players.map((p,i)=>({id:"player:"+i,x:p.x,health:p.recovering?0:p.survival?.read()?.health??100})),

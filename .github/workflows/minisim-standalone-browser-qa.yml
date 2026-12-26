@@ -411,6 +411,15 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/hold-works-probe.mjs
+      - name: The damage-control party of the hold works with a tool in the hand (IDEA-157 step 5)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/hold-party-probe.mjs
+      - name: The same on a phone held sideways, and no button of the deck lies over another (BUG-125)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/hold-party-probe.mjs
+          BCM_PARTY_PHONE: "1"
       - name: A finished Ring route pays the Calico once (IDEA-153 B2)
         run: node scripts/minisim-standalone-qa.mjs
         env:

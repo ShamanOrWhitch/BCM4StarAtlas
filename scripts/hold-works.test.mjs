@@ -67,3 +67,21 @@ test("when the work is over the drawn arms are gone and the figure stands as bef
   let now = L.ease(null, L.pose({ doing: "food", moving: false }, 0, 0.68), 1); assert.ok(now.sit > 0.99 && now.raise > 0.2);
   assert.equal(L.ease(now, null, 0.02).hand, null); for (let i = 0; i < 40; i += 1) now = L.ease(now, null, 0.02); assert.equal(now, null);
 });
+
+test("the damage-control party has a tool for each trouble; tall and short, the hand is on it, in front of them", () => {
+  const cases = [["fire", 0, false, "extinguisher"], ["pump", 0, false, "pump"], ["repair", 0.15, true, "torch"], ["repair", 3.2, true, "torch"], ["repair", 0.95, false, "wrench"], ["repair", 2.2, false, "wrench"]];
+  for (const species of ["Human", "Profound Punaab", "Sogmian"]) for (const [kind, y, plate, tool] of cases) for (const facing of [1, -1]) for (let t = 0; t < 2; t += 0.1) {
+    const tall = 1.42 * C.crewSize(species), x = 4.1 - facing * 0.3, p = L.pose({ doing: "alarm", moving: false, facing, x, alarm: { kind, y, plate, at: 4.1 } }, t, tall), { hand } = draw(p, { species, facing }), name = `${species} ${kind} ${y} ${t.toFixed(1)}`;
+    assert.equal(p.tool, tool, name); assert.ok((4.1 - (x + p.dx)) * facing > 0.05, name + ": the trouble is behind them");
+    assert.ok(Math.hypot(hand.x - facing * p.hand.x, hand.y - p.hand.y) < 0.12, `${name}: ${hand.x.toFixed(2)}, ${hand.y.toFixed(2)} for ${p.hand.x.toFixed(2)}, ${p.hand.y.toFixed(2)}`);
+    if (kind === "repair" && y > 1.5) assert.ok((p.ladder || p.raise < 0.6) && y - p.hand.y < 0.2, name + ": does not reach");
+  }
+  assert.equal(L.pose({ doing: "alarm", moving: true, alarm: { kind: "run" } }, 0, 1.42), null);
+});
+
+test("who is called runs, then works; when it is over nothing of the alarm is left", () => {
+  let call = { x: -2, kind: "run", facing: -1 }; const life = L.create({ crew: [{ id: "rig", x: 2 }], stations: L.PLACES.plain, hooks: { busy: () => call } });
+  life.step(0.05); let p = life.people()[0]; assert.ok(p.moving && p.facing === -1 && p.doing === "alarm");
+  call = { x: -2, kind: "fire", facing: -1, at: -2, y: 0 }; life.step(0.05); p = life.people()[0]; assert.ok(!p.moving && p.alarm.kind === "fire");
+  call = null; life.step(0.05); assert.equal(life.people()[0].alarm, null);
+});

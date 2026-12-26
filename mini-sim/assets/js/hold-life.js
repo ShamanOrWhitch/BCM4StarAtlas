@@ -53,7 +53,7 @@
 
   /**
    * crew: [{ id, x, profile? }], the profile is the NFT for readCrew(); stations: { toilet, table, bed, garden, filter } → x; saved: what snapshot() gave before.
-   * hooks: busy(id) → { x } while the alarm holds this Crew; reach(from, to) → can they walk there; safe(x) → is the air good there;
+   * hooks: busy(id) → { x, kind: run, fire, repair or pump, facing, plate, at: the x of the trouble, y: its height over the floor } while the alarm holds this Crew; reach(from, to) → can they walk there; safe(x) → is the air good there;
    *        patients() → [{ id, x, health }], everybody who can be treated; heal(id, points) gives the health back;
    *        power() → does the reclaimer get electricity; random() for tests.
    */
@@ -170,7 +170,8 @@
       for (const p of people) {
         for (const k in NEEDS) p.needs[k] = Math.max(0, p.needs[k] - dt * 100 / NEEDS[k] * (k === "rest" ? p.nerves : 1));
         const called = hooks.busy?.(p.id);
-        if (called) { p.job = null; p.doing = "alarm"; p.moving = false; if (Number.isFinite(called.x)) p.x = called.x; p.pause = 1; continue; }
+        if (called) { p.job = null; p.doing = "alarm"; p.alarm = called; p.moving = called.kind === "run"; if (called.facing) p.facing = called.facing; if (Number.isFinite(called.x)) p.x = called.x; p.pause = 1; continue; }
+        p.alarm = null;
         if (p.doing === "alarm") p.doing = "idle";
         p.pause = Math.max(0, p.pause - dt);
         // The wounded one walks on: the medic follows, and stops when the health is back.
@@ -190,7 +191,7 @@
       step,
       /** Everyone now: high is the pipe they mend, up at the ceiling (true) or down at the floor; doing is walk, idle, alarm, wait, toilet, food, rest, plant, water, harvest, clean, mend, unclog, cook or heal; going is where a walk leads;
        *  faster is how many times the trade speeds up what they do or go to do. */
-      people: () => people.map((p) => ({ id: p.id, high: p.job?.pipe ? p.job.pipe.line === "clean" : undefined, x: p.x, facing: p.facing, moving: p.moving, doing: p.doing, going: p.job && p.job.kind !== "stroll" ? p.job.kind : null,
+      people: () => people.map((p) => ({ id: p.id, alarm: p.alarm ? { ...p.alarm } : null, high: p.job?.pipe ? p.job.pipe.line === "clean" : undefined, x: p.x, facing: p.facing, moving: p.moving, doing: p.doing, going: p.job && p.job.kind !== "stroll" ? p.job.kind : null,
         progress: p.job && !p.moving ? clamp(1 - p.left / (p.job.time || 1), 0, 1) : 0, faster: FASTER[p.job ? skillOf(p, p.job.kind) : 0], skills: { ...p.skills }, ocean: { ...p.ocean }, needs: { ...p.needs } })),
       garden: () => ({ stage: garden.stage, grown: garden.stage === "ripe" ? 1 : garden.t / GROW }),
       meals: () => meals,
@@ -292,6 +293,19 @@
     if (p.doing === "mend" && p.high) { const raise = clamp(2.08 - 1.16 * tall, 0, 0.6); return at({ raise, facing: null, hand: { x: 0.12 + 0.03 * wave(6), y: raise + 1.17 * tall }, hand2: { x: 0.02, y: raise + 1.1 * tall }, tool: "wrench", turn: 0.35 * wave(6) }); }
     if (p.doing === "mend") return at({ sit: 1, lean: 0.3, facing: null, hand: { x: 0.34, y: 0.26 + 0.03 * wave(6) }, hand2: { x: 0.2, y: 0.24 }, tool: "wrench", turn: -1.2 + 0.4 * wave(6) });
     if (p.doing === "unclog") return at({ lean: 0.16, dx: -0.5, hand: { x: 0.34, y: 0.62 + 0.12 * wave(7) }, hand2: { x: 0.3, y: 0.74 + 0.12 * wave(7) }, tool: "plunger" });
+    if (p.doing === "alarm" && p.alarm) {
+      // The damage-control party. They work from the side they came from, so the trouble stays in front of them.
+      const a = p.alarm, side = p.facing || 1, beside = (gap) => (Number.isFinite(a.at) ? a.at - p.x : 0) - side * gap;
+      if (a.kind === "fire") return at({ facing: side, dx: beside(1.15), lean: 0.05, hand: { x: 0.2 * Math.min(1.42, tall) + 0.02 * wave(9), y: 0.52 * tall + 0.03 * wave(2.3) }, hand2: { x: 0.1 * tall, y: 0.45 * tall }, tool: "extinguisher", turn: 0.12 * wave(2.3) });
+      if (a.kind === "pump") { const raise = box(0.75), down = wave(6); return at({ facing: side, raise, dx: beside(0.36 - near), lean: 0.1 - 0.06 * down, hand: { x: 0.36 - near, y: 0.76 + 0.09 * down }, hand2: { x: 0.3 - near, y: 0.76 + 0.09 * down }, tool: "pump" }); }
+      if (a.kind === "repair") {
+        const tool = a.plate ? "torch" : "wrench", shake = a.plate ? 0.02 * wave(3) : 0.03 * wave(6), turn = a.plate ? 0 : 0.35 * wave(6);
+        // At the floor they crouch; what hangs higher than the arm is reached from a ladder.
+        if (a.y < 0.5) return at({ facing: side, dx: beside(0.5), sit: 1, lean: 0.3, hand: { x: 0.34, y: 0.26 + shake }, hand2: { x: 0.2, y: 0.24 }, tool, turn: a.plate ? -0.5 : turn - 1.2 });
+        const high = a.y > 1.17 * tall, raise = high ? a.y - 0.1 - 1.05 * tall : box(a.y, 0.6);
+        return at({ facing: side, dx: beside(0.4 - near), raise, ladder: high && raise > 0.6, lean: 0.04, hand: { x: 0.24 - near / 2 + shake, y: high ? raise + 1.05 * tall : a.y + shake }, hand2: { x: 0.12, y: high ? raise + 0.95 * tall : a.y - 0.1 }, tool, turn: high && a.plate ? 0.5 : turn });
+      }
+    }
     if (p.doing === "heal") return at({ lean: 0.08, facing: null, hand: { x: 0.42, y: 0.62 * Math.min(1.42, tall) + 0.03 * wave(4) }, tool: "medkit" });
     return null;
   }
@@ -311,8 +325,8 @@
     calico: Object.freeze({ toilet: 5.55, table: -3.15, bed: 0.55, garden: -1.5, filter: 2.3 })
   });
   const WORDS = { toilet: ["туалет", "toilet"], food: ["ест", "eats"], rest: ["спит", "sleeps"], plant: ["сажает", "plants"], water: ["поливает", "waters"],
-    harvest: ["собирает", "picks"], clean: ["фильтр", "filter"], mend: ["чинит", "mends"], unclog: ["прочищает", "clears"], cook: ["готовит", "cooks"], heal: ["лечит", "treats"], wait: ["терпит", "waits"], alarm: ["авария", "alarm"] };
-  const TINT = { toilet: "#8fd3ff", food: "#ffcf7a", rest: "#c3b4ff", plant: "#9be38a", water: "#7cc9ff", harvest: "#b8f08a", clean: "#7ff0e0", mend: "#ffc76a", unclog: "#ffc76a", cook: "#ffcf7a", heal: "#ff9db0", wait: "#ffb08a", alarm: "#ff8a7a" };
+    harvest: ["собирает", "picks"], clean: ["фильтр", "filter"], mend: ["чинит", "mends"], unclog: ["прочищает", "clears"], cook: ["готовит", "cooks"], heal: ["лечит", "treats"], wait: ["терпит", "waits"], alarm: ["авария", "alarm"], run: ["бежит", "runs"], fire: ["тушит", "douses"], repair: ["чинит", "repairs"], pump: ["качает воду", "pumps"] };
+  const TINT = { toilet: "#8fd3ff", food: "#ffcf7a", rest: "#c3b4ff", plant: "#9be38a", water: "#7cc9ff", harvest: "#b8f08a", clean: "#7ff0e0", mend: "#ffc76a", unclog: "#ffc76a", cook: "#ffcf7a", heal: "#ff9db0", wait: "#ffb08a", alarm: "#ff8a7a", run: "#ff8a7a", fire: "#ff8a7a", repair: "#ff8a7a", pump: "#ff8a7a" };
   const TRADE_WORDS = { Command: ["командир", "command"], Flight: ["пилот", "pilot"], Operator: ["оператор", "operator"], Engineering: ["инженер", "engineer"], Medical: ["медик", "medic"], Science: ["учёный", "scientist"], Fitness: ["боец", "fighter"], Hospitality: ["повар", "cook"] };
   function icon(g, kind) {
     g.lineWidth = 5; g.lineCap = g.lineJoin = "round"; g.strokeStyle = g.fillStyle = TINT[kind];
@@ -326,7 +340,7 @@
     else if (kind === "unclog") { line([32, 8], [32, 36]); g.beginPath(); g.arc(32, 50, 15, Math.PI, 0); g.fill(); }
     else if (kind === "heal") { g.lineWidth = 12; line([32, 14], [32, 50]); line([14, 32], [50, 32]); }
     else if (kind === "cook") { line([10, 28], [46, 28]); line([14, 28], [18, 50], [38, 50], [42, 28]); line([23, 18], [23, 10]); line([33, 18], [33, 10]); }
-    else if (kind === "alarm") { line([32, 12], [32, 36]); g.beginPath(); g.arc(32, 50, 4, 0, 7); g.fill(); }
+    else if (["alarm", "run", "fire", "repair", "pump"].includes(kind)) { line([32, 12], [32, 36]); g.beginPath(); g.arc(32, 50, 4, 0, 7); g.fill(); }
     else { line([32, 54], [32, 26]); for (const d of [-1, 1]) { g.beginPath(); g.ellipse(32 + d * 11, 22, 12, 6, d * -0.6, 0, 7); g.fill(); } if (kind === "harvest") line([14, 54], [50, 54]); }
   }
   /** Draws the four places and says above each head what they do. figure(id) → the object to hide while its owner is behind a door or under a blanket. */
@@ -380,6 +394,9 @@
       cloth: (g) => { g.fillStyle = "#f2e6b8"; g.beginPath(); g.moveTo(44, 50); g.lineTo(88, 46); g.lineTo(84, 84); g.lineTo(66, 78); g.lineTo(48, 90); g.fill(); },
       wrench: (g) => { g.lineWidth = 11; g.strokeStyle = "#c9d4da"; g.beginPath(); g.moveTo(64, 74); g.lineTo(64, 28); g.stroke(); g.beginPath(); g.arc(64, 18, 12, -0.4, Math.PI + 0.4); g.stroke(); },
       plunger: (g) => { g.lineWidth = 8; g.strokeStyle = "#c79a5a"; g.beginPath(); g.moveTo(64, 40); g.lineTo(64, 104); g.stroke(); g.fillStyle = "#c2402f"; g.beginPath(); g.arc(64, 122, 20, Math.PI, 0); g.fill(); },
+      extinguisher: (g) => { g.fillStyle = "#d92f2f"; g.beginPath(); g.moveTo(40, 66); g.quadraticCurveTo(52, 54, 64, 66); g.lineTo(64, 122); g.lineTo(40, 122); g.fill(); g.fillStyle = "#ff8f86"; g.fillRect(44, 70, 5, 46); g.fillStyle = "#f3f6f7"; g.fillRect(40, 84, 24, 12); g.lineWidth = 6; g.strokeStyle = "#20272b"; g.beginPath(); g.moveTo(52, 58); g.quadraticCurveTo(66, 44, 88, 58); g.stroke(); g.fillStyle = "#20272b"; g.beginPath(); g.moveTo(86, 53); g.lineTo(114, 46); g.lineTo(114, 72); g.lineTo(86, 64); g.fill(); },
+      torch: (g) => { g.lineWidth = 9; g.strokeStyle = "#e2a93b"; g.beginPath(); g.moveTo(46, 78); g.lineTo(76, 58); g.stroke(); g.lineWidth = 6; g.strokeStyle = "#cfd9de"; g.beginPath(); g.moveTo(76, 58); g.lineTo(98, 54); g.stroke(); g.fillStyle = "#7fe3ff"; g.beginPath(); g.moveTo(98, 47); g.lineTo(124, 53); g.lineTo(98, 61); g.fill(); g.fillStyle = "#ffffff"; g.beginPath(); g.moveTo(98, 51); g.lineTo(112, 53); g.lineTo(98, 57); g.fill(); },
+      pump: (g) => { g.lineWidth = 9; g.strokeStyle = "#cfd9de"; g.beginPath(); g.moveTo(64, 64); g.lineTo(64, 128); g.stroke(); g.lineWidth = 12; g.strokeStyle = "#e2a93b"; g.beginPath(); g.moveTo(40, 64); g.lineTo(88, 64); g.stroke(); },
       medkit: (g) => { g.fillStyle = "#f3f6f7"; g.fillRect(44, 52, 48, 36); g.fillStyle = "#e23d4c"; g.fillRect(63, 57, 10, 26); g.fillRect(55, 65, 26, 10); }
     };
     const toolMaps = {}, hands = new Map(), front = (color, extra) => plain(color, { transparent: true, depthTest: false, depthWrite: false, ...extra });
@@ -391,7 +408,27 @@
     const pot = dish((g) => { g.fillStyle = "#e88b3c"; g.beginPath(); g.ellipse(64, 22, 46, 10, 0, 0, 7); g.fill(); g.fillStyle = "#7d8c94"; g.beginPath(); g.moveTo(16, 22); g.lineTo(20, 90); g.lineTo(108, 90); g.lineTo(112, 22); g.quadraticCurveTo(64, 44, 16, 22); g.fill(); g.fillRect(2, 34, 124, 9); }, 0.36, 0.27);
     const steam = [0, 1, 2].map(() => { const m = add(group, new THREE.CircleGeometry(0.05, 14), front(0xffffff), 0, 0, 1); m.renderOrder = 19; m.visible = false; return m; });
     const pour = [0, 1, 2, 3, 4, 5].map(() => { const m = add(group, new THREE.CircleGeometry(0.022, 10), front(0x8fdcff), 0, 0, 1.1); m.renderOrder = 21; m.visible = false; return m; });
+    // The damage-control party: foam on the fire, sparks of the torch, the hand pump on the floor with its stream, the ladder.
+    const ladderMap = paint(64, 256, (g) => { g.strokeStyle = "#e2a93b"; g.lineWidth = 9; for (const x of [10, 54]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke(); } g.strokeStyle = "#cfd9de"; g.lineWidth = 7; for (let y = 8; y < 256; y += 32) { g.beginPath(); g.moveTo(10, y); g.lineTo(54, y); g.stroke(); } });
+    const pumpMap = paint(96, 128, (g) => { g.fillStyle = "#2f7fa3"; g.fillRect(28, 10, 34, 104); g.fillStyle = "#8fdcf7"; g.fillRect(34, 16, 6, 92); g.fillStyle = "#1c4f66"; g.fillRect(22, 4, 46, 12); g.fillRect(14, 112, 62, 14); g.fillRect(60, 40, 32, 12); g.fillRect(82, 40, 12, 24); });
+    const sprays = Array.from({ length: 36 }, () => { const m = add(group, new THREE.CircleGeometry(0.05, 10), front(0xffffff), 0, 0, 1.15); m.renderOrder = 22; m.visible = false; return m; });
+    let sprayed = 0;
+    const drop = (x, y, size, color, opacity) => { const m = sprays[sprayed]; if (!m) return; sprayed += 1; m.visible = true; m.position.set(x, y, 1.15); m.scale.setScalar(size); m.material.color.setHex(color); m.material.opacity = opacity; };
+    function sprayOf(kind, tool, dir, h) {
+      if (h.pump) h.pump.visible = kind === "pump";
+      if (kind === "extinguisher") for (let i = 0; i < 14; i += 1) { const k = (time * 1.6 + i / 14) % 1; drop(tool.x + dir * (0.19 + 0.85 * k), tool.y + 0.02 - 0.42 * k * k + 0.17 * k * Math.sin(i * 2.4), 0.5 + 2 * k, 0xf4fbff, 0.85 * (1 - k * 0.8)); }
+      else if (kind === "torch") {
+        const c = Math.cos(tool.turn), s = Math.sin(tool.turn), tipX = tool.x + dir * (0.21 * c - 0.04 * s), tipY = tool.y + 0.21 * s + 0.04 * c;
+        drop(tipX, tipY, 2.6 + 0.5 * Math.sin(time * 37), 0x7fe3ff, 0.35); drop(tipX, tipY, 0.9, 0xffffff, 1);
+        for (let i = 0; i < 9; i += 1) { const k = (time * 2.1 + i * 0.37) % 1, a = i * 2.4; drop(tipX + 0.32 * k * Math.cos(a), tipY + 0.24 * k * Math.sin(a) - 0.4 * k * k, 0.42 * (1 - 0.6 * k), i % 2 ? 0xffd36a : 0xff9a3a, 1 - k); }
+      } else if (kind === "pump") {
+        if (!h.pump) { h.pump = add(group, new THREE.PlaneGeometry(0.47, 0.62), front(0xffffff, { map: pumpMap, side: THREE.DoubleSide }), 0, 0, 1.12); h.pump.renderOrder = 22; h.pump.name = "hold-life:pump"; }
+        h.pump.scale.x = dir; h.pump.position.set(tool.x + dir * 0.015, floor + 0.35, 1.12);
+        for (let i = 0; i < 6; i += 1) { const k = (time * 1.8 + i / 6) % 1; drop(tool.x + dir * (0.22 + 0.16 * k), floor + 0.36 - 0.3 * k * k, 0.5, 0x8fdcff, 0.95); }
+      }
+    }
     function drawWork(people, figure) {
+      sprayed = 0;
       const hot = people.find((p) => !p.moving && (p.doing === "food" || p.doing === "cook") && figure(p.id)?.work?.tool);
       bowlDish.visible = hot?.doing === "food"; pot.visible = hot?.doing === "cook";
       steam.forEach((m, i) => { const k = (time * 0.5 + i / 3) % 1; m.visible = !!hot; m.position.set(places.table + 0.24 + 0.05 * Math.sin(k * 6 + i), floor + ON_TABLE + (pot.visible ? 0.3 : 0.2) + 0.3 * k, 1); m.material.opacity = 0.35 * Math.sin(k * Math.PI); m.scale.setScalar(0.7 + k); });
@@ -400,11 +437,14 @@
         const f = figure(p.id), work = f?.work, h = holds(p.id), kind = work?.tool, dir = f?.facing || 1;
         h.tool.visible = !!(kind && f.hand); h.under.visible = !!work && work.step > 0.03 && work.raise + work.sit > 0.05;
         if (h.under.visible) { h.under.scale.y = work.step; h.under.position.set(f.x, floor + 0.04 + work.step / 2, 0.7); }
-        if (!h.tool.visible) continue;
+        if (h.under.userData.ladder !== !!work?.ladder) { h.under.userData.ladder = !!work?.ladder; h.under.material.map = work?.ladder ? ladderMap : boxMap; h.under.material.needsUpdate = true; }
+        if (!h.tool.visible) { if (h.pump) h.pump.visible = false; continue; }
         if (h.tool.userData.kind !== kind) { h.tool.userData.kind = kind; h.tool.material.map = toolMaps[kind] ||= paint(128, 128, TOOLS[kind]); h.tool.material.needsUpdate = true; }
         h.tool.position.set(f.x + f.hand.x, f.hand.y, 1.1); h.tool.scale.x = dir; h.tool.rotation.z = work.turn * dir; h.tool.material.side = THREE.DoubleSide;
         if (kind === "can") wet = { x: h.tool.position.x + dir * 0.17, y: h.tool.position.y - 0.12, dir };
+        sprayOf(kind, { x: h.tool.position.x, y: h.tool.position.y, turn: work.turn }, dir, h);
       }
+      for (let i = sprayed; i < sprays.length; i += 1) sprays[i].visible = false;
       pour.forEach((m, i) => { const k = (time * 1.7 + i / pour.length) % 1; m.visible = !!wet; if (wet) m.position.set(wet.x + wet.dir * (0.12 * k + 0.02 * (i % 3)), wet.y - 0.26 * k * k - 0.03 * k, 1.1); });
     }
 
@@ -570,12 +610,14 @@
         for (const p of people) {
           let sign = signs.get(p.id);
           if (!sign) { sign = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false })); sign.renderOrder = 30; sign.scale.set(1.3, 0.569, 1); sign.center.set(0.5, 0.35); sign.name = "hold-life:sign"; group.add(sign); signs.set(p.id, sign); }
-          const kind = p.doing === "walk" ? p.going : p.doing;
+          const kind = p.doing === "walk" ? p.going : p.doing === "alarm" ? p.alarm?.kind || "alarm" : p.doing;
           const who = firstName(p.id), known = WORDS[kind] ? kind : "", faster = known ? p.faster || 1 : 1, trade = known ? "" : tradeOf(p), key = known + "|" + who + "|" + faster + "|" + trade; sign.visible = !!(known || who || trade); if (!sign.visible) continue;
           if (sign.userData.kind !== key) { sign.userData.kind = key; sign.material.map = label(known, who, faster, trade); sign.material.needsUpdate = true; }
           sign.material.opacity = p.doing === "walk" || p.doing === "idle" ? 0.72 : 1;
           const up = p.doing === "toilet" ? H + 0.24 : p.doing === "rest" ? 1.42 : (figure(p.id)?.top || 1.42) + 0.22, behind = p.doing === "toilet" || p.doing === "rest";
-          sign.position.set(behind ? p.x : figure(p.id)?.x ?? p.x, floor + up + 0.02 * Math.sin(time * 3 + p.x), 1.2);
+          // On the ladder the sign hangs behind the back: over the head is the hole they weld.
+          const f = figure(p.id), aside = f?.work?.ladder ? -f.facing * 0.95 : 0;
+          sign.position.set(behind ? p.x : (f?.x ?? p.x) + aside, floor + up + 0.02 * Math.sin(time * 3 + p.x), 1.2);
         }
       },
       /** The layer of pipes: everything else goes dark, the portions of water and air become visible. No argument: is it on. */
