@@ -253,7 +253,7 @@
     const inset=!!entry?.inset,companion=inset&&!!entry.companion;
     if(companion){root.dataset.hullSeat="companion";window.BCMHoldSeat={padIndex:entry.padIndex};}
     // BUG-097: over the flight every ship's hold is a window that can fill the screen, not only the Calico's.
-    const sizable=inset||!fromCalico;let refreshSize=null;
+    const sizable=inset||!fromCalico;let refreshSize=null,refreshPipes=null;
     if(sizable)root.dataset.hullInset="";
     root.style.cssText = "position:fixed;left:auto;top:auto;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:min(720px,58vw);height:min(365px,56vh);min-width:min(280px,calc(100vw - 20px));min-height:min(235px,calc(100vh - 20px));z-index:1000850;background:#07131c;border:1px solid rgba(103,201,225,.62);border-radius:15px;box-shadow:0 10px 36px rgba(0,0,0,.5);color:#e7eef2;font-family:Rajdhani,sans-serif;overflow:hidden;";
     root.innerHTML =
@@ -372,7 +372,7 @@
       const kind = device?.kind ?? (window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "pointer");
       const changed = root.dataset.hullInput !== kind;
       root.dataset.hullInput = kind;
-      if (changed) {refreshSize?.();resizeCabinView?.();}
+      if (changed) {refreshSize?.();refreshPipes?.();resizeCabinView?.();}
       const shortcut = kind === "pad" ? " · R3" : (kind === "touch" && window.matchMedia?.("(pointer: coarse)").matches) ? "" : " · U";
       const text = prefix + shortcut;
       if (exitButton.textContent !== text) exitButton.textContent = text;
@@ -521,6 +521,22 @@
       sizeButton.textContent=sizeLabel();exitButton.before(sizeButton);sizeButton.addEventListener("click",toggleSize);
     }
 
+    // IDEA-157, step 3: the layer of pipes, as in the owner's colony. L on the keyboard, the left stick pressed on a gamepad, the button on a phone.
+    const pipeButton=document.createElement("button");let pipePadHeld=true;
+    const pipeLabel=()=>say("ТРУБЫ","PIPES")+(root.dataset.hullInput==="pad"?" · L3":root.dataset.hullInput==="touch"||companion?"":" · L");
+    pipeButton.type="button";pipeButton.dataset.hullPipes="";pipeButton.hidden=true;pipeButton.setAttribute("aria-pressed","false");
+    pipeButton.style.cssText="pointer-events:auto;min-height:26px;padding:0 8px;margin-right:4px;border:1px solid #355066;background:#10202c;color:#e7eef2;border-radius:8px;font-size:10px;white-space:nowrap";
+    (sizable?sizeButton:exitButton).before(pipeButton);// On the press, not the click: from a gamepad to the mouse the captions get shorter, the row moves, and the click would miss.
+    pipeButton.addEventListener("pointerdown",e=>{if(!e.button)togglePipes();});pipeButton.addEventListener("click",e=>{if(!e.detail)togglePipes();});
+    refreshPipes=()=>{pipeButton.textContent=pipeLabel();};refreshPipes();
+    function togglePipes(){
+      if(!pipeView)return;
+      const on=pipeView.layer(!pipeView.layer());
+      pipeButton.setAttribute("aria-pressed",String(on));pipeButton.style.background=on?"#294b60":"#10202c";
+      if(on)notifyStatus(say("Синее — чистая вода, бурое — грязная, зелёное — воздух, серое — CO₂. Зелёная стрелка — выход, белая — вход.",
+        "Blue is clean water, brown is dirty, green is air, grey is CO2. Green arrow: out, white arrow: in."),6000);
+    }
+
     const keys = Object.create(null);
     const handledCodes = new Set([
       "KeyW", "KeyA", "KeyS", "KeyD", "KeyE", "KeyF", "KeyR", "KeyQ", "KeyC", "KeyX", "Period", "Slash",
@@ -528,6 +544,7 @@
     ]);
     if(sharedCargo)for(const code of ["KeyG","KeyQ","KeyC"])handledCodes.add(code);
     if(inset)handledCodes.add("KeyV");
+    handledCodes.add("KeyL");
     // The second player at the same keyboard has the arrows side of it; every other key flies the ship.
     if(companion){handledCodes.clear();for(const code of ["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Period","Slash","Comma","ShiftRight","Enter"])handledCodes.add(code);}
     let helmTogglePending = false;
@@ -550,6 +567,7 @@
       const down = event.type === "keydown";
       if(companion&&!handledCodes.has(event.code)&&event.code!=="KeyU")return;
       if(inset&&down&&!event.repeat&&event.code==="KeyV")toggleSize();
+      if(!companion&&down&&!event.repeat&&event.code==="KeyL")togglePipes();
       if (down && !event.repeat && (handledCodes.has(event.code) || event.code === "Escape" || event.code === "KeyU")) {
         observeControlInput(event);
       }
@@ -1212,7 +1230,7 @@
       // The pipes of every room are drawn by roomPipes: whole runs along the ship, not two loose pieces.
       // Each fallback stays visible until its corresponding sprite arrives.
     }
-    let airShades = [], paintGases = null, moveParty = null;
+    let airShades = [], paintGases = null, moveParty = null, pipeLife = null, pipeView = null;
     const adviceEl = fromCalico ? document.createElement("div") : null;
     if(adviceEl){adviceEl.dataset.hullAdvice="";adviceEl.setAttribute("role","status");
       adviceEl.style.cssText="position:absolute;z-index:9;left:50%;top:64px;transform:translateX(-50%);max-width:min(620px,88vw);padding:8px 16px;border-radius:12px;background:#0d2230ee;border:1px solid #ffc95c;color:#fff3d6;font:600 16px/1.3 system-ui;text-align:center;pointer-events:none";root.append(adviceEl);}
@@ -1602,13 +1620,19 @@
             safe:x=>{const r=core()?.ship?.().rooms[roomAt(x)];return !r||r.air>.3&&r.fire<.05&&r.water<.35&&r.smoke<.5;}}});
           const who=id=>world.crew.find(c=>c.id===id);
           lifeView=window.BCMHoldLife.mount({THREE,scene,floor,places:lifePlaces,life,english:en,load:file=>model(meshBase+file),
-            name:id=>who(id)?.profile?.name||"",face:id=>crewViews.get(id)?.canvas||null});
-          window.BCMHullDive.life=()=>({people:life.people(),garden:life.garden(),water:life.water(),meals:life.meals(),alerts:life.alerts(),figures:crewViews.size});
+            name:id=>who(id)?.profile?.name||"",face:id=>crewViews.get(id)?.canvas||null,
+            // What the ventilation of the ship core does now: life support feeds every open vent, a hole lets the air of its room out.
+            air:()=>{const D=core(),ship=D?.ship?.();if(!ship?.rooms||!D.part)return null;
+              return {x:D.part("life")?.x??2.9,power:D.equipmentPower?.("life")||0,
+                rooms:ship.rooms.map((r,i)=>({x:VENT_X[i],y:-.55,open:r.ventOpen!==false,stale:r.co2>.001})),
+                leaks:ship.parts.filter(p=>p.kind==="plate"&&(D.breachFlow?.(p.id)||0)>.02).map(p=>({x:p.x,y:p.y,fromX:VENT_X[p.room],fromY:-.55}))};}});
+          pipeLife=life;pipeView=lifeView;pipeButton.hidden=false;
+          window.BCMHullDive.life=()=>({people:life.people(),garden:life.garden(),water:life.water(),meals:life.meals(),alerts:life.alerts(),pipes:life.pipes(),layer:lifeView.layer(),portions:lifeView.portions(),figures:crewViews.size});
         }
         moveParty=(dt)=>{
           const D=core(),working=new Map((D?.partyState?.()||[]).map(w=>[w.id,w])),living=new Map();
           if(life){
-            life.step(dt*(window.BCM_LIFE_SPEED||1));for(const p of life.people())living.set(p.id,p);
+            life.hull((D?.ship?.().parts||[]).filter(q=>q.kind==="plate"));life.step(dt*(window.BCM_LIFE_SPEED||1));for(const p of life.people())living.set(p.id,p);
             lifeView.step(dt,id=>crewViews.get(id)?.tall);lifeSaved+=dt;
             if(lifeSaved>5){lifeSaved=0;try{localStorage.setItem(lifeKey,JSON.stringify(life.snapshot()));}catch{}}
           }
@@ -1618,7 +1642,7 @@
               // Shown a little behind the rules, never in a jump: the alarm may call from another place.
               const dx=p.x-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),4*dt*(window.BCM_LIFE_SPEED||1)),moving=p.moving||Math.abs(dx)>.03;
               v.g.position.x+=step;v.g.visible=!lifeView.hidden(p);
-              v.pose({facing:moving?Math.sign(dx)||p.facing:p.facing,moving,speed:moving?1.5:0,grounded:true,vy:0,action:!moving&&["plant","water","harvest","clean","food","alarm"].includes(p.doing)?"repair":""},dt);
+              v.pose({facing:moving?Math.sign(dx)||p.facing:p.facing,moving,speed:moving?1.5:0,grounded:true,vy:0,action:!moving&&["plant","water","harvest","clean","mend","food","alarm"].includes(p.doing)?"repair":""},dt);
               continue;
             }
             const w=working.get(id),busy=!!w?.part,goal=busy?w.x:v.home,dx=goal-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),(busy?4:1.6)*dt);
@@ -2320,6 +2344,7 @@
       else r3Down=assignedPads.some(p=>p?.buttons?.[11]?.pressed);
       const lost=readAssignedGamepads.seats?.findIndex((seat,i)=>seat&&!assignedPads[i])??-1;
       if(sizable){const back=assignedPads.some(p=>p?.buttons?.[8]?.pressed);if(back&&!sizePadHeld)toggleSize();sizePadHeld=back;}
+      {const l3=assignedPads.some(p=>p?.buttons?.[10]?.pressed);if(l3&&!pipePadHeld)togglePipes();pipePadHeld=l3;}
       if (!r3Down) padExitArmed = true;
       else if (padExitArmed) { padClosedAt = performance.now(); finish(); return; }
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));
@@ -2566,6 +2591,8 @@
           if(next){target=next;repairTargets[index]=next.id;}
         }
         if (!target || (target.condition >= 100 && !target.breach)) {
+          const mended=pipeLife?.mendAt(player.x,dt);
+          if(Number.isFinite(mended)){notifyStatus(mended>=1?say("Труба починена, вода собрана","The pipe is mended, the water is mopped up"):say("Чиню трубу ","Mending the pipe ")+Math.round(mended*100)+"%",mended>=1?2200:400);return;}
           if (!target) notifyStatus(say("Здесь нечего чинить: подойди к обшивке или к системе", "Nothing to repair here: go to a hull plate or a system"), 1400);
           return;
         }

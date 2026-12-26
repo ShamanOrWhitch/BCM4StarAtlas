@@ -3,6 +3,8 @@
  * bed is sown, watered and picked by whoever is free, and its harvest is what they eat. Rules only: hull-dive.js draws them.
  * Step 2: the ship's water goes round. The toilet and the bed take clean water, it comes back dirty, the reclaimer cleans it, and
  * somebody has to wash its filter. No water is made or lost: clean + dirty + what the bed holds is always WATER.
+ * Step 3: the water runs in four pipes. A shot that opens the hull over a pipe breaks it too: the water runs out on the floor,
+ * the place it fed stands dry, until somebody mends the pipe and mops up. The layer view shows the portions in the pipes.
  * The damage-control party (ship-damage-core.js) comes first: a Crew it has called drops the errand. */
 (function (root) {
   "use strict";
@@ -10,8 +12,8 @@
   // Seconds from full to nothing. Short, so that one flight shows the whole day.
   const NEEDS = Object.freeze({ toilet: 150, food: 210, rest: 300 });
   const ASK = Object.freeze({ toilet: 35, food: 45, rest: 30 });
-  const WORK = Object.freeze({ toilet: 6, food: 8, rest: 16, plant: 4, water: 4, harvest: 4, clean: 6 });
-  const WATER = 14, FLUSH = 2, POUR = 3, RECLAIM = 6, FILTER_LASTS = 20, FILTER_ASK = 35;   // units, units, units, seconds a unit, units a filter, %
+  const WORK = Object.freeze({ toilet: 6, food: 8, rest: 16, plant: 4, water: 4, harvest: 4, clean: 6, mend: 7 });
+  const WATER = 14, FLUSH = 2, POUR = 3, RECLAIM = 6, FILTER_LASTS = 20, FILTER_ASK = 35, LEAK = 0.12;   // units, units, units, seconds a unit, units a filter, %, units a second
   const GROW = 60, PICK = 3, MEALS_MAX = 12;
   const NEED_AT = Object.freeze({ toilet: "toilet", food: "table", rest: "bed" });
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -33,6 +35,20 @@
       tank.bed = garden.stage === "growing" ? clamp(num(saved.water.bed, 0), 0, POUR) : 0;
       tank.dirty = clamp(num(saved.water.dirty, 0), 0, WATER - tank.bed); tank.clean = WATER - tank.bed - tank.dirty;
     }
+    // The pipes: from where to where, what was sent through so far, where it is broken and what lies on the floor under it.
+    const pipe = (id, line, from, to) => ({ id, line, from, to, sent: 0, broken: null, spill: 0, work: 0 });
+    const pipes = [pipe("clean-toilet", "clean", "filter", "toilet"), pipe("clean-garden", "clean", "filter", "garden"),
+      pipe("waste-toilet", "waste", "toilet", "filter"), pipe("waste-garden", "waste", "garden", "filter")]
+      .filter((q) => Number.isFinite(stations[q.from]) && Number.isFinite(stations[q.to]));
+    const pipeOf = (line, place) => pipes.find((q) => q.id === line + "-" + place);
+    const span = (q) => [Math.min(stations[q.from], stations[q.to]), Math.max(stations[q.from], stations[q.to])];
+    for (const q of pipes) {
+      const was = saved?.pipes?.[q.id]; if (!Number.isFinite(was?.broken)) continue;
+      q.broken = clamp(was.broken, ...span(q)); q.spill = clamp(num(was.spill, 0), 0, tank.clean + tank.dirty);
+      const part = Math.min(q.spill, tank.clean); tank.clean -= part; tank.dirty -= q.spill - part;
+    }
+    // Hull plates whose hole has already done its harm to the pipes.
+    const holes = new Set(Array.isArray(saved?.holes) ? saved.holes.filter((id) => typeof id === "string") : []);
     const people = crew.map((c, i) => {
       const was = saved?.needs?.[c.id], start = (kind, n) => clamp(num(was?.[kind], n), 0, 100);
       // A new crew does not queue at one door: everybody begins the day at another point of it.
@@ -45,20 +61,27 @@
     // What the others have already set out to use is not there for the next one.
     const costs = (kind) => ({ toilet: FLUSH, water: POUR }[kind] || 0);
     const free = (p) => tank.clean + 1e-9 - people.reduce((sum, o) => sum + (o !== p && o.job ? costs(o.job.kind) : 0), 0);
+    const dryPipe = (kind) => { const q = kind === "toilet" ? pipeOf("clean", "toilet") : kind === "water" ? pipeOf("clean", "garden") : null; return !!q && q.broken !== null; };
+    const drain = (place, n) => { const q = pipeOf("waste", place); if (q) q.sent += n; if (q && q.broken !== null) q.spill += n; else tank.dirty += n; };
+    const feed = (place, n) => { const q = pipeOf("clean", place); if (q) q.sent += n; };
+    function mended(q) { q.broken = null; q.work = 0; tank.dirty += q.spill; q.spill = 0; }   // mopped up: into the dirty tank
     const gardenWork = () => ({ empty: "plant", sown: "water", ripe: "harvest" }[garden.stage] || null);
 
     function choose(p) {
+      // Running water first: one Crew to a break.
+      const burst = pipes.find((q) => q.broken !== null && !taken("pipe:" + q.id, p) && open(p, q.broken));
+      if (burst) return { kind: "mend", place: "pipe:" + burst.id, x: burst.broken, pipe: burst };
       const wants = Object.keys(ASK).filter((k) => p.needs[k] < ASK[k] && (k !== "food" || meals > 0)).sort((a, b) => p.needs[a] - p.needs[b]);
       for (const kind of wants) {
         const place = NEED_AT[kind];
-        if (!open(p, at(place)) || taken(place, p) || free(p) < costs(kind)) continue;
+        if (!open(p, at(place)) || taken(place, p) || dryPipe(kind) || free(p) < costs(kind)) continue;
         return { kind, place, x: at(place), need: kind };
       }
       // The one place they need is taken: wait beside it, not at the other end of the ship.
       const queue = wants.find((k) => k === "toilet" && open(p, at("toilet")));
       if (queue) return { kind: "wait", place: "stroll", x: at("toilet") + (p.x < at("toilet") ? -0.7 : 0.7), seconds: 1.5 };
       if (tank.filter < FILTER_ASK && open(p, at("filter")) && !taken("filter", p)) return { kind: "clean", place: "filter", x: at("filter") };
-      const work = gardenWork(), dry = work === "water" && free(p) < POUR + FLUSH;   // the last flush is not for the plants
+      const work = gardenWork(), dry = work === "water" && (dryPipe("water") || free(p) < POUR + FLUSH);   // the last flush is not for the plants
       if (work && !dry && open(p, at("garden")) && !taken("garden", p)) return { kind: work, place: "garden", x: at("garden") };
       if (p.pause > 0) return null;
       const spots = [p.home, ...Object.values(stations).map((x) => x + 0.6)].map((x) => clamp(x, -5.8, 5.8)).filter((x) => Math.abs(x - p.x) > 0.8 && open(p, x));
@@ -67,11 +90,12 @@
     }
     function finish(p, job) {
       if (job.need) p.needs[job.need] = 100;
-      if (job.kind === "toilet") { tank.clean = Math.max(0, tank.clean - FLUSH); tank.dirty += FLUSH; }
+      if (job.kind === "toilet") { const n = Math.min(tank.clean, FLUSH); tank.clean -= n; feed("toilet", n); drain("toilet", n); }
+      if (job.kind === "mend" && job.pipe.broken !== null) mended(job.pipe);
       if (job.kind === "clean") tank.filter = 100;
       if (job.kind === "food") { meals = Math.max(0, meals - 1); p.needs.toilet = Math.max(0, p.needs.toilet - 30); }
       if (job.kind === "plant") { garden.stage = "sown"; garden.t = 0; }
-      if (job.kind === "water") { garden.stage = "growing"; garden.t = 0; tank.clean = Math.max(0, tank.clean - POUR); tank.bed += POUR; }
+      if (job.kind === "water") { garden.stage = "growing"; garden.t = 0; const n = Math.min(tank.clean, POUR); tank.clean -= n; tank.bed += n; feed("garden", n); }
       if (job.kind === "harvest") { garden.stage = "empty"; garden.t = 0; meals = Math.min(MEALS_MAX, meals + PICK); hooks.onHarvest?.(p.id); }
       p.job = null; p.doing = "idle"; p.pause = 2 + random() * 4;
     }
@@ -79,7 +103,8 @@
       dt = clamp(num(dt, 0), 0, 1);
       if (!dt) return;
       // The bed lets its water through while the plants grow; the reclaimer turns dirty into clean while its filter holds.
-      const through = garden.stage === "growing" ? Math.min(tank.bed, dt * POUR / GROW) : tank.bed; tank.bed -= through; tank.dirty += through;
+      const through = garden.stage === "growing" ? Math.min(tank.bed, dt * POUR / GROW) : tank.bed; tank.bed -= through; if (through) drain("garden", through);
+      for (const q of pipes) if (q.line === "clean" && q.broken !== null) { const n = Math.min(tank.clean, dt * LEAK); tank.clean -= n; q.spill += n; q.sent += n; }
       tank.running = tank.dirty > 0.001 && tank.filter > 0 && (hooks.power ? !!hooks.power() : true);
       if (tank.running) { const n = Math.min(tank.dirty, dt / RECLAIM, tank.filter * FILTER_LASTS / 100); tank.dirty -= n; tank.clean += n; tank.filter = Math.max(0, tank.filter - n * 100 / FILTER_LASTS); if (tank.filter < 1e-6) tank.filter = 0; }
       if (garden.stage === "growing") { garden.t = Math.min(GROW, garden.t + dt); if (garden.t >= GROW) garden.stage = "ripe"; }
@@ -90,7 +115,7 @@
         if (p.doing === "alarm") p.doing = "idle";
         p.pause = Math.max(0, p.pause - dt);
         // A shut bulkhead or bad air on the way: give the errand up, another one may be possible.
-        if (p.job && !open(p, p.job.x)) { p.job = null; p.doing = "idle"; }
+        if (p.job && (!open(p, p.job.x) || dryPipe(p.job.kind) || (p.job.pipe && p.job.pipe.broken === null))) { p.job = null; p.doing = "idle"; }
         if (!p.job) { p.job = choose(p); if (p.job) p.left = p.job.seconds ?? WORK[p.job.kind]; }
         const job = p.job;
         if (!job) { p.doing = "idle"; p.moving = false; continue; }
@@ -102,16 +127,32 @@
     }
     return {
       step,
-      /** Everyone now: doing is walk, idle, alarm, wait, toilet, food, rest, plant, water, harvest or clean; going is where a walk leads. */
+      /** Everyone now: doing is walk, idle, alarm, wait, toilet, food, rest, plant, water, harvest, clean or mend; going is where a walk leads. */
       people: () => people.map((p) => ({ id: p.id, x: p.x, facing: p.facing, moving: p.moving, doing: p.doing, going: p.job && p.job.kind !== "stroll" ? p.job.kind : null,
         progress: p.job && !p.moving ? clamp(1 - p.left / (p.job.seconds || WORK[p.job.kind] || 1), 0, 1) : 0, needs: { ...p.needs } })),
       garden: () => ({ stage: garden.stage, grown: garden.stage === "ripe" ? 1 : garden.t / GROW }),
       meals: () => meals,
       /** The water of the ship: clean, dirty, what the bed holds, the filter in % and whether the reclaimer runs. */
       water: () => ({ total: WATER, ...tank }),
+      /** The pipes: line clean or waste, from and to (places), sent (units so far), broken (x or null), spill (units on the floor). */
+      pipes: () => pipes.map((q) => ({ ...q })),
+      /** plates: [{ id, x, breach }]. A new hole breaks one whole pipe that runs over it, the clean ones first. */
+      hull(plates) {
+        for (const h of plates) {
+          if (!(h.breach > 0)) { holes.delete(h.id); continue; }
+          if (holes.has(h.id)) continue;
+          holes.add(h.id); const hit = pipes.find((q) => q.broken === null && h.x > span(q)[0] && h.x < span(q)[1]); if (hit) hit.broken = h.x;
+        }
+      },
+      /** The player mends the broken pipe within reach: how far it is, 0…1, or null when there is none. */
+      mendAt(x, dt) {
+        const q = pipes.find((o) => o.broken !== null && Math.abs(o.broken - x) < 0.6); if (!q) return null;
+        q.work += clamp(num(dt, 0), 0, 1); const done = Math.min(1, q.work / WORK.mend); if (done >= 1) mended(q); return done;
+      },
       /** What to tell the player, the worst first. */
       alerts() {
-        const list = [];
+        const list = [], burst = pipes.find((q) => q.broken !== null);
+        if (burst) list.push({ code: "leak", x: burst.broken });
         if (!meals && people.some((p) => p.needs.food < ASK.food)) list.push({ code: "hunger", x: at("garden") });
         if (people.some((p) => p.needs.toilet <= 0)) list.push({ code: "toilet", x: at("toilet") });
         if (tank.clean < FLUSH) list.push({ code: "water", x: at("filter") });
@@ -119,7 +160,8 @@
         if (people.some((p) => p.needs.rest <= 0)) list.push({ code: "tired", x: at("bed") });
         return list;
       },
-      snapshot: () => ({ version: 1, meals, garden: { ...garden }, water: { clean: tank.clean, dirty: tank.dirty, bed: tank.bed, filter: tank.filter }, needs: Object.fromEntries(people.map((p) => [p.id, { ...p.needs }])) })
+      snapshot: () => ({ version: 1, meals, garden: { ...garden }, water: { clean: tank.clean, dirty: tank.dirty, bed: tank.bed, filter: tank.filter },
+        pipes: Object.fromEntries(pipes.filter((q) => q.broken !== null).map((q) => [q.id, { broken: q.broken, spill: q.spill }])), holes: [...holes], needs: Object.fromEntries(people.map((p) => [p.id, { ...p.needs }])) })
     };
   }
 
@@ -131,8 +173,8 @@
     calico: Object.freeze({ toilet: 5.55, table: -3.15, bed: 0.55, garden: -1.5, filter: 2.3 })
   });
   const WORDS = { toilet: ["туалет", "toilet"], food: ["ест", "eats"], rest: ["спит", "sleeps"], plant: ["сажает", "plants"], water: ["поливает", "waters"],
-    harvest: ["собирает", "picks"], clean: ["фильтр", "filter"], wait: ["терпит", "waits"], alarm: ["авария", "alarm"] };
-  const TINT = { toilet: "#8fd3ff", food: "#ffcf7a", rest: "#c3b4ff", plant: "#9be38a", water: "#7cc9ff", harvest: "#b8f08a", clean: "#7ff0e0", wait: "#ffb08a", alarm: "#ff8a7a" };
+    harvest: ["собирает", "picks"], clean: ["фильтр", "filter"], mend: ["чинит", "mends"], wait: ["терпит", "waits"], alarm: ["авария", "alarm"] };
+  const TINT = { toilet: "#8fd3ff", food: "#ffcf7a", rest: "#c3b4ff", plant: "#9be38a", water: "#7cc9ff", harvest: "#b8f08a", clean: "#7ff0e0", mend: "#ffc76a", wait: "#ffb08a", alarm: "#ff8a7a" };
   function icon(g, kind) {
     g.lineWidth = 5; g.lineCap = g.lineJoin = "round"; g.strokeStyle = g.fillStyle = TINT[kind];
     const line = (...p) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
@@ -141,11 +183,12 @@
     else if (kind === "rest") { line([14, 14], [32, 14], [14, 34], [32, 34]); line([36, 32], [50, 32], [36, 50], [50, 50]); }
     else if (kind === "water") { g.beginPath(); g.moveTo(32, 10); g.bezierCurveTo(52, 34, 46, 52, 32, 52); g.bezierCurveTo(18, 52, 12, 34, 32, 10); g.fill(); }
     else if (kind === "clean") { line([14, 14], [50, 14], [36, 32], [36, 50], [28, 50], [28, 32], [14, 14]); }
+    else if (kind === "mend") { line([8, 24], [24, 24]); line([40, 24], [56, 24]); g.beginPath(); g.moveTo(32, 26); g.quadraticCurveTo(44, 48, 32, 52); g.quadraticCurveTo(20, 48, 32, 26); g.fill(); }
     else if (kind === "alarm") { line([32, 12], [32, 36]); g.beginPath(); g.arc(32, 50, 4, 0, 7); g.fill(); }
     else { line([32, 54], [32, 26]); for (const d of [-1, 1]) { g.beginPath(); g.ellipse(32 + d * 11, 22, 12, 6, d * -0.6, 0, 7); g.fill(); } if (kind === "harvest") line([14, 54], [50, 54]); }
   }
   /** Draws the four places and says above each head what they do. figure(id) → the object to hide while its owner is behind a door or under a blanket. */
-  function mount({ THREE, scene, floor, places, life, english = false, load, name, face, z = 0.42 }) {
+  function mount({ THREE, scene, floor, places, life, english = false, load, name, face, air, z = 0.42 }) {
     const group = new THREE.Group(); group.name = "hold-life"; scene.add(group);
     const paint = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; };
     const plain = (color, extra) => new THREE.MeshBasicMaterial({ color, ...extra });
@@ -214,6 +257,88 @@
       filterLamp.material.color.setHex(stuck ? 0xff5a48 : w.filter < FILTER_ASK ? 0xffc04a : 0x59f6a0); filterLamp.visible = !stuck || Math.sin(time * 8) > -0.2;
     }
 
+    // The pipes: thin behind the things in the plain view, bright over the darkened hold in the layer view. All of them are one mesh,
+    // all portions and drops another. Every portion of water is half a unit that the rules have really sent.
+    const HUE = { clean: 0x39b6ff, waste: 0xb0863a, air: 0x9df5d8, co2: 0x9aa4ad }, PORTION = 0.5, RUN = 1.3, MANY = 120;
+    const pipeWork = new THREE.Group(); pipeWork.name = "hold-life:pipes"; group.add(pipeWork);
+    const top = floor + 3.4, ends = { "clean-toilet": [0.49, 0.7, 0, H + 0.02], "clean-garden": [0.31, 0.7, 0.5, 1.3], "waste-toilet": [0.2, 0.02, -0.31, 1.2], "waste-garden": [-0.4, 0.94, -0.49, 1.2] };
+    const route = (x0, y0, main, x1, y1) => [[x0, y0], [x0, main], [x1, main], [x1, y1]];
+    const lanes = new Map(), rules = life.pipes?.() || [];
+    for (const q of rules) {
+      const [ax, ay, bx, by] = ends[q.id], main = floor + { "clean-toilet": 2.2, "clean-garden": 2.04, "waste-toilet": 0.12, "waste-garden": 0.24 }[q.id], lift = q.line === "clean" ? 1.25 : 0;
+      lanes.set(q.id, { line: q.line, path: route(places[q.from] + ax, floor + ay + lift, main, places[q.to] + bx, floor + by), sent: q.sent, wait: 0, run: [] });
+    }
+    const sky = air?.() || null;
+    (sky?.rooms || []).forEach((r, i) => {
+      lanes.set("air-" + i, { line: "air", room: i, path: route(sky.x + 0.1, floor + 1.35, top - 0.3, r.x + 0.1, r.y), wait: i * 0.4, run: [] });
+      lanes.set("co2-" + i, { line: "co2", room: i, path: route(r.x - 0.1, r.y, top - 0.48, sky.x - 0.1, floor + 1.35), wait: i * 0.7, run: [] });
+    });
+    const reach = (path) => path.slice(1).reduce((sum, b, i) => sum + Math.hypot(b[0] - path[i][0], b[1] - path[i][1]), 0);
+    const along = (path, s) => { for (let i = 1; i < path.length; i += 1) { const [ax, ay] = path[i - 1], [bx, by] = path[i], d = Math.hypot(bx - ax, by - ay); if (s <= d && d) return [ax + (bx - ax) * s / d, ay + (by - ay) * s / d]; s -= d; } return path[path.length - 1]; };
+    // Where on its way the water leaves a broken pipe.
+    const gapOf = (path, x) => clamp(x, Math.min(path[1][0], path[2][0]), Math.max(path[1][0], path[2][0]));
+    { const pos = [], col = [], c = new THREE.Color(); let layer = 0;
+      const tri = (color, ...p) => { c.setHex(color); for (const [x, y] of p) { pos.push(x, y, layer); col.push(c.r, c.g, c.b); } };
+      const box = (x0, y0, x1, y1, r, color) => { const l = Math.min(x0, x1) - r, e = Math.max(x0, x1) + r, d = Math.min(y0, y1) - r, u = Math.max(y0, y1) + r; tri(color, [l, d], [e, d], [e, u], [l, d], [e, u], [l, u]); };
+      for (const l of lanes.values()) for (const [r, shadeOf] of [[0.055, 0x0a141a], [0.034, HUE[l.line]]]) { layer += 0.0005; c.setHex(shadeOf); const color = r < 0.05 ? c.multiplyScalar(0.55).getHex() : shadeOf; for (let i = 1; i < l.path.length; i += 1) box(...l.path[i - 1], ...l.path[i], r, color); }
+      // Green arrow: comes out of the machine. White arrow: goes into it.
+      for (const l of lanes.values()) for (const [at, next, color, out] of [[l.path[0], l.path[1], 0x59f6a0, 1], [l.path[3], l.path[2], 0xffffff, 0]]) {
+        const [x, y] = at, way = (Math.sign(next[1] - y) || 1) * (out ? 1 : -1); layer += 0.0005; box(x, y, x, y, 0.082, 0x0a141a); layer += 0.0005; tri(color, [x - 0.066, y - 0.055 * way], [x + 0.066, y - 0.055 * way], [x, y + 0.066 * way]);
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+      pipeWork.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true })));
+    }
+    const dark = add(group, new THREE.PlaneGeometry(13, 3.5), plain(0x050d13, { transparent: true, opacity: 0.68, depthWrite: false }), 0, floor + 1.7, 2); dark.renderOrder = 31; dark.visible = false; dark.name = "hold-life:dark";
+    const beads = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14), plain(0xffffff, { transparent: true, depthWrite: false }), MANY); beads.frustumCulled = false; beads.renderOrder = 34; beads.name = "hold-life:portions"; group.add(beads);
+    const spot = new THREE.Matrix4(), tone = new THREE.Color(); let layerOn = false, shownPortions = 0, used = 0;
+    const bead = (x, y, r, color, depth) => { if (used >= MANY) return; spot.makeScale(r, r, 1); spot.setPosition(x, y, depth); beads.setMatrixAt(used, spot); beads.setColorAt(used, tone.setHex(color)); used += 1; };
+    bead(0, 0, 0, 0xffffff, 0);   // the colours exist before the first frame, or the shader is built without them
+    const breaks = new Map(rules.map((q) => {
+      const g = new THREE.Group(), l = lanes.get(q.id); g.visible = false; g.name = "hold-life:break:" + q.id; group.add(g);
+      const stub = plain(HUE[q.line]), hole = add(g, new THREE.PlaneGeometry(0.2, 0.16), plain(0x050d13), 0, 0, 0.01), ring = add(g, new THREE.RingGeometry(0.17, 0.21, 24), plain(0xff5a48), 0, 0, 0.02);
+      add(g, new THREE.PlaneGeometry(0.7, 0.08), stub, 0, 0); hole.rotation.z = 0.3;
+      const puddle = add(group, new THREE.CircleGeometry(1, 28), plain(HUE[q.line], { transparent: true, opacity: 0.75, depthWrite: false }), 0, floor + 0.03, 0.96); puddle.visible = false;
+      for (const m of [...g.children, puddle]) { m.material.transparent = true; m.renderOrder = 33; } hole.renderOrder = ring.renderOrder = 34;
+      return [q.id, { g, ring, puddle, y: l.path[1][1] }];
+    }));
+    function showLayer(on) {
+      layerOn = on; dark.visible = on; pipeWork.position.z = on ? 2.1 : 0.3; pipeWork.children[0].renderOrder = on ? 32 : 0;
+      for (const l of lanes.values()) if (l.sent === undefined) l.run.length = 0;
+    }
+    showLayer(false);
+    function drawPipes(dt) {
+      used = 0; const now = life.pipes?.() || [], gas = layerOn ? air?.() : null, front = layerOn ? 2.3 : 0.97;
+      for (const q of now) {
+        const l = lanes.get(q.id), b = breaks.get(q.id), cut = q.broken === null ? null : gapOf(l.path, q.broken);
+        // A portion leaves every half unit, one behind another; in a fast hour the queue is cut short.
+        l.wait -= dt; if (q.sent - l.sent > PORTION * 8) l.sent = q.sent - PORTION * 8;
+        if (q.sent - l.sent >= PORTION - 1e-6 && l.wait <= 0) { l.sent += PORTION; l.wait = 0.22; l.run.push(0); }
+        const first = Math.abs(l.path[1][1] - l.path[0][1]), end = cut === null ? reach(l.path) : first + Math.abs(cut - l.path[1][0]);
+        l.run = l.run.map((s) => s + dt * RUN).filter((s) => s < end);
+        b.g.visible = cut !== null; b.puddle.visible = q.spill > 0.02;
+        if (cut !== null) {
+          b.g.position.set(cut, b.y, front - 0.05); b.ring.scale.setScalar(1 + 0.18 * Math.sin(time * 7));
+          const wet = q.line === "clean" ? life.water().clean > 0.01 : l.run.length > 0, fall = b.y - floor;
+          if (wet) for (let i = 0; i < 7; i += 1) { const k = (time * 1.5 + i / 7) % 1; bead(cut + (i % 3 - 1) * 0.1 * k, b.y - fall * k * k, 0.045, HUE[q.line], front); }
+          b.puddle.position.x = cut;
+        }
+        if (b.puddle.visible) { const wide = Math.min(1.1, 0.25 + 0.3 * Math.sqrt(q.spill)); b.puddle.scale.set(wide, 0.07, 1); b.puddle.position.z = front - 0.06; }
+      }
+      if (layerOn) {
+        for (const l of lanes.values()) if (l.room !== undefined && gas) {
+          // Air goes round while life support has power and the vent of the room is open; the grey ones carry breath out of a stale room.
+          const room = gas.rooms[l.room], flows = gas.power > 0.02 && room.open && (l.line === "air" || room.stale); l.wait -= dt;
+          if (flows && l.wait <= 0) { l.run.push(0); l.wait = l.line === "air" ? 0.9 / Math.max(0.3, gas.power) : 1.5; }
+          const end = reach(l.path); l.run = l.run.map((s) => s + dt * RUN * 1.4).filter((s) => s < end);
+        }
+        for (const l of lanes.values()) for (const s of l.run) { const [x, y] = along(l.path, s); bead(x, y, 0.082, 0x0a141a, 2.28); bead(x, y, 0.062, HUE[l.line], 2.3); }
+        (gas?.rooms || []).forEach((r) => { if (!r.open) { bead(r.x, r.y + 0.3, 0.09, 0xffa14a, 2.3); } });
+        // A hole in the hull: the air of the room goes out through it.
+        for (const h of gas?.leaks || []) for (let i = 0; i < 6; i += 1) { const k = (time * 0.9 + i / 6) % 1; bead(h.fromX + (h.x - h.fromX) * k + 0.12 * Math.sin(i * 2.4) * (1 - k), h.fromY + (h.y - h.fromY) * k, 0.055 * (1 - 0.4 * k), HUE.air, 2.3); }
+      }
+      shownPortions = used; beads.count = used; beads.visible = used > 0; beads.instanceMatrix.needsUpdate = true; if (beads.instanceColor) beads.instanceColor.needsUpdate = true;
+    }
+
     // Over each head: what they do now. One word and its sign; a plain walk says where to.
     const signs = new Map(), labels = {};
     // The Crew's own first name stands under it, and stays when there is nothing to tell.
@@ -242,7 +367,7 @@
       /** A person's figure is not drawn while they are behind the door or under the blanket. */
       hidden: (p) => p.doing === "toilet" || p.doing === "rest",
       step(dt, heads) {
-        time += dt; drawWater(dt); const people = life.people(), garden = life.garden(), busy = people.some((p) => p.doing === "toilet"), near = people.some((p) => p.going === "toilet" && Math.abs(p.x - places.toilet) < 0.7);
+        time += dt; drawWater(dt); drawPipes(dt); const people = life.people(), garden = life.garden(), busy = people.some((p) => p.doing === "toilet"), near = people.some((p) => p.going === "toilet" && Math.abs(p.x - places.toilet) < 0.7);
         doorAt += ((near && !busy ? 1 : 0) - doorAt) * Math.min(1, dt * 7); door.position.x = 0; door.scale.x = Math.max(0.04, 1 - doorAt); door.position.x = -W * 0.47 * doorAt; lamp.color.setHex(busy ? 0xff5a48 : 0x59f6a0);
         const sleeper = people.find((p) => p.doing === "rest"), pillow = sleeper && faceOf(sleeper.id); blanket.visible = !!sleeper; head.visible = !!sleeper && !pillow; pillowFace.visible = !!pillow; if (pillow && pillowFace.material.map !== pillow) { pillowFace.material.map = pillow; pillowFace.material.needsUpdate = true; } blanket.scale.y = 1 + 0.03 * Math.sin(time * 2.2); cloth3.position.y = sleeper ? -0.03 : 0; bed.rotation.z = 0.02 * Math.sin(time * 1.1);
         for (const n in beds) beds[n].visible = +n === shown[garden.stage];
@@ -258,8 +383,11 @@
           sign.position.set(p.x, floor + up + 0.02 * Math.sin(time * 3 + p.x), 1.2);
         }
       },
+      /** The layer of pipes: everything else goes dark, the portions of water and air become visible. No argument: is it on. */
+      layer(on) { if (typeof on === "boolean" && on !== layerOn) showLayer(on); return layerOn; },
+      portions: () => shownPortions,
       dispose() { closed = true; scene.remove(group); }
     };
   }
-  root.BCMHoldLife = Object.freeze({ create, mount, PLACES, WORDS, NEEDS, ASK, WORK, GROW, PICK, MEALS_MAX, WALK, WATER, FLUSH, POUR, RECLAIM, FILTER_LASTS });
+  root.BCMHoldLife = Object.freeze({ create, mount, PLACES, WORDS, NEEDS, ASK, WORK, GROW, PICK, MEALS_MAX, WALK, WATER, FLUSH, POUR, RECLAIM, FILTER_LASTS, LEAK });
 })(typeof window !== "undefined" ? window : globalThis);

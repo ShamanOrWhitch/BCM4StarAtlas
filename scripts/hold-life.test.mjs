@@ -83,3 +83,37 @@ test("the water is saved; an old save starts with full tanks and a broken one ke
   assert.equal(make({ saved: { meals: 3 } }).water().clean, L.WATER);
   for (const water of [{ dirty: 999, filter: "x" }, { clean: NaN, dirty: -4, bed: 50 }]) assert.ok(Math.abs(sum(make({ saved: { water } }).water()) - L.WATER) < 1e-9);
 });
+
+// Step 3: the pipes. A hole in the hull over a pipe breaks it; the water is on the floor, not gone.
+const all = (life) => sum(life.water()) + life.pipes().reduce((n, q) => n + q.spill, 0), hole = (id, x, breach = 1) => ({ id, x, breach });
+const broken = (life) => [...life.pipes()].filter((q) => q.broken !== null).map((q) => q.id);
+test("a hole breaks one pipe over it, once; the Crew mends it and mops the water up", () => {
+  const life = make(); run(life, 5); life.hull([hole("stern-low", 4.1)]); life.hull([hole("stern-low", 4.1)]); assert.deepEqual(broken(life), ["clean-toilet"]);
+  assert.ok(life.alerts().some((a) => a.code === "leak" && a.x === 4.1)); let spilt = 0, by = new Set();
+  run(life, 60, (people) => { spilt = Math.max(spilt, life.pipes()[0].spill); assert.ok(Math.abs(all(life) - L.WATER) < 1e-6); for (const p of people) if (p.doing === "mend") { by.add(p.id); assert.ok(Math.abs(p.x - 4.1) < 0.05); } });
+  assert.ok(spilt > 0.3, "nothing ran out: " + spilt); assert.equal(by.size, 1); assert.equal(broken(life).length, 0); assert.equal(life.pipes()[0].spill, 0);
+  life.hull([hole("stern-low", 4.1)]); assert.equal(broken(life).length, 0, "the same hole broke the pipe twice"); life.hull([hole("stern-low", 4.1, 0)]); life.hull([hole("stern-low", 4.1)]); assert.equal(broken(life).length, 1);
+});
+
+test("the nose has no water pipe; two holes over one place break the clean and the dirty one", () => {
+  const life = make(); life.hull([hole("nose-low", -4.1)]); assert.equal(broken(life).length, 0);
+  life.hull([hole("stern-low", 4.1), hole("stern-high", 4.1)]); assert.deepEqual(broken(life), ["clean-toilet", "waste-toilet"]);
+});
+
+test("while nobody can come, a broken pipe leaves the toilet without water and empties the clean tank; the player mends it", () => {
+  const life = make({ hooks: { busy: () => ({ x: -5 }) } }); life.hull([hole("stern-low", 4.1)]); run(life, 200);
+  assert.ok(life.water().clean < 0.01 && Math.abs(all(life) - L.WATER) < 1e-6); assert.equal(life.mendAt(-3, 1), null);
+  let done = 0; for (let i = 0; i < 200 && done < 1; i += 1) done = life.mendAt(4.4, 0.05); assert.equal(done, 1); assert.equal(broken(life).length, 0); assert.ok(Math.abs(sum(life.water()) - L.WATER) < 1e-6);
+});
+
+test("a broken pipe is saved with the water under it, and broken data keeps the total", () => {
+  const life = make({ hooks: { busy: () => ({ x: -5 }) } }); life.hull([hole("stern-low", 4.1)]); run(life, 20); const was = life.pipes()[0];
+  const again = make({ saved: JSON.parse(JSON.stringify(life.snapshot())) }); assert.equal(again.pipes()[0].broken, 4.1); assert.ok(Math.abs(again.pipes()[0].spill - was.spill) < 1e-9); assert.ok(Math.abs(all(again) - L.WATER) < 1e-9);
+  again.hull([hole("stern-low", 4.1)]); assert.equal(broken(again).length, 1, "the old hole broke a second pipe");
+  const odd = make({ saved: { water: { dirty: 9, bed: 2 }, holes: "x", pipes: { "clean-toilet": { broken: 99, spill: 50 }, "waste-garden": { broken: "x" }, "waste-toilet": { broken: 0, spill: NaN } } } }); assert.ok(Math.abs(all(odd) - L.WATER) < 1e-9); run(odd, 60); assert.ok(Math.abs(all(odd) - L.WATER) < 1e-6);
+});
+
+test("every unit that is used goes through its pipe", () => {
+  const life = make(); run(life, 300); const sent = Object.fromEntries(life.pipes().map((q) => [q.id, q.sent])); for (const id in sent) assert.ok(sent[id] > 1, id + " " + sent[id]);
+  assert.ok(Math.abs(sent["clean-toilet"] - sent["waste-toilet"]) < 1e-9); assert.ok(sent["waste-garden"] <= sent["clean-garden"] + 1e-9);
+});
