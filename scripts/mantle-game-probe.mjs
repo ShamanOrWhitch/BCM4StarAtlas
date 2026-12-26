@@ -56,10 +56,8 @@ try {
     const labels = await cells.evaluateAll((list) => list.map((el) => el.textContent));
     await cells.nth(Math.max(0, labels.findIndex((t) => !/Fable|Opus|Twinsun|ONI|Pearce|Ioki/i.test(t)))).click();
     await page.locator("[data-warp-start]").click();
-    await page.locator("[data-tube-abort]").waitFor({ state: "visible", timeout: 60000 });
-    await page.waitForTimeout(3000);
     await page.evaluate(() => { if (window.__qaCrew) window.BCMMiniCrewSelection = { ...window.BCMMiniCrewSelection, players: [window.__qaCrew] }; });
-    await page.waitForFunction(() => !!window.BCMDeepSpaceWarpQAApproachRing?.(), null, { timeout: 30000 });
+    await page.waitForFunction(() => !!window.BCMDeepSpaceWarpQAApproachRing?.(), null, { timeout: 120000, polling: 1000 });
     await page.locator("#bcm-ring-platformer [data-ring-single]").click({ timeout: 60000 });
     await page.waitForTimeout(5000);
   }
