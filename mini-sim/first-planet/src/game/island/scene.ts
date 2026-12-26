@@ -1,3 +1,4 @@
+import { islandLights } from "./light-volume";
 import { islandBudget } from "./island-budget";
 import { townBoxes } from "./town-boxes";
 import { parkedDetail } from "./parked-detail";
@@ -247,8 +248,9 @@ export function createIsland(
 
   const camera = new THREE.PerspectiveCamera(58, 1, 0.12, 600);
   camera.position.set(16, 8, 58);
-  // Point lights live on layer 1 and only touch the mesh they belong to.
-  // The ground and sea stay on layer 0, so a brazier does not relight the whole island.
+  const localLights = islandLights();
+  // Three has updated world matrices here, including the active QA camera.
+  if (softwareRaster) scene.onBeforeRender = (_renderer, _scene, view) => localLights.update(view);
   const LOCAL = 1;
   camera.layers.enable(LOCAL);
 
@@ -1904,6 +1906,7 @@ export function createIsland(
       sit(pivot, JAHMAN.x, JAHMAN.z, floor);
       const fillLight = new THREE.PointLight(0xffaa77, 0.85, 5.5, 2);
       fillLight.layers.set(LOCAL);
+      localLights.lights.push(fillLight);
       fillLight.position.set(0, 1.55, -0.7);
       pivot.add(fillLight);
       man.traverse((obj) => obj.layers.enable(LOCAL));
@@ -2167,6 +2170,7 @@ export function createIsland(
       stand.traverse((obj) => obj.layers.enable(LOCAL));
       scene.add(light);
       fireLights.push(light);
+      localLights.lights.push(light);
     });
     drop(chest, CHEST.x, CHEST.z, 0.4);
     coinPivot = drop(coin, CHEST.x + 0.35, CHEST.z + 0.2, 0);
@@ -2215,6 +2219,7 @@ export function createIsland(
     drop(bud, SKY.x - 1.5, SKY.z - 0.8, 0.7, SKY.y);
     const skyLight = new THREE.PointLight(0x8fd0ff, 1.4, 16, 2);
     skyLight.layers.set(LOCAL);
+    localLights.lights.push(skyLight);
     skyLight.position.set(SKY.x + 1.3, SKY.y + 1.2, SKY.z);
     skyPivot.traverse((obj) => obj.layers.enable(LOCAL));
     scene.add(skyLight);
@@ -3165,6 +3170,7 @@ export function createIsland(
       } finally { draw(camera); }
     }, roomStats: () => ({ islandFrames, roomFrames,
       calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, elapsed,
+      pointLights: localLights.lights.filter(light => light.visible).length,
       camera: danceRoom?.camera.position.toArray(), distance: danceRoom?.distance(), roomActive: wasDancing,
       retroProps: danceRoom?.retroStats() ?? [], theme: danceRoom?.themeStats(), pilotInRoom: pilot.parent === danceRoom?.scene,
       rivalReady: !!rival, bow: sim.dance?.bow ?? null,

@@ -459,3 +459,28 @@ test("IDEA-059b-1: each night island's sun follows its own clock and sets when n
   }
   assert.deepEqual(islandSolarSample(100,"pearce"),pearceSolarSample(100));
 });
+
+test("software renderer culls unlit and distant lamps but keeps light reaching into the frame",async()=>{
+  const THREE=await import("../mini-sim/first-planet/node_modules/three/build/three.module.js");
+  const {islandLights}=await import("../mini-sim/first-planet/src/game/island/light-volume.ts");
+  const set=islandLights(), camera=new THREE.PerspectiveCamera(90,1,.1,100);
+  const parent=new THREE.Group(), lamp=new THREE.PointLight(0xffffff,0,3);
+  parent.add(lamp);
+  set.lights.push(lamp);
+  const visible=x=>{
+    parent.position.set(x,0,-10);
+    parent.updateMatrixWorld(true);
+    set.update(camera);
+    return lamp.visible;
+  };
+  assert.equal(visible(0),false);
+  lamp.intensity=2;
+  assert.equal(visible(30),false);
+  assert.equal(visible(12),true);
+  assert.equal(visible(16),true);
+  assert.equal(visible(18),false);
+  lamp.distance=0;
+  assert.equal(visible(100),true);
+  lamp.intensity=0;
+  assert.equal(visible(0),false);
+});
