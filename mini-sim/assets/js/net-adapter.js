@@ -2,7 +2,22 @@
   const flag = new URLSearchParams(location.search).get("bcm_net");
   if (!flag) return;
 
+  const roomCode = /^[A-HJ-NP-Z2-9]{6}$/.test(flag.toUpperCase()) ? flag.toUpperCase() : null;
+
+  // A link may name only the room. The server address comes from the site's own settings.
+  function roomEndpoint() {
+    try {
+      const url = new URL(window.BCMMiniSimConfig?.netServer || "");
+      const local = url.protocol === "ws:" && url.hostname === "127.0.0.1";
+      if ((url.protocol !== "wss:" && !local) || url.username || url.password) return null;
+      return `${url.origin.replace(/^http/, "ws")}/ws?mode=flight&room=${roomCode}`;
+    } catch {
+      return null;
+    }
+  }
+
   function endpoint() {
+    if (roomCode) return roomEndpoint();
     try {
       const url = new URL(flag);
       if (url.protocol !== "ws:" || url.hostname !== "127.0.0.1" || !url.port ||
@@ -20,13 +35,14 @@
   const peers = new Map();
   let socket, pilotId, scene, geometry, material, badge, renderThree;
   let localRoom = idle, requestedRoom, sequence = 0;
-  let status = "offline", rtt = null, nextPing = 0, pingSent = null, lastPong = 0;
+  let status = roomCode && !url ? "unavailable" : "offline", rtt = null, nextPing = 0, pingSent = null, lastPong = 0;
   let retryAt = 0, retryDelay = 500, everConnected = false, suspended = false;
 
   function updateBadge() {
     if (!badge) return;
-    const label = { offline: "OFFLINE", reconnecting: "RECONNECTING", connected: "CONNECTED" }[status];
-    const text = "NET · " + label + (rtt === null ? "" : ` · ${rtt} ms`);
+    const label = { offline: "OFFLINE", reconnecting: "RECONNECTING", connected: "CONNECTED",
+      unavailable: "NO SERVER", full: "ROOM FULL" }[status];
+    const text = "NET · " + (roomCode ? roomCode + " · " : "") + label + (rtt === null ? "" : ` · ${rtt} ms`);
     if (badge.textContent !== text) badge.textContent = text;
     badge.dataset.bcmNetStatus = status;
   }
@@ -101,7 +117,7 @@
     catch { return; }
     socket = opened;
     lastPong = now;
-    status = everConnected ? "reconnecting" : "offline";
+    if (status !== "full") status = everConnected ? "reconnecting" : "offline";
     updateBadge();
 
     opened.onmessage = (event) => {
@@ -127,14 +143,16 @@
       }
     };
 
-    opened.onclose = () => {
+    opened.onclose = ({ code }) => {
       if (opened !== socket) return;
       socket = pilotId = requestedRoom = undefined;
       rtt = pingSent = null;
       clearPeers();
-      status = navigator.onLine && everConnected && !suspended ? "reconnecting" : "offline";
+      const full = code === 4001 || code === 4002;
+      status = full ? "full" : navigator.onLine && everConnected && !suspended ? "reconnecting" : "offline";
+      if (full) retryDelay = 10000;
       retryAt = performance.now() + retryDelay;
-      retryDelay = Math.min(retryDelay * 2, 4000);
+      if (!full) retryDelay = Math.min(retryDelay * 2, 4000);
       updateBadge();
     };
   }

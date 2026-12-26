@@ -37,4 +37,4 @@ jobs:
       - name: Check prototype syntax
         run: node --check mini-sim/network/room-registry.mjs
       - name: Test multiple room instances and bounded state
-        run: node --test scripts/network-room-registry.test.mjs scripts/network-locations.test.mjs tools/minisim-network/lab.test.mjs
+        run: node --test scripts/network-room-registry.test.mjs scripts/network-locations.test.mjs tools/minisim-network/lab.test.mjs tools/minisim-network/public-rooms.test.mjs

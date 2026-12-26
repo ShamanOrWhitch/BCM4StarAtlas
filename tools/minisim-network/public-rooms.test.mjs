@@ -1,0 +1,118 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { WebSocket } from "ws";
+import { createNetworkLabServer } from "./server.mjs";
+
+const SITE = "https://game.example";
+
+async function withRooms(verify, options = {}) {
+  const server = createNetworkLabServer({ publicRooms: true, allowedOrigins: [SITE], ...options });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const host = "127.0.0.1:" + server.address().port;
+  const sockets = [];
+  // The proxy in front of a hosted server passes the public Host header on.
+  const join = (path, { origin = SITE, ...rest } = {}) => {
+    const socket = new WebSocket("ws://" + host + path, { origin, headers: { host: "rooms.example" }, ...rest });
+    socket.inbox = [];
+    socket.on("message", (data) => socket.inbox.push(JSON.parse(data)));
+    socket.on("error", () => {});
+    sockets.push(socket);
+    return socket;
+  };
+  const room = (code, options) => join("/ws?mode=flight&room=" + code, options);
+  try {
+    await verify({ host, join, room });
+  } finally {
+    for (const socket of sockets) socket.terminate();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+async function until(read) {
+  const deadline = Date.now() + 3000;
+  for (;;) {
+    const value = read();
+    if (value) return value;
+    if (Date.now() > deadline) assert.fail("Timed out waiting for the room server");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+const welcome = (socket) => until(() => socket.inbox.find(({ type }) => type === "welcome"));
+const refusal = async (socket) => {
+  const [response] = await Promise.race([
+    once(socket, "unexpected-response").then(([, res]) => [res.statusCode]),
+    once(socket, "open").then(() => ["open"])
+  ]);
+  return response;
+};
+function enter(socket, x) {
+  socket.send(JSON.stringify({ type: "travel", locationId: "flight-station" }));
+  socket.send(JSON.stringify({ type: "flight:pose", locationId: "flight-station", sequence: 0,
+    position: [x, 0, 0], quaternion: [0, 0, 0, 1] }));
+}
+
+test("friends with one code meet, and another code in the same place stays apart", () =>
+  withRooms(async ({ room }) => {
+    const [a, b, stranger] = [room("ABC234"), room("ABC234"), room("XYZ789")];
+    const ids = (await Promise.all([a, b, stranger].map(welcome))).map(({ pilotId }) => pilotId);
+    [a, b, stranger].forEach((socket, index) => enter(socket, index));
+    const seen = (socket, count) => until(() => socket.inbox.findLast((message) =>
+      message.type === "snapshot" && message.locationId === "flight-station" && message.pilots.length === count));
+    const pair = (await seen(a, 2)).pilots.map(({ id }) => id).sort();
+    assert.deepEqual(pair, [ids[0], ids[1]].sort());
+    await seen(b, 2);
+    await seen(stranger, 1);
+    const strangers = stranger.inbox.flatMap(({ pilots }) => pilots ?? []).map(({ id }) => id);
+    assert.deepEqual([...new Set(strangers)], [ids[2]]);
+  }));
+
+test("a public server refuses other sites, missing codes and the lab", () =>
+  withRooms(async ({ host, join, room }) => {
+    assert.equal(await refusal(room("ABC234", { origin: "https://other.example" })), 403);
+    assert.equal(await refusal(room("ABC234", { origin: "http://127.0.0.1:5000" })), 403);
+    for (const path of ["/ws", "/ws?mode=flight", "/ws?mode=flight&room=abc", "/ws?mode=flight&room=ABC10O"]) {
+      assert.equal(await refusal(join(path)), 403, path);
+    }
+    assert.equal((await fetch(`http://${host}/`)).status, 404);
+    assert.equal((await fetch(`http://${host}/lab-client.mjs`)).status, 404);
+    await welcome(room("ABC234"));
+    assert.deepEqual(await (await fetch(`http://${host}/health`)).json(), { ok: true, rooms: 1, pilots: 1 });
+    assert.throws(() => createNetworkLabServer({ publicRooms: true }), /site origin/);
+  }));
+
+test("a full room says so and gives a place back when a friend leaves", () =>
+  withRooms(async ({ room, host }) => {
+    const friends = Array.from({ length: 4 }, () => room("ABC234"));
+    await Promise.all(friends.map(welcome));
+    const [code] = await once(room("ABC234"), "close");
+    assert.equal(code, 4001);
+    await welcome(room("XYZ789"));
+    friends[0].close();
+    // The friend's side closes first; wait until the server has freed the place.
+    let pilots;
+    do ({ pilots } = await (await fetch(`http://${host}/health`)).json()); while (pilots > 4);
+    await welcome(room("ABC234"));
+  }));
+
+test("the server limits how many codes live at once", () =>
+  withRooms(async ({ room }) => {
+    const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    await Promise.all(Array.from(letters, (letter) => welcome(room("AAAAA" + letter))));
+    const [code] = await once(room("BBBBBB"), "close");
+    assert.equal(code, 4002);
+    await welcome(room("AAAAAA"));
+  }));
+
+test("a silent dead connection loses its place, a live one keeps it", () =>
+  withRooms(async ({ room, host }) => {
+    const dead = room("ABC234", { autoPong: false });
+    const alive = room("ABC234");
+    await Promise.all([welcome(dead), welcome(alive)]);
+    await once(dead, "close");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(alive.readyState, WebSocket.OPEN);
+    assert.equal((await (await fetch(`http://${host}/health`)).json()).pilots, 1);
+  }, { heartbeatMs: 50 }));

@@ -22,6 +22,14 @@ const TICK_MS = 50;
 const SPEED = 0.22;
 const MAX_FLIGHT_ROOMS = 128;
 const MAX_FLIGHT_COORDINATE = 100000;
+// Public rooms (IDEA-159, N1): friends meet by a short code, no accounts and nothing stored.
+const PUBLIC_MAX_PILOTS = 64;
+const PUBLIC_MAX_PER_CODE = 4;
+const PUBLIC_MAX_CODES = 24;
+const HEARTBEAT_MS = 20000;
+const ROOM_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
+const CLOSE_ROOM_FULL = 4001;
+const CLOSE_SERVER_FULL = 4002;
 const destinationIds = new Set(LOCATION_IDS);
 const deckCore = globalThis.BCMCalicoDeckCore;
 const deckBays = new Set(deckCore.CELLS.filter((cell) => cell.kind === "bay").map(({ id }) => id));
@@ -114,8 +122,17 @@ async function serveFile(request, response) {
   }
 }
 
-export function createNetworkLabServer({ requestListener = serveFile, enableDeck = false, allowedOrigins = [] } = {}) {
-  const server = createServer(requestListener);
+function roomCodeFrom(requestUrl) {
+  const match = /^\/ws\?mode=flight&room=([^&]*)$/.exec(requestUrl || "");
+  return match && ROOM_CODE.test(match[1]) ? match[1] : null;
+}
+
+export function createNetworkLabServer({
+  requestListener, enableDeck = false, allowedOrigins = [], publicRooms = false, heartbeatMs = HEARTBEAT_MS
+} = {}) {
+  if (publicRooms && !allowedOrigins.length) throw new TypeError("Public rooms need the site origin");
+  const maxPilots = publicRooms ? PUBLIC_MAX_PILOTS : MAX_PILOTS;
+  const server = createServer(requestListener ?? (publicRooms ? servePublic : serveFile));
   const flightOrigins = new Set(allowedOrigins);
   const websocket = new WebSocketServer({
     noServer: true,
@@ -129,12 +146,28 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
     createInitialState: () => ({ positions: {} })
   });
   const flightRegistry = new SimRoomRegistry({
-    maxRooms: MAX_FLIGHT_ROOMS,
+    // A pilot in transit briefly holds the old and the new location.
+    maxRooms: Math.max(MAX_FLIGHT_ROOMS, maxPilots * 2),
     maxClientsPerRoom: MAX_PILOTS,
     idleRetentionMs: 0,
     createInitialState: () => ({})
   });
   const pilots = new Map();
+
+  function pilotsWithCode(code) {
+    return [...pilots.values()].filter((pilot) => pilot.code === code).length;
+  }
+
+  // Public servers answer only the health check: no lab page and no files.
+  function servePublic(request, response) {
+    if (request.method !== "GET" || request.url !== "/health") {
+      response.writeHead(404).end();
+      return;
+    }
+    const codes = new Set([...pilots.values()].map(({ code }) => code));
+    response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" })
+      .end(JSON.stringify({ ok: true, rooms: codes.size, pilots: pilots.size }));
+  }
 
   function send(socket, payload) {
     if (socket.readyState !== WebSocket.OPEN) return;
@@ -252,7 +285,7 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
     const previousRoomId = pilot.roomId;
     const rooms = pilot.flight ? flightRegistry : registry;
     const broadcast = pilot.flight ? broadcastFlight : broadcastRoom;
-    const destinationRoomId = rooms.roomKey(pilot.flight ? FLIGHT_SESSION_ID : SESSION_ID, locationId);
+    const destinationRoomId = rooms.roomKey(pilot.sessionId, locationId);
     if (destinationRoomId === previousRoomId) {
       broadcast(previousRoomId);
       return;
@@ -347,7 +380,39 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
     }
   }
 
+  function refuse(request, socket, head, code, reason) {
+    websocket.handleUpgrade(request, socket, head, (client) => {
+      client.on("error", () => client.terminate());
+      client.close(code, reason);
+    });
+  }
+
+  function upgradePublic(request, socket, head) {
+    const code = roomCodeFrom(request.url);
+    if (!code || !flightOrigins.has(request.headers.origin || "")) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    const inRoom = pilotsWithCode(code);
+    if (inRoom >= PUBLIC_MAX_PER_CODE) {
+      refuse(request, socket, head, CLOSE_ROOM_FULL, "Room full");
+      return;
+    }
+    const codes = new Set([...pilots.values()].map((pilot) => pilot.code));
+    if (pilots.size >= maxPilots || (!inRoom && codes.size >= PUBLIC_MAX_CODES)) {
+      refuse(request, socket, head, CLOSE_SERVER_FULL, "Server full");
+      return;
+    }
+    websocket.handleUpgrade(request, socket, head, (client) => {
+      websocket.emit("connection", client, true, code);
+    });
+  }
+
   server.on("upgrade", (request, socket, head) => {
+    if (publicRooms) {
+      upgradePublic(request, socket, head);
+      return;
+    }
     const origin = "http://" + HOST + ":" + request.socket.localPort;
     const flight = request.url === "/ws?mode=flight";
     const source = request.headers.origin || "";
@@ -365,21 +430,25 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
     });
   });
 
-  websocket.on("connection", (socket, flight) => {
+  websocket.on("connection", (socket, flight, code = null) => {
     const id = randomUUID();
     const usedSlots = new Set([...pilots.values()].map(({ slot }) => slot));
-    const slot = Array.from({ length: MAX_PILOTS }, (_, index) => index)
+    const slot = Array.from({ length: maxPilots }, (_, index) => index)
       .find((index) => !usedSlots.has(index));
     const rooms = flight ? flightRegistry : registry;
     const broadcast = flight ? broadcastFlight : broadcastRoom;
+    const sessionId = code ? "room-" + code : flight ? FLIGHT_SESSION_ID : SESSION_ID;
     const room = rooms.join({
-      sessionId: flight ? FLIGHT_SESSION_ID : SESSION_ID,
+      sessionId,
       locationId: flight ? FLIGHT_IDLE : START_LOCATION, clientId: id, seed: ROOM_SEED
     });
     const pilot = {
       id,
       socket,
       slot,
+      code,
+      sessionId,
+      alive: true,
       roomId: room.roomId,
       locationId: room.locationId,
       flight,
@@ -396,6 +465,7 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
     };
     pilots.set(id, pilot);
     socket.on("error", () => socket.terminate());
+    socket.on("pong", () => { pilot.alive = true; });
     socket.on("message", (data, isBinary) => processMessage(pilot, data, isBinary));
     socket.on("close", () => {
       rooms.leave({ roomId: pilot.roomId, clientId: id });
@@ -407,7 +477,7 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
     broadcast(room.roomId);
   });
 
-  let timer;
+  let timer, heartbeat;
   let emitSnapshots = true;
   server.once("listening", () => {
     timer = setInterval(() => {
@@ -427,12 +497,25 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
       registry.sweep();
     }, TICK_MS);
     timer.unref();
+    // A phone that lost power or signal never says goodbye; free its place in the room.
+    heartbeat = setInterval(() => {
+      for (const pilot of pilots.values()) {
+        if (!pilot.alive) {
+          pilot.socket.terminate();
+          continue;
+        }
+        pilot.alive = false;
+        pilot.socket.ping();
+      }
+    }, heartbeatMs);
+    heartbeat.unref();
   });
   server.closeWebSockets = () => {
     for (const socket of websocket.clients) socket.terminate();
   };
   server.once("close", () => {
     clearInterval(timer);
+    clearInterval(heartbeat);
     websocket.close();
   });
   return server;
@@ -444,8 +527,10 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     throw new RangeError("PORT must be an integer from 0 through 65535");
   }
   const allowedOrigins = (process.env.BCM_NET_ORIGINS || "").split(",").map((value) => value.trim()).filter(Boolean);
-  const server = createNetworkLabServer({ allowedOrigins });
-  server.listen(port, HOST, () => {
-    console.log("Mini-Sim Network Lab: http://" + HOST + ":" + server.address().port + "/");
+  const publicRooms = process.env.BCM_NET_PUBLIC === "1";
+  const server = createNetworkLabServer({ allowedOrigins, publicRooms });
+  server.listen(port, publicRooms ? "0.0.0.0" : HOST, () => {
+    console.log(publicRooms ? "Mini-Sim rooms on port " + server.address().port
+      : "Mini-Sim Network Lab: http://" + HOST + ":" + server.address().port + "/");
   });
 }
