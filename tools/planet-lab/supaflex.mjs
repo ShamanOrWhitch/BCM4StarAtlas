@@ -51,7 +51,7 @@ try {
   await page.evaluate(() => {
     const g = window.__BCM_ORBIS_QA__.game, s = g.state, t = s.towers[0];
     const l = Math.hypot(t.at.x, t.at.y, t.at.z), n = { x: t.at.x / l, y: t.at.y / l, z: t.at.z / l };
-    const d = { x: n.x + 0.06, y: n.y, z: n.z }, dl = Math.hypot(d.x, d.y, d.z);
+    const d = { x: n.x + 16.8 / l, y: n.y, z: n.z }, dl = Math.hypot(d.x, d.y, d.z);
     s.ship.hold = 3;
     s.ship.position = s.ground({ x: d.x / dl, y: d.y / dl, z: d.z / dl }, 3);
     s.ship.velocity = { x: 0, y: 0, z: 0 };

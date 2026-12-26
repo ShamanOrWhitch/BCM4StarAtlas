@@ -1118,7 +1118,7 @@
 
     // CPU template arrays and decoded atlas stay in this page session. dispose()
     // drops renderer buffers/textures; Three re-uploads the same JS objects on use.
-    // Do not touch crew-core shared cutout textures.
+    // Crew cutouts are this Tower's own texture objects, so their uploads go too.
     // Lift GLB textures are owned by the Tower, not by assetTexture.cache.
     // Collect them at load time so changing seeds cannot orphan a GPU upload.
     const liftTextures=new Set();
@@ -1132,7 +1132,12 @@
     }
     function evictTowerTextures() {
       const owned=new Set([...towerCanvasTextures.values(),...liftTextures]);
-      for(const [key,tex] of assetTexture.cache || []) if(!key.endsWith("|cutout")) owned.add(tex);
+      for(const tex of (assetTexture.cache || new Map()).values()){
+        owned.add(tex);
+        // A Crew cutout is several uploads: the body, the shins and the arms. The pictures stay in memory for the return.
+        const parts=tex?.userData?.bcmLegParts;
+        if(parts)for(const part of [parts.bodyTexture,...(parts.shinTextures||[]),...(parts.arms||[]).map(arm=>arm?.texture)])owned.add(part);
+      }
       for(const tex of owned) tex?.dispose();
     }
     function cachedTowerTexture(key,make) {

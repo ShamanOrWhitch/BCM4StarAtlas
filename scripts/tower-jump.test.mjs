@@ -341,10 +341,15 @@ test("Tower lift GLB textures are tracked once and included in GPU eviction",()=
   const liftTextures=new Set(),towerCanvasTextures=new Map(),assetTexture={cache:new Map()};
   const {collectLiftTextures,evictTowerTextures}=new Function("liftTextures","towerCanvasTextures","assetTexture",block+";return {collectLiftTextures,evictTowerTextures}")(liftTextures,towerCanvasTextures,assetTexture);
   const tex=()=>({isTexture:true,disposed:0,dispose(){this.disposed++;}}),a=tex(),b=tex(),crew=tex();
+  // Tower owns the texture requestCrewTexture made for it; hiding frees the body and every cut part, and keeps the pictures.
+  const parts={bodyTexture:tex(),shinTextures:[tex(),tex()],arms:[{texture:tex()},null]};
+  crew.userData={bcmLegParts:parts};
   assetTexture.cache.set("crew|cutout",crew);
   collectLiftTextures({traverse(fn){fn({isMesh:true,material:[{map:a,normalMap:b},{map:a}]});}});
   assert.equal(liftTextures.size,2);
-  evictTowerTextures();assert.equal(a.disposed,1);assert.equal(b.disposed,1);assert.equal(crew.disposed,0);
+  evictTowerTextures();assert.equal(a.disposed,1);assert.equal(b.disposed,1);
+  for(const t of [crew,parts.bodyTexture,...parts.shinTextures,parts.arms[0].texture])assert.equal(t.disposed,1);
+  assert.equal(crew.userData.bcmLegParts,parts,"the cut parts stay for the return");
 });
 
 test("first descent gives one jet on solid ground, never on hazards, in the air or on a retry", () => {
