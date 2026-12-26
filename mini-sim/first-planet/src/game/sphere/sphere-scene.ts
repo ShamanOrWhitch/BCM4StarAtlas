@@ -537,7 +537,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       const u = new THREE.Vector3(ship.up.x, ship.up.y, ship.up.z);
       const r = new THREE.Vector3().crossVectors(u, f).normalize();
       // The hull and the chase camera follow the nose; at nose 0 both are as over level flight.
-      const nose=ship.nose||0, cosNose=Math.cos(nose), sinNose=Math.sin(nose);
+      const nose=(ship.nose||0)+(ship.liftTilt||0), cosNose=Math.cos(nose), sinNose=Math.sin(nose);
       const pf=f.clone().multiplyScalar(cosNose).addScaledVector(u,sinNose), pu=u.clone().multiplyScalar(cosNose).addScaledVector(f,-sinNose);
       basis.makeBasis(r, pu, pf);
       shipMesh.quaternion.setFromRotationMatrix(basis);
@@ -553,14 +553,23 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       const ahead=p.clone().addScaledVector(f,Math.max(40,hull*4));
       const aheadN=ahead.clone().normalize();
       const g=ground({x:aheadN.x,y:aheadN.y,z:aheadN.z},hull*0.35);
-      const aim=new THREE.Vector3(g.x,g.y,g.z).sub(p).applyAxisAngle(r,-nose).add(p);
-      camera.position.copy(p).addScaledVector(pf, -chaseBack).addScaledVector(pu, chaseUp);
+      // A rigid chase rig cancels all visible pitch. Keep part of the horizon
+      // stable, while following enough of the turn to see the flight path.
+      const follow = -nose * .45;
+      const aim=new THREE.Vector3(g.x,g.y,g.z).sub(p).applyAxisAngle(r,follow).add(p);
+      const chaseForward=f.clone().applyAxisAngle(r,follow);
+      const chaseUpAxis=u.clone().applyAxisAngle(r,follow);
+      camera.position.copy(p).addScaledVector(chaseForward, -chaseBack).addScaledVector(chaseUpAxis, chaseUp);
       // The chase camera must not dive below a newly introduced ridge.
       const cameraNormal=mobUp.copy(camera.position).normalize();
       const minCameraRadius=R+orbisHeight(cameraNormal)+2.5;
       if(camera.position.length()<minCameraRadius)camera.position.copy(cameraNormal).multiplyScalar(minCameraRadius);
-      camera.up.copy(pu);
+      camera.up.copy(chaseUpAxis);
       camera.lookAt(aim);
+      // Keep the tail in frame even when the terrain lifts the camera.
+      const localShip=p.clone().sub(camera.position).applyQuaternion(camera.quaternion.clone().invert());
+      const elevation=Math.atan2(localShip.y,-localShip.z);
+      if(elevation < -.16) camera.rotateX(elevation + .16);
       if(s.orbit?.stage==="descent"){
         const t=Math.min(1,s.orbit.elapsed/2);
         camera.position.addScaledVector(u,75*(1-t));

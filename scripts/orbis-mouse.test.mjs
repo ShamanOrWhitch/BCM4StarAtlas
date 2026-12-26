@@ -74,3 +74,14 @@ test("A/D slip and Q/E or the arrows turn; the mouse adds up to full", () => {
   assert.deepEqual([both.yaw, both.lift, both.pitch, both.fire], [1, 1, .5, true]);
   assert.match(orbisHints("pointer").flight, /A\/D — сдвиг · Q\/E — поворот/);
 });
+
+test("reversing the mouse pitches down immediately and Esc clears the stroke", () => {
+  const d = desk();
+  d.click();
+  d.fire("mousemove", { movementY: -180 });
+  assert.ok(d.mouse.read(0).pitch > 0);
+  d.fire("mousemove", { movementY: 25 });
+  near(d.mouse.read(0).pitch, -.09 / 1.5);
+  d.doc.exitPointerLock();
+  assert.equal(d.mouse.read(0).pitch, 0);
+});

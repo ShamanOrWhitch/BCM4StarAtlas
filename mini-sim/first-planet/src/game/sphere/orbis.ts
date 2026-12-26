@@ -39,6 +39,7 @@ export type Ship = {
   forward: Vec;
   up: Vec;
   bank: number;
+  liftTilt?: number;
   speed: number;
   hold: number;
   /** The nose over the horizon, rad (ship-core.js). */
@@ -737,7 +738,13 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     }
     const ship = state.ship;
     const make = activeMake();
+    const oldHold = ship.hold;
     core.step(ship, intent, d, world);
+    // Vertical thrusters tilt the model only while actually changing altitude.
+    const lift = intent.lift || 0;
+    const tilt = lift * (ship.hold-oldHold)>0 ? lift * .28 : 0;
+    const previous = ship.liftTilt || 0;
+    ship.liftTilt = previous + (tilt-previous) * (1-Math.exp(-8*d));
     updatePatrols(ship,d);
 
     // Fire: a bolt from the nose.
