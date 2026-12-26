@@ -32,3 +32,46 @@ for (const planet of ["first", "akenat", "fable", "opus", "pearce", "ioki"]) {
     assert.ok(steepest < 1.2, `the apron is a wall: slope ${steepest.toFixed(2)}`);
   });
 }
+
+test("ground culling retains exact triangles on camera edges and restores the entire grid",async()=>{
+  const THREE=await import("../mini-sim/first-planet/node_modules/three/build/three.module.js");
+  const {groundWindow}=await import(ISLAND+"ground-window.ts");
+  // A non-divisible grid checks the small patches on the last row and column.
+  const n=19, geo=new THREE.PlaneGeometry(38,38,n,n);
+  const original=geo.index.array.slice(), positions=geo.attributes.position;
+  const update=groundWindow(geo,n);
+  const view=new THREE.OrthographicCamera(-4,4,4,-4,.1,80);
+  const frustum=new THREE.Frustum();
+  const visible=(x,y,zoom)=>{
+    view.position.set(x,y,25);
+    view.zoom=zoom;
+    view.updateProjectionMatrix();
+    view.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
+    update(frustum);
+    const version=geo.index.version;
+    update(frustum);
+    assert.equal(geo.index.version,version,"stationary camera should not re-upload the index");
+    return geo.index.array.slice(0,geo.drawRange.count);
+  };
+  const triangles=array=>{
+    const set=new Set();
+    for(let i=0;i<array.length;i+=3)set.add(array.slice(i,i+3).join(","));
+    return set;
+  };
+  const a=new THREE.Vector3(),b=a.clone(),c=a.clone();
+  for(const [x,y] of [[-15,15],[0,0],[16,-16],[30,30]]){
+    const shown=triangles(visible(x,y,1));
+    assert.ok(shown.size<original.length/3);
+    for(let i=0;i<original.length;i+=3){
+      const corners=[a,b,c].map((v,j)=>v.fromBufferAttribute(positions,original[i+j]));
+      if(frustum.intersectsBox(new THREE.Box3().setFromPoints(corners))){
+        assert.ok(shown.has(original.slice(i,i+3).join(",")),"a visible triangle disappeared");
+      }
+    }
+  }
+  const all=visible(0,0,.1);
+  assert.equal(all.length,original.length);
+  assert.deepEqual(triangles(all),triangles(original));
+  assert.equal(geo.attributes.position,positions);
+});

@@ -1,3 +1,4 @@
+import { groundWindow } from "./ground-window";
 import { islandLights } from "./light-volume";
 import { islandBudget } from "./island-budget";
 import { townBoxes } from "./town-boxes";
@@ -249,8 +250,6 @@ export function createIsland(
   const camera = new THREE.PerspectiveCamera(58, 1, 0.12, 600);
   camera.position.set(16, 8, 58);
   const localLights = islandLights();
-  // Three has updated world matrices here, including the active QA camera.
-  if (softwareRaster) scene.onBeforeRender = (_renderer, _scene, view) => localLights.update(view);
   const LOCAL = 1;
   camera.layers.enable(LOCAL);
 
@@ -685,6 +684,13 @@ export function createIsland(
   groundGeo.setAttribute("bcmGroundWeights", new THREE.BufferAttribute(gWeights, 4));
   groundGeo.setIndex(index);
   groundGeo.computeVertexNormals();
+  if (softwareRaster) {
+    const submitGround = groundWindow(groundGeo, n);
+    // World matrices are current here, including for alternate QA cameras.
+    scene.onBeforeRender = (_renderer, _scene, view) => {
+      submitGround(localLights.update(view));
+    };
+  }
   const groundMaterial = softwareRaster
     ? new THREE.MeshLambertMaterial({ vertexColors: true })
     : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
