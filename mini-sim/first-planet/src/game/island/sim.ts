@@ -29,7 +29,7 @@ import { createEscort, escortNear, escortStatus, startEscort, stepEscort, ESCORT
 import { CRAB_RULES, createCrabHerd, type CrabSnapshot } from "./crab";
 import { planetContent, type PlanetContent, type QuestKind } from "./content";
 import { planetQuestCard } from "./quest-card";
-import { battleHud, createBattle, stepBattle, type Battle } from "../bboy/battle";
+import { battleHud, createBattle, followMusic, stepBattle, type Battle } from "../bboy/battle";
 import type {RhythmChart} from "../bboy/rhythm";
 import { createCargoEvents } from "./events";
 import { pearceSolarSample } from "./planet";
@@ -802,6 +802,7 @@ export function createSim(seed = 0, planet?: string) {
     stepDance(dt: number, keys: Set<string>) {
       const game = this.dance;
       if (!game) return;
+      followMusic(game, dt, this.readMusic?.() ?? null);
       const leave = keys.has("KeyR") || keys.has("Escape") || keys.has("KeyX");
       const end = keys.has("KeyE");
       if (game.bow) {
@@ -836,6 +837,8 @@ export function createSim(seed = 0, planet?: string) {
     },
     /** Keyboard, pad and touch buttons enter through the same guarded path. */
     rhythmChart:null as RhythmChart|null,
+    /** IDEA-156: the chart of the playing track and the place in it; the page sets the reader. */
+    readMusic:null as (()=>{chart:RhythmChart;time:number}|null)|null,
     startDance(mode: "solo" | "battle") {
       if (this.dance || this.dialogue || !this.onHallFloor()) return false;
       const game = this.dance = createBattle(mode,this.rhythmChart);

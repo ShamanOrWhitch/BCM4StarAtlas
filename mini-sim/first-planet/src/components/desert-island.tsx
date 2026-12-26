@@ -73,6 +73,8 @@ export function DesertIsland({
   onTrainingActive,
   onTrainingCycle,
   onTrainingPlay,
+  onTrainingNear,
+  readTrainingMusic,
   onReady,
   onLoadError,
 }: {
@@ -87,6 +89,8 @@ export function DesertIsland({
   onTrainingActive?: (on: boolean) => void;
   onTrainingCycle?: (direction: number) => void;
   onTrainingPlay?: () => void;
+  onTrainingNear?: () => void;
+  readTrainingMusic?: () => { chart: RhythmChart; time: number } | null;
   onReady?: () => void;
   onLoadError?: (error: unknown) => void;
 }) {
@@ -123,6 +127,13 @@ export function DesertIsland({
   onTrainingCycleRef.current = onTrainingCycle;
   const trainingInHall = !!hud.dance && phase === "play";
   useEffect(() => { onTrainingActiveRef.current?.(trainingInHall); }, [trainingInHall]);
+  // IDEA-156: the track is read while the pilot stands in the hall, so the first turn already has its beat.
+  const readTrainingMusicRef = useRef(readTrainingMusic);
+  readTrainingMusicRef.current = readTrainingMusic;
+  const onTrainingNearRef = useRef(onTrainingNear);
+  onTrainingNearRef.current = onTrainingNear;
+  const nearHall = live && phase === "play" && !!hud.hallReady;
+  useEffect(() => { if (nearHall) onTrainingNearRef.current?.(); }, [nearHall]);
   const [lessonStatus, setLessonStatus] = useState("");
   const [chart,setChart]=useState<RhythmChart|null>(null);
   const [chartNote,setChartNote]=useState("");
@@ -189,6 +200,7 @@ export function DesertIsland({
     });
     worldRef.current = world;
     world.sim.rhythmChart=chartRef.current;
+    world.sim.readMusic=()=>readTrainingMusicRef.current?.()??null;
     if(returnPoint&&!restoreIslandReturn(world.sim,returnPoint)){phaseRef.current="gate";setPhase("gate");}
     const probe = {
       getYaw: () => world.sim.yaw,
@@ -577,7 +589,7 @@ export function DesertIsland({
             {live && phase === "play" && !talk && (hud.hallReady || hud.dance) && trainingTracks.length ? (
               <div data-bcm-training-dj className={`pointer-events-auto fixed right-3 z-20 w-max max-w-[min(17rem,46vw)] rounded-lg bg-surface/80 px-2 py-1 text-xs text-text ${touchDevice ? "top-16" : "bottom-3"}`}>
                 {/* BUG-112 (owner 26.12.2026): the track lay over the dancer in the middle of the screen. */}
-                <p className="truncate font-medium">♪ {trainingTracks.find(track => track.url === selectedTrainingTrack)?.name || "MP3"}</p>
+                <p className="truncate font-medium">♪ {trainingTracks.find(track => track.url === selectedTrainingTrack)?.name || "MP3"}{hud.dance?.chart?.live ? <span data-track-bpm> · {Math.round(hud.dance.chart.bpm ?? 0)} BPM</span> : null}</p>
                 <div className="flex items-center justify-center gap-2">
                   <button type="button" aria-label="Предыдущий трек" data-training-prev className="rounded border border-line px-3 py-1" onClick={() => onTrainingCycle?.(-1)}>‹</button>
                   <span>{Math.max(1, trainingTracks.findIndex(track => track.url === selectedTrainingTrack) + 1)}/{trainingTracks.length}</span>
@@ -613,7 +625,7 @@ export function DesertIsland({
                     <span className="absolute -top-0.5 h-3 w-2 rounded bg-primary" style={{left:`${Math.min(95,100*(1-(hud.dance.tut.until??.5)/.5))}%`}}/>
                   </div><b className="text-cyan-400">руки</b></div>
                   <details data-dance-more className="pointer-events-auto"><summary className="cursor-pointer text-muted">Подробно</summary>
-                  <p>{hud.dance.chart?"Карта акцентов · часы подхода":"Учебная сетка 120 BPM"} · Tutting {hud.dance.tut.hits}/{hud.dance.tut.attempts} · серия {hud.dance.tut.combo}</p>
+                  <p>{hud.dance.chart?.live?`Удары трека · ${hud.dance.chart.bpm} BPM`:hud.dance.chart?"Карта акцентов · часы подхода":"Учебная сетка 120 BPM"} · Tutting {hud.dance.tut.hits}/{hud.dance.tut.attempts} · серия {hud.dance.tut.combo}</p>
                   <p data-toprock-timing>Toprock: {hud.dance.toprock.hits}/{hud.dance.toprock.attempts} · серия {hud.dance.toprock.combo}{hud.dance.toprock.last===null?"":` · ${Math.round(hud.dance.toprock.last*1000)} мс`}</p>
                   {hud.dance.chart?<p>Шаг: {hud.dance.toprock.until===null?"—":Math.round(hud.dance.toprock.until*1000)+" мс"} · Руки: {hud.dance.tut.until===null?"—":Math.round(hud.dance.tut.until*1000)+" мс"} · Перкуссия: {hud.dance.percussionUntil===null?"—":Math.round(hud.dance.percussionUntil*1000)+" мс"} · Срывы {hud.dance.stumbles[hud.dance.player-1]}</p>:null}
                   <p>{hud.dance.tut.error===null?"—":`Фиксация: ${Math.round(hud.dance.tut.error*1000)} мс`}</p>

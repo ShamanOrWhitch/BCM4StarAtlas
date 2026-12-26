@@ -24,6 +24,8 @@ export function createTrainingChannel(makeAudio: (url: string) => HTMLAudioEleme
       playTrack(audio);
     },
     pause() { audio?.pause(); },
+    /** What is sounding now and where in the file; null while the track is stopped or still loading. */
+    playing() { return audio && !audio.paused && !audio.ended && audio.readyState >= 2 ? { url, time: audio.currentTime, duration: audio.duration } : null; },
     setVolume(level: number) { volume = level; if (audio) audio.volume = level; },
     setMuted(muted: boolean) { if (audio) audio.muted = muted; },
     dispose,

@@ -6,6 +6,7 @@ import { SphereWorld } from "@/components/sphere-world";
 import { BattleWorld } from "@/components/battle-world";
 import { SectorWorld } from "@/components/sector-world";
 import { resolvePlanetId } from "@/game/island/planet";
+import { createTrackRhythm } from "@/game/bboy/track-rhythm";
 import { createTrainingChannel, trainingTracks, type TrainingTrack } from "@/game/bboy/training-music";
 import "./styles.css";
 
@@ -86,6 +87,15 @@ function FirstPlanetApp({
   const [selectedTrack, setSelectedTrack] = useState(tracks[0]?.url || "");
   const selectedTrackRef = useRef(selectedTrack);
   const trainingActiveRef = useRef(false);
+  const [trackRhythm] = useState(() => createTrackRhythm());
+  const readTrackRhythm = () => {
+    void trackRhythm.request(selectedTrackRef.current);
+  };
+  const readTrainingMusic = () => {
+    const now = trainingActiveRef.current ? training.playing() : null;
+    const chart = now ? trackRhythm.chart(now.url, now.duration) : null;
+    return now && chart ? { chart, time: now.time } : null;
+  };
   const [training] = useState(() => createTrainingChannel(url => new Audio(url)));
   // BUG-038 (owner 07.12 and 09.12.2026: A in the Tower started the First Planet track): the Tower preloads the
   // planet with live=false, and A reached its hidden Start. A planet in the background plays no music.
@@ -210,6 +220,7 @@ function FirstPlanetApp({
     selectedTrackRef.current = url;
     setSelectedTrack(url);
     training.select(url);
+    if (trainingActiveRef.current) readTrackRhythm();
     if (trainingActiveRef.current && liveRef.current) training.play(playTrack);
   };
   const cycleTrainingTrack = (direction: number) => {
@@ -225,6 +236,7 @@ function FirstPlanetApp({
       raceMusicRef.current?.pause();
       hackMusicRef.current?.pause();
       training.select(selectedTrackRef.current);
+      readTrackRhythm();
       if (liveRef.current) training.play(playTrack);
     } else {
       training.pause();
@@ -318,6 +330,8 @@ function FirstPlanetApp({
         selectedTrainingTrack={selectedTrack}
         onTrainingActive={trainingActive}
         onTrainingCycle={cycleTrainingTrack}
+        onTrainingNear={readTrackRhythm}
+        readTrainingMusic={readTrainingMusic}
         onTrainingPlay={() => { if (trainingActiveRef.current && liveRef.current) training.play(playTrack); }}
         onReady={onReady}
         onLoadError={onLoadError}

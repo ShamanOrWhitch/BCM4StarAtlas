@@ -434,3 +434,104 @@ test("owner 17.12: solo opens with the goal, not a keyboard-only key list; islan
   for (const tag of ["data-island-status", "data-island-quests"])
     assert.match(ui, new RegExp(tag + ' className=\\{`[^`]*\\$\\{hud\\.dance \\? " invisible" : ""\\}`\\}'), tag + " stays drawn over the dance room");
 });
+
+// IDEA-156 (owner 26.12.2026: «у нас 135 bpm примерно… но всё сыро»). The hall scored a constant 120 BPM grid from
+// the start of the turn, whatever was playing. SupaFlex, the hall's first track, is 122.
+function breakbeat(bpm, seconds, offset = .31) {
+  const beat = 60 / bpm, lanes = { kick: [], percussion: [], melody: [] };
+  // A broken pattern of two bars: kicks off the quarters too, an empty strong beat, ghost notes.
+  for (let bar = 0; offset + bar * 8 * beat < seconds; bar++) {
+    const at = (b) => offset + (bar * 8 + b) * beat;
+    for (const [b, s] of [[0, 1], [1.5, .35], [2.5, .5], [4, .9], [5.75, .3], [7, .6]]) lanes.kick.push({ time: at(b), strength: s });
+    for (const [b, s] of [[1, .9], [2.75, .2], [3, .9], [5, .9], [6.25, .2], [7.5, .4]]) lanes.percussion.push({ time: at(b), strength: s });
+    for (const [b, s] of [[0, .6], [3, .5], [3.5, .4], [6, .7]]) lanes.melody.push({ time: at(b), strength: s });
+  }
+  return { name: "breakbeat " + bpm, duration: seconds, lanes };
+}
+test("IDEA-156: the tempo comes from the track, and only its own accents become steps", async () => {
+  const { followChart } = await import("../mini-sim/first-planet/src/game/bboy/track-rhythm.ts");
+  for (const bpm of [96, 122, 135, 142, 174]) {
+    const raw = breakbeat(bpm, 180), chart = followChart(raw);
+    assert.ok(Math.abs(chart.bpm - bpm) <= .3, bpm + " heard as " + chart.bpm);
+    const real = new Set(raw.lanes.kick.map((e) => e.time));
+    assert.ok(chart.lanes.kick.length && chart.lanes.kick.every((e) => real.has(e.time)), "a step was invented");
+    for (let i = 1; i < chart.lanes.kick.length; i++)
+      assert.ok(chart.lanes.kick[i].time - chart.lanes.kick[i - 1].time > .79 * 60 / bpm, "steps closer than a dancer's step");
+  }
+  assert.equal(followChart({ name: "silence", duration: 60, lanes: { kick: [], percussion: [], melody: [] } }), null);
+});
+test("IDEA-156: steps are read by the place in the track, through the loop and a stop", async () => {
+  const { followChart } = await import("../mini-sim/first-planet/src/game/bboy/track-rhythm.ts");
+  const chart = followChart(breakbeat(135, 180));
+  const s = sim("fable");
+  walkIn(s);
+  let at = 57.3, playing = true;
+  s.readMusic = () => playing ? { chart, time: at } : null;
+  tap(s, "Digit1");
+  // A dancer who hears the track: presses so that the foot lands on the next accent of the track.
+  const run = (seconds) => {
+    for (let t = 0; t < seconds; t += DT) {
+      const next = chart.lanes.kick.find((e) => e.time > at);
+      const press = next && next.time - at <= .12 && next.time - at > .06;
+      input.setForced(press ? ["KeyW"] : []);
+      s.step(DT); at += DT; if (at >= chart.duration) at -= chart.duration;
+    }
+    input.setForced(null);
+  };
+  run(8);
+  assert.ok(dance(s).chart.live && Math.abs(dance(s).chart.bpm - 135) <= .3);
+  const first = { ...dance(s).toprock };
+  assert.ok(first.attempts >= 8 && first.hits === first.attempts, JSON.stringify(first));
+  at = chart.duration - 1.5; run(4);
+  const looped = dance(s).toprock;
+  assert.ok(looped.hits >= first.hits + 3 && looped.attempts - looped.hits <= 1, JSON.stringify(looped));
+  // Off the accents: the series ends, but the dancer is not frozen for it.
+  s.dance.recovery = 0;
+  const free = chart.lanes.kick.find((e, i, all) => i > 8 && all[i + 1] && all[i + 1].time - e.time > .5);
+  at = free.time + .13; input.setForced([]); s.step(DT); at += DT;
+  input.setForced(["KeyW"]); for (let i = 0; i < 9; i++) { s.step(DT); at += DT; } input.setForced(null);
+  assert.equal(dance(s).toprock.combo, 0); assert.equal(s.dance.recovery, 0);
+  playing = false; s.step(DT);
+  assert.equal(dance(s).chart, null, "a stopped track must give the practice grid back");
+});
+test("IDEA-156: slow frames keep the place in the track and do not lose steps", async () => {
+  const { followChart } = await import("../mini-sim/first-planet/src/game/bboy/track-rhythm.ts");
+  const chart = followChart(breakbeat(122, 180));
+  for (const fps of [60, 20, 8]) {
+    const s = sim("fable"); walkIn(s);
+    let at = 40; s.readMusic = () => ({ chart, time: at });
+    tap(s, "Digit1");
+    let worst = 0, left = 0, pressed = -1;
+    for (let frame = 0; frame < 12 * fps; frame++) {
+      const b = s.dance, next = chart.lanes.kick.find((e) => e.time > at);
+      // The key goes down for the frame in which the foot has to start.
+      const start = next.time - .12, press = next.time !== pressed && start >= at && start < at + 1 / fps;
+      if (press) pressed = next.time;
+      input.setForced(press ? ["KeyW"] : []);
+      at += 1 / fps; left += 1 / fps;
+      while (left >= DT) { s.step(DT); left -= DT; }
+      if (frame > fps) worst = Math.max(worst, Math.abs(b.musicTime + DT - at));
+    }
+    input.setForced(null);
+    const t = dance(s).toprock;
+    assert.ok(worst < .04, fps + " fps: the place is off by " + worst);
+    assert.ok(t.attempts >= 12, fps + " fps: steps were lost " + JSON.stringify(t));
+    if (fps >= 20) assert.ok(t.hits >= t.attempts - 1, fps + " fps " + JSON.stringify(t));
+  }
+});
+test("IDEA-156: every charted track has its file, and another recording under the same name is refused", async () => {
+  const { CHARTED, chartName, createTrackRhythm } = await import("../mini-sim/first-planet/src/game/bboy/track-rhythm.ts");
+  const file = (name) => JSON.parse(readFileSync(new URL(`../mini-sim/first-planet/beats/${name}.json`, import.meta.url), "utf8"));
+  const rhythm = createTrackRhythm(async (name) => file(name));
+  for (const name of CHARTED) {
+    const url = `/x/${name.toUpperCase()}.mp3?v=2`, { duration, bpm } = file(name);
+    await rhythm.request(url);
+    const chart = rhythm.chart(url, duration);
+    assert.equal(chart.bpm, bpm);
+    assert.ok(chart.lanes.kick.length > 100 && chart.lanes.melody.length > 100, name);
+    assert.ok(chart.lanes.kick.every((e, i, all) => !i || e.time > all[i - 1].time) && chart.lanes.kick.at(-1).time <= duration, name);
+    assert.equal(rhythm.chart(url, duration + 20), null);
+  }
+  assert.equal(file("supaflex").bpm, 122);
+  assert.equal(chartName("/audio/some%20song.mp3"), null);
+});

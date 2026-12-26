@@ -2,7 +2,7 @@
  * The melodic lane estimates mid-band attacks, not notes or source separation. */
 export type Lane="kick"|"percussion"|"melody";
 export type Accent={time:number;strength:number};
-export type RhythmChart={name:string;duration:number;lanes:Record<Lane,Accent[]>};
+export type RhythmChart={name:string;duration:number;bpm?:number;lanes:Record<Lane,Accent[]>};
 export const LANES:Lane[]=["kick","percussion","melody"];
 export function nearestAccent(chart:RhythmChart|null,lane:Lane,time:number){
   if(!chart){const index=Math.round(time/.5);return {index,error:time-index*.5,strength:1};}
@@ -21,9 +21,9 @@ export function upcomingAccent(chart:RhythmChart|null,lane:Lane,time:number){
   while(lo<hi){const m=(lo+hi)>>1;if(events[m].time<time)lo=m+1;else hi=m;}
   return lo<events.length?events[lo].time-time:null;
 }
-export function analyzeRhythm(pcm:Float32Array,rate:number,name:string):RhythmChart|null{
+export function analyzeRhythm(pcm:Float32Array,rate:number,name:string,seconds=180):RhythmChart|null{
   if(!Number.isFinite(rate)||rate<8000||rate>192000||pcm.length<rate*.5)return null;
-  const length=Math.min(pcm.length,Math.floor(rate*180)),hop=Math.round(rate*.01);
+  const length=Math.min(pcm.length,Math.floor(rate*seconds)),hop=Math.round(rate*.01);
   const lowK=1-Math.exp(-2*Math.PI*120/rate),midK=1-Math.exp(-2*Math.PI*1600/rate);
   let low=0,mid=0;
   const frames:number[][]=[];

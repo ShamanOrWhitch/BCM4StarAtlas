@@ -1,5 +1,5 @@
 import { nearestAccent, upcomingAccent } from "./rhythm";
-import { TOPROCK_PREP, type Battle } from "./battle";
+import { beatClock, TOPROCK_PREP, type Battle } from "./battle";
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { libraryUrl } from "../mesh-url";
@@ -198,7 +198,7 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
       cues.visible=!!hall&&!hall.bow&&!hall.over&&!hall.swap;
       if(hall&&cues.visible){
         cues.position.x=hall.mode==="solo"?0:hall.player===0?-1.6:1.6;
-        const clock=hall.turnLength-hall.timeLeft+TOPROCK_PREP;
+        const clock=beatClock(hall)+TOPROCK_PREP;
         const until=upcomingAccent(hall.chart,"kick",clock);
         const hit=Math.abs(nearestAccent(hall.chart,"kick",clock).error)<=.09;
         beat.visible=hit||until!==null;
