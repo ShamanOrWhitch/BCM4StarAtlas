@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // C5/T4: real navigation, retained Warp target, tactical orders and same cockpit.
+import { openWarpList } from "./warp-list-open.mjs";
 import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
@@ -54,6 +55,7 @@ try{
  }
  if(gamepad)await press(3);else if(phone)await tap(page.locator(".bcm-warp-launch"));else await page.keyboard.press("v");
  await page.locator('[data-calico-entry="warp"]:visible').waitFor();
+ if(!gamepad)await openWarpList(page);
  if(gamepad)await press(12);else await tap(page.locator(".bcm-warp-sector[data-sector-id]:visible").first());
  await page.waitForFunction(()=>!!window.BCMDeepSpaceWarpState().target);
  const map=await warpState();assert.equal(map.mode,"map");assert.equal(map.clock,false);await shot("01-warp-target");

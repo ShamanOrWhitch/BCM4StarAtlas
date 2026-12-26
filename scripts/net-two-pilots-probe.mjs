@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { openWarpList } from "./warp-list-open.mjs";
 import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -131,6 +132,7 @@ const destination = orbisRoute ? { id: "coord--39-29", x: -39, y: 29 } : { id: "
 async function jump(page) {
   await page.keyboard.press("KeyV");
   const map = page.locator(".bcm-warp-overlay:not([hidden])");
+  await openWarpList(page);
   await map.locator(`[data-warp-grid] .bcm-warp-grid-cell.is-connected[data-sector-id="${destination.id}"]`).click({ timeout: 45000 });
   await map.locator("[data-warp-start]").click({ timeout: 45000 });
   await page.locator('[data-warp-view="tube"]:not([hidden])').waitFor({ timeout: 45000 });

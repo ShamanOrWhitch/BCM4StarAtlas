@@ -2,6 +2,7 @@
 // Strict standalone browser gate for BUG-019.
 // Current post-D-069 map: Fable = ONI CSS [-40,30], Opus = [-41,30],
 // Twinsun = [-40,31]. The previous probe still treated [-40,31] as Fable.
+import { openWarpList } from "./warp-list-open.mjs";
 import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -106,6 +107,7 @@ async function jump(n, expected, pickHome = false) {
   await page.locator(".bcm-warp-overlay:not([hidden])").first().waitFor({ state: "visible", timeout: 15000 });
   await page.waitForTimeout(400);
 
+  await openWarpList(page);
   const cells = page.locator("[data-warp-grid] .bcm-warp-grid-cell.is-connected");
   await cells.first().waitFor({ state: "visible", timeout: 15000 });
   const choices = await cells.evaluateAll((list) => list.map((el) => [

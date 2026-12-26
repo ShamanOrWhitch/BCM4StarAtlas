@@ -4,6 +4,7 @@
 // frame of the owner's clip: the old form stands as it is (no particles, no fading, no transform clip), the new one
 // is not shown, and the clip comes soon after the hit (it is loaded while the form before it fights).
 // Run: MINISIM_QA_CHILD=scripts/ring-boss-transition-order-probe.mjs BCM_QA_BROWSER_CHANNEL=brave node scripts/minisim-standalone-qa.mjs
+import { openWarpList } from "./warp-list-open.mjs";
 import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -30,6 +31,7 @@ try {
   await page.waitForTimeout(1000);
   await page.keyboard.press("V");
   await page.locator(".bcm-warp-overlay:not([hidden])").first().waitFor({ state: "visible", timeout: 15000 });
+  await openWarpList(page);
   const cells = page.locator("[data-warp-grid] .bcm-warp-grid-cell.is-connected");
   await cells.first().waitFor({ state: "visible", timeout: 15000 });
   const labels = await cells.evaluateAll((list) => list.map((el) => el.textContent.replace(/\s+/g, " ")));

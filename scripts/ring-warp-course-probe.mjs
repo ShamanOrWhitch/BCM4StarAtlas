@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Standalone checkout only. No production requests, no audio changes.
+import { openWarpList } from "./warp-list-open.mjs";
 import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -29,6 +30,7 @@ try {
   await page.locator('[data-crew-start]').first().click({ timeout: 20000 });
   await page.waitForFunction(() => document.querySelector('.bcm-mini-sim')?.classList.contains('game-active') && !!window.BCMiniSimAPI, null, { timeout: 40000 });
   await page.keyboard.press('V');
+  await openWarpList(page);
   const cells = page.locator('[data-warp-grid] .bcm-warp-grid-cell.is-connected');
   await cells.first().waitFor({ state: 'visible', timeout: 15000 });
   const labels = await cells.allTextContents();
