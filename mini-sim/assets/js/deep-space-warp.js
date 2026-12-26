@@ -6516,10 +6516,14 @@ return axialRoll + swayRoll + ahead * 0.12 +
           (Math.sin(loopPhase + d * Math.PI * 2.4) - Math.sin(loopPhase + 0.92 * Math.PI * 2.4)) * loopMix * 0.10;
       };
       const twistAt = (d) => courseTwist(d);
+      // IDEA-154: the section of the tube changes a few times in a jump (warp-bridge.js, ringAt).
+      const ringApi = window.BCMWarpBridge?.flight?.ringAt ? window.BCMWarpBridge.flight : null;
+      const ring = ringApi ? ringApi.ringAt(state.elapsed, Math.round((Number(state.layers?.[0]?.safeAngle) || 0) * 1e6)) : null;
       const point = (d, theta, extra) => {
         const angle = theta + twistAt(d);
-        const rx = radiusX(d) + (extra || 0);
-        const ry = radiusY(d) + (extra || 0) * 0.91;
+        const section = ring ? ringApi.ringFactor(ring, theta) : 1;
+        const rx = radiusX(d) * section + (extra || 0);
+        const ry = radiusY(d) * section + (extra || 0) * 0.91;
         return {
           x: centerX(d) + Math.cos(angle) * rx,
           y: centerY(d) + Math.sin(angle) * ry
@@ -6581,6 +6585,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
           mix: warpSpaceLocalMix,
           // Корабль — чтобы камни могли попасть, а не просто пролететь.
           ship: state.warpShipPoint || null,
+          rocksHidden: !!ring && ring.k >= 0,
           t: Number(state.elapsed || 0) * 1000
         });
       } else if (window.console && console.warn) {
@@ -6686,6 +6691,14 @@ return axialRoll + swayRoll + ahead * 0.12 +
       if (visualClass === 3) {
         g.fillStyle = "rgba(30,11,54,0.34)";
         g.fillRect(0, 0, w, h);
+      }
+
+      // Under the obstacles and the ship: they stay sharp while the wall falls apart.
+      // A player who asked the system for less motion gets the new ring without flying squares.
+      if (ring && ring.k >= 0 && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+        try {
+          ringApi.drawRingBreak(g, { ring, w, h, x: centerX(0.9), y: centerY(0.9), radius: maxRadius * widthScale * tubeTurn.wobble, low: !!state.warpLowMode });
+        } catch (error) { state.warpRingError = String(error?.message || error); }
       }
 
       const routeProgress = warpObstacleProgress(state.elapsed);

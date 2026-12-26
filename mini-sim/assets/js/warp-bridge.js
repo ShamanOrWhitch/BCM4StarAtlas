@@ -629,7 +629,8 @@
           var ringAngle = Number(o.ringAngle(hit.angle, hit.depth));
           if (isFinite(ringAngle)) hit = Object.assign({}, hit, { angle: ringAngle });
         }
-        if (!rockHitsShip(hit, ship)) continue;
+        // IDEA-154: while the ring is in pieces the rocks are behind the squares; an unseen rock does not hit.
+        if (o.rocksHidden || !rockHitsShip(hit, ship)) continue;
         var record = applyImpact(hit, ship, nowMs);
         if (record) stats.impacts += 1;
       }
@@ -658,12 +659,130 @@
     return stats;
   }
 
+  /* IDEA-154: the ring breaks into pixels and gathers as another ring.
+   * Three times in a jump the near wall turns into squares of its own picture,
+   * they fly past the pilot, and the tube behind them has another section.
+   * Only the radius changes: obstacles, rocks and the ship meet by angle, so
+   * every opening stays where it was. */
+  var RING_BREAKS = [10, 21, 32], RING_BREAK_SECONDS = 2.2;
+  var ringPictures = { live: null, old: null, oldFor: -1, liveAt: "" };
+
+  function ringHash(n) {
+    var x = Math.imul((n | 0) ^ 0x9e3779b9, 0x85ebca6b);
+    x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+    return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+  }
+  function ringSmooth(v) { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }
+
+  // Which ring the pilot is in: { index, from, to, mix, k }. k runs 0..1 during a break and is -1 between them.
+  function ringAt(elapsed, seed) {
+    var t = Number(elapsed) || 0, s = Number(seed) | 0;
+    var order = ["hexagon", "square", "petals"], first = Math.floor(ringHash(s) * 3), back = ringHash(s + 7) < 0.5 ? 2 : 1;
+    var shapes = ["round", order[first], order[(first + back) % 3], order[(first + back * 2) % 3]];
+    var state = { index: -1, from: "round", to: "round", mix: 1, k: -1 };
+    for (var i = 0; i < RING_BREAKS.length; i += 1) {
+      var start = RING_BREAKS[i] + (ringHash(s + 31 * (i + 1)) - 0.5) * 3;
+      if (t < start) break;
+      var k = (t - start) / RING_BREAK_SECONDS;
+      state = { index: i, from: shapes[i], to: shapes[i + 1], mix: ringSmooth((k - 0.2) / 0.28), k: k < 1 ? k : -1 };
+    }
+    return state;
+  }
+
+  function ringSection(shape, angle) {
+    if (shape === "petals") return 0.91 + 0.09 * Math.cos(angle * 5);
+    var sides = shape === "hexagon" ? 6 : shape === "square" ? 4 : 0;
+    if (!sides) return 1;
+    var step = Math.PI * 2 / sides, a = ((angle % step) + step) % step;
+    return 1 + (Math.cos(step / 2) / Math.cos(a - step / 2) - 1) * 0.88;
+  }
+  function ringFactor(ring, angle) {
+    if (ring.mix >= 1) return ringSection(ring.to, angle);
+    return ringSection(ring.from, angle) * (1 - ring.mix) + ringSection(ring.to, angle) * ring.mix;
+  }
+
+  function ringPicture(name, cols, rows, source, sw, sh) {
+    var canvas = ringPictures[name];
+    if (!canvas) canvas = ringPictures[name] = document.createElement("canvas");
+    if (canvas.width !== cols || canvas.height !== rows) { canvas.width = cols; canvas.height = rows; }
+    var c = canvas.getContext && canvas.getContext("2d");
+    if (!c) return null;
+    c.imageSmoothingEnabled = true;
+    c.drawImage(source, 0, 0, sw, sh, 0, 0, cols, rows);
+    return canvas;
+  }
+
+  /* o: ring, w, h, x, y (centre of the near ring), radius, low. Returns how many squares were drawn. */
+  function drawRingBreak(g, o) {
+    var ring = o.ring, k = ring ? ring.k : -1, source = g.canvas;
+    if (!(k >= 0) || !source || !(source.width > 0) || !(o.radius > 0) || typeof document === "undefined") return 0;
+    var tile = Math.max(8, Math.min(o.w, o.h) / (o.low ? 18 : 27));
+    var cols = Math.ceil(o.w / tile), rows = Math.ceil(o.h / tile);
+    var tw = o.w / cols, th = o.h / rows, burst = 0.2, p = (k - burst) / (1 - burst), drawn = 0;
+    // Reading the frame back is the dear part: about 14 new pictures a second are enough for big squares.
+    var stamp = ring.index + ":" + Math.floor(k * 30) + ":" + cols + "x" + rows, live = ringPictures.live;
+    if (!live || ringPictures.liveAt !== stamp) {
+      live = ringPicture("live", cols, rows, source, source.width, source.height);
+      if (!live) return 0;
+      ringPictures.liveAt = stamp;
+    }
+    // The old ring is remembered while it still stands; a slow computer may skip that part.
+    if (p < 0 || ringPictures.oldFor !== ring.index) {
+      if (!ringPicture("old", cols, rows, live, cols, rows)) return 0;
+      ringPictures.oldFor = ring.index;
+    }
+    var old = ringPictures.old, near = [];
+    for (var r = 0; r < rows; r += 1) for (var c = 0; c < cols; c += 1) {
+      var x = (c + 0.5) * tw, y = (r + 0.5) * th, dx = (x - o.x) / o.radius, dy = (y - o.y) / o.radius;
+      var far = Math.sqrt(dx * dx + dy * dy);
+      // Only the foreground breaks: the far end of the tube stays, so the way ahead is always seen.
+      if (far < 0.42 || far > 1.02) continue;
+      near.push({ c: c, r: r, x: x, y: y, dx: dx / far, dy: dy / far, far: far, h: ringHash(c * 131 + r * 977 + ring.index * 7919) });
+    }
+    g.save();
+    g.imageSmoothingEnabled = false;
+    var square = function (picture, t, px, py, size, alpha) {
+      if (alpha <= 0.02 || size <= 0.05) return;
+      g.globalAlpha = Math.min(1, alpha);
+      g.drawImage(picture, t.c, t.r, 1, 1, px - tw * size / 2, py - th * size / 2, tw * size + 0.6, th * size + 0.6);
+      drawn += 1;
+    };
+    if (p < 0) {
+      // 1. Squares run over the wall from the pilot inwards.
+      var edge = 1.05 - 0.65 * k / burst;
+      near.forEach(function (t) { if (t.far + t.h * 0.12 > edge) square(old, t, t.x, t.y, 1, 1); });
+    } else {
+      // 2. The new ring gathers out of the dark, 3. then the squares open one by one into the clear picture.
+      g.fillStyle = "#040a14";
+      near.forEach(function (t) {
+        t.in = ringSmooth((p - 0.16 - t.h * 0.2) / 0.34);
+        if (t.in < 1) g.fillRect(t.x - tw / 2, t.y - th / 2, tw + 0.6, th + 0.6);
+      });
+      near.forEach(function (t) {
+        if (p > 0.74 + t.h * 0.24) return;
+        var away = (1 - t.in) * o.radius * 0.45;
+        square(live, t, t.x - t.dx * away, t.y - t.dy * away, 0.25 + 0.75 * t.in, t.in);
+      });
+      near.forEach(function (t) {
+        var out = Math.max(0, Math.min(1, (p - t.h * 0.12) / 0.5));
+        if (out >= 1) return;
+        var go = out * out * o.radius * (0.9 + t.h * 0.8), turn = (t.h - 0.5) * out * o.radius * 0.5;
+        square(old, t, t.x + t.dx * go - t.dy * turn, t.y + t.dy * go + t.dx * turn, 1 + out * 1.1, 1 - out * out);
+      });
+    }
+    g.restore();
+    return drawn;
+  }
+
   /* Хуки полёта — те же имена, что были у варпа, чтобы старый код и QA не ломались. */
   var flight = {
     defaults: FLIGHT_DEFAULTS,
     configure: configure,
     snapshot: snapshot,
     drawArt: drawArt,
+    ringAt: ringAt,
+    ringFactor: ringFactor,
+    drawRingBreak: drawRingBreak,
     core: core,
     setAnomalies: function (on) { flightState.anomalies = on ? 1 : 0; return flightState.anomalies; },
     setAnomalyVariant: function (id) {
