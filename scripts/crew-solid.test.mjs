@@ -46,3 +46,15 @@ for (const [kind, species, sex] of [["human male", "Human", "Male"], ["high fema
   const head = made.parts[0].index.length / 3;
   assert.ok(all < 30000 && head > all * .4, `the face gets the polygons: ${head} of ${all}`);
 });
+
+test("backs seen in the owner's videos: tails of two races, the stripes of the Ustur suit", () => {
+  const punaab = build(...card("profound male"), "Profound Punaab", "Male"), tail = punaab.parts.find((p) => p.name === "tail");
+  assert.equal(tail.parent, "torso");
+  const z = tail.position.filter((_, i) => i % 3 === 2).map((v) => v + tail.pivot[2]), y = tail.position.filter((_, i) => i % 3 === 1).map((v) => v + tail.pivot[1]);
+  assert.ok(Math.min(...z) < -.6 && Math.max(...z) < .1, "the tail goes back"); assert.ok(Math.min(...y) > 0 && Math.min(...y) < .15, "down to the floor, not through it");
+  const mierese = build(...card("mierese male"), "Mierese", "Male");
+  assert.deepEqual(mierese.parts.filter((p) => p.parent === "head").map((p) => p.name).sort(), ["headtail_L", "headtail_R"]);
+  const plain = build(...card("ustur 1"), "Ustur", "Body 1"), piped = build(...card("ustur 1"), "Ustur", "Body 1", 1.8, "161"), { width, height } = plain.atlas;
+  let front = 0, back = 0; for (let i = 0; i < plain.atlas.data.length; i++) if (plain.atlas.data[i] !== piped.atlas.data[i]) (i / 4 / width | 0) >= height / 2 ? back++ : front++;
+  assert.ok(back > 2000 && front === 0, `only the back is drawn: ${back}, ${front}`);
+});

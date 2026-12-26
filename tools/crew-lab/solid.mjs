@@ -26,7 +26,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 1680, height: 1000 } });
     for (let n; (n = todo.shift());) {
       const row = roster.find((c) => c.image.includes(`/${n}_full`)), image = existsSync(resolve(folder, n + ".png")) ? `/full/${n}.png` : `/mini-sim/assets/crew-cut/${n}.webp`;
-      await page.goto(`http://127.0.0.1:${server.address().port}/tools/crew-lab/solid.html?` + new URLSearchParams({ image, species: row.species, sex: row.sex }));
+      await page.goto(`http://127.0.0.1:${server.address().port}/tools/crew-lab/solid.html?` + new URLSearchParams({ image, species: row.species, sex: row.sex, suit: row.traits.find((t) => t.trait === "Suit")?.value ?? "" }));
       await page.waitForFunction(() => window.__ready, null, { timeout: 40000 }); const state = await page.evaluate(() => window.__ready); if (state.error) bad++;
       await page.screenshot({ path: resolve(out, `${n}-${label}.png`) }); console.log(n, JSON.stringify(state));
     }

@@ -3,7 +3,8 @@
    Every picture of one race and sex has the same pose and camera, so one set of joints per body fits them all.
    The outline is cut into limbs, each limb is blown up into a round closed solid that turns about its joint, and the
    picture is its skin. What the picture does not show is worked out from it: cloth under an arm is filled from its
-   edges, the back continues the colours of the sides, without the face and the badge. That back is a guess.
+   edges, the back continues the colours of the sides, without the face and the badge. Where the owner's videos of the
+   real game show a back (BACKS below), it is drawn after them; the other backs are a guess.
    Pure numbers: no DOM, no THREE. build() takes RGBA pixels and returns meshes and one atlas. */
 (function (root) {
   "use strict";
@@ -17,13 +18,23 @@
     "human female": { head: [48.9, 10], chin: 16.5, nose: [51.6, 13.6, .9], r: [6.2, 7.5, 2.9, 5], R: { sh: [38.5, 22.8], el: [35.2, 37.7], wr: [36.3, 48.7], tip: [39, 56.6], hip: [44, 50], kn: [40.1, 72.8], an: [37.9, 89.5], toe: [37.4, 96] }, L: { sh: [59.3, 22.8], el: [63.2, 36.4], wr: [64.3, 47.4], tip: [64.8, 54.4], hip: [56, 50], kn: [57.7, 71], an: [59.3, 85.5], toe: [68.6, 90.4] } },
     "sogmian male": { head: [50.5, 11.8], chin: 19, r: [6.3, 9, 3.4, 5.2], R: { sh: [36.8, 23.7], el: [33.6, 38.6], wr: [34.1, 50], tip: [36.8, 57.5], hip: [44.5, 51.8], kn: [39.6, 72.8], an: [37.9, 88.6], toe: [37.4, 94.3] }, L: { sh: [60.4, 23.7], el: [65.4, 37.7], wr: [68.6, 51], tip: [69, 57.5], hip: [56, 51.8], kn: [59.9, 72.8], an: [61, 87.7], toe: [67, 94.3] } },
     "sogmian female": { head: [47.3, 12.7], chin: 19.5, r: [6.2, 8, 3, 5], R: { sh: [36.8, 26.3], el: [36.1, 38.6], wr: [35.7, 51.8], tip: [36.8, 61.4], hip: [45.6, 49], kn: [40.7, 70.2], an: [36, 89.5], toe: [36, 95.2] }, L: { sh: [57.1, 27], el: [59.9, 36], wr: [58.4, 45.6], tip: [59.9, 50], hip: [57.1, 49], kn: [57.1, 70], an: [59.3, 86], toe: [65.9, 91.2] } },
-    "mierese male": { look: -1, head: [48.7, 12.7], chin: 19.5, r: [5.4, 7, 2.6, 4.2], R: { sh: [39.6, 27.2], el: [37.4, 38.6], wr: [36.3, 50.4], tip: [38.5, 58.3], hip: [45.6, 52.6], kn: [42.3, 72.8], an: [39, 90.4], toe: [38.3, 97.4] }, L: { sh: [58.8, 26.3], el: [62, 38.6], wr: [63.7, 49.6], tip: [63.2, 57.5], hip: [55.5, 52.6], kn: [57.1, 72], an: [58.2, 86], toe: [65.4, 93.9] } },
-    "mierese female": { head: [49.7, 12.3], chin: 18.5, r: [5.4, 6, 2.1, 4], R: { sh: [40.7, 27.2], el: [40.5, 39.5], wr: [39.8, 50.4], tip: [40.5, 60.5], hip: [47.3, 52.6], kn: [43.4, 69.3], an: [41.2, 84.2], toe: [40.9, 90.4] }, L: { sh: [57.7, 27.2], el: [60.4, 37.7], wr: [62.6, 46.5], tip: [63.2, 54], hip: [55.5, 52.6], kn: [54.4, 72], an: [53, 86.8], toe: [56, 94.7] } },
+    "mierese male": { look: -1, tails: "head", head: [48.7, 12.7], chin: 19.5, r: [5.4, 7, 2.6, 4.2], R: { sh: [39.6, 27.2], el: [37.4, 38.6], wr: [36.3, 50.4], tip: [38.5, 58.3], hip: [45.6, 52.6], kn: [42.3, 72.8], an: [39, 90.4], toe: [38.3, 97.4] }, L: { sh: [58.8, 26.3], el: [62, 38.6], wr: [63.7, 49.6], tip: [63.2, 57.5], hip: [55.5, 52.6], kn: [57.1, 72], an: [58.2, 86], toe: [65.4, 93.9] } },
+    "mierese female": { tails: "head", head: [49.7, 12.3], chin: 18.5, r: [5.4, 6, 2.1, 4], R: { sh: [40.7, 27.2], el: [40.5, 39.5], wr: [39.8, 50.4], tip: [40.5, 60.5], hip: [47.3, 52.6], kn: [43.4, 69.3], an: [41.2, 84.2], toe: [40.9, 90.4] }, L: { sh: [57.7, 27.2], el: [60.4, 37.7], wr: [62.6, 46.5], tip: [63.2, 54], hip: [55.5, 52.6], kn: [54.4, 72], an: [53, 86.8], toe: [56, 94.7] } },
     "high male": { head: [47.8, 22], chin: 32, nose: [57, 26, 4], r: [12, 14, 5, 6], skirt: [[52, 64], [52, 90], 5.5], R: { sh: [29.7, 39], el: [24.2, 55], wr: [24.2, 68.4], tip: [27.5, 80.7], hip: [38.5, 66.7], kn: [37.4, 77.2], an: [35.7, 86.4], toe: [35.2, 91.2] }, L: { sh: [67.5, 38], el: [71.4, 55], wr: [70.8, 66.7], tip: [69.2, 78.5], hip: [61.5, 66.7], kn: [63.2, 76.3], an: [62.6, 85], toe: [68, 88.2] } },
     "high female": { head: [50.5, 21], chin: 32, nose: [58, 26.5, 4], r: [12, 13, 4.4, 5], skirt: [[51, 66], [51, 84], 13], R: { sh: [32.5, 36.8], el: [27.5, 52.6], wr: [25.9, 69.3], tip: [28, 80.7], hip: [41.8, 66.7], kn: [37.4, 78], an: [35.2, 87.7], toe: [35.2, 91.7] }, L: { sh: [65.9, 36.8], el: [70.8, 49], wr: [70.8, 56], tip: [68.6, 66.7], hip: [59.3, 66.7], kn: [63.7, 77], an: [64.8, 86], toe: [66.4, 88.6] } },
-    "profound male": { head: [48.9, 20.6], chin: 31, nose: [55, 26, 4], r: [11, 11, 4.4, 5.5], R: { sh: [34.6, 39.5], el: [29.7, 52.6], wr: [27, 65.8], tip: [30.3, 77.6], hip: [43.4, 65.8], kn: [40.7, 77], an: [37.4, 88.6], toe: [36.8, 93.4] }, L: { sh: [63.2, 38.6], el: [67, 52.6], wr: [69.2, 66.7], tip: [68, 75.4], hip: [57.7, 65.8], kn: [58.2, 77], an: [59.3, 87.7], toe: [63.2, 91.7] } },
-    "profound female": { head: [48.9, 22], chin: 33, nose: [53.5, 26.5, 4], r: [11, 10, 4.2, 5], skirt: [[47, 66], [44, 78], 8], R: { sh: [34.6, 40.4], el: [27.5, 53.5], wr: [26.4, 67.5], tip: [30.3, 79], hip: [41.8, 65], kn: [37.4, 77], an: [37.4, 87.7], toe: [36.3, 92.5] }, L: { sh: [62.6, 40.4], el: [68.6, 50.9], wr: [65.9, 57.9], tip: [63.7, 64.5], hip: [56, 65], kn: [59.3, 76.3], an: [60.4, 86.8], toe: [62.6, 91.2] } }
+    "profound male": { tails: "hip", head: [48.9, 20.6], chin: 31, nose: [55, 26, 4], r: [11, 11, 4.4, 5.5], R: { sh: [34.6, 39.5], el: [29.7, 52.6], wr: [27, 65.8], tip: [30.3, 77.6], hip: [43.4, 65.8], kn: [40.7, 77], an: [37.4, 88.6], toe: [36.8, 93.4] }, L: { sh: [63.2, 38.6], el: [67, 52.6], wr: [69.2, 66.7], tip: [68, 75.4], hip: [57.7, 65.8], kn: [58.2, 77], an: [59.3, 87.7], toe: [63.2, 91.7] } },
+    "profound female": { tails: "hip", head: [48.9, 22], chin: 33, nose: [53.5, 26.5, 4], r: [11, 10, 4.2, 5], skirt: [[47, 66], [44, 78], 8], R: { sh: [34.6, 40.4], el: [27.5, 53.5], wr: [26.4, 67.5], tip: [30.3, 79], hip: [41.8, 65], kn: [37.4, 77], an: [37.4, 87.7], toe: [36.3, 92.5] }, L: { sh: [62.6, 40.4], el: [68.6, 50.9], wr: [65.9, 57.9], tip: [63.7, 64.5], hip: [56, 65], kn: [59.3, 76.3], an: [60.4, 86.8], toe: [62.6, 91.2] } }
   };
+
+  /* Backs seen in the owner's videos ("welcome", "star atlass mechanics"), by the number of the Suit on the NFT.
+     x: -1…1 from the spine to the shoulder, y: 0 at the root of the neck, 1 at the waist; every line is drawn on both sides.
+     glow: the colour of the bright stripes of that very suit; cord: the cloth, a little lighter; seam: nearly black. */
+  const PIPED = { lines: [
+    ["cord", .022, [.42, .09], [.2, .21], [.09, .36], [.06, .52]], ["cord", .022, [.52, .13], [.3, .24], [.17, .38], [.13, .5]], ["cord", .02, [0, .05], [.1, .16], [.04, .3]],
+    ["cord", .02, [.44, .1], [.92, .2]], ["cord", .02, [.18, .23], [.5, .38]], ["cord", .02, [.32, .53], [.66, .6], [.8, .92]],
+    ["glow", .055, [.94, .24], [.44, .41]], ["glow", .034, [.44, .41], [.31, .54], [.2, .8], [.12, .96], [0, 1.01]], ["glow", .03, [.1, 1], [.36, 1.05], [.62, 1.14]], ["glow", .035, [0, -.02], [0, .035]]] };
+  const PLATED = { plates: .5, lines: [["seam", .024, [.95, .02], [0, .42]], ["seam", .024, [.2, 0], [1, .42]], ["seam", .02, [1, .3], [.45, .56]], ["seam", .02, [0, .02], [0, .4]], ["seam", .04, [0, .42], [.42, .56], [1, .52]]] };
+  const BACKS = { 161: PIPED, 367: PIPED, 911: PIPED, 698: PLATED };
 
   function bodyFor(species, sex) {
     const s = String(species || "").toLowerCase(), f = /female/i.test(String(sex || ""));
@@ -118,7 +129,7 @@
   }
 
   /** px: RGBA of the whole card; w, h: its size. Returns { height, parts, atlas, stray }, metres for a person `tall` high. */
-  function build(px, w, h, species, sex, tall = 1.8) {
+  function build(px, w, h, species, sex, tall = 1.8, suit = "") {
     const kind = bodyFor(species, sex), { list, body, at, k } = bonesOf(kind);
     const { rgb, alpha } = shrink(px, w, h, [0, 0, w, h], W, H);
     // The body is the piece the chest stands on. A drone or a halo is not part of it, nor is the soft shadow at the feet.
@@ -127,7 +138,7 @@
     const start = list[1].seg[0][0]; stack.push(Math.round(start[1]) * W + Math.round(start[0]));
     while (stack.length) { const i = stack.pop(); if (i < 0 || i >= W * H || solid[i] || !hard(i)) continue; solid[i] = 1; const x = i % W; if (x) stack.push(i - 1); if (x < W - 1) stack.push(i + 1); stack.push(i - W, i + W); }
     // Whose cell it is: the bone nearest for its thickness.
-    const owner = new Int8Array(W * H).fill(-1), gap = (b, x, y) => { let g = 1e9; b.seg.forEach((s, n) => { g = Math.min(g, near(x, y, s[0], s[1]) / b.rs[n]); }); return g; };
+    const loose = new Uint8Array(W * H), owner = new Int8Array(W * H).fill(-1), gap = (b, x, y) => { let g = 1e9; b.seg.forEach((s, n) => { g = Math.min(g, near(x, y, s[0], s[1]) / b.rs[n]); }); return g; };
     const chin = body.chin / 100 * H, crotch = Math.min(body.R.hip[1], body.L.hip[1]) / 100 * H;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x; if (!solid[i]) continue;
@@ -137,16 +148,25 @@
         if (b.leg && y < crotch) continue;
         const g = gap(b, x, y); if (g < best) { best = g; owner[i] = b.id; }
       }
+      // The tails of the head hang beside the body on the card; they are made anew behind it.
+      if (body.tails === "head" && best > (owner[i] === 0 ? 1.3 : /^(hand|foot)/.test(list[owner[i]].name) ? 1.8 : 1.3)) { owner[i] = -1; loose[i] = 1; }
     }
     const under = list.map((b) => !b.arm && b.name !== "head");
     // --- The skin: the picture; the same without arms and head; the back; the head from close by.
     const page = shrink(px, w, h, [0, 0, w, h], PAGE_W, PAGE_H), cell = (x, y) => Math.min(H - 1, y * H / PAGE_H | 0) * W + Math.min(W - 1, x * W / PAGE_W | 0);
     const front = page.rgb.slice(), below = page.rgb.slice(), fw = new Float32Array(PAGE_W * PAGE_H), bw = new Float32Array(PAGE_W * PAGE_H);
-    for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) { const i = y * PAGE_W + x, o = owner[cell(x, y)], full = page.alpha[i] > .97 ? 1 : 0; fw[i] = o >= 0 ? full : 0; bw[i] = o >= 0 && under[o] ? full : 0; }
+    for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) { const i = y * PAGE_W + x, o = owner[cell(x, y)], full = page.alpha[i] > .97 ? 1 : 0; fw[i] = o >= 0 || loose[cell(x, y)] ? full : 0; bw[i] = o >= 0 && under[o] ? full : 0; }
     // An arm leaves a dark seam on the cloth beside it: keep two cells away from it.
     for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) { const o = owner[y * W + x]; if (o < 0 || under[o]) continue; for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const X = (x + u + .5) * PAGE_W / W | 0, Y = (y + v + .5) * PAGE_H / H | 0; bw[Y * PAGE_W + X] = 0; } }
     fill(front, fw, PAGE_W, PAGE_H); fill(below, bw, PAGE_W, PAGE_H);
 
+    // Thin cords leave crumbs behind: a piece under an eighth of the largest one goes.
+    const tidy = (q) => {
+      const mark = new Int32Array(W * H), sizes = [0]; let most = 0;
+      for (let i = 0; i < W * H; i++) { if (!q.m[i] || mark[i]) continue; const id = sizes.length, todo = [i]; let n = 0; mark[i] = id; while (todo.length) { const c = todo.pop(), x = c % W; n++; for (const e of [x ? c - 1 : -1, x < W - 1 ? c + 1 : -1, c - W, c + W]) if (e >= 0 && e < W * H && q.m[e] && !mark[e]) { mark[e] = id; todo.push(e); } } sizes.push(n); most = Math.max(most, n); }
+      q.box = [W, H, 0, 0]; for (let i = 0; i < W * H; i++) if (q.m[i]) { if (sizes[mark[i]] < most / 8) { q.m[i] = 0; continue; } const x = i % W, y = i / W | 0; q.box = [Math.min(q.box[0], x), Math.min(q.box[1], y), Math.max(q.box[2], x), Math.max(q.box[3], y)]; }
+      return q;
+    };
     // --- Outlines of the parts, with the overlap that keeps a joint closed when it bends.
     const chain = (a, b) => a.side === b.side && !!a.arm === !!b.arm && (a.parent === b.name || b.parent === a.name);
     const masks = list.map((b) => {
@@ -161,7 +181,7 @@
         if (!take && b.name.startsWith("upper_arm") && list[o].name === "torso") take = Math.hypot(x - b.joint[0], y - b.joint[1]) < b.r * .95;
         if (take) { m[i] = 1; box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }
       }
-      return { m, box };
+      return tidy({ m, box });
     });
 
     // --- The back page: along the edge the picture goes on, the middle takes the colour of its row.
@@ -169,20 +189,41 @@
     for (const b of list) {
       if (b.arm || b.leg) continue;
       const head = b.name === "head", src = head ? front : below, d = depthOf(masks[b.id].m), rows = [], ends = [];
+      const skin = [0, 0, 0]; if (head && kind.startsWith("human")) { const [nx, ny] = [body.nose[0] / 100 * PAGE_W, body.nose[1] / 100 * PAGE_H]; let n = 0; for (let v = -4; v <= 4; v++) for (let u = -6; u <= 4; u++) { const j = ((ny + v | 0) * PAGE_W + (nx + u | 0)) * 3; n++; for (let c = 0; c < 3; c++) skin[c] += src[j + c]; } for (let c = 0; c < 3; c++) skin[c] /= n; }
+      // Skin of any brightness: the same mixture of red, green and blue as the nose.
+      const isSkin = (j) => { if (!skin[0]) return false; const a = src[j] + src[j + 1] + src[j + 2] || 1, b2 = skin[0] + skin[1] + skin[2]; return Math.abs(src[j] / a - skin[0] / b2) + Math.abs(src[j + 1] / a - skin[1] / b2) + Math.abs(src[j + 2] / a - skin[2] / b2) < .09; };
       const deepest = d.reduce((a, v) => Math.max(a, v), 0), rim = head ? 5 : Math.max(6, deepest * .5);
       for (let y = 0; y < PAGE_H; y++) {
         const list3 = []; let l = 0, q2 = PAGE_W - 1; if (head) { while (l < q2 && !d[cell(l, y)]) l++; while (q2 > l && !d[cell(q2, y)]) q2--; } ends.push([l, q2]);
-        for (let x = 0; x < PAGE_W; x++) { const e = d[cell(x, y)]; if (e > 1.5 && e < rim && (!head || (turn > 0 ? x - l : q2 - x) < (q2 - l) * .3)) { const j = (y * PAGE_W + x) * 3; list3.push([src[j], src[j + 1], src[j + 2], src[j] * .3 + src[j + 1] * .6 + src[j + 2] * .1]); } }
+        for (let x = 0; x < PAGE_W; x++) { const e = d[cell(x, y)]; if (e > 1.5 && e < rim && (!head || (turn > 0 ? x - l : q2 - x) < (q2 - l) * .3)) { const j = (y * PAGE_W + x) * 3; if (isSkin(j)) continue; list3.push([src[j], src[j + 1], src[j + 2], src[j] * .3 + src[j + 1] * .6 + src[j + 2] * .1]); } }
         list3.sort((a, c) => a[3] - c[3]); const cut = list3.slice(list3.length * .25 | 0, Math.ceil(list3.length * .75));
         rows.push(cut.length ? [0, 1, 2].map((c) => cut.reduce((s, q) => s + q[c], 0) / cut.length) : null);
       }
-      const soft = rows.map((_, y) => { const s = [0, 0, 0]; let n = 0; for (let j = Math.max(0, y - 5); j <= Math.min(PAGE_H - 1, y + 5); j++) if (rows[j]) { n++; rows[j].forEach((v, c) => { s[c] += v; }); } return n ? s.map((v) => v / n) : null; });
+      // An ear or a jewel is a short band of rows: on the head the middle value of a tall window passes it over.
+      const tallness = rows.filter(Boolean).length, reach = Math.round(tallness * .24), middle = (y) => { const near = []; for (let e = skin[0] ? reach >> 1 : reach; near.length < 6 && e < PAGE_H; e += 6) { near.length = 0; for (let j = Math.max(0, y - e); j <= Math.min(PAGE_H - 1, y + e); j += 2) if (rows[j]) near.push(rows[j]); } near.sort((a, c) => a[0] * .3 + a[1] * .6 + a[2] * .1 - c[0] * .3 - c[1] * .6 - c[2] * .1); const q = near.slice(near.length * .35 | 0, Math.ceil(near.length * .65)); return q.length ? [0, 1, 2].map((c) => q.reduce((s, v) => s + v[c], 0) / q.length) : null; };
+      const soft = head ? rows.map((v, y) => ends[y][1] > ends[y][0] ? middle(y) : null) : rows.map((_, y) => { const s = [0, 0, 0]; let n = 0; for (let j = Math.max(0, y - 5); j <= Math.min(PAGE_H - 1, y + 5); j++) if (rows[j]) { n++; rows[j].forEach((v, c) => { s[c] += v; }); } return n ? s.map((v) => v / n) : null; });
       for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) {
         const c = cell(x, y); if (!masks[b.id].m[c] || (!head && owner[c] >= 0 && list[owner[c]].name === "head") || !soft[y]) continue;
         const j = (y * PAGE_W + x) * 3, from = head ? (y * PAGE_W + (turn > 0 ? ends[y][0] + Math.min(x - ends[y][0], ends[y][1] - x) : ends[y][1] - Math.min(x - ends[y][0], ends[y][1] - x))) * 3 : j, t = Math.max(0, Math.min(1, (d[c] - (head ? 1 : 3)) / (head ? 5 : 8))), e = t * t * (3 - 2 * t);
         // The weave and the fur: small differences of the picture stay, large shapes do not.
         const q = Math.min(PAGE_W - 1, x + 3), l = (Math.max(0, y - 3) * PAGE_W + Math.max(0, x - 3)) * 3, g = (Math.min(PAGE_H - 1, y + 3) * PAGE_W + q) * 3;
         for (let n = 0; n < 3; n++) { const grain = Math.max(-16, Math.min(16, src[j + n] - (src[l + n] + src[g + n]) / 2)); back[j + n] = src[from + n] * (1 - e) + (soft[y][n] + grain * (head ? .3 : .7)) * e; }
+      }
+    }
+    const drawn = BACKS[suit]; if (drawn) {
+      const torso = masks[1].m, top = (body.chin + 2.2) / 100 * PAGE_H, waist = (body.R.hip[1] + body.L.hip[1]) / 200 * PAGE_H - 3, mid0 = (body.R.sh[0] + body.L.sh[0]) / 200 * PAGE_W, mid1 = (body.R.hip[0] + body.L.hip[0]) / 200 * PAGE_W, half = (body.L.sh[0] - body.R.sh[0]) / 200 * PAGE_W * .74;
+      // Bright stripes: the most colourful cells of the front. Plates: the light half of the arms.
+      const vivid = [], shell = []; for (let y = 0; y < PAGE_H; y += 2) for (let x = 0; x < PAGE_W; x += 2) { const o = owner[cell(x, y)], j = (y * PAGE_W + x) * 3; if (o < 0) continue; const c = [front[j], front[j + 1], front[j + 2]], hi = Math.max(...c), lo = Math.min(...c); if (o === 1 || list[o].leg) vivid.push([(hi - lo) * hi, c]); if (list[o].arm) shell.push([c[0] + c[1] + c[2], c]); }
+      const best = (l, a, b) => { l.sort((p, q) => q[0] - p[0]); const q = l.slice(l.length * a | 0, Math.max(1, l.length * b | 0)); return [0, 1, 2].map((n) => q.reduce((t, v) => t + v[1][n], 0) / q.length); };
+      const glow = best(vivid, 0, .02), plate = best(shell, .05, .4), dash = drawn.lines.map(([ink, wide, ...p]) => ({ ink, wide, p }));
+      for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) {
+        const c = cell(x, y); if (!torso[c] || (owner[c] >= 0 && owner[c] === 0)) continue;
+        const v = (y - top) / (waist - top), u = Math.abs(x - mid0 - (mid1 - mid0) * Math.max(0, Math.min(1, v))) / half, j = (y * PAGE_W + x) * 3, ratio = (waist - top) / half;
+        if (drawn.plates && v < drawn.plates + .06 * Math.min(1, u)) { let g = 9; for (const { ink, p } of dash) if (ink === "seam") for (let i = 0; i < p.length - 1; i++) g = Math.min(g, near(u, v * ratio, [p[i][0], p[i][1] * ratio], [p[i + 1][0], p[i + 1][1] * ratio])); const e = (.62 + .75 * Math.min(1, g / .16) ** .6) * (1.1 - .45 * Math.max(0, v)); for (let n = 0; n < 3; n++) back[j + n] = plate[n] * e; }
+        for (const { ink, wide, p } of dash) for (let i = 0; i < p.length - 1; i++) {
+          const g = near(u, v * ratio, [p[i][0], p[i][1] * ratio], [p[i + 1][0], p[i + 1][1] * ratio]), a = Math.max(0, Math.min(1, (wide - g) * half + .5)); if (!a) continue;
+          for (let n = 0; n < 3; n++) { const to = ink === "glow" ? glow[n] : ink === "seam" ? 26 : Math.min(150, back[j + n] * 1.1 + 46); back[j + n] += (to - back[j + n]) * a * (ink === "cord" ? .8 : 1); }
+        }
       }
     }
     // The head once more, as sharp as the picture allows.
@@ -211,6 +252,7 @@
       const free = !(owner[i0] >= 0 && owner[i0] !== 0), beside = coarse[c] || coarse[c + 1] || coarse[c + W] || coarse[c + W + 1];
       if (tight.alpha[y * W + x] > .5 && (soft > .5 || (free && beside))) { headMask.m[y * W + x] = 1; const q = headMask.box; q[0] = Math.min(q[0], x); q[1] = Math.min(q[1], y); q[2] = Math.max(q[2], x); q[3] = Math.max(q[3], y); }
     }
+    tidy(headMask);
     // Light and dark of the face, without the large shapes: a brow and a cheek stand out, an eye socket goes in.
     const light = new Float32Array(W * H * 3); for (let i = 0; i < W * H; i++) light[i * 3] = tight.rgb[i * 3] * .3 + tight.rgb[i * 3 + 1] * .6 + tight.rgb[i * 3 + 2] * .1;
     const blur = (r) => { let f = Float32Array.from({ length: W * H }, (_, i) => light[i * 3]); for (let pass = 0; pass < 2; pass++) for (const [dx, n, step] of [[1, W, 1], [W, H, 1]]) { const o = new Float32Array(W * H); for (let i = 0; i < W * H; i++) { const p = dx === 1 ? i % W : i / W | 0; let t = 0, k2 = 0; for (let j = -r; j <= r; j += step) if (p + j >= 0 && p + j < n) { t += f[i + j * dx]; k2++; } o[i] = t / k2; } f = o; } return f; };
@@ -275,12 +317,28 @@
       out.normal = Array.from(N);
       return out;
     });
+    // Tails: a Profound Punaab has a thick furry one down to the floor, a Mierese two long ones from the back of the head.
+    const tail = (name, parent, points, patch) => {
+      const SIDES = 9, pos = [], uv = [], idx = [], nor = [], pivot = points[0].slice(0, 3).map((v) => v * tall), N = points.length;
+      const spline = (t) => { const q = t * (N - 1), i = Math.min(N - 2, q | 0), f2 = q - i, P = (n) => points[Math.max(0, Math.min(N - 1, n))], [a, b, c, d] = [P(i - 1), P(i), P(i + 1), P(i + 2)]; return a.map((_, n) => .5 * (2 * b[n] + (c[n] - a[n]) * f2 + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * f2 * f2 + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * f2 ** 3)); }, RINGS = 14;
+      for (let k2 = 0; k2 <= RINGS; k2++) {
+        const t = k2 / RINGS, q = spline(t), a = spline(Math.max(0, t - .02)), b = spline(Math.min(1, t + .02)), dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dy, dz) || 1, up = [0, -dz / l, dy / l], rad = k2 === 0 || k2 === RINGS ? 0 : Math.max(.002, q[3]);
+        for (let e = 0; e <= SIDES; e++) { const w2 = (e % SIDES) / SIDES * Math.PI * 2, c = Math.cos(w2), n2 = Math.sin(w2), n = [c, up[1] * n2, up[2] * n2]; for (let i = 0; i < 3; i++) { pos.push((q[i] + n[i] * rad) * tall - pivot[i]); nor.push(n[i]); } const along = Math.abs((t * 2.2) % 2 - 1), over = Math.abs(e / SIDES * 2 - 1) * 2 - 1; uv.push(...uvAt(patch[4], patch[0] + (patch[2] - patch[0]) * (over + 1) / 2, patch[1] + (patch[3] - patch[1]) * along)); }
+      }
+      for (let k2 = 0; k2 < RINGS; k2++) for (let e = 0; e < SIDES; e++) { const a = k2 * (SIDES + 1) + e, b = a + SIDES + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+      // The rings turn with the way the tail goes; look which side of the net is the outer one.
+      let volume = 0; const V = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]; for (let i = 0; i < idx.length; i += 3) { const [a, b, c] = [V(idx[i]), V(idx[i + 1]), V(idx[i + 2])]; volume += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]); }
+      if (volume < 0) for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]];
+      parts.push({ name, parent, pivot, position: pos, uv, index: idx, normal: nor });
+    };
+    if (body.tails === "hip") { const q = body.R, a = at(q.kn), b = at(q.an), wide = body.r[3] * k * .5, up = (ground - at(q.hip)[1]) / (ground - top); tail("tail", "torso", [[0, up + .03, .0, .03], [0, up - .03, -.085, .044], [0, .17, -.175, .052], [0, .085, -.27, .047], [0, .065, -.37, .034], [0, .1, -.44, .012]], [a[0] - wide, a[1] + 2 * k, a[0] + wide, b[1] - 2 * k, 1]); }
+    if (body.tails === "head") { const [x, y] = at(body.head), q = body.r[0] * k, u = (ground - y) / (ground - top), deep = depthOf(loose), i = deep.reduce((a, v, n) => v > deep[a] ? n : a, 0), e = deep[i] * .55, patch = deep[i] > 2 ? [i % W - e, (i / W | 0) - e * 2, i % W + e, (i / W | 0) + e * 2, 0] : [x - q * .4, y - q * .8, x + q * .4, y - q * .35, 0]; for (const [S, d] of [["R", -1], ["L", 1]]) tail("headtail_" + S, "head", [[d * .012, u + .004, -.012, .013], [d * .02, u - .012, -.052, .017], [d * .028, u - .1, -.078, .0155], [d * .036, u - .22, -.086, .012], [d * .05, u - .33, -.1, .008], [d * .068, u - .39, -.13, .003]], patch); }
     // A drone or a halo beside the head: one flat card of the picture, for the level to hang where it likes.
     const lone = [W, H, 0, 0]; for (let y = 0; y < floor * .8; y++) for (let x = 0; x < W; x++) if (!solid[y * W + x] && alpha[y * W + x] > .25) { let by = false; for (let v = -2; v <= 2 && !by; v++) for (let u = -2; u <= 2; u++) if (solid[(y + v) * W + x + u]) { by = true; break; } if (!by) { lone[0] = Math.min(lone[0], x); lone[1] = Math.min(lone[1], y); lone[2] = Math.max(lone[2], x); lone[3] = Math.max(lone[3], y); } }
     return { kind, height: tall, parts, atlas, stray: lone[2] > lone[0] ? lone.map((v, i) => v / (i & 1 ? H : W)) : null };
   }
 
-  const api = { BODIES, bodyFor, build };
+  const api = { BODIES, BACKS, bodyFor, build };
   root.BCMCrewSolid = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
