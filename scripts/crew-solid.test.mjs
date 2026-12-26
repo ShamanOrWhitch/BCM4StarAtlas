@@ -58,3 +58,10 @@ test("backs seen in the owner's videos: tails of two races, the stripes of the U
   let front = 0, back = 0; for (let i = 0; i < plain.atlas.data.length; i++) if (plain.atlas.data[i] !== piped.atlas.data[i]) (i / 4 / width | 0) >= height / 2 ? back++ : front++;
   assert.ok(back > 2000 && front === 0, `only the back is drawn: ${back}, ${front}`);
 });
+
+test("a pack and a hood stand out of the back, and only of the back", () => {
+  const reach = (suit) => { const p = build(...card("sogmian male"), "Sogmian", "Male", 1.8, suit).parts.find((q) => q.name === "torso"), z = p.position.filter((_, i) => i % 3 === 2); return [Math.min(...z), Math.max(...z)]; };
+  const plain = reach(""), pack = reach("635"), hood = reach("220");
+  assert.ok(pack[0] < plain[0] - .05, `the pack: ${pack[0]} behind ${plain[0]}`); assert.ok(hood[0] < plain[0] - .01, "the hood");
+  assert.ok(Math.abs(pack[1] - plain[1]) < 1e-9 && Math.abs(hood[1] - plain[1]) < 1e-9, "the chest is the same");
+});

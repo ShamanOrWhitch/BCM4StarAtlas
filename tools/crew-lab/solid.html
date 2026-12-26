@@ -24,7 +24,8 @@
   const pic = document.createElement("div"); pic.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px;background:#4a525c url(${JSON.stringify(q.get("image"))}) center/auto 100% no-repeat`; document.body.append(pic);
   [0, .7, Math.PI / 2, Math.PI].forEach((t, i) => shot((i + 1) * w, 0, w, h, mid, 1.98, t));
   const head = new THREE.Box3().setFromObject(nodes.head.m).getCenter(new THREE.Vector3()), size = new THREE.Box3().setFromObject(nodes.head.m).getSize(new THREE.Vector3()).y * 1.15;
-  [0, .6, -.9, Math.PI].forEach((t, i) => shot(Math.floor(i * W / 4), Math.floor(h), Math.floor(W / 4), Math.floor(H - h), head, size, t));
+  const chest = new THREE.Box3().setFromObject(nodes.torso.m).getCenter(new THREE.Vector3());
+  [[head, size, .6], [head, size, -.9], [chest, 1, Math.PI], [chest, 1, 2.3]].forEach(([to, s, a], i) => shot(Math.floor(i * W / 4), Math.floor(h), Math.floor(W / 4), Math.floor(H - h), to, s, a));
   const bend = { thigh_L: -.9, shin_L: 1.2, thigh_R: .3, shin_R: .4, upper_arm_L: -.8, forearm_L: -1.2, upper_arm_R: .4, forearm_R: -.8 }; for (const n in bend) nodes[n].m.rotation.x = bend[n];
   [2.6, Math.PI / 2].forEach((t, i) => shot((i + 5) * w, 0, w, h, mid, 1.98, t));
   window.__ready = { kind: made.kind, ms: Math.round(ms), tris, head: made.parts[0].index.length / 3, stray: made.stray };

@@ -26,15 +26,32 @@
     "profound female": { tails: "hip", head: [48.9, 22], chin: 33, nose: [53.5, 26.5, 4], r: [11, 10, 4.2, 5], skirt: [[47, 66], [44, 78], 8], R: { sh: [34.6, 40.4], el: [27.5, 53.5], wr: [26.4, 67.5], tip: [30.3, 79], hip: [41.8, 65], kn: [37.4, 77], an: [37.4, 87.7], toe: [36.3, 92.5] }, L: { sh: [62.6, 40.4], el: [68.6, 50.9], wr: [65.9, 57.9], tip: [63.7, 64.5], hip: [56, 65], kn: [59.3, 76.3], an: [60.4, 86.8], toe: [62.6, 91.2] } }
   };
 
-  /* Backs seen in the owner's videos ("welcome", "star atlass mechanics"), by the number of the Suit on the NFT.
-     x: -1…1 from the spine to the shoulder, y: 0 at the root of the neck, 1 at the waist; every line is drawn on both sides.
-     glow: the colour of the bright stripes of that very suit; cord: the cloth, a little lighter; seam: nearly black. */
+  /* Backs seen in the owner's videos (mini-sim/REFERENCES.md lists the seconds), by the number of the Suit on the NFT; a human
+     has no Suit, there it is the number of the Body.
+     x: -1…1 from the spine to the shoulder, y: 0 at the root of the neck, 1 at the waist; everything is the same on both sides.
+     lines: [ink, thickness, points…]; fills: { ink, edge: [half width, y]…, rise: how far it stands out, per cent of the card }.
+     glow: the bright stripes of that very suit; cord, seam, pale: lines lighter, nearly black, cream; sleeve: the colour of
+     the shoulders; pack: the dark cloth of the suit; plate: the armour of the arms. */
   const PIPED = { lines: [
     ["cord", .022, [.42, .09], [.2, .21], [.09, .36], [.06, .52]], ["cord", .022, [.52, .13], [.3, .24], [.17, .38], [.13, .5]], ["cord", .02, [0, .05], [.1, .16], [.04, .3]],
     ["cord", .02, [.44, .1], [.92, .2]], ["cord", .02, [.18, .23], [.5, .38]], ["cord", .02, [.32, .53], [.66, .6], [.8, .92]],
     ["glow", .055, [.94, .24], [.44, .41]], ["glow", .034, [.44, .41], [.31, .54], [.2, .8], [.12, .96], [0, 1.01]], ["glow", .03, [.1, 1], [.36, 1.05], [.62, 1.14]], ["glow", .035, [0, -.02], [0, .035]]] };
-  const PLATED = { plates: .5, lines: [["seam", .024, [.95, .02], [0, .42]], ["seam", .024, [.2, 0], [1, .42]], ["seam", .02, [1, .3], [.45, .56]], ["seam", .02, [0, .02], [0, .4]], ["seam", .04, [0, .42], [.42, .56], [1, .52]]] };
-  const BACKS = { 161: PIPED, 367: PIPED, 911: PIPED, 698: PLATED };
+  const PLATED = { fills: [{ ink: "plate", edge: [[1.3, -.1], [1.3, .5], [.9, .56], [0, .5]], rise: .5 }], tiles: 1.5, lines: [["seam", .024, [.95, .02], [0, .42]], ["seam", .024, [.2, 0], [1, .42]], ["seam", .02, [1, .3], [.45, .56]], ["seam", .02, [0, .02], [0, .4]], ["seam", .03, [0, .48], [.9, .55], [1.3, .48]]] };
+  // A hood lying on the shoulder blades, two straps that meet under it, a belt.
+  const HOODED = { fills: [{ ink: "collar", edge: [[.6, -.06], [.78, .03], [.6, .16], [.24, .31], [0, .38]], rise: 2.4 }, { ink: "dark", edge: [[.26, -.06], [.3, 0], [.12, .06], [0, .07]], rise: -.8 }],
+    lines: [["seam", .026, [.8, .03], [.62, .17], [.25, .325], [0, .395]], ["seam", .014, [.56, .06], [.34, .17], [0, .29]], ["cord", .02, [0, .36], [.1, .46], [.05, .56]], ["cord", .018, [.75, .42], [.3, .5]]] };
+  // The colour of the shoulders runs down the spine in a wedge, a light badge under the neck.
+  const WEDGE = { fills: [{ ink: "sleeve", edge: [[1.3, -.1], [1.3, .1], [.62, .18], [.27, .3], [.16, .5], [0, .72]], rise: .4 }, { ink: "pale", edge: [[0, .03], [.12, .06], [.14, .11], [.07, .15], [0, .17]] }],
+    lines: [["seam", .014, [1.2, .115], [.63, .19], [.28, .31], [.17, .5], [.01, .72]], ["cord", .014, [.74, .24], [.44, .38], [.36, .56], [.33, .72]]] };
+  // A soft pack with a flap, two buckles and straps over the shoulders.
+  const PACKED = { fills: [{ ink: "pack", edge: [[.4, .03], [.56, .06], [.64, .13], [.64, .52], [.54, .58]], rise: 4.6 }, { ink: "sleeve", edge: [[.38, .31], [.42, .33], [.42, .49], [.38, .52]], rise: 1.2 }],
+    lines: [["seam", .02, [0, .26], [.63, .23]], ["cord", .034, [.3, .05], [.3, .3]], ["cord", .05, [.6, .1], [.84, -.04]], ["cord", .035, [.64, .5], [1.05, .42]], ["seam", .018, [.5, .05], [.65, .13], [.65, .52], [.54, .59], [0, .59]]] };
+  // Light angles on the shoulder blades and a wedge with a bar over the belt.
+  const ANGLED = { fills: [{ ink: "pale", edge: [[0, .1], [.1, .17], [0, .26]] }], lines: [["pale", .03, [.32, .03], [.74, .16], [.58, .3]], ["pale", .034, [.13, .62], [.3, .8], [.44, .99]], ["pale", .026, [0, .82], [.3, .81]], ["pale", .022, [.36, .6], [.62, .86]]] };
+  // No video of it: only the cut of the cloth, a yoke, a seam along the spine and the shoulder blades.
+  const TAILORED = { lines: [["fold", .016, [0, .17], [.55, .19], [1.1, .13]], ["fold", .013, [0, .17], [0, .97]], ["fold", .013, [.62, .2], [.46, .6], [.52, .98]]] };
+  const BACKS = { 161: PIPED, 367: PIPED, 911: PIPED, 698: PLATED, 220: HOODED, 1027: HOODED, 219: WEDGE, 522: WEDGE, 1015: WEDGE, 525: WEDGE, 1031: WEDGE, 1032: WEDGE,
+    635: PACKED, 446: PACKED, 655: PACKED, 576: ANGLED, 1044: ANGLED };
 
   function bodyFor(species, sex) {
     const s = String(species || "").toLowerCase(), f = /female/i.test(String(sex || ""));
@@ -149,7 +166,7 @@
         const g = gap(b, x, y); if (g < best) { best = g; owner[i] = b.id; }
       }
       // The tails of the head hang beside the body on the card; they are made anew behind it.
-      if (body.tails === "head" && best > (owner[i] === 0 ? 1.3 : /^(hand|foot)/.test(list[owner[i]].name) ? 1.8 : 1.3)) { owner[i] = -1; loose[i] = 1; }
+      if (body.tails === "head" && best > (owner[i] === 0 ? 1.3 : /^(hand|foot)/.test(list[owner[i]].name) ? 1.8 : list[owner[i]].arm && list[owner[i]].side === (body.look ? "L" : "R") ? (String(suit) === "894" ? 1.35 : y > (body.L.sh[1] + 1) * k ? .92 : 1) : 1.35)) { owner[i] = -1; loose[i] = 1; }
     }
     const under = list.map((b) => !b.arm && b.name !== "head");
     // --- The skin: the picture; the same without arms and head; the back; the head from close by.
@@ -192,7 +209,7 @@
       const skin = [0, 0, 0]; if (head && kind.startsWith("human")) { const [nx, ny] = [body.nose[0] / 100 * PAGE_W, body.nose[1] / 100 * PAGE_H]; let n = 0; for (let v = -4; v <= 4; v++) for (let u = -6; u <= 4; u++) { const j = ((ny + v | 0) * PAGE_W + (nx + u | 0)) * 3; n++; for (let c = 0; c < 3; c++) skin[c] += src[j + c]; } for (let c = 0; c < 3; c++) skin[c] /= n; }
       // Skin of any brightness: the same mixture of red, green and blue as the nose.
       const isSkin = (j) => { if (!skin[0]) return false; const a = src[j] + src[j + 1] + src[j + 2] || 1, b2 = skin[0] + skin[1] + skin[2]; return Math.abs(src[j] / a - skin[0] / b2) + Math.abs(src[j + 1] / a - skin[1] / b2) + Math.abs(src[j + 2] / a - skin[2] / b2) < .09; };
-      const deepest = d.reduce((a, v) => Math.max(a, v), 0), rim = head ? 5 : Math.max(6, deepest * .5);
+      const deepest = d.reduce((a, v) => Math.max(a, v), 0), rim = head ? 5 : Math.max(4.5, deepest * .24); // an open jacket shows the shirt in the middle: the back is what comes round the side
       for (let y = 0; y < PAGE_H; y++) {
         const list3 = []; let l = 0, q2 = PAGE_W - 1; if (head) { while (l < q2 && !d[cell(l, y)]) l++; while (q2 > l && !d[cell(q2, y)]) q2--; } ends.push([l, q2]);
         for (let x = 0; x < PAGE_W; x++) { const e = d[cell(x, y)]; if (e > 1.5 && e < rim && (!head || (turn > 0 ? x - l : q2 - x) < (q2 - l) * .3)) { const j = (y * PAGE_W + x) * 3; if (isSkin(j)) continue; list3.push([src[j], src[j + 1], src[j + 2], src[j] * .3 + src[j + 1] * .6 + src[j + 2] * .1]); } }
@@ -200,30 +217,41 @@
         rows.push(cut.length ? [0, 1, 2].map((c) => cut.reduce((s, q) => s + q[c], 0) / cut.length) : null);
       }
       // An ear or a jewel is a short band of rows: on the head the middle value of a tall window passes it over.
-      const tallness = rows.filter(Boolean).length, reach = Math.round(tallness * .24), middle = (y) => { const near = []; for (let e = skin[0] ? reach >> 1 : reach; near.length < 6 && e < PAGE_H; e += 6) { near.length = 0; for (let j = Math.max(0, y - e); j <= Math.min(PAGE_H - 1, y + e); j += 2) if (rows[j]) near.push(rows[j]); } near.sort((a, c) => a[0] * .3 + a[1] * .6 + a[2] * .1 - c[0] * .3 - c[1] * .6 - c[2] * .1); const q = near.slice(near.length * .35 | 0, Math.ceil(near.length * .65)); return q.length ? [0, 1, 2].map((c) => q.reduce((s, v) => s + v[c], 0) / q.length) : null; };
-      const soft = head ? rows.map((v, y) => ends[y][1] > ends[y][0] ? middle(y) : null) : rows.map((_, y) => { const s = [0, 0, 0]; let n = 0; for (let j = Math.max(0, y - 5); j <= Math.min(PAGE_H - 1, y + 5); j++) if (rows[j]) { n++; rows[j].forEach((v, c) => { s[c] += v; }); } return n ? s.map((v) => v / n) : null; });
+      const tallness = rows.filter(Boolean).length, reach = head ? Math.round(tallness * .24) : 15, middle = (y) => { const near = []; for (let e = skin[0] ? reach >> 1 : reach; near.length < 6 && e < PAGE_H; e += 6) { near.length = 0; for (let j = Math.max(0, y - e); j <= Math.min(PAGE_H - 1, y + e); j += 2) if (rows[j]) near.push(rows[j]); } near.sort((a, c) => a[0] * .3 + a[1] * .6 + a[2] * .1 - c[0] * .3 - c[1] * .6 - c[2] * .1); const q = near.slice(near.length * .35 | 0, Math.ceil(near.length * .65)); return q.length ? [0, 1, 2].map((c) => q.reduce((s, v) => s + v[c], 0) / q.length) : null; };
+      const soft = head ? rows.map((v, y) => ends[y][1] > ends[y][0] ? middle(y) : null) : rows.map((v, y) => v && middle(y)).map((_, y, calm) => { const s = [0, 0, 0]; let n = 0; for (let j = Math.max(0, y - 3); j <= Math.min(PAGE_H - 1, y + 3); j++) if (calm[j]) { n++; calm[j].forEach((v, c) => { s[c] += v; }); } return n ? s.map((v) => v / n) : null; });
       for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) {
         const c = cell(x, y); if (!masks[b.id].m[c] || (!head && owner[c] >= 0 && list[owner[c]].name === "head") || !soft[y]) continue;
-        const j = (y * PAGE_W + x) * 3, from = head ? (y * PAGE_W + (turn > 0 ? ends[y][0] + Math.min(x - ends[y][0], ends[y][1] - x) : ends[y][1] - Math.min(x - ends[y][0], ends[y][1] - x))) * 3 : j, t = Math.max(0, Math.min(1, (d[c] - (head ? 1 : 3)) / (head ? 5 : 8))), e = t * t * (3 - 2 * t);
+        if (head && /^(human|sogmian)/.test(kind) && Math.hypot(x * W / PAGE_W - at(body.head)[0], y * H / PAGE_H - at(body.head)[1]) > body.r[0] * k * 1.5) { const g = (y * PAGE_W + x) * 3; for (let n = 0; n < 3; n++) back[g + n] = src[g + n]; continue; }
+        const j = (y * PAGE_W + x) * 3, from = head ? (y * PAGE_W + (turn > 0 ? ends[y][0] + Math.min(x - ends[y][0], ends[y][1] - x) : ends[y][1] - Math.min(x - ends[y][0], ends[y][1] - x))) * 3 : j, t = Math.max(0, Math.min(1, (d[c] - (head ? 1 : 1.5)) / 5)), e = t * t * (3 - 2 * t);
         // The weave and the fur: small differences of the picture stay, large shapes do not.
         const q = Math.min(PAGE_W - 1, x + 3), l = (Math.max(0, y - 3) * PAGE_W + Math.max(0, x - 3)) * 3, g = (Math.min(PAGE_H - 1, y + 3) * PAGE_W + q) * 3;
-        for (let n = 0; n < 3; n++) { const grain = Math.max(-16, Math.min(16, src[j + n] - (src[l + n] + src[g + n]) / 2)); back[j + n] = src[from + n] * (1 - e) + (soft[y][n] + grain * (head ? .3 : .7)) * e; }
+        for (let n = 0; n < 3; n++) { const grain = Math.max(head ? -16 : -6, Math.min(head ? 16 : 6, src[j + n] - (src[l + n] + src[g + n]) / 2)); back[j + n] = src[from + n] * (1 - e) + (soft[y][n] + grain * (head ? .3 : .7)) * e; }
       }
     }
-    const drawn = BACKS[suit]; if (drawn) {
-      const torso = masks[1].m, top = (body.chin + 2.2) / 100 * PAGE_H, waist = (body.R.hip[1] + body.L.hip[1]) / 200 * PAGE_H - 3, mid0 = (body.R.sh[0] + body.L.sh[0]) / 200 * PAGE_W, mid1 = (body.R.hip[0] + body.L.hip[0]) / 200 * PAGE_W, half = (body.L.sh[0] - body.R.sh[0]) / 200 * PAGE_W * .74;
-      // Bright stripes: the most colourful cells of the front. Plates: the light half of the arms.
-      const vivid = [], shell = []; for (let y = 0; y < PAGE_H; y += 2) for (let x = 0; x < PAGE_W; x += 2) { const o = owner[cell(x, y)], j = (y * PAGE_W + x) * 3; if (o < 0) continue; const c = [front[j], front[j + 1], front[j + 2]], hi = Math.max(...c), lo = Math.min(...c); if (o === 1 || list[o].leg) vivid.push([(hi - lo) * hi, c]); if (list[o].arm) shell.push([c[0] + c[1] + c[2], c]); }
-      const best = (l, a, b) => { l.sort((p, q) => q[0] - p[0]); const q = l.slice(l.length * a | 0, Math.max(1, l.length * b | 0)); return [0, 1, 2].map((n) => q.reduce((t, v) => t + v[1][n], 0) / q.length); };
-      const glow = best(vivid, 0, .02), plate = best(shell, .05, .4), dash = drawn.lines.map(([ink, wide, ...p]) => ({ ink, wide, p }));
+    // Where a point of the card lies on the back: [0…1 from the spine to the shoulder, 0…1 from the neck to the waist].
+    const drawn = BACKS[suit] || TAILORED, rows0 = { top: (body.chin + 2.2) / 100 * H, waist: (body.R.hip[1] + body.L.hip[1]) / 200 * H - 2, a: (body.R.sh[0] + body.L.sh[0]) / 200 * W, b: (body.R.hip[0] + body.L.hip[0]) / 200 * W, half: (body.L.sh[0] - body.R.sh[0]) / 200 * W * .74 };
+    const chart = (x, y) => { const v = (y - rows0.top) / (rows0.waist - rows0.top); return [Math.abs(x - rows0.a - (rows0.b - rows0.a) * Math.max(0, Math.min(1, v))) / rows0.half, v]; }, ratio = (rows0.waist - rows0.top) / rows0.half;
+    const lineGap = (p, u, v) => { let g = 9; for (let i = 0; i < p.length - 1; i++) g = Math.min(g, near(u, v * ratio, [p[i][0], p[i][1] * ratio], [p[i + 1][0], p[i + 1][1] * ratio])); return g; };
+    // How deep inside a filled shape: 0 on its edge.
+    const within = (edge, u, v) => { const last = edge[edge.length - 1]; if (v < edge[0][1] || v > last[1]) return -1; let i = 0; while (i < edge.length - 2 && v > edge[i + 1][1]) i++; const a = edge[i], b = edge[i + 1], w2 = a[0] + (b[0] - a[0]) * (v - a[1]) / (b[1] - a[1] || 1); return Math.min(w2 - u, edge[0][0] > .2 && edge[0][1] >= 0 ? (v - edge[0][1]) * ratio + .02 : 9, last[0] > .2 ? (last[1] - v) * ratio + .02 : 9); };
+    const seams = drawn.lines.filter((l) => l[0] === "seam").map((l) => l.slice(2));
+    const rise = (x, y) => { const [u, v] = chart(x, y); let t = 0; for (const q of drawn.fills || []) if (q.rise) { const e = within(q.edge, u, v); if (e > 0) t += q.rise * Math.min(1, e / .16) ** .6; } if (drawn.tiles && v < .5) t += drawn.tiles * Math.min(1, Math.min(...seams.map((p) => lineGap(p, u, v))) / .14) ** .7; return t * k; };
+    {
+      const torso = masks[1].m, half = rows0.half * PAGE_W / W;
+      const vivid = [], shell = [], sleeve = [], cloth = [], collar = []; for (let y = 0; y < PAGE_H; y += 2) for (let x = 0; x < PAGE_W; x += 2) { const o = owner[cell(x, y)], j = (y * PAGE_W + x) * 3; if (o < 0) continue; const c = [front[j], front[j + 1], front[j + 2]], hi = Math.max(...c), lo = Math.min(...c), sum = c[0] + c[1] + c[2]; if (o === 1 || list[o].leg) vivid.push([(hi - lo) * hi, c]); if (list[o].arm) shell.push([sum, c]); if (list[o].name === (body.look ? "upper_arm_L" : "upper_arm_R") && y / PAGE_H * 100 < body.R.sh[1] + body.r[2] * 1.6) sleeve.push([sum, c]); if (o === 1) { cloth.push([sum, c]); if (y / PAGE_H * 100 < body.chin + 6) collar.push([sum, c]); } }
+      const best = (l, a, b) => { l.sort((p, q) => q[0] - p[0]); const q = l.slice(l.length * a | 0, Math.max((l.length * a | 0) + 1, l.length * b | 0)); return q.length ? [0, 1, 2].map((n) => q.reduce((t, v) => t + v[1][n], 0) / q.length) : [90, 90, 95]; };
+      const ink = { glow: best(vivid, 0, .02), plate: best(shell, .05, .4), sleeve: best(sleeve, .3, .7), pack: best(cloth, .7, .95).map((v) => v * .8 + 14), collar: best(collar, .15, .6).map((v) => Math.min(225, v * 1.05)), dark: best(cloth, .85, 1).map((v) => v * .5), seam: [24, 24, 27] };
+      const plain = back.slice();
       for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) {
-        const c = cell(x, y); if (!torso[c] || (owner[c] >= 0 && owner[c] === 0)) continue;
-        const v = (y - top) / (waist - top), u = Math.abs(x - mid0 - (mid1 - mid0) * Math.max(0, Math.min(1, v))) / half, j = (y * PAGE_W + x) * 3, ratio = (waist - top) / half;
-        if (drawn.plates && v < drawn.plates + .06 * Math.min(1, u)) { let g = 9; for (const { ink, p } of dash) if (ink === "seam") for (let i = 0; i < p.length - 1; i++) g = Math.min(g, near(u, v * ratio, [p[i][0], p[i][1] * ratio], [p[i + 1][0], p[i + 1][1] * ratio])); const e = (.62 + .75 * Math.min(1, g / .16) ** .6) * (1.1 - .45 * Math.max(0, v)); for (let n = 0; n < 3; n++) back[j + n] = plate[n] * e; }
-        for (const { ink, wide, p } of dash) for (let i = 0; i < p.length - 1; i++) {
-          const g = near(u, v * ratio, [p[i][0], p[i][1] * ratio], [p[i + 1][0], p[i + 1][1] * ratio]), a = Math.max(0, Math.min(1, (wide - g) * half + .5)); if (!a) continue;
-          for (let n = 0; n < 3; n++) { const to = ink === "glow" ? glow[n] : ink === "seam" ? 26 : Math.min(150, back[j + n] * 1.1 + 46); back[j + n] += (to - back[j + n]) * a * (ink === "cord" ? .8 : 1); }
-        }
+        const c = cell(x, y); if (!torso[c] || owner[c] === 0) continue;
+        const [u, v] = chart(x * W / PAGE_W, y * H / PAGE_H), j = (y * PAGE_W + x) * 3; if (v < -.12 || v > 1.2) continue;
+        const own = [plain[j], plain[j + 1], plain[j + 2]], colour = (name) => name === "cloth" ? own.map((q) => Math.min(235, q * 1.12 + 16)) : name === "cord" ? own.map((q) => Math.min(150, q * 1.1 + 46)) : name === "fold" ? own.map((q) => q * .5) : name === "pale" ? own.map((q, n) => q * .4 + [205, 192, 172][n] * .6) : ink[name];
+        // The hollow of the spine and the shoulder blades, as light would draw them.
+        const blade = Math.max(0, 1 - Math.hypot((u - .48) / .36, (v - .3) / .24)), spine = Math.max(0, 1 - u / .13) * Math.max(0, Math.min(1, v * 5)) * Math.max(0, Math.min(1, (1.05 - v) * 5)), form = 1 + .16 * blade - .16 * spine;
+        for (let n = 0; n < 3; n++) back[j + n] *= form;
+        for (const q of drawn.fills || []) { const e = within(q.edge, u, v), a = Math.max(0, Math.min(1, e * half + .5)); if (!a) continue; const to = colour(q.ink), rim = q.rise ? .72 + .28 * Math.min(1, e / .12) : 1; for (let n = 0; n < 3; n++) { const grain = Math.max(-6, Math.min(6, plain[j + n] - (plain[Math.max(0, j - 9) + n] + plain[Math.min(plain.length - 3, j + 9) + n]) / 2)); back[j + n] += ((to[n] + grain) * rim * (q.ink === "plate" ? 1.08 - .4 * Math.max(0, v) : form) - back[j + n]) * a; } }
+        if (drawn.tiles && v < .5) { const g = Math.min(...seams.map((p) => lineGap(p, u, v))), e = .66 + .5 * Math.min(1, g / .16) ** .6; for (let n = 0; n < 3; n++) back[j + n] *= e; }
+        for (const [name, wide, ...p] of drawn.lines) { const a = Math.max(0, Math.min(1, (wide - lineGap(p, u, v)) * half + .5)) * (name === "cord" ? .8 : name === "fold" ? .6 : 1); if (a) { const to = colour(name); for (let n = 0; n < 3; n++) back[j + n] += (to[n] - back[j + n]) * a; } }
       }
     }
     // The head once more, as sharp as the picture allows.
@@ -286,7 +314,7 @@
         if (edge) { for (let t = 0; t < 6; t++) { const g = inward(x, y), go = Math.max(-STEP * .6, Math.min(STEP * .6, e)); x -= g[0] * go; y -= g[1] * go; e = smooth(soft, x, y); } }
         // A flat front, a rounded shoulder, a side wall: the picture is stretched over the side as little as possible.
         const R = smooth(body3, x, y) * b.deep, c = edge ? 0 : Math.min(1, smooth(z, x, y) * b.deep / Math.max(.01, R)), wall = R * .5, below2 = head && Y(y) > chin ? .8 : 1;
-        let f = (wall + (R - wall) * c * c) * below2; const r = -f;
+        let f = (wall + (R - wall) * c * c) * below2; let r = -f; if (b.name === "torso" && !edge) r -= rise(X(x), Y(y)) * Math.min(1, e / 6);
         if (nose) { const q = Math.hypot((x - nose[0]) / 1.25, y - nose[1]) / (nose[2] * 1.7); if (q < 1) f += nose[2] * (1 - q * q) ** 2; }
         if (head) f += smooth(relief, x, y) * c * R * .07;
         if (foot) { const q = body[b.side], a = q.an[1] / 100 * H, t = Math.max(0, Math.min(1, (y - a) / Math.max(1, sole[b.side] - a))); f += t * 4.2 * k; }
