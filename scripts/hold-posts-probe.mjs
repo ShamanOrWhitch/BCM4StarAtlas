@@ -38,16 +38,23 @@ const look = () => page.evaluate(() => {
     line: document.querySelector("#bcm-hull-dive [data-hull-posts]")?.textContent || "",
   };
 });
-/** The angle of a bolt to the nose in the very frame it is first seen: it lives 1.5 s, and a slow machine could ask too late. */
-const drawn = (name) => page.waitForFunction((bolt) => {
-  const { scene, ship } = window.BCMiniSimAPI.getRuntime(), T = window.THREE, found = scene.getObjectByName(bolt);
-  if (!found) return null;
-  // A line bolt runs from its first point to its second; the tracer flies along its own up axis.
-  const p = found.geometry.attributes.position.array;
-  const d = found.isLine ? new T.Vector3(p[3] - p[0], p[4] - p[1], p[5] - p[2]).normalize()
-    : new T.Vector3(0, 1, 0).applyQuaternion(found.quaternion).normalize();
-  return { angle: Math.round(d.angleTo(new T.Vector3(0, 0, -1).applyQuaternion(ship.quaternion)) * 180 / Math.PI) };
-}, name, { timeout: 3000 }).then(async (h) => (await h.jsonValue()).angle).catch(() => null);
+/** Presses the trigger; the angle of the bolt to the nose, read as the shot leaves the ship: a slow machine may draw no frame of its 1.5 s. */
+async function shoot(name) {
+  await page.evaluate((bolt) => {
+    window.__qaBolt = null;
+    const seen = () => {
+      const { scene, ship } = window.BCMiniSimAPI.getRuntime(), T = window.THREE, found = scene.getObjectByName(bolt);
+      if (!found) return;
+      window.removeEventListener("bcm:ship-shot", seen);
+      // The tracer flies along its own up axis.
+      const d = new T.Vector3(0, 1, 0).applyQuaternion(found.quaternion).normalize();
+      window.__qaBolt = { angle: Math.round(d.angleTo(new T.Vector3(0, 0, -1).applyQuaternion(ship.quaternion)) * 180 / Math.PI) };
+    };
+    window.addEventListener("bcm:ship-shot", seen);
+  }, name);
+  await page.keyboard.press("Space");
+  return page.waitForFunction(() => window.__qaBolt, null, { timeout: 10000 }).then(async (h) => (await h.jsonValue()).angle).catch(() => null);
+}
 /** Walks the first crew member step by step into the post's floor zone, then presses X once. */
 async function takePost(key, post) {
   for (let i = 0; i < 120; i += 1) {
@@ -120,8 +127,7 @@ try {
   await page.waitForTimeout(300);
   report.tookGun = await takePost("a", "gun");
   await page.keyboard.down("d"); await page.waitForTimeout(2200); await page.keyboard.up("d"); // aim right (few frames headless)
-  await page.keyboard.press("Space");
-  const gunBolt = await drawn("ship-gun-bolt");
+  const gunBolt = await shoot("ship-gun-bolt");
   report.atGun = { ...await look(), gunBolt };
   await page.screenshot({ path: resolve(out, "02-gun.png") });
   // Back to the helm: the pilot's own shot (fire at the helm) goes straight ahead.
@@ -129,8 +135,7 @@ try {
   await page.waitForTimeout(300);
   report.tookHelm = await takePost("a", "helm");
   await page.waitForTimeout(500);
-  await page.keyboard.press("Space");
-  const pilotBolt = await drawn("ship-pilot-bolt");
+  const pilotBolt = await shoot("ship-pilot-bolt");
   report.pilot = { ...await look(), pilotBolt };
   report.checks = {
     helmAtStart: report.start.posts.helm === 0,

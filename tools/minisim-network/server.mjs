@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
 import { LOCATIONS, LOCATION_IDS, isFlightLocation } from "../../mini-sim/network/locations.mjs";
 import { SimRoomRegistry } from "../../mini-sim/network/room-registry.mjs";
-import { createPirateBattle, hitPirate, pirateFrame, stepPirateBattle } from "../../mini-sim/network/pirate-battle.mjs";
+import { createPirateBattle, hitInBattle, battleFrame, stepPirateBattle } from "../../mini-sim/network/pirate-battle.mjs";
 import "../../mini-sim/assets/js/calico-deck-core.js";
 
 const HOST = "127.0.0.1";
@@ -27,7 +27,7 @@ const MAX_FLIGHT_COORDINATE = 100000;
 const PUBLIC_MAX_PILOTS = 64;
 const PUBLIC_MAX_PER_CODE = 4;
 const PUBLIC_MAX_CODES = 24;
-// N4: a sector left for this long forgets its battle; a short visit to the hold does not heal the pirates.
+// N4: a sector left for this long forgets its battle; a short visit to the hold does not heal the pirates or mend the rocks.
 const BATTLE_MEMORY_MS = 5 * 60 * 1000;
 const MAX_BATTLES = 256;
 const HEARTBEAT_MS = 20000;
@@ -54,7 +54,7 @@ const clientFields = new Map([
   ["flight:ship", ["type", "shipId", "shipFile", "name"]],
   ["flight:warp", ["type", "x", "y"]],
   ["flight:guard", ["type", "category", "size", "hull"]],
-  ["flight:hit", ["type", "i", "from", "dir"]],
+  ["flight:hit", ["type", "what", "i", "from", "dir"]],
   ["ping", ["type", "nonce"]],
   ["deck:get", ["type"]],
   ["deck:command", ["type", "revision", "action", "cellId", "module"]]
@@ -213,7 +213,7 @@ export function createNetworkLabServer({
         present.map(({ id, pose, guard }) => ({ id, position: pose.position, guard })), TICK_MS / 1000);
       for (const event of events) tellFighters(roomId, event);
       if (emit) {
-        tellFighters(roomId, { type: "pirates", locationId: present[0].locationId, list: pirateFrame(entry.battle),
+        tellFighters(roomId, { type: "pirates", locationId: present[0].locationId, ...battleFrame(entry.battle),
           hulls: present.map(({ id, guard }) => [id, guard.hull]) });
       }
     }
@@ -449,8 +449,8 @@ export function createNetworkLabServer({
           break;
         case "flight:hit": {
           const battle = pilot.guard && battleOf(pilot, now);
-          const event = battle && hitPirate(battle, { id: pilot.id, position: pilot.pose?.position }, message, now);
-          if (event) tellFighters(pilot.roomId, event);
+          const events = battle ? hitInBattle(battle, { id: pilot.id, position: pilot.pose?.position }, message, now) : [];
+          for (const event of events) tellFighters(pilot.roomId, event);
           break;
         }
         case "input": {

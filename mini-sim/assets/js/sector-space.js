@@ -948,7 +948,9 @@
     var THREE = runtime && runtime.THREE;
     if (!THREE || !runtime.scene || !info || info.maze) return null;
     var scene = runtime.scene;
-    var plan = layout(info);
+    var plan = layout(info), shares = sharesSector(plan);
+    // The room server names a rock by its place in the whole list.
+    plan.rocks.forEach(function (r, i) { r.index = i; });
     var site = siteFor(info.planet);
     // Nothing floats in the way down to the pad.
     var clearOfSite = function (o) {
@@ -961,7 +963,7 @@
     group.userData.kind = info.kind;
     scene.add(group);
     var cam = runtime.camera;
-    live = { group: group, info: info, plan: plan, rocks: [], bodies: [], pirates: [], bolts: [], fades: [], lurkers: [], runtime: runtime,
+    live = { group: group, info: info, plan: plan, rocks: [], bodies: [], pirates: [], bolts: [], fades: [], lurkers: [], runtime: runtime, shares: shares,
       prev: { background: scene.background, fog: scene.fog, far: cam ? cam.far : 0 }, hitCd: 0 };
     if (cam && cam.far < VIEW_FAR) { cam.far = VIEW_FAR; cam.updateProjectionMatrix(); }
     var P = info.palette || {};
@@ -978,7 +980,7 @@
     if (site) { mine.site = site; buildSite(THREE, site, group); buildSchoolYard(THREE, site, info.planet, group, mine, SCHOOL_YARD, "sector-school-yard"); buildRings(THREE, site, info.planet, group, mine); buildPlates(THREE, site, info.planet, group, mine); buildHerd(THREE, site, info.planet, group, mine); buildHall(THREE, site, info.planet, group, mine); }
     plan.rocks.forEach(function (r) {
       var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin, size: r.size, tint: r.tint,
-        breakable: !r.boulder && r.size <= SMALL_ROCK, hits: 0 };
+        breakable: rockBreaks(r), hits: 0, index: r.index };
       mine.rocks.push(slot);
       if (r.boulder) { buildBoulder(THREE, r, slot, group, mine); return; }
       var requested=r.stockModel||r.model;
@@ -1067,7 +1069,7 @@
     buildSalvage(THREE,mine);
     buildClouds(THREE, mine);
     applyAtmosphere(THREE,mine);
-    buildLurkers(THREE, mine, group);
+    buildLurkers(THREE, mine);
     // Pirates «Жанжак».
     for (var i = 0; i < plan.pirates; i += 1) {
       var pir = pirateStart(i);
@@ -1097,24 +1099,47 @@
   }
 
   // ---- Hidden Tufa (IDEA-049) ----------------------------------------------------------------------------------
-  function buildLurkers(THREE, mine, group) {
+  /** A hidden Tufa of the plan before anybody woke it. Pure. */
+  function lurkerStart(L) {
+    return { x: L.x, y: L.y, z: L.z, size: L.size, state: "hidden", t: 0, hp: LURKER.hp, cd: 1.5, phase: Math.atan2(L.z - ARRIVAL.z, L.x - ARRIVAL.x) };
+  }
+  function buildLurkers(THREE, mine) {
     (mine.plan.lurkers || []).forEach(function (L) {
-      var holder = new THREE.Group();
-      holder.position.set(L.x, L.y, L.z);
-      holder.rotation.set(L.rx, L.ry, L.rz);
-      holder.name = "sector-lurker";
-      group.add(holder);
-      var lk = { x: L.x, y: L.y, z: L.z, size: L.size, state: "hidden", t: 0, hp: LURKER.hp, cd: 1.5, obj: holder, parts: [], morph: null,
-        phase: Math.atan2(L.z - ARRIVAL.z, L.x - ARRIVAL.x), tmp: new THREE.Object3D(), ready: false };
+      var lk = lurkerStart(L);
+      lk.plan = L;
+      lk.tmp = new THREE.Object3D();
       // While hidden it is a rock: the ship bumps off it.
-      lk.slot = { x: L.x, y: L.y, z: L.z, r: L.size * 0.45, obj: null, spin: 0, lurker: true };
+      lk.slot = { x: L.x, y: L.y, z: L.z, r: 0, obj: null, spin: 0, lurker: true };
       mine.rocks.push(lk.slot);
       mine.lurkers.push(lk);
-      Promise.all([loadGlb(THREE, LURKER_ROCK), loadGlb(THREE, PIRATE_MODEL)]).then(function (res) {
-        if (!res[0] || !res[1] || live !== mine || lk.hp <= 0 || lk.obj.parent !== mine.group) return;
-        dressLurker(THREE, lk, res[0], res[1], L);
-      });
+      raiseLurker(THREE, mine, lk);
     });
+  }
+  function raiseLurker(THREE, mine, lk) {
+    var L = lk.plan, holder = new THREE.Group();
+    holder.name = "sector-lurker";
+    mine.group.add(holder);
+    lk.obj = holder;
+    lk.parts = [];
+    lk.morph = null;
+    lk.ready = false;
+    lk.slot.r = L.size * 0.45;
+    hideLurker(lk);
+    Promise.all([loadGlb(THREE, LURKER_ROCK), loadGlb(THREE, PIRATE_MODEL)]).then(function (res) {
+      if (!res[0] || !res[1] || live !== mine || lk.hp <= 0 || lk.obj.parent !== mine.group || lk.obj !== holder) return;
+      dressLurker(THREE, lk, res[0], res[1], L);
+    });
+  }
+  /** Back to the rock it was. */
+  function hideLurker(lk) {
+    var L = lk.plan;
+    lk.state = "hidden";
+    lk.t = 0;
+    lk.heading = lk.facing = null;
+    lk.x = lk.slot.x = L.x; lk.y = lk.slot.y = L.y; lk.z = lk.slot.z = L.z;
+    lk.obj.position.set(L.x, L.y, L.z);
+    lk.obj.rotation.set(L.rx, L.ry, L.rz, "XYZ");
+    poseLurker(lk, 0);
   }
 
   function dressLurker(THREE, lk, rockSrc, shipSrc, L) {
@@ -1183,31 +1208,46 @@
     say("КАМЕНЬ ОЖИЛ · ЗАСАДА TUFA");
   }
 
-  function updateLurkers(dt, THREE, ship, D) {
+  /** One step of one Tufa: it sleeps, unfolds, then circles its prey and shoots; half of the shots hit. The room server
+      flies the Tufa of a shared sector with this same function. */
+  function lurkerStep(lk, dt, prey) {
+    var d = prey ? Math.hypot(prey.x - lk.x, prey.y - lk.y, prey.z - lk.z) : Infinity;
+    if (lk.state === "hidden") return lurkerWakes(d, false) ? { wake: true } : null;
+    if (lk.state === "unfolding") {
+      lk.t = Math.min(LURKER.unfold, lk.t + dt);
+      if (lk.t >= LURKER.unfold) lk.state = "awake";
+      return null;
+    }
+    if (!prey) return null;
+    lk.phase += dt * 0.4;
+    var k = Math.min(1, dt * 0.5);
+    lk.x += (prey.x + Math.cos(lk.phase) * LURKER.orbit - lk.x) * k;
+    lk.y += (prey.y + 15 - lk.y) * k;
+    lk.z += (prey.z + Math.sin(lk.phase) * LURKER.orbit - lk.z) * k;
+    lk.cd -= dt;
+    if (lk.cd > 0 || d >= 260) return null;
+    lk.cd = LURKER.fire + Math.random() * 0.6;
+    return { fire: true, hit: Math.random() < 0.5 };
+  }
+
+  function updateLurkers(dt, THREE, ship, D, shared) {
     live.lurkers.forEach(function (lk) {
       if (lk.hp <= 0) return;
-      var d = Math.hypot(ship.position.x - lk.x, ship.position.y - lk.y, ship.position.z - lk.z);
-      if (lk.state === "hidden") {
-        if (lurkerWakes(d, false)) wakeLurker(lk);
-        return;
-      }
+      const before={x:lk.x,y:lk.y,z:lk.z}, was = lk.state;
+      var act = shared ? netLurkerGlide(lk, dt) : lurkerStep(lk, dt, ship.position);
+      if (act && act.wake) wakeLurker(lk);
+      if (was === "hidden") return;
       // During unfolding, turn toward the detected ship. Once airborne,
       // the hull follows the flight path and weapons may aim independently.
-      if (lk.state === "unfolding") {
+      if (was === "unfolding") {
         lk.tmp.position.copy(lk.obj.position);
-        lk.tmp.lookAt(ship.position);
+        if (shared && lk.facing) lk.tmp.lookAt(lk.facing.x, lk.facing.y, lk.facing.z);
+        else lk.tmp.lookAt(ship.position);
         lk.obj.quaternion.slerp(lk.tmp.quaternion, Math.min(1, dt * 0.9));
-        lk.t += dt;
-        poseLurker(lk, Math.min(lk.t, LURKER.unfold));
-        if (lk.t >= LURKER.unfold) lk.state = "awake";
+        poseLurker(lk, lk.t);
         return;
       }
       // Awake: it circles close to the ship and shoots.
-      lk.phase += dt * 0.4;
-      var tx = ship.position.x + Math.cos(lk.phase) * LURKER.orbit, ty = ship.position.y + 15, tz = ship.position.z + Math.sin(lk.phase) * LURKER.orbit;
-      var k = Math.min(1, dt * 0.5);
-      const before={x:lk.x,y:lk.y,z:lk.z};
-      lk.x += (tx - lk.x) * k; lk.y += (ty - lk.y) * k; lk.z += (tz - lk.z) * k;
       // Read the actual emergence attitude once: do not snap on the first flight frame.
       if(!lk.heading){
         const euler=new THREE.Euler().setFromQuaternion(lk.obj.quaternion,"YXZ");
@@ -1217,16 +1257,30 @@
       lk.obj.position.set(lk.x, lk.y, lk.z);
       if(lk.heading)lk.obj.rotation.set(lk.heading.pitch,lk.heading.yaw,0,"YXZ");
       lk.slot.x = lk.x; lk.slot.y = lk.y; lk.slot.z = lk.z;
-      lk.cd -= dt;
-      if (lk.cd <= 0 && d < 260) {
-        lk.cd = LURKER.fire + Math.random() * 0.6;
+      if (act && act.fire) {
         bolt(THREE, lk.obj.position.clone(), ship.position.clone(), 0xb6ff5a);
-        if (D && Math.random() < 0.5) {
-          D.hit({ z: Math.random() < 0.5 ? -1 : 1, x: 0, power: 8 });
-          say("TUFA СТРЕЛЯЕТ · корпус " + Math.round(D.effects().hull) + "%");
-        }
+        if (act.hit) lurkerHurts(D);
       }
     });
+  }
+  function lurkerHurts(D) {
+    if (!D) return;
+    D.hit({ z: Math.random() < 0.5 ? -1 : 1, x: 0, power: 8 });
+    say("TUFA СТРЕЛЯЕТ · корпус " + Math.round(D.effects().hull) + "%");
+  }
+  function removeLurker(lk) {
+    lk.hp = 0;
+    if (lk.obj.parent) lk.obj.parent.remove(lk.obj);
+    live.fades=live.fades.filter(function(f){return f.obj!==lk.obj;});
+    releaseSectorTree(lk.obj,false);
+    lk.slot.r = 0;
+  }
+  // Everyone who hit the Tufa gets a toolkit for it, as with the pirates.
+  function lurkerDown(lk, mine, together) {
+    removeLurker(lk);
+    var D = root.BCMShipDamage;
+    var kits = mine && D && D.addToolkits ? D.addToolkits(1, "tufa") : null;
+    say((together ? "TUFA СБИТ ВМЕСТЕ" : mine ? "TUFA СБИТ" : "ДРУГ СБИЛ TUFA") + (kits != null ? " · +1 toolkit (в грузе " + kits + ")" : ""));
   }
 
   function shipInfo() {
@@ -2648,19 +2702,25 @@
     return { aim: p.aim };
   }
 
-  /* IDEA-159, N4: in a room the server keeps the pirates, the same for everybody. While its frames come, this screen
+  /* IDEA-159, N4: in a room the server keeps the pirates, the hidden Tufa and the broken rocks, the same for everybody. While its frames come, this screen
      only draws them and tells the server whom the pilot hit. When they stop (no connection), the pirates fly on here. */
   // Real time, not the flight's dt: a slow computer cuts dt short, and the pirates would fall seconds behind the server.
   var NET_SILENCE = 3000;
   function netClock() { return root.performance ? root.performance.now() : Date.now(); }
   function netPirates() { return !!(live && live.net && netClock() - live.net.heard < NET_SILENCE); }
-  /** The sector whose pirates the room may share, or null. */
+  /** The sector the room may share, or null. */
   function netSector() {
-    return live && live.pirates.length ? { x: live.info.x, y: live.info.y } : null;
+    return live && live.shares ? { x: live.info.x, y: live.info.y } : null;
   }
-  function netFrame(list, onHit) {
-    if (!live || !Array.isArray(list) || !list.length || list.length !== live.pirates.length ||
-        !list.every(function (v) { return Array.isArray(v) && v.length === 6 && v.every(Number.isFinite); })) return false;
+  function netRows(rows, count, width) {
+    return Array.isArray(rows) && rows.length === count &&
+      rows.every(function (v) { return Array.isArray(v) && v.length === width && v.every(Number.isFinite); });
+  }
+  /** frame: { list, tufa, broken } of the server. onHit(what, i, from, dir): this pilot hit a "pirate", "tufa" or "rock". */
+  function netFrame(frame, onHit) {
+    if (!live || !live.shares || !frame || !netRows(frame.list, live.pirates.length, 6) ||
+        !netRows(frame.tufa, live.lurkers.length, 5) || !Array.isArray(frame.broken)) return false;
+    var list = frame.list;
     var first = !netPirates();
     live.net = { heard: netClock(), drawn: first ? netClock() : live.net.drawn, onHit: onHit };
     live.pirates.forEach(function (p, i) {
@@ -2672,7 +2732,51 @@
       if (p.hp <= 0) undressPirate(p);
       else if (back) dressPirate(live.runtime.THREE, live, p);
     });
+    live.lurkers.forEach(function (lk, i) { netLurker(lk, frame.tufa[i], first); });
+    live.rocks.filter(function (r) { return frame.broken.indexOf(r.index) >= 0; }).forEach(removeRock);
     return true;
+  }
+  // v: place, health and seconds of unfolding (0: still a rock).
+  function netLurker(lk, v, first) {
+    var back = lk.hp <= 0 && v[3] > 0;
+    if (v[3] <= 0) {
+      // It fell before this screen came, or its last event was lost.
+      if (lk.hp > 0) removeLurker(lk);
+      return;
+    }
+    lk.hp = v[3];
+    if (back) raiseLurker(live.runtime.THREE, live, lk);
+    if (v[4] <= 0) { if (lk.state !== "hidden") hideLurker(lk); return; }
+    lk.goal = { x: v[0], y: v[1], z: v[2] };
+    if (lk.state === "hidden") wakeLurker(lk);
+    if (Math.abs(lk.t - v[4]) > 0.4) lk.t = v[4];
+    if (first) { lk.x = v[0]; lk.y = v[1]; lk.z = v[2]; }
+  }
+  function netLurkerGlide(lk, dt) {
+    if (lk.state === "unfolding") return lurkerStep(lk, dt, null);
+    if (lk.state === "hidden" || !lk.goal) return null;
+    var k = 1 - Math.exp(-9 * dt);
+    lk.x += (lk.goal.x - lk.x) * k; lk.y += (lk.goal.y - lk.y) * k; lk.z += (lk.goal.z - lk.z) * k;
+    return null;
+  }
+  function netLurkerEvent(e, me) {
+    var lk = live.lurkers[e.i], THREE = live.runtime.THREE;
+    if (!lk || lk.hp <= 0) return;
+    var by = Array.isArray(e.by) ? e.by : [];
+    if (e.event === "wake") {
+      if (netRows([e.at], 1, 3)) lk.facing = { x: e.at[0], y: e.at[1], z: e.at[2] };
+      wakeLurker(lk);
+    } else if (e.event === "fire" && netRows([e.to], 1, 3)) {
+      bolt(THREE, lk.obj.position.clone(), new THREE.Vector3(e.to[0], e.to[1], e.to[2]), 0xb6ff5a);
+      if (e.hit && e.id === me) lurkerHurts(root.BCMShipDamage);
+    } else if (e.event === "hit") {
+      lk.hp = e.hp;
+      if (e.id === me) say("ПОПАДАНИЕ ПО TUFA · " + e.hp + "/" + LURKER.hp);
+    } else if (e.event === "down") lurkerDown(lk, by.indexOf(me) >= 0, by.length > 1);
+  }
+  function netRockEvent(e, me) {
+    var r = live.rocks.find(function (rock) { return rock.breakable && rock.index === e.i; });
+    if (r) rockHit(r, e.hits, e.id === me);
   }
   function netGlide(p, dt) {
     var k = 1 - Math.exp(-9 * dt), g = p.goal;
@@ -2680,8 +2784,12 @@
     var turn = g.yaw - p.heading.yaw;
     p.heading = { yaw: p.heading.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * k, pitch: p.heading.pitch + (g.pitch - p.heading.pitch) * k };
   }
-  /** What happened to pirate e.i: "aim", "fire", "hit" or "down". me: this pilot's id in the room. */
+  /** What happened to pirate, Tufa or rock e.i: "aim", "wake", "fire", "hit" or "down". me: this pilot's id in the room. */
   function netEvent(e, me) {
+    if (e.type !== "pirate") {
+      if (netPirates()) (e.type === "tufa" ? netLurkerEvent : netRockEvent)(e, me);
+      return;
+    }
     var p = netPirates() && live.pirates[e.i];
     if (!p) return;
     var THREE = live.runtime.THREE;
@@ -2803,7 +2911,7 @@
       if (act && act.fire) pirateFire(THREE, p, act.fire);
       if (act && act.aim) pirateAims(THREE, p, ship);
     });
-    updateLurkers(dt, THREE, ship, D);
+    updateLurkers(shared ? glide : dt, THREE, ship, D, shared);
     updateRockShots(dt);
     updateSalvage(dt,ship,D);
     if (!live) return;
@@ -2831,7 +2939,7 @@
       if (miss > 9) return;
       var entry = Math.max(0,t-Math.sqrt(81-miss*miss));
       if (firstRockContact(d.from, {x:d.from.x+d.dir.x*entry,y:d.from.y+d.dir.y*entry,z:d.from.z+d.dir.z*entry}, live.rocks || [],0,null)) return;
-      if (live.net && netPirates()) { live.net.onHit(i, d.from, d.dir); return; }
+      if (live.net && netPirates()) { live.net.onHit("pirate", i, d.from, d.dir); return; }
       p.hp -= 1;
       if (p.hp > 0) { say("ПОПАДАНИЕ ПО ЖАНЖАК"); return; }
       pirateDown(p, true, false);
@@ -2841,22 +2949,17 @@
     if (!live) return;
     var d = event && event.detail;
     if (!d || !d.from || !d.dir) return;
-    live.lurkers.forEach(function (lk) {
+    live.lurkers.forEach(function (lk, i) {
       if (lk.hp <= 0) return;
       var vx = lk.x - d.from.x, vy = lk.y - d.from.y, vz = lk.z - d.from.z;
       var t = vx * d.dir.x + vy * d.dir.y + vz * d.dir.z;
       if (t < 0 || t > 400) return;
       if (Math.hypot(vx - d.dir.x * t, vy - d.dir.y * t, vz - d.dir.z * t) > lk.size * 0.5) return;
+      if (netPirates()) { live.net.onHit("tufa", i, d.from, d.dir); return; }
       if (lurkerWakes(Infinity, true)) wakeLurker(lk);
       lk.hp -= 1;
       if (lk.hp > 0) { say("ПОПАДАНИЕ ПО TUFA · " + lk.hp + "/" + LURKER.hp); return; }
-      if (lk.obj.parent) lk.obj.parent.remove(lk.obj);
-      live.fades=live.fades.filter(function(f){return f.obj!==lk.obj;});
-      releaseSectorTree(lk.obj,false);
-      lk.slot.r = 0;
-      var D = root.BCMShipDamage;
-      var kits = D && D.addToolkits ? D.addToolkits(1, "tufa") : null;
-      say("TUFA СБИТ" + (kits != null ? " · +1 toolkit (в грузе " + kits + ")" : ""));
+      lurkerDown(lk, true, false);
     });
   }
   /* IDEA-068 (owner 07–08.12.2026): "их можно разбить лазером … мелкие". The first rock on the shot's line takes the
@@ -2864,6 +2967,9 @@
      its size, and its pieces fly apart; a big one, a painted boulder, a wreck or a giant stops the shot and stays.
      Hidden Tufa keep their own rule (onShotLurkers), and so do pirates. A broken rock is back on the next visit (the
      sector is laid out from its seed). Checked in scripts/rock-laser-probe.mjs. */
+  function rockBreaks(r) { return !r.boulder && r.size <= SMALL_ROCK; }
+  /** Does a sector hold anything the players of a room share: pirates, hidden Tufa or rocks a laser breaks. Pure. */
+  function sharesSector(plan) { return !!(plan.pirates || plan.lurkers.length || plan.rocks.some(rockBreaks)); }
   function rockHitsToBreak(size) { return size <= 5 ? 1 : size <= 9 ? 2 : 3; }
   function onShotRocks(event) {
     if (!live) return;
@@ -2874,20 +2980,29 @@
     var end = {x:d.from.x+d.dir.x/length*SHOT_REACH,
       y:d.from.y+d.dir.y/length*SHOT_REACH,z:d.from.z+d.dir.z/length*SHOT_REACH};
     var hit = firstRockContact(d.from,end,live.rocks.filter(function(r){return !r.lurker;}),0,null);
-    if (hit) (live.shots || (live.shots = [])).push({ rock: hit.rock, wait: hit.time*SHOT_REACH/SHOT_SPEED });
+    if (hit) (live.shots || (live.shots = [])).push({ rock: hit.rock, wait: hit.time*SHOT_REACH/SHOT_SPEED,
+      from: { x: d.from.x, y: d.from.y, z: d.from.z }, dir: { x: d.dir.x/length, y: d.dir.y/length, z: d.dir.z/length } });
   }
-  function strikeRock(r) {
+  function strikeRock(r, shot) {
     if (!live || r.broken || live.rocks.indexOf(r) < 0) return;
     if (r.kind === "planet" || r.kind === "school") return;
     if (!r.breakable) { say("ГЛЫБА · ЛАЗЕРУ НЕ ПО СИЛАМ"); return; }
-    var need = rockHitsToBreak(r.size);
-    r.hits += 1;
-    var THREE = live.runtime && live.runtime.THREE;
-    if (r.hits < need) {
+    if (netPirates()) { live.net.onHit("rock", r.index, shot.from, shot.dir); return; }
+    rockHit(r, r.hits + 1, true);
+  }
+  function rockHit(r, hits, mine) {
+    var need = rockHitsToBreak(r.size), THREE = live.runtime && live.runtime.THREE;
+    r.hits = hits;
+    if (hits < need) {
       if (THREE) rockBurst(THREE, r, r.size * 0.3, 3);
-      say("ПОПАДАНИЕ ПО КАМНЮ · " + r.hits + "/" + need);
+      if (mine) say("ПОПАДАНИЕ ПО КАМНЮ · " + hits + "/" + need);
       return;
     }
+    removeRock(r);
+    if (THREE) rockBurst(THREE, r, r.size, 9);
+    if (mine) say("КАМЕНЬ РАЗБИТ");
+  }
+  function removeRock(r) {
     r.broken = true;
     live.rocks.splice(live.rocks.indexOf(r), 1);
     if (r.obj) {
@@ -2897,8 +3012,6 @@
       releaseSectorTree(obj,false);
     }
     live.broken = (live.broken || 0) + 1;
-    if (THREE) rockBurst(THREE, r, r.size, 9);
-    say("КАМЕНЬ РАЗБИТ");
   }
   // One dynamic instance batch per burst: preserve lit 3D fragments, avoid one draw per shard.
   function createRockBurst(THREE, r, size, pieces) {
@@ -2966,9 +3079,9 @@
     for (var i = shots.length - 1; i >= 0; i -= 1) {
       shots[i].wait -= dt;
       if (shots[i].wait > 0) continue;
-      var rock = shots[i].rock;
+      var shot = shots[i];
       shots.splice(i, 1);
-      strikeRock(rock);
+      strikeRock(shot.rock, shot);
       if (!live) return;
     }
     var bursts = live.debris || [];
@@ -3023,6 +3136,10 @@
     buildNear: buildNear,
     unfoldAt: unfoldAt,
     lurkerWakes: lurkerWakes,
+    lurkerStart: lurkerStart,
+    lurkerStep: lurkerStep,
+    rockBreaks: rockBreaks,
+    sharesSector: sharesSector,
     rockHitsToBreak: rockHitsToBreak,
     createPirateShot: createPirateShot,
     steerPirate: steerPirate,

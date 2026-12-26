@@ -175,7 +175,7 @@ test("one battle for the room: the same pirates, one health, and a sector left a
     // Pirate 0 begins 340 m away; both come within reach of it.
     const [x, y, z] = seen.list[0], from = [x + 60, y, z];
     for (const socket of [a, b]) say(socket, { type: "flight:pose", locationId: "flight--36-29", sequence: sequence++, position: from, quaternion: [0, 0, 0, 1] });
-    for (const socket of [a, b]) say(socket, { type: "flight:hit", i: 0, from, dir: [-1, 0, 0] });
+    for (const socket of [a, b]) say(socket, { type: "flight:hit", what: "pirate", i: 0, from, dir: [-1, 0, 0] });
     assert.equal((await until(() => a.inbox.findLast(({ event }) => event === "hit" ))).i, 0);
     await frame(a, ({ list }) => list[0][3] === 1);
     await frame(b, ({ list }) => list[0][3] === 1);

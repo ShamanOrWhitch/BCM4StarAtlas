@@ -389,6 +389,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/net-battle-probe.mjs
+      - name: Wake the same hidden Tufa and break the same rocks, counted by the room server (IDEA-159 N4)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/net-tufa-probe.mjs
       - name: On a phone no button of the flight lies on another (BUG-124)
         run: node scripts/minisim-standalone-qa.mjs
         env:
@@ -442,6 +446,7 @@ jobs:
             .qa-artifacts/net-two-pilots/
             .qa-artifacts/net-lobby/
             .qa-artifacts/net-ship/
+            .qa-artifacts/net-tufa/
             .qa-artifacts/wallet-stock/
             .qa-artifacts/hold-alarms/
           include-hidden-files: true

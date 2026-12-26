@@ -189,7 +189,7 @@
       send({ type: "flight:warp", x: target.x, y: target.y })) warpSent = target.id;
   }
 
-  // The pirates of this sector are the room's: say who flies here, so that the server counts them for everybody.
+  // The pirates, the hidden Tufa and the rocks of this sector are the room's: say who flies here, so that the server counts them for everybody.
   function guard() {
     const sector = window.BCMSectorSpace?.netSector?.();
     if (!sector || localRoom !== requestedRoom || localRoom !== `flight-${sector.x}-${sector.y}`) {
@@ -210,13 +210,13 @@
       quaternion: surface?.quaternion || runtime.ship.quaternion.toArray() });
   }
 
-  function hitPirate(i, from, dir) {
+  function sendHit(what, i, from, dir) {
     sendPose(null, window.BCMiniSimAPI.getRuntime());
-    send({ type: "flight:hit", i, from: [from.x, from.y, from.z], dir: [dir.x, dir.y, dir.z] });
+    send({ type: "flight:hit", what, i, from: [from.x, from.y, from.z], dir: [dir.x, dir.y, dir.z] });
   }
 
   function applyPirates(message) {
-    if (message.locationId !== localRoom || !guardSent || !window.BCMSectorSpace.netFrame(message.list, hitPirate)) return;
+    if (message.locationId !== localRoom || !guardSent || !window.BCMSectorSpace.netFrame(message, sendHit)) return;
     hulls.clear();
     for (const [id, hull] of Array.isArray(message.hulls) ? message.hulls : []) if (Number.isInteger(hull)) hulls.set(id, hull);
   }
@@ -323,7 +323,7 @@
         call = { id: message.id, x: message.x, y: message.y, until: performance.now() + 120000 };
       } else if (message?.type === "pirates") {
         applyPirates(message);
-      } else if (message?.type === "pirate" && guardSent) {
+      } else if (["pirate", "tufa", "rock"].includes(message?.type) && guardSent) {
         window.BCMSectorSpace.netEvent(message, pilotId);
       } else if (message?.type === "room" && Number.isInteger(message.count)) {
         pilotsInRoom = message.count;
