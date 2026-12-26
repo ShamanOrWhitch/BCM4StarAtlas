@@ -4,7 +4,7 @@ import { townBoxes } from "./town-boxes";
 import { parkedDetail } from "./parked-detail";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { bake, releaseBakedSource, createIslandHullLifetime, loadIslandPropWithFallback, retireRejectedLandmark, settleNose, fitHeight, fitLength, fitCrabHouse, islandPropFallback, type CrabHouse } from "./bake";
+import { bake, releaseBakedSource, createIslandHullLifetime, loadIslandPropWithFallback, retireRejectedLandmark, settleNose, fitHeight, fitLength, fitCrabHouse, batchCrabShell, islandPropFallback, type CrabHouse } from "./bake";
 import { bindCrewRig, type CrewRig } from "./rig";
 import { attachCrewPortrait, crewPalette, type CrewPerson } from "./crew-portrait";
 import { punaabBody, punaabLine, type NftPalette } from "./crew-variant";
@@ -1494,6 +1494,7 @@ export function createIsland(
       const source = (await loader.loadAsync(meshUrl(file))).scene;
       if (!alive) { trackLibraryResources(source, true); throw Error("island closed"); }
       const house = fitCrabHouse(source, target);
+      batchCrabShell(house.house);
       trackLibraryResources(source, false);
       return house;
     } catch (error) {
