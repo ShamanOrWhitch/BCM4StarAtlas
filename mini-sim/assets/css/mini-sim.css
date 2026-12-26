@@ -2249,3 +2249,11 @@ body:has(#bcm-hull-dive) .bcm-comic-dialog-operator{top:8px;bottom:auto;left:8px
   .bcm-net-lobby :is(.bcm-net-code,.bcm-mini-sim-network-status){grid-column:1/-1}
   .bcm-net-lobby:has(.bcm-net-code) button{padding:4px 6px;font-size:11px;letter-spacing:0}
 }
+/* The small hold window on an upright phone: two signs instead of long captions, so the way out stays inside the window.
+   The pipes are read on the whole screen; here the cabin is a strip. */
+@media (max-width:620px){
+  #bcm-hull-dive[data-hull-inset=""] [data-hull-pipes]{display:none}
+  #bcm-hull-dive[data-hull-inset=""] :is([data-hull-size],[data-hull-exit]){flex:0 0 34px;width:34px;height:44px!important;margin:0!important;padding:0!important;font-size:0!important}
+  #bcm-hull-dive[data-hull-inset=""] [data-hull-size]::before{content:"⛶";font-size:20px}
+  #bcm-hull-dive[data-hull-inset=""] [data-hull-exit]::before{content:"✕";font-size:18px}
+}

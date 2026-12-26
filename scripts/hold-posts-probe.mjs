@@ -55,6 +55,8 @@ const look = () => page.evaluate(() => {
     line: document.querySelector("#bcm-hull-dive [data-hull-posts]")?.textContent || "",
   };
 });
+/** A slow frame may draw the shot later than any fixed pause; a shot that never comes still fails its check. */
+const drawn = (name) => page.waitForFunction((bolt) => !!window.BCMiniSimAPI.getRuntime().scene.getObjectByName(bolt), name, { timeout: 3000 }).catch(() => {});
 /** Walks the first crew member step by step into the post's floor zone, then presses X once. */
 async function takePost(key, post) {
   for (let i = 0; i < 120; i += 1) {
@@ -128,7 +130,7 @@ try {
   report.tookGun = await takePost("a", "gun");
   await page.keyboard.down("d"); await page.waitForTimeout(2200); await page.keyboard.up("d"); // aim right (few frames headless)
   await page.keyboard.press("Space");
-  await page.waitForTimeout(60);
+  await drawn("ship-gun-bolt");
   report.atGun = await look();
   await page.screenshot({ path: resolve(out, "02-gun.png") });
   // Back to the helm: the pilot's own shot (fire at the helm) goes straight ahead.
@@ -137,7 +139,7 @@ try {
   report.tookHelm = await takePost("a", "helm");
   await page.waitForTimeout(500);
   await page.keyboard.press("Space");
-  await page.waitForTimeout(60);
+  await drawn("ship-pilot-bolt");
   report.pilot = await look();
   report.checks = {
     helmAtStart: report.start.posts.helm === 0,
