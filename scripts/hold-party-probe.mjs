@@ -37,7 +37,7 @@ try {
     await page.addInitScript(() => Object.defineProperty(window, "BCMCalicoCockpitHold", { get: () => null, set() {} }));
     await page.goto(url.href + (url.search ? "&" : "?") + "bcm_qa_warp_nodamage=1", { waitUntil: "domcontentloaded" });
     await page.locator(".bcm-mini-sim-start").first().click(); await page.locator("[data-crew-start]").first().click();
-    await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMHullDive);
+    await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMHullDive && window.BCMiniSimAPI?.getRuntime().running && !!window.BCMShipDamage?.shipInfo().id); // a slow computer names the ship later than it opens the game
     // Before the hold is even opened: the ship's own clock sends them.
     report.ship = await page.evaluate(() => window.BCMShipDamage.shipInfo()); assert.equal(report.ship.id, "packlite");
     await trouble({ part: "stern-low" }); await page.waitForFunction(() => window.BCMShipDamage.partyState().some((w) => w.part === "stern-low")); report.flight = await page.evaluate(() => window.BCMShipDamage.partyState()); await shot("flight");
