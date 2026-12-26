@@ -346,3 +346,27 @@ test("Tower lift GLB textures are tracked once and included in GPU eviction",()=
   assert.equal(liftTextures.size,2);
   evictTowerTextures();assert.equal(a.disposed,1);assert.equal(b.disposed,1);assert.equal(crew.disposed,0);
 });
+
+test("first descent gives one jet on solid ground, never on hazards, in the air or on a retry", () => {
+  const award = Function("tower","mode","ascentMode","status",
+    towerSection("    function awardFirstLanding(", "    function updateHud(") + "return awardFirstLanding;"
+  )({levels:46}, "single", false, {});
+  const p = {currentCell:{level:45}, grounded:true, jetCharges:0};
+  award(p);
+  p.grounded = false;
+  p.currentCell = {level:44};
+  award(p);
+  p.grounded = true;
+  for (const hazard of [{surface:"lava"},{surface:"hot"},{liftHazard:"lava"},{object:"fire"},{object:"dangerbox"}]) {
+    p.currentCell = {level:44,...hazard};
+    award(p);
+  }
+  assert.equal(p.jetCharges,0);
+  p.currentCell = {level:44};
+  award(p);
+  assert.equal(p.jetCharges,1);
+  assert.deepEqual(p.firstLanding,{depth:1,charges:1});
+  p.jetCharges = 0;
+  award(p);
+  assert.equal(p.jetCharges,0);
+});

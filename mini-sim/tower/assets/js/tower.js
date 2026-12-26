@@ -2576,6 +2576,7 @@
       }
 
       for (let i = 0; i < 2; i++) {
+        players[i].firstLanding = null;
         resetPlayer(i, i === 0 ? -0.075 : 0.075);
         doorTransit[i] = null;
         if (doorTransitLayers[i]) doorTransitLayers[i].hidden = true;
@@ -3691,6 +3692,18 @@
       window.setTimeout(finish, 350);
     }
 
+    function awardFirstLanding(p) {
+      // First safe touchdown below the cap. A hazard reset cannot farm charges.
+      if (!ascentMode && mode === "single" && !p.firstLanding && p.grounded &&
+          p.currentCell?.level < tower.levels - 1 && !["lava","hot"].includes(p.currentCell.surface) &&
+          !["lava","hot"].includes(p.currentCell.liftHazard) &&
+          !["fire", "dangerbox"].includes(p.currentCell.object) && p.jetCharges < 2) {
+        p.jetCharges += 1;
+        p.firstLanding = { depth: tower.levels - 1 - p.currentCell.level, charges: p.jetCharges };
+        status.textContent = "+1 РЕАКТИВНЫЙ ПРЫЖОК";
+      }
+    }
+
     function updateHud() {
       if (!tower || !gameStarted) return;
       if (mode === "single") {
@@ -3706,7 +3719,9 @@
               ? "ДВЕРЬ · ВОЗВРАТ НА ОСНОВНОЙ МАРШРУТ"
               : cell?.serviceRoute
                 ? "СЕРВИСНЫЙ МАРШРУТ · БИРЮЗОВЫЕ ПЛОЩАДКИ"
-                : ascentMode ? "ВСТАНЬ НА H1 · ВЫХОД В КОСМОС" : "ПОРА СПУСТИТЬСЯ ВНИЗ";
+                : ascentMode ? "ВСТАНЬ НА H1 · ВЫХОД В КОСМОС"
+                : players[0].firstLanding ? "К ОСНОВАНИЮ · ПРЫЖКОВ С ОГНЁМ: " + players[0].jetCharges
+                : "ПОРА СПУСТИТЬСЯ ВНИЗ";
         }
       } else {
         levelEl.textContent =
@@ -4566,6 +4581,7 @@
 
           for (let i = 0; i < (mode === "multi" ? 2 : 1); i++) {
             updatePlayer(i, dt);
+            awardFirstLanding(players[i]);
             updatePlayerVisual(i, dt);
           }
 
@@ -4579,6 +4595,8 @@
     }
 
     window.BCMTowerAPI = window.BCMTowerAPI || {};
+    window.BCMTowerAPI.getFirstLanding = () => gameStarted && !ascentMode && mode === "single" &&
+      players[0].firstLanding ? { ...players[0].firstLanding } : null;
     window.BCMTowerAPI.getNetPresence = () => {
       if (!gameStarted || !tower || towerInputSuppressed()) return null;
       const { x, y } = window.BCMDeepSpaceWarpGetNetFlightSector?.() || {};

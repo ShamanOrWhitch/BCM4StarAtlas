@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Probe (IDEA-153 A1): the first five minutes of a newcomer, by ordinary input only: menu, crew screen, flight, first
-// landing, first steps in the Tower. A computer (keyboard) and a phone 375x812 (touch) run one after the other, or one by
+// landing, first reward and next goal in the Tower. A computer (keyboard) and a phone 375x812 (touch) run one after the other, or one by
 // name in FIRST_MINUTES=desktop|phone. It writes down where it got and where it stuck:
 // .qa-artifacts/first-minutes/<name>.json and frames.
 //   BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/first-minutes-probe.mjs node scripts/minisim-standalone-qa.mjs
@@ -75,11 +75,13 @@ async function play(name) {
     await hold("w", '[data-control="thrust"]');
     const flown = Date.now();
     let half = false;
+    let traceAt = flown;
     const mode = page.locator('.bcm-tower [data-tower-mode="single"]').first();
     while (!(await mode.isVisible())) {
       if (Date.now() - flown > FLIGHT_LIMIT) throw new Error("no landing in " + FLIGHT_LIMIT / 1000 + " s of flying straight");
       await page.waitForTimeout(400);
       const z = await page.evaluate(() => window.BCMiniSimAPI.getRuntime().ship.position.z);
+      if (Date.now() - traceAt > 15000) { console.log("[first-minutes] flight z", z); traceAt = Date.now(); }
       if (!half && z < -120) { half = true; await step("half of the way", { goal: await goal() }); }
     }
     await release("w");
@@ -91,7 +93,7 @@ async function play(name) {
     const start = await tower();
     await step("landed in the Tower", { y: start });
     // The Tower: walk to one side and the other with jumps; a phone holds ◀ or ▶ and taps the jump with a second finger.
-    let low = start, last = start;
+    let low = start, last = start, reward = null;
     for (let i = 0; i < TOWER_SECONDS; i += 1) {
       if (i % 5 === 0) { await release("d"); await hold(i % 10 ? "a" : "d", `[data-tower-player="0"][data-tower-control="${i % 10 ? "left" : "right"}"]`); }
       if (!phone) await page.keyboard.press("Space", { delay: 60 });
@@ -99,9 +101,19 @@ async function play(name) {
       await page.waitForTimeout(900);
       last = await tower() ?? last;
       low = Math.min(low, last);
+      if (!reward) {
+        const earned = await page.evaluate(() => window.BCMTowerAPI.getFirstLanding());
+        const next = page.locator(".bcm-tower .bcm-tower-mode").first();
+        if (earned && await next.isVisible() && (await next.innerText()).includes("К ОСНОВАНИЮ")) {
+          if (!(earned.depth > 0 && earned.charges > 0)) throw new Error("invalid first landing reward");
+          reward = earned;
+          await step("first safe landing", { ...reward, goal: await next.innerText() });
+        }
+      }
     }
     await release("d"); await release("a");
     await step("Tower after " + TOWER_SECONDS + " s", { from: start, lowest: low });
+    if (!reward) throw new Error("Tower: no first reward or next goal");
     if (start - low < 1) throw new Error("Tower: not one landing down");
   } catch (error) {
     report.stuck = String(error.message).split("\n")[0];
