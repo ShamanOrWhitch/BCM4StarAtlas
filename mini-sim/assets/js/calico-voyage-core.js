@@ -414,6 +414,31 @@
     route.serial++;
   }
 
+  // И3. ONI salvage shift. One crate contains one meal and one water ration.
+  // Use the same active ticks as the ship, never elapsed wall time on a reload.
+  const SORT_TICKS = 12, BIN_CAPACITY = 6;
+  function restoreShift(saved, delivered) {
+    const jobs=bounded(saved?.jobs,delivered,0);
+    return { jobs, bin:bounded(saved?.bin,Math.min(BIN_CAPACITY,jobs),0),
+      progress:bounded(saved?.progress,SORT_TICKS-1,0), away:saved?.away===true,
+      start:bounded(saved?.start,jobs,jobs), elapsed:bounded(saved?.elapsed,1e9,0) };
+  }
+  function advanceShift(shift,traffic,port,inTransit) {
+    if (!inTransit && port==="oni") { shift.away=false; return; }
+    if (!shift.away) {
+      shift.away=true;
+      shift.start=shift.jobs;
+      shift.elapsed=0;
+    }
+    shift.elapsed++;
+    if (shift.jobs>=traffic.delivered || shift.bin>=BIN_CAPACITY) return;
+    if (++shift.progress===SORT_TICKS) {
+      shift.progress=0;
+      shift.jobs++;
+      shift.bin++;
+    }
+  }
+
   function createSession(storage, shipId, deckCore) {
     const key = "bcm-calico-ship-1:" + encodeURIComponent(shipId);
     const read = k => { try { const raw = storage?.getItem(k); return raw ? JSON.parse(raw) : null; } catch { return null; } };
@@ -431,6 +456,7 @@
     const helmCrewId=()=>helmCrew&&atBridge(helmCrew)?helmCrew:null;
     const helmReady=damage=>{const id=helmCrewId();return !!id&&!damage?.isCrewSurvivalClaimed?.(id)&&!damage?.crewSurvival?.(id)?.incapacitated&&(damage?.systemPower?.("helm")??1)>0;};
     const traffic = trafficState(saved?.traffic);
+    const shift = restoreShift(saved?.shift,traffic.delivered);
     let ticks = bounded(saved?.ticks, Number.MAX_SAFE_INTEGER, 0), started = saved?.started === true;
     // Monotonic browser time is never persisted as a wall-clock timestamp.
     // Only completed active ticks survive reload, with no offline catch-up.
@@ -900,6 +926,9 @@
         const atHome = options.encounterActive !== false && portOf(voyage.sector)==="oni";
         const watch = atHome && status(voyage,options);
         advanceTraffic(traffic, !!(watch && watch.online && watch.turretStaffed && voyage.hull>0));
+        // An open map has no sector, but is not a departure.
+        if (options.inTransit || (voyage.sector && options.encounterActive!==false))
+          advanceShift(shift,traffic,portOf(voyage.sector),!!options.inTransit);
       }
       if(options?.crewActive===true){
         for(const [id,member] of Object.entries(voyage.crew)){
@@ -920,7 +949,7 @@
     function save() {
       const { hull, ...trip } = voyage;
       for(const control of controls)if(control&&trip.crew[control.id])trip.crew={...trip.crew,[control.id]:{...trip.crew[control.id],target:control.target}};
-      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, helmCrew, voyage:trip, lastKnownHull:hull, traffic, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs, maintenance, emergencies, rescue, production })); } catch {}
+      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, helmCrew, voyage:trip, lastKnownHull:hull, traffic, shift, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs, maintenance, emergencies, rescue, production })); } catch {}
     }
     if (saved?.version !== 2 && (saved || trip)) save();
     return {
@@ -1059,6 +1088,19 @@
         voyage=fire(voyage,{...options,hit});
         if(previous!=="repelled"&&voyage.convoy==="repelled")workshopStock.scrap=Math.min(supplyCapacity,workshopStock.scrap+1);
         save();return {fired:true,hit};
+      },
+      stationShift:()=>({
+        ...shift, completed:shift.jobs-shift.start, kits:traffic.delivered-shift.jobs,
+        capacity:BIN_CAPACITY, required:SORT_TICKS, seconds:Math.floor(shift.elapsed*VOYAGE_TICK_MS/1000)
+      }),
+      collectStationScrap(){
+        if(shift.away || portOf(voyage.sector)!=="oni" || !started || !voyage.hull)return 0;
+        const count=Math.min(shift.bin,supplyCapacity-workshopStock.scrap);
+        if(count<=0)return 0;
+        workshopStock.scrap+=count;
+        shift.bin-=count;
+        save();
+        return count;
       },
       traffic:()=>({...traffic, ...supplyRun(traffic.serial,traffic.escort), duration:ROUTE_TICKS}),
       activeSeconds:()=>ticks*VOYAGE_TICK_MS/1000,
