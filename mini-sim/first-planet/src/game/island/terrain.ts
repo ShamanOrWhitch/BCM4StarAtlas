@@ -323,6 +323,9 @@ export const TOWN_PATH: Array<[number, number]> = [];
 for (let z = 30; z >= -6; z -= 4) TOWN_PATH.push([0, z]);
 
 /** Built places: the pad, the town, the house plots of the planet and the bridge heads. */
+/** The landing pad: one anchor on every planet; scene.ts puts the slab here. */
+export const PAD = { x: 0.4, z: 38, level: 0.48, flat: 8.4, blend: 14 };
+
 function settle(h: number, x: number, z: number) {
   const pad = Math.exp(-(x * x) / 55 - ((z - 38) ** 2) / 42);
   h = lerp(h, 0.48, Math.min(1, pad * 1.05));
@@ -341,6 +344,9 @@ function settle(h: number, x: number, z: number) {
       h = lerp(h, house.level ?? 0.74, k * k * (3 - 2 * k));
     }
   }
+  // The slab is 13 m across: level the ground under all of it, and one terrain cell
+  // more, or the relief of the planet buries its edge. The bare desert is the shared base.
+  if (relief !== "desert") h = lerp(h, PAD.level, 1 - smooth(PAD.flat, PAD.blend, Math.hypot(x - PAD.x, z - PAD.z)));
   if (Math.abs(x - 2.2) < 2.4 && z <= -8.4 && z >= -10.4) h = Math.max(h, 0.42);
   if (Math.abs(x - 2.2) < 2.4 && z <= -23.2 && z >= -26.2) h = Math.max(h, 0.42);
   return h;
