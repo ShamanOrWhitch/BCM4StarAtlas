@@ -70,7 +70,18 @@ async function play(name) {
     await page.waitForFunction(() => window.BCMiniSimAPI?.getRuntime().running && document.querySelector(".bcm-flight-goal:not([hidden])"), null, { timeout: 20000 })
       .catch(() => { throw new Error("in flight, no visible goal"); });
     const first = await goal();
-    await step("flight", { goal: first });
+    const overlap = phone && await page.evaluate(() => {
+      const dialog = document.querySelector('[data-controls-level="flight"]:not([hidden])');
+      if (!dialog || !dialog.offsetWidth) throw new Error("missing first flight hint");
+      const a = dialog.getBoundingClientRect();
+      return [...document.querySelectorAll(".bcm-flight-goal span, .bcm-flight-goal-ring, .bcm-mini-sim-mobile [data-control]")]
+        .some(el => {
+          const b = el.getBoundingClientRect();
+          return b.width && b.height && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        });
+    });
+    await step("flight", { goal: first, overlap });
+    if (overlap) throw new Error("flight hint obscures the goal or a control");
     if (!first?.inFrame) throw new Error("the goal is not readable in the frame");
     await hold("w", '[data-control="thrust"]');
     const flown = Date.now();
@@ -85,7 +96,9 @@ async function play(name) {
       if (!half && z < -120) { half = true; await step("half of the way", { goal: await goal() }); }
     }
     await release("w");
-    await step("Tower asks for the mode", { flightSeconds: Math.round((Date.now() - flown) / 1000) });
+    if (await page.locator(".bcm-tower [data-tower-mode]:visible").count() !== 1 ||
+        !(await mode.innerText()).includes("НАЧАТЬ СПУСК")) throw new Error("duplicate Tower mode selection");
+    await step("Tower ready", { flightSeconds: Math.round((Date.now() - flown) / 1000) });
     await press(mode);
     for (let i = 0; i < 60 && await tower() === null; i += 1) await page.waitForTimeout(500);
     if (await tower() === null) throw new Error("the Tower does not start after SINGLE");

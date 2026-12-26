@@ -3871,7 +3871,25 @@
         : makeSeed();
     }
 
+    const localPair = document.createElement("label");
+    localPair.className = "bcm-tower-local-pair";
+    const join = document.createElement("input");
+    join.type = "checkbox";
+    localPair.append(join, " Второй игрок на этом экране");
+    menu.querySelector(".bcm-tower-mode-buttons").after(localPair);
+    let arrivalMode = null;
+    function showArrivalMode() {
+      if (!arrivalMode) return;
+      arrivalMode = join.checked ? "multi" : "single";
+      for (const button of modeButtons) button.hidden = button.dataset.towerMode !== arrivalMode;
+      focusTowerMode(0);
+    }
+    join.addEventListener("change", showArrivalMode);
     function startMode(nextMode) {
+      if (arrivalMode && arrivalMode !== nextMode) {
+        join.checked = nextMode === "multi";
+        showArrivalMode();
+      }
       resetPlanetPreload();
       planetHandoffStarted = false;
       planetHandoffFailed = false;
@@ -3918,11 +3936,24 @@
 
     function showMenu() {
       gameStarted = false;
-      focusTowerMode(0);
+      // Reuse the flight handoff. A standalone Tower still offers both modes.
+      const mission = window.BCMWorldMission;
+      const requested = mission?.towerMode || mission?.originShipSnapshot?.towerMode;
+      arrivalMode = requested === "single" || requested === "multi" ? requested : null;
+      localPair.hidden = !arrivalMode;
+      join.checked = arrivalMode === "multi";
+      for (const button of modeButtons) {
+        const choice = button.dataset.towerMode;
+        button.hidden = !!arrivalMode && choice !== arrivalMode;
+        button.textContent = arrivalMode
+          ? (choice === "multi" ? "НАЧАТЬ СПУСК ВДВОЁМ" : "НАЧАТЬ СПУСК")
+          : choice.toUpperCase();
+      }
       if (transition) transition.hidden = true;
       menu.hidden = false;
       restartButton.hidden = true;
-      status.textContent = "ВЫБЕРИТЕ РЕЖИМ";
+      focusTowerMode(0);
+      status.textContent = arrivalMode ? "ГОТОВ К СПУСКУ" : "ВЫБЕРИТЕ РЕЖИМ";
       if (modeEl) modeEl.textContent = "";
 
       // Build a preview behind the menu. This also starts loading the Tower
@@ -4396,6 +4427,7 @@
     let modeStartLock = 0;
     function focusTowerMode(index) {
       if (!modeButtons.length) return;
+      if (arrivalMode) index = modeButtons.findIndex(b => b.dataset.towerMode === arrivalMode);
       towerMenuCursor=(index+modeButtons.length)%modeButtons.length;
       modeButtons.forEach((b,i)=>{const active=i===towerMenuCursor;b.classList.toggle("bcm-gamepad-focused",active);b.setAttribute("aria-current",active?"true":"false");});
       const c=modeButtons[towerMenuCursor];if(c&&typeof c.focus==="function"){try{c.focus({preventScroll:true});}catch(e){c.focus();}}
@@ -4484,7 +4516,7 @@
       if (touchHelp) {
         if(activeKind==="touch")flashControlHelp(touchHelp);
         touchHelp.textContent = mode === "multi"
-          ? "Управление · P1: наклон + ПРЫЖОК · P2: ◀ / ▶ + JET. Кто первым спустится вниз?"
+          ? "Управление · P1: ◀ ▶ или наклон + ПРЫЖОК · P2: ◀ / ▶ + JET. Кто первым спустится вниз?"
           : "Управление · ◀ ▶ или наклон — поворот башни · ПРЫЖОК — джетпак";
       }
     }

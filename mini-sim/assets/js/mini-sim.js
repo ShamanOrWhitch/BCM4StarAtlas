@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.765",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.766",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.765",
+      title: "SPACE LABYRINTH — 0.17.766",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -271,7 +271,10 @@
     operatorDialogTimer = 0;
     if (operatorAvatarVideo) operatorAvatarVideo.pause();
     stopOperatorPop();
-    if (operatorDialog) operatorDialog.hidden = true;
+    if (operatorDialog) {
+      operatorDialog.hidden = true;
+      delete operatorDialog.dataset.controlsLevel;
+    }
   }
 
   function prepareOperatorAvatar(avatarAsset) {
@@ -441,8 +444,8 @@
     if (normalizedLevel === "flight") {
       if (phone) {
         message = interfaceLanguage === "en"
-          ? "Phone: tilt the device to fly. Tap TILT again and hold the phone still for a second to reset tilt calibration. Tap a silent music screen to fix it."
-          : "Телефон: наклоняй аппарат — так летит корабль. Кнопка TILT ещё раз сбрасывает калибровку: подержи ровно секунду. Музыкальный экран, который молчит, чинится тапом по нему.";
+          ? "Phone: tilt the device to fly. TILT resets tilt calibration. Hold still for 1 s. Tap a silent music screen."
+          : "Поворот — наклоном. TILT сбрасывает калибровку, держи ровно 1 с. Звук экрана чинится тапом.";
         choices = [{
           label: interfaceLanguage === "en" ? "TILT · RESET" : "TILT · СБРОС",
           className: "bcm-comic-dialog-choice-warp",
@@ -519,6 +522,7 @@
     const { message, choices } = controlsCopy(level, assignedKind);
     // Keep all control prompts next to Panda's face. Never open a second panel on the right.
     showOperatorDialog("ПАНДА", message, choices, "panda.mp4", controlIntroDuration(message));
+    operatorDialog.dataset.controlsLevel = level;
     activeControlsLevel = level;
     updateControlsCopy = () => {
       const next = controlsCopy(level, assignedKind);
@@ -9306,7 +9310,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.765") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.766") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
