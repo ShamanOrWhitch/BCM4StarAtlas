@@ -189,7 +189,7 @@ test("the island rig is paced by dt and shares the Crew pose generator", () => {
 });
 
 const { attachCrewPortrait, portraitRegion } = await import("../mini-sim/first-planet/src/game/island/crew-portrait.ts");
-test("NFT portrait uses shared cutout, one front-facing plane, and cancels stale work", async () => {
+test("NFT portrait uses shared cutout, one front-facing surface, and cancels stale work", async () => {
   const body = new THREE.Group();
   const head = new THREE.Mesh(new THREE.BoxGeometry(.4,.5,.3),new THREE.MeshBasicMaterial());
   head.name = "head_016"; head.position.y=1.4; body.add(head);
@@ -273,4 +273,22 @@ test("island hull lifetime releases every owned root exactly once, including rej
  assert.deepEqual(old.calls,[1,1,1]);assert.deepEqual(bad.calls,[1,1,1]);assert.deepEqual(active.calls,[0,0,0]);
  life.dispose();life.dispose();assert.equal(life.adopt(late.root),false);assert.equal(life.adopt(old.root),false);
  assert.deepEqual(active.calls,[1,1,1]);assert.deepEqual(late.calls,[1,1,1]);assert.equal(bike.children.length,0);
+});
+
+test("portrait follows the curved head all the way to the edges", async () => {
+  const body = new THREE.Group();
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.25,32,20),new THREE.MeshBasicMaterial());
+  head.name = "head"; body.add(head);
+  const cleanup = attachCrewPortrait(body,{image:"rounded"},async () => ({canvas:{width:256,height:512}}));
+  await new Promise(resolve=>setImmediate(resolve));
+  const mesh = body.getObjectByName("bcm_nft_portrait");
+  body.updateMatrixWorld(true);
+  const depths = [];
+  for (const i of new Set(mesh.geometry.index.array)) {
+    const p = mesh.localToWorld(new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,i));
+    assert.ok(Math.abs(p.length()-.25)<.005);
+    depths.push(p.z);
+  }
+  assert.ok(depths.length>100 && Math.max(...depths)-Math.min(...depths)>.06);
+  cleanup();
 });

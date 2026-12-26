@@ -1059,6 +1059,7 @@ export function createIsland(
       d.dance.setTime(clipT);
     } else {
       d.dance?.stop();
+      d.rig.setStance(active&&move==="toprock"?"dance":"walk");
       d.rig.update(active && move === "toprock" ? 1.4 : 0, dt);
       if(active&&move==="tutting"&&tut)d.rig.setTutting(tut);
     }
@@ -2374,7 +2375,7 @@ export function createIsland(
             if (pose.done) stopTeacherDemo();
           }
         }
-        danceRoom.update(dt, activeKeys().has("KeyC"));
+        danceRoom.update(dt, activeKeys().has("KeyC"), hall);
         renderer.render(danceRoom.scene, danceRoom.camera);
         roomFrames++;
         return;
@@ -2402,7 +2403,7 @@ export function createIsland(
           if (hall.bow === "opening" || (hall.bow === "final" && (hall.winner === 1 || hall.winner === -1))) rival.rig.setBow(flex);
         }
       }
-      danceRoom.update(dt, activeKeys().has("KeyC"));
+      danceRoom.update(dt, activeKeys().has("KeyC"), hall);
       renderer.render(danceRoom.scene, danceRoom.camera);
       roomFrames++;
       return;
@@ -2425,7 +2426,8 @@ export function createIsland(
     pilot.visible = sim.mode === "foot";
     pilot.position.set(sim.x, sim.mode === "foot" ? sim.y : footY(sim.x, sim.z, sim.y), sim.z);
     pilot.rotation.y = sim.yaw;
-    const stance = sim.mood === "stealth" ? 0.62 : 1;
+    crewRig?.setStance(sim.mood==="stealth"?"stealth":"walk");
+    const stance = !crewRig && sim.mood === "stealth" ? 0.62 : 1;
     pilot.scale.set(sim.mood === "fight" ? 1.08 : 1, stance, sim.mood === "fight" ? 1.08 : 1);
     const walking = sim.mode === "foot" && Math.abs(sim.speed) > 0.35;
     if (!crewRig) pilot.position.y += walking ? Math.abs(Math.sin(elapsed * (sim.mood === "sport" ? 14 : 11))) * 0.05 : 0;

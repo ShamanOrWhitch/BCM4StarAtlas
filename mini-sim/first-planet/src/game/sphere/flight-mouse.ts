@@ -33,6 +33,8 @@ export function createFlightMouse(canvas: HTMLCanvasElement, flying: () => boole
     if (!held && !(event.target === canvas && (event.buttons & 1 || hover))) return;
     const px = (v: number) => (held ? v || 0 : Math.max(-HOVER_STEP, Math.min(HOVER_STEP, v || 0)));
     turn = cap(turn + px(event.movementX) * TURN_PER_PX);
+    // On reversal the pilot should not have to unwind the previous stroke.
+    if (pitch * event.movementY > 0) pitch = 0;
     pitch = cap(pitch - px(event.movementY) * PITCH_PER_PX);
   };
   const down = (event: MouseEvent) => {
@@ -41,7 +43,7 @@ export function createFlightMouse(canvas: HTMLCanvasElement, flying: () => boole
     if (event.button === 1) { event.preventDefault(); doc.exitPointerLock(); }
   };
   const up = (event: MouseEvent) => { if (event.button === 0) firing = false; };
-  const lockChange = () => { if (locked()) refused = false; else firing = false; };
+  const lockChange = () => { if (locked()) refused = false; else { armed = false; still(); } };
   const blur = () => { armed = false; still(); };
 
   canvas.addEventListener("click", click);

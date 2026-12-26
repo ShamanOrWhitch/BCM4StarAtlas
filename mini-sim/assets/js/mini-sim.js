@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.743",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.746",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.743",
+      title: "SPACE LABYRINTH — 0.17.746",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -408,7 +408,7 @@
     const key = phone ? "controlsTouch" : pad ? "controlsGamepad" : "controlsKeyboard";
     const normalizedLevel = String(level || "").toLowerCase();
     const levelText = {
-      orbis: {"ru":{"controlsKeyboard":"Орбис: клик — мышь: поворот и нос, корабль летит туда, куда смотрит, левая кнопка — огонь, Esc — курсор. W/S — тяга, A/D — сдвиг, Q/E — поворот, R/F — высота, пробел — огонь, Shift — форсаж, H — взлом, G — заклинание, Z/C — выбор.","controlsGamepad":"Орбис: левый стик — тяга и сдвиг, правый — поворот и нос (на себя — вверх), A или RT — огонь, LT — вниз, B — взлом, RB — форсаж, крестовина — заклинания.","controlsTouch":"Орбис: экранный стик — полёт, «Вверх»/«Вниз» — высота, «Огонь», «Форсаж», «Взломать терминал», выбери и примени заклинание."},"en":{"controlsKeyboard":"Orbis: click for the mouse: turn and nose, the ship flies where it looks, left button fire, Esc cursor. W/S thrust, A/D slip, Q/E turn, R/F altitude, Space fire, Shift boost, H hack, G cast, Z/C select.","controlsGamepad":"Orbis: left stick thrust and slip, right stick turn and nose (pull back to climb), A or RT fire, LT down, B hack, RB boost, D-pad spells.","controlsTouch":"Orbis: onscreen stick flies, Up/Down altitude, Fire, Boost, Hack Terminal, select and cast spells."}},
+      orbis: {"ru":{"controlsKeyboard":"Клик — захват мыши. Веди нос мышью, W/S — тяга, ЛКМ — огонь, Esc — курсор.","controlsGamepad":"Орбис: левый стик — тяга и сдвиг, правый — поворот и нос (на себя — вверх), A или RT — огонь, LT — вниз, B — взлом, RB — форсаж, крестовина — заклинания.","controlsTouch":"Орбис: экранный стик — полёт, «Вверх»/«Вниз» — высота, «Огонь», «Форсаж», «Взломать терминал», выбери и примени заклинание."},"en":{"controlsKeyboard":"Click to capture. Mouse to aim, W/S thrust, left click to fire, Esc for cursor.","controlsGamepad":"Orbis: left stick thrust and slip, right stick turn and nose (pull back to climb), A or RT fire, LT down, B hack, RB boost, D-pad spells.","controlsTouch":"Orbis: onscreen stick flies, Up/Down altitude, Fire, Boost, Hack Terminal, select and cast spells."}},
       supaflex: {"ru":{"controlsKeyboard":"SupaFlex: WASD — ход, пробел — дискета, R — комната заново, Backspace — плата сначала, Esc — выйти.","controlsGamepad":"SupaFlex: стик или крестовина — ход, RB — дискета, Y — комната заново, Back — плата сначала, Start — выйти, R3 — правила.","controlsTouch":"SupaFlex: экранный стик — ход, «Дискета» — установить, «Комната заново» — рестарт, «Отменить взлом» — выход."},"en":{"controlsKeyboard":"SupaFlex: WASD moves, Space drops disk, R retries room, Backspace resets board, Esc exits.","controlsGamepad":"SupaFlex: stick or D-pad moves, RB disk, Y retries room, Back resets board, Start exits, R3 rules.","controlsTouch":"SupaFlex: onscreen stick moves, Disk places disk, Retry Room restarts, Cancel Hack exits."}},
       island: {"ru":{"controlsKeyboard":"Остров: WASD — ходьба, пробел — прыжок, C — настроение, E — взаимодействие, F — сесть в корабль.","controlsGamepad":"Остров: стик — ходьба, A — прыжок, Back — настроение, X — взаимодействие, Y — сесть в корабль.","controlsTouch":"Остров: экранный стик — ходьба, «Прыжок», «Настроение», «Взять», «Сесть»."},"en":{"controlsKeyboard":"Island: WASD walk, Space jump, C mood, E interact, F board.","controlsGamepad":"Island: stick walks, A jumps, Back mood, X interacts, Y boards.","controlsTouch":"Island: onscreen stick walks; Jump, Mood, Take, Board."}},
       bike: {"ru":{"controlsKeyboard":"Байк: WASD — движение, T — полёт/земля, пробел — вверх, Q — вниз, F — спешиться.","controlsGamepad":"Байк: стик — движение, R3 — полёт/земля, A — вверх, LB — вниз, RB — форсаж, Y — спешиться.","controlsTouch":"Байк: экранный стик, «Полёт»/«Земля», «Прыжок» — вверх, «Вниз», «Форсаж», «Сесть» — спешиться."},"en":{"controlsKeyboard":"Bike: WASD drive, T flight/ground, Space rise, Q descend, F dismount.","controlsGamepad":"Bike: stick drives, R3 flight/ground, A rises, LB descends, RB boosts, Y dismounts.","controlsTouch":"Bike: onscreen stick, Flight/Ground, Jump rises, Down, Boost, Board to dismount."}},
@@ -9281,7 +9281,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.743") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.746") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

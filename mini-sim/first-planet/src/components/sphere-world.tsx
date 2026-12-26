@@ -471,15 +471,17 @@ export function SphereWorld({
       ) : null}
       {hud && hud.phase === "fly" && !hud.hack && !hud.orbit ? (
         <>
-          <div className={touchFlight?"absolute inset-x-2 top-2 flex gap-2 max-h-[40%] overflow-y-auto":"contents"}>
-          <div className={`${panel} ${touchFlight?"min-w-0 flex-1 !px-2 !py-2 text-xs":"absolute left-4 top-4 text-sm"}`} data-orbis-hud>
+          <div className={touchFlight?"absolute inset-x-2 top-2 max-h-[40%] overflow-y-auto":"absolute left-4 top-4 z-10"} style={{maxWidth:touchFlight?undefined:"min(32%, 320px)"}}>
+          <div className={panel} style={{padding:"6px 10px",fontSize:12}} data-orbis-hud>
             {onTakeoff ? (
               <button type="button" ref={takeoffRef} data-orbis-takeoff onClick={takeoff}
-                style={{ minHeight: 44, fontSize: 12 }}
+                style={{ minHeight: 44, fontSize: 12, color:"white" }}
                 className="mb-2 w-full rounded-lg bg-sky-700/80 px-3 py-2 font-semibold hover:bg-sky-600 focus:outline focus:outline-2 focus:outline-amber-300">
                 Взлёт в космос{inputKind==="pad" ? " · Start, A" : ""}
               </button>
             ) : null}
+            <details style={{maxHeight:"45vh",overflowY:"auto"}} data-orbis-info>
+              <summary style={{cursor:"pointer"}}>Корпус {hud.hp}/{hud.hpMax} · Трюм {hud.hold.length}/{hud.cap}</summary>
             <div className="font-semibold">{hud.ship} · корпус {hud.hp}/{hud.hpMax}</div>
             <div>Трюм {hud.hold.length}/{hud.cap}{hud.hold.length ? ": " + hud.hold.map((k) => LOOT_NAMES[k]).join(", ") : ""}</div>
             <div data-orbis-haulers>
@@ -489,11 +491,9 @@ export function SphereWorld({
             <div data-orbis-rival className="text-xs text-slate-400">
               Пираты: грузовики {hud.rivalFleet} · склад {hud.rivalStock}
             </div>
-            <div data-orbis-control-hint className="text-xs text-slate-400">{hints.flight}</div>
+            <div data-orbis-control-hint className="text-xs text-slate-400">{hints.flight} · {hints.spells}</div>
             <div className="text-xs text-slate-400">Выстрел мимо добычи помечает её — грузовик с базы заберёт</div>
             <div>Пиратских башен: {hud.towers}{hud.own ? ` · наших ${hud.own}` : ""} · крепость {hud.fortressOpen ? "пала" : hud.shield ? "под щитом" : "без щита"}</div>
-          </div>
-          <div className={`${panel} ${touchFlight?"min-w-0 flex-1 !px-2 !py-2 text-xs":"absolute right-4 top-4 text-sm"}`}>
             <div className="font-semibold">Замок: {hud.castle}/{CASTLE_TIERS.length}</div>
             <div className="text-xs text-slate-300">
               На складе: доски {hud.materials.board}, ящики {hud.materials.crate}, бочки {hud.materials.barrel}, рюкзаки {hud.materials.backpack}
@@ -503,16 +503,17 @@ export function SphereWorld({
                 Дальше «{next.title}»: {Object.entries(next.cost).map(([k, n]) => `${LOOT_NAMES[k as LootKind]} ${n}`).join(", ")}
               </div>
             ) : <div className="text-xs text-amber-200">Замок достроен</div>}
+            </details>
           </div>
           </div>
           <div className={touchFlight?"absolute inset-x-2 bottom-2 z-10 flex max-h-[58%] flex-col gap-1 overflow-y-auto":"contents"}>
           <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute bottom-4 right-4 text-sm"}`} data-orbis-spell={hud.spell}>
-            <div className="mb-1 text-xs text-slate-400">Заклинания · {hints.spells}</div>
+            {touchFlight && <div className="mb-1 text-xs text-slate-400">Заклинания · {hints.spells}</div>}
             <div className={touchFlight?"grid grid-cols-4 gap-1":"flex gap-2"}>
               {SPELL_ORDER.map((id, i) => touchFlight ? (
                 <button type="button" key={id} data-orbis-touch-spell={id} aria-pressed={id===hud.spell} className={`min-h-9 rounded px-1 ${id===hud.spell?"bg-sky-500/40 ring-1 ring-sky-300":"bg-slate-800/60"}`} onClick={()=>touchSpell(id)}>{SPELLS[id].name} ×{hud.spells[id]}</button>
               ) : (
-                <div key={id} className={`rounded px-2 py-1 ${id === hud.spell ? "bg-sky-500/40 ring-1 ring-sky-300" : "bg-slate-800/60"} ${hud.spells[id] ? "" : "opacity-40"}`}>
+                <div key={id} hidden={id!==hud.spell} title={hints.spells} className={`rounded px-2 py-1 ${id === hud.spell ? "bg-sky-500/40 ring-1 ring-sky-300" : "bg-slate-800/60"} ${hud.spells[id] ? "" : "opacity-40"}`}>
                   {i + 1}. {SPELLS[id].name} ×{hud.spells[id]}
                 </div>
               ))}
@@ -525,7 +526,7 @@ export function SphereWorld({
               <span aria-hidden="true" className="inline-block font-bold" style={{transform:`rotate(${m.turn}deg)`}}>↑</span> {m.name} {m.metres} м</span>)}
           </div> : null}
           {hud.patrolThreat && <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute top-20 left-1/2 -translate-x-1/2 text-sm"} !text-amber-200`} data-orbis-patrol-warning>⚠ Пиратский патруль рядом</div>}
-          {hud.note ? <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute bottom-20 left-1/2 -translate-x-1/2 text-sm"}`}>{hud.note}</div> : null}
+          {hud.note ? <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute left-4 max-w-[45%] text-xs pointer-events-none"}`} style={touchFlight?undefined:{bottom:hud.village?112:16}}>{hud.note}</div> : null}
           {hud.hackable ? (
             <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute bottom-36 left-1/2 -translate-x-1/2 text-sm"}`} data-supaflex-prompt>
               <button type="button" data-supaflex-start className="min-h-11 rounded-lg bg-sky-700 px-3 py-2 font-semibold focus:outline focus:outline-2 focus:outline-amber-300" onClick={() => gameRef.current?.startHack()}>Взломать терминал{hintSuffix(hints.hack)}</button>
