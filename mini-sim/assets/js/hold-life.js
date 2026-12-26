@@ -133,12 +133,12 @@
     const W = 0.84, H = 1.72;
     const tiles = paint(128, 256, (g, w, h) => { g.fillStyle = "#27444f"; g.fillRect(0, 0, w, h); g.strokeStyle = "#3d6472"; g.lineWidth = 3; for (let y = 0; y <= h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } for (let x = 0; x <= w; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } const f = g.createLinearGradient(0, 0, 0, h); f.addColorStop(0, "rgba(255,240,205,.5)"); f.addColorStop(0.5, "rgba(0,0,0,0)"); f.addColorStop(1, "rgba(0,0,0,.5)"); g.fillStyle = f; g.fillRect(0, 0, w, h); });
     add(wc, new THREE.PlaneGeometry(W, H), plain(0xffffff, { map: tiles }), 0, H / 2);
-    const bowl = new THREE.Group(); bowl.position.set(0, 0, 0.12); wc.add(bowl);
+    const bowl = new THREE.Group(); bowl.position.set(0, 0.02, 0.08); bowl.scale.set(1.15, 1, 0.35); wc.add(bowl);   // flat, or it shows through the shut door
     const china = plain(0xdfe9ea), shade = plain(0x9fb4b8);
     const profile = [[0.1, 0], [0.12, 0.04], [0.08, 0.14], [0.1, 0.24], [0.2, 0.36], [0.21, 0.41]].map(([x, y]) => new THREE.Vector2(x, y));
     add(bowl, new THREE.LatheGeometry(profile, 20), china, 0, 0); add(bowl, new THREE.TorusGeometry(0.17, 0.035, 8, 20), shade, 0, 0.6, -0.02).scale.set(1, 1.15, 1);
     add(bowl, new THREE.CylinderGeometry(0.15, 0.13, 0.26, 16), china, 0, 0.88, -0.05); add(bowl, new THREE.SphereGeometry(0.025, 10, 8), plain(0xffcf7a), 0, 1.03, 0);
-    const door = new THREE.Group(); door.position.z = 0.16; wc.add(door);
+    const door = new THREE.Group(); door.position.z = 0.19; wc.add(door);
     const panel = paint(192, 384, (g, w, h) => { const f = g.createLinearGradient(0, 0, w, 0); f.addColorStop(0, "#3f5a63"); f.addColorStop(0.5, "#6d8a92"); f.addColorStop(1, "#3a535b"); g.fillStyle = f; g.fillRect(0, 0, w, h); g.strokeStyle = "#22343b"; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12); g.lineWidth = 4; g.strokeRect(26, 190, w - 52, 160); g.fillStyle = "#e9f3f2"; g.font = "bold 58px system-ui"; g.textAlign = "center"; g.fillText("WC", w / 2, 116); g.fillStyle = "#d3a24a"; g.fillRect(w - 34, 196, 12, 46); });
     add(door, new THREE.PlaneGeometry(W * 0.94, H * 0.96), plain(0xffffff, { map: panel }), 0, H / 2);
     const frame = plain(0x5b717a), lamp = plain(0x59f6a0);
@@ -162,7 +162,7 @@
     const fit = (src, width, tall) => { const body = src.clone(true), box = new THREE.Box3().setFromObject(body), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3()), g = new THREE.Group(); body.position.set(-mid.x, -box.min.y, -mid.z); g.add(body); g.scale.setScalar(width ? width / Math.max(0.01, size.x) : tall / Math.max(0.01, size.y)); return g; };
     const bring = (name, then) => load(PROPS + name).then((src) => { if (!closed && src) then(src); }).catch(() => {});
     for (const n of [1, 2, 3]) bring("hydro_bed_" + n + ".glb", (src) => { beds[n] = fit(src, 1.15); beds[n].visible = false; plot.add(beds[n]); });
-    bring("mess_table.glb", (src) => { const g = fit(src, 0, 0.62); g.position.set(places.table, floor, z); g.name = "hold-life:table"; group.add(g); });
+    bring("mess_table.glb", (src) => { const g = fit(src, 0, 0.62); g.position.set(places.table, floor, 0.62); g.name = "hold-life:table"; group.add(g); });
 
     // Over each head: what they do now. One word and its sign; a plain walk says where to.
     const signs = new Map(), labels = {};
@@ -180,7 +180,7 @@
         const grown = beds[shown[garden.stage]]; if (grown) grown.position.y = 0; glow.material.opacity = garden.stage === "growing" ? 0.9 : 0.45;
         for (const p of people) {
           let sign = signs.get(p.id);
-          if (!sign) { sign = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false })); sign.renderOrder = 30; sign.scale.set(1.0, 0.28, 1); sign.name = "hold-life:sign"; group.add(sign); signs.set(p.id, sign); }
+          if (!sign) { sign = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false })); sign.renderOrder = 30; sign.scale.set(1.3, 0.366, 1); sign.name = "hold-life:sign"; group.add(sign); signs.set(p.id, sign); }
           const kind = p.doing === "walk" ? p.going : p.doing;
           sign.visible = !!WORDS[kind]; if (!sign.visible) continue;
           if (sign.userData.kind !== kind) { sign.userData.kind = kind; sign.material.map = label(kind); sign.material.needsUpdate = true; }

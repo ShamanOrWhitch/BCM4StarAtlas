@@ -1578,6 +1578,8 @@
         // IDEA-157: who is free lives here, by the rules of hold-life.js. The pilot stays at the helm, the unconscious lie where they are.
         const lifeKey="bcm-hold-life-1:"+(core()?.shipInfo?.().id||""),lifePlaces=window.BCMHoldLife?.PLACES[fromCalico?"calico":"plain"];
         const alive=c=>!/^pilot/.test(c.id)&&!c.restingBunk&&!core()?.crewSurvival?.(c.id)?.incapacitated;
+        // The pictures of this hold carry their own light; the figures and the garden need a lamp, as on the Calico.
+        if(!fromCalico){const lamp=new THREE.DirectionalLight(0xfff1dc,1.1);lamp.position.set(-3,5,8);scene.add(lamp);}
         let life=null,lifeView=null,lifeSaved=0;
         if(window.BCMHoldLife&&meshBase&&(world.crew||[]).some(alive)){
           let saved=null;try{saved=JSON.parse(localStorage.getItem(lifeKey));}catch{}
