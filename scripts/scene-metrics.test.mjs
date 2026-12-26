@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import {checkpoints,installMeter,summarize,compare} from "./scene-metrics.mjs";
+
+test("frame boundaries include every pass, instancing and strips, not line triangles",async()=>{
+  const queue=[];
+  class GL {
+    drawElements(){return 17;}
+    drawArrays(){}
+    drawArraysInstanced(){}
+    getExtension(){return ext;}
+  }
+  const ext={drawElementsInstancedANGLE(){}};
+  class Canvas { fillRect(){} }
+  const context={window:{CanvasRenderingContext2D:Canvas,WebGLRenderingContext:GL},document:{hidden:false},requestAnimationFrame:f=>queue.push(f)};
+  vm.runInNewContext("("+installMeter+")()",context);
+  const gl=new GL();
+  gl.getExtension("ANGLE_instanced_arrays");
+  gl.getExtension("ANGLE_instanced_arrays");
+  gl.drawArrays(4,0,12);
+  const result=context.window.measureScene(2);
+  queue.shift()(100);
+  assert.equal(gl.drawElements(4,6,0,0),17);
+  gl.drawArrays(1,0,9);
+  gl.drawArraysInstanced(5,0,5,3);
+  ext.drawElementsInstancedANGLE(6,6,0,0,2);
+  new Canvas().fillRect();
+  queue.shift()(120);
+  queue.shift()(150);
+  const samples=JSON.parse(JSON.stringify(await result));
+  assert.deepEqual(samples,[{ms:20,calls:4,triangles:19,canvasDraws:1},{ms:30,calls:0,triangles:0,canvasDraws:0}]);
+  assert.deepEqual(summarize(samples),{frameMs:25,p95Ms:30,calls:2,triangles:9.5,canvasDraws:.5});
+});
+test("comparison keeps missing scenes distinct from zero work and rejects mixed settings",()=>{
+  const entry=n=>({stats:summarize([{ms:n,calls:1,triangles:5,canvasDraws:0}])});
+  const a={config:{frames:10},scenes:{tower:entry(12),ring:entry(2)}};
+  const b={config:a.config,scenes:{tower:entry(9),deck:entry(5)}};
+  const rows=compare(a,b);
+  assert.equal(rows[0].delta.frameMs,-3);
+  assert.equal(rows[0].delta.calls,0);
+  assert.equal(rows[1].delta,null);
+  assert.equal(rows[2].delta,null);
+  assert.throws(()=>compare(a,{...b,config:{frames:11}}));
+  assert.throws(()=>summarize([]));
+});
+
+test("full comparison requires all 27 checkpoints even if both samples omit one",()=>{
+  const config={routes:Object.keys(checkpoints)};
+  const all=compare({config,scenes:{}},{config,scenes:{}});
+  assert.equal(all.length,27);
+  assert.ok(all.every(row=>row.delta===null));
+  const warp={config:{routes:["warp"]},scenes:{}};
+  assert.deepEqual(compare(warp,warp).map(row=>row.scene),["warp-map","warp-tube","asteroid","ring"]);
+});
