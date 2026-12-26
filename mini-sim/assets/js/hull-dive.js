@@ -1596,13 +1596,14 @@
         if(window.BCMHoldLife&&meshBase&&(world.crew||[]).some(alive)){
           let saved=null;try{saved=JSON.parse(localStorage.getItem(lifeKey));}catch{}
           life=window.BCMHoldLife.create({crew:world.crew.filter(alive).map(c=>({id:c.id,x:c.x})),stations:lifePlaces,saved,hooks:{
+            power:()=>{const D=core();return D?.equipmentPower?D.equipmentPower("life")>0:true;},
             busy:id=>{const w=core()?.partyState?.().find(q=>q.id===id);return w?.part?{x:w.x}:null;},
             reach:(from,to)=>{const D=core();return !D?.constrainCrewX||Math.abs(D.constrainCrewX(from,to)-to)<.05;},
             safe:x=>{const r=core()?.ship?.().rooms[roomAt(x)];return !r||r.air>.3&&r.fire<.05&&r.water<.35&&r.smoke<.5;}}});
           const who=id=>world.crew.find(c=>c.id===id);
           lifeView=window.BCMHoldLife.mount({THREE,scene,floor,places:lifePlaces,life,english:en,load:file=>model(meshBase+file),
             name:id=>who(id)?.profile?.name||"",face:id=>crewViews.get(id)?.canvas||null});
-          window.BCMHullDive.life=()=>({people:life.people(),garden:life.garden(),meals:life.meals(),alerts:life.alerts(),figures:crewViews.size});
+          window.BCMHullDive.life=()=>({people:life.people(),garden:life.garden(),water:life.water(),meals:life.meals(),alerts:life.alerts(),figures:crewViews.size});
         }
         moveParty=(dt)=>{
           const D=core(),working=new Map((D?.partyState?.()||[]).map(w=>[w.id,w])),living=new Map();
@@ -1617,7 +1618,7 @@
               // Shown a little behind the rules, never in a jump: the alarm may call from another place.
               const dx=p.x-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),4*dt*(window.BCM_LIFE_SPEED||1)),moving=p.moving||Math.abs(dx)>.03;
               v.g.position.x+=step;v.g.visible=!lifeView.hidden(p);
-              v.pose({facing:moving?Math.sign(dx)||p.facing:p.facing,moving,speed:moving?1.5:0,grounded:true,vy:0,action:!moving&&["plant","water","harvest","food","alarm"].includes(p.doing)?"repair":""},dt);
+              v.pose({facing:moving?Math.sign(dx)||p.facing:p.facing,moving,speed:moving?1.5:0,grounded:true,vy:0,action:!moving&&["plant","water","harvest","clean","food","alarm"].includes(p.doing)?"repair":""},dt);
               continue;
             }
             const w=working.get(id),busy=!!w?.part,goal=busy?w.x:v.home,dx=goal-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),(busy?4:1.6)*dt);
