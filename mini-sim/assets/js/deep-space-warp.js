@@ -67,7 +67,12 @@
       }
       ringPlatformerInstance = module.create({
         state, api, config, root, hullEnterButton, ringEnterButton,
-        startWarpAudio, warpAudio, setMazeStatus, syncHullButtonVisibility,
+        startWarpAudio, warpAudio, setMazeStatus,
+        syncHullButtonVisibility() {
+          // finishRingPlatformer updates completedRuns before handing control back.
+          window.BCMCalicoVoyageCore?.recordRingRuns?.(window.BCMRingWeaponProgress);
+          syncHullButtonVisibility();
+        },
         syncRingButtonVisibility, attemptOpenRingPlatformer, hashSeed,
         publishAsteroidChart
       });

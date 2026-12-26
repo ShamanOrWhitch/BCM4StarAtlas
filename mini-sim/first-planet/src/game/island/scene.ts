@@ -1,3 +1,5 @@
+import { townBoxes } from "./town-boxes";
+import { parkedDetail } from "./parked-detail";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { bake, releaseBakedSource, createIslandHullLifetime, loadIslandPropWithFallback, retireRejectedLandmark, settleNose, fitHeight, fitLength, fitCrabHouse, islandPropFallback, type CrabHouse } from "./bake";
@@ -346,6 +348,7 @@ export function createIsland(
   }
 
   const geos = new Set<THREE.BufferGeometry>();
+  const detailUpdates: Array<(eye: THREE.Vector3) => void> = [];
   const mats = new Set<THREE.Material>();
   geos.add(skyGeo); mats.add(skyMaterial); mats.add(skyLayers.day); mats.add(skyLayers.night);
   // T24: one reusable anchor, three authored visual states; no new collision.
@@ -624,25 +627,8 @@ export function createIsland(
   });
   for (const m of [wallMat, roofMat, floorMat, stoneMat, pathMat, woodMat, goldMat]) mats.add(m);
 
-  function addBox(
-    cx: number,
-    cy: number,
-    cz: number,
-    sx: number,
-    sy: number,
-    sz: number,
-    mat: THREE.Material,
-    yaw = 0,
-  ) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
-    mesh.position.set(cx, cy, cz);
-    mesh.rotation.y = yaw;
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    track(mesh);
-    scene.add(mesh);
-    return mesh;
-  }
+  const town = townBoxes(scene);
+  const { addBox } = town;
 
   const span = TERRAIN_SPAN;
   const n = TERRAIN_N;
@@ -849,7 +835,11 @@ export function createIsland(
 
   function doorSlab(house: House, y0: number) {
     const x = house.x + house.w / 2 - 0.08;
-    return addBox(x, y0 + 1.15, house.z, 0.16, 2.25, 1.58, woodMat);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.25, 1.58), woodMat);
+    door.position.set(x, y0 + 1.15, house.z);
+    track(door);
+    scene.add(door);
+    return door;
   }
 
   const crate = (id: string, dx: number, dz: number, w: number, h: number, d: number) => {
@@ -862,6 +852,8 @@ export function createIsland(
   crate("sera", -1.6, -0.8, 1.1, 0.7, 0.6);
   crate("home", 1.2, -0.8, 0.9, 0.55, 0.55);
   crate("archive", -2.0, -1.2, 0.8, 0.9, 0.5);
+
+  town.build();
 
   const ring = new THREE.Mesh(new THREE.TorusGeometry(2.5, 0.11, 10, 36), goldMat);
   ring.rotation.x = Math.PI / 2;
@@ -1950,6 +1942,9 @@ export function createIsland(
       proxyGeometries(proxy).forEach(geo => geos.add(geo));
       entry.pivot.add(proxy);
       entry.proxy = proxy;
+      if (softwareRaster) void parkedDetail(proxy, () => alive).then(updates => {
+        if (alive) detailUpdates.push(...updates);
+      }).catch(err => console.warn("BCM full parked geometry retained", err));
       syncHullProxy(entry);
     };
     (scene.userData as { parked?: typeof parked }).parked = parked;
@@ -2752,6 +2747,7 @@ export function createIsland(
     planetFx?.(elapsed);
     skyTraffic?.(elapsed);
     (scene.userData.parked as Parameters<typeof syncHullProxy>[0][] | undefined)?.forEach(syncHullProxy);
+    for (const update of detailUpdates) update(camera.position);
     updateDayNight();
     const cargo = sim.cargoEvent.active;
     const visual = presentCargo(cargo, sim.cargoEvent.collected, sim.daySeconds);
@@ -2851,6 +2847,7 @@ export function createIsland(
     skyLayers.day.map?.dispose(); skyLayers.night.map?.dispose();
     groundTextures.forEach(tex=>tex.dispose());
     renderer.dispose();
+    town.dispose();
     geos.forEach((geo) => geo.dispose());
     mats.forEach((mat) => mat.dispose());
     scene.traverse((obj) => {
