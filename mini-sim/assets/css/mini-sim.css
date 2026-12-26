@@ -2190,3 +2190,20 @@ body:has(#bcm-hull-dive) .bcm-comic-dialog-operator{top:8px;bottom:auto;left:8px
 .bcm-flight-goal.is-off .bcm-flight-goal-ring,.bcm-flight-goal[data-goal="warp"] .bcm-flight-goal-ring{display:none}
 /* The flight pad lay over the main menu and the crew screen of a phone. */
 .bcm-mini-sim:not(.game-active) .bcm-mini-sim-mobile{display:none!important}
+
+/* Above the reticle, below the flight shortcuts. Other dialogue keeps its own layout. */
+@media (max-width: 600px) and (orientation: portrait) {
+  .bcm-comic-dialog-operator[data-controls-level="flight"] {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    bottom: 55%;
+    max-height: min(154px, 21vh);
+    overflow: auto;
+    box-sizing: border-box;
+  }
+  .bcm-comic-dialog-operator[data-controls-level="flight"] .bcm-comic-dialog-copy p {
+    font-size: 14px;
+    line-height: 1.25;
+  }
+}

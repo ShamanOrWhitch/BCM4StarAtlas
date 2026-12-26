@@ -29,5 +29,11 @@ await Promise.all(Array.from({ length: 6 }, async () => {
 await browser.close();
 const have = numbers.filter((n) => existsSync(new URL(n + ".webp", out))).map(Number);
 writeFileSync(new URL("index.json", out), JSON.stringify(have) + "\n");
+// The project keeps a list of who uses each asset; the cutouts are entered there together (CI checks it).
+const listFile = new URL("../../mini-sim/ASSET_CONSUMERS.json", import.meta.url), list = JSON.parse(readFileSync(listFile, "utf8"));
+list.groups = list.groups.filter((g) => g.id !== "CREW-CUTOUTS");
+list.groups.push({ id: "CREW-CUTOUTS", status: "consumer", reason: "Light transparent pictures of the default Crew (IDEA-160), taken by number through crew-cut/index.json.",
+  files: [...have].map(String).sort().map((n) => "mini-sim/assets/crew-cut/" + n + ".webp"), consumer: { source: "mini-sim/assets/js/crew-core.js", anchors: ['"crew-cut/"', 'base + number + ".webp"'] } });
+writeFileSync(listFile, JSON.stringify(list, null, 2) + "\n");
 console.log(`Вырезок ${have.length} из ${numbers.length}`, failed);
 if (failed.length) process.exitCode = 1;

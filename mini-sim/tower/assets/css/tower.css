@@ -218,11 +218,6 @@
     margin-left: auto;
 }
 
-/* Two players share the width: the first one turns by the tilt, as before. */
-.bcm-tower-mobile.is-multi .bcm-tower-mobile-p1 button:not([data-tower-control="jump"]) {
-    display: none;
-}
-
 .bcm-tower-mobile[hidden],
 .bcm-tower-mobile-player[hidden],
 .bcm-tower-mobile-player button[hidden] {
@@ -581,3 +576,33 @@
 .bcm-tower.bcm-tower-input-known:not(.is-touch-input) .bcm-tower-mobile {
     display: none !important;
 }
+
+.bcm-tower-mode-buttons button[hidden] { display: none; }
+.bcm-tower-mobile.is-multi .bcm-tower-mobile-player {
+    flex: 1 1 0;
+    min-width: 0;
+    gap: 4px;
+    justify-content: center;
+}
+.bcm-tower-mobile.is-multi .bcm-tower-mobile-player button {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 72px;
+    height: 56px;
+    padding: 0;
+}
+.bcm-tower-mobile.is-multi .bcm-tower-mobile-player button[data-tower-control="jump"] {
+    flex-grow: 1.35;
+    font-size: clamp(10px, 2.7vw, 13px);
+    letter-spacing: 0;
+}
+
+.bcm-tower-local-pair:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    cursor: pointer;
+    font-size: 14px;
+}
+.bcm-tower-local-pair input { width: 20px; height: 20px; }

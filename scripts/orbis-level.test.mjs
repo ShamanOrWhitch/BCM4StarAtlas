@@ -405,8 +405,8 @@ test("Orbis commissioning supplies count toward depot capacity until collected",
 });
 
 // Owner 24.12.2026: "с большим миром".
-test("the bigger planet: twice across, hills with the same slopes, a colony saved on the small one moves over",()=>{
- const {ORBIS,orbisHeight}=orbisMod;assert.equal(ORBIS.radius,280);
+test("the bigger planet: 600 m radius, hills with the same slopes, a colony saved on the small one moves over",()=>{
+ const {ORBIS,orbisHeight}=orbisMod;assert.equal(ORBIS.radius,600);
  let steep=0,high=0;
  for(let i=0;i<4000;i++){const a=i*2*Math.PI/4000,b=a+1/ORBIS.radius,h=orbisHeight({x:Math.sin(a),y:0,z:Math.cos(a)});
   high=Math.max(high,h);steep=Math.max(steep,Math.abs(orbisHeight({x:Math.sin(b),y:0,z:Math.cos(b)})-h));}
@@ -416,7 +416,7 @@ test("the bigger planet: twice across, hills with the same slopes, a colony save
  for(const x of [...old.drops,...old.orbs,...old.haulers,...old.patrols]){const k=143/len(x.at);x.at={x:x.at.x*k,y:x.at.y*k,z:x.at.z*k};}
  const next=createOrbis(61);assert.ok(next.importColony(old),"a colony of the smaller planet is lost");
  assert.ok(len(sub(next.state.drops[0].at,next.state.ground(TOWERS[0],.4)))<1e-6);
- assert.ok(next.state.haulers.every(h=>len(h.at)>280)&&next.state.patrols.every(p=>len(p.at)>280));
+ assert.ok(next.state.haulers.every(h=>len(h.at)>ORBIS.radius)&&next.state.patrols.every(p=>len(p.at)>ORBIS.radius));
  const alien=g.exportColony();alien.radius=99;assert.equal(createOrbis(61).importColony(alien),false);
 });
 test("the guide points to the base, the nearest tower and the village in need, and leads there",()=>{
@@ -427,4 +427,46 @@ test("the guide points to the base, the nearest tower and the village in need, a
  assert.ok(best<=25,"following the arrow does not reach the tower: "+best);
  for(const t of g.state.towers)t.hp=0;assert.equal(g.guide()[1].name,"Крепость");
  g.state.fortress.open=true;assert.ok(!g.guide().some(m=>m.id==="enemy"));assert.ok(s);
+});
+
+test("a 280 m colony keeps its cargo and relocates to the 600 m surface", () => {
+  const game = createOrbis(93);
+  game.takeShip("skiff");
+  game.state.drops.push({kind:"crate",at:game.state.ground(TOWERS[0],.4),taken:false,ours:true});
+  const save = game.exportColony();
+  save.radius = 280;
+  for (const item of [...save.drops,...save.haulers,...save.patrols]) {
+    const {x,y,z} = item.at, k = 285 / len(item.at);
+    item.at = {x:x*k,y:y*k,z:z*k};
+  }
+  const fresh = createOrbis(93);
+  assert.ok(fresh.importColony(save));
+  assert.equal(fresh.state.drops[0].kind,"crate");
+  assert.ok(len(sub(fresh.state.drops[0].at,fresh.state.ground(TOWERS[0],.4)))<1e-6);
+  assert.ok([...fresh.state.haulers,...fresh.state.patrols].every(h=>len(h.at)>600));
+});
+
+test("Orbis cube tiles share closed, outward edges even at face boundaries", async () => {
+  const {cubeSphere} = await import("../mini-sim/first-planet/src/game/sphere/cube-sphere.ts");
+  for (const f of [[0,1,0],[1,0,-1],[-1,-1,-1],[1,.94,-.97]]) {
+    const [x,y,z] = f.map(v=>v/Math.hypot(...f));
+    const {vertices,indices} = cubeSphere({x,y,z});
+    assert.ok(indices.length/3 < 47600);
+    const edges = new Set();
+    let near = 0, far = 0;
+    for (let i=0;i<indices.length;i+=3) {
+      const [a,b,c] = indices.slice(i,i+3).map(j=>vertices[j]);
+      assert.ok(a.x*(b.y*c.z-b.z*c.y)+a.y*(b.z*c.x-b.x*c.z)+a.z*(b.x*c.y-b.y*c.x)>0);
+      const cos = a.x*x+a.y*y+a.z*z;
+      if (cos>.995) near++;
+      if (cos<-.995) far++;
+      for (let j=0;j<3;j++) {
+        const u=indices[i+j], v=indices[i+(j+1)%3];
+        assert.ok(!edges.has(u*vertices.length+v));
+        edges.add(u*vertices.length+v);
+      }
+    }
+    assert.ok(near > 5*far && far>0);
+    for(const e of edges) assert.ok(edges.has(e%vertices.length*vertices.length+Math.floor(e/vertices.length)));
+  }
 });

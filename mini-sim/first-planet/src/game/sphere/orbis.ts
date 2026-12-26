@@ -61,7 +61,7 @@ export const LOOT_NAMES: Record<LootKind, string> = { board: "доски", crate
 const OLD_RADIUS = 140;
 export const ORBIS = {
   // Owner 24.12.2026: "с большим миром". Twice the radius, four times the ground; the hills grow with it (orbisHeight).
-  radius: 280, homeRange: 14, pickRange: 4, pickClear: 5.5, towerRange: 48, boltSpeed: 46, boltLife: 1.3,
+  radius: 600, homeRange: 14, pickRange: 4, pickClear: 5.5, towerRange: 48, boltSpeed: 46, boltLife: 1.3,
   // BUG-056: a tower is hit along its whole height — shaft, red crown and the pirate gunship over it (0…14 m),
   // and the shot is laid on a target that stands within a narrow cone ahead of the nose, whatever the height.
   towerTop: 14, towerRadius: 3.2, fortressTop: 14, fortressRadius: 7, aimCone: 9,
@@ -198,6 +198,8 @@ export function villageProductionStep(e: VillageEconomy, dt: number, secure: boo
  * castle tier; the pirates' hauler takes unmarked loot to the fortress while a pirate tower stands. A hauler shot down
  * drops its cargo (unmarked) and is back at its base after a while.
  */
+// Keep pole-to-pole travel times stable as the globe grows.
+const cruiseScale = ORBIS.radius / 280;
 export const HAULER = { speed: 11, lift: 10, hp: 2, hit: 2.6, claim: 4.5, back: 20, base: 1, model: "maxhog", length: 10 };
 export const THIEF = { speed: 10, hp: 3, back: 25 };
 /** Rival workshops use only physically delivered cargo; each decision is
@@ -653,7 +655,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     const kinds=Object.keys(LOOT_NAMES) as LootKind[];
     const loot=(k:unknown)=>kinds.includes(k as LootKind);
     // A colony saved on the smaller planet keeps every direction; its things are stood on the ground of this one.
-    if(v.radius===undefined&&Array.isArray(v.drops)&&Array.isArray(v.orbs)&&Array.isArray(v.haulers)){
+    if((v.radius===undefined||v.radius===280)&&Array.isArray(v.drops)&&Array.isArray(v.orbs)&&Array.isArray(v.haulers)){
       for(const d of v.drops)if(d&&vec(d.at))d.at=ground(d.at,.4);
       for(const o of v.orbs)if(o&&vec(o.at))o.at=ground(o.at,1.2);
       for(const h of v.haulers)if(h&&vec(h.n))h.at=ground(h.n,HAULER.lift);
@@ -1104,7 +1106,10 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
         if (best) { h.target = best; h.task = "out";h.via=via; taken.add(best); }
         continue;
       }
-      const speed = (h.pirate ? THIEF.speed : HAULER.speed) * d;
+      // Retain local combat speed and tower lead inside weapon range.
+      const exposed = h.pirate ? state.ship && dist(h.at, state.ship.position) < 75
+        : state.towers.some(t => t.hp > 0 && !t.captured && dist(t.at,h.at) < 75);
+      const speed = (h.pirate ? THIEF.speed : HAULER.speed) * d * (exposed ? 1 : cruiseScale);
       if (h.task === "out") {
         const x = h.target;
         // Losing the final hostile tower ends new pirate pickups, even mid-dispatch.
