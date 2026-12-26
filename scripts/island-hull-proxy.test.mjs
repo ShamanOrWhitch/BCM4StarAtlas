@@ -82,3 +82,35 @@ test("the island wires proxies into every parked ship except Max Hog and syncs e
   assert.match(src, /if \(entry\.driveController\) return;/);
   assert.match(src, /forEach\(syncHullProxy\)/);
 });
+
+test("distant parked hull reduces triangles without replacing boarding geometry or flickering",async()=>{
+  const {parkedDetail}=await import("../mini-sim/first-planet/src/game/island/parked-detail.ts");
+  const pivot=new THREE.Group(), hull=new THREE.Group();
+  const original=new THREE.SphereGeometry(2,96,48);
+  const count=original.index.count;
+  hull.add(new THREE.Mesh(original,new THREE.MeshStandardMaterial()));
+  pivot.add(hull);
+  pivot.position.set(100,0,0);
+  const proxy=buildHullProxy(hull,pivot);
+  pivot.add(proxy);
+  assert.deepEqual(await parkedDetail(proxy,()=>false),[]);
+  const updates=await parkedDetail(proxy,()=>true);
+  assert.equal(updates.length,1);
+  const g=proxy.children[0].geometry;
+  const eye=x=>updates[0](new THREE.Vector3(x,0,0));
+  eye(100);
+  assert.equal(g.drawRange.count,count);
+  eye(130);
+  const distant=g.drawRange.count;
+  assert.ok(distant>0 && distant<count*.85);
+  assert.equal(g.drawRange.start,count);
+  eye(118);
+  assert.equal(g.drawRange.count,distant);
+  eye(110);
+  assert.equal(g.drawRange.start,0);
+  assert.equal(g.drawRange.count,count);
+  eye(118);
+  assert.equal(g.drawRange.count,count);
+  assert.equal(original.index.count,count);
+  assert.equal(original.drawRange.count,Infinity);
+});

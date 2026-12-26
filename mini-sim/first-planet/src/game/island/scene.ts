@@ -1,3 +1,4 @@
+import { parkedDetail } from "./parked-detail";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { bake, releaseBakedSource, createIslandHullLifetime, loadIslandPropWithFallback, retireRejectedLandmark, settleNose, fitHeight, fitLength, fitCrabHouse, islandPropFallback, type CrabHouse } from "./bake";
@@ -346,6 +347,7 @@ export function createIsland(
   }
 
   const geos = new Set<THREE.BufferGeometry>();
+  const detailUpdates: Array<(eye: THREE.Vector3) => void> = [];
   const mats = new Set<THREE.Material>();
   geos.add(skyGeo); mats.add(skyMaterial); mats.add(skyLayers.day); mats.add(skyLayers.night);
   // T24: one reusable anchor, three authored visual states; no new collision.
@@ -1950,6 +1952,9 @@ export function createIsland(
       proxyGeometries(proxy).forEach(geo => geos.add(geo));
       entry.pivot.add(proxy);
       entry.proxy = proxy;
+      if (softwareRaster) void parkedDetail(proxy, () => alive).then(updates => {
+        if (alive) detailUpdates.push(...updates);
+      }).catch(err => console.warn("BCM full parked geometry retained", err));
       syncHullProxy(entry);
     };
     (scene.userData as { parked?: typeof parked }).parked = parked;
@@ -2752,6 +2757,7 @@ export function createIsland(
     planetFx?.(elapsed);
     skyTraffic?.(elapsed);
     (scene.userData.parked as Parameters<typeof syncHullProxy>[0][] | undefined)?.forEach(syncHullProxy);
+    for (const update of detailUpdates) update(camera.position);
     updateDayNight();
     const cargo = sim.cargoEvent.active;
     const visual = presentCargo(cargo, sim.cargoEvent.collected, sim.daySeconds);
