@@ -44,6 +44,7 @@ try {
       assert.match(await receipt.innerText(),/Tower \+2/);
     }
     if (amounts.length >= 3) assert.match(await receipt.innerText(),/Shoal \+2/);
+    if (amounts.length >= 5) assert.match(await receipt.innerText(),/Room 0 \+2/);
     await page.screenshot({path:dir+"/"+amounts.length+".png"});
     amounts.push(amount);
     await page.locator("[data-calico-close]").click();
@@ -84,6 +85,36 @@ try {
   await page.waitForFunction(()=>window.__controlsTest.getFleet().phase==="finish");
   assert.equal(await reopen(),before+4);
   assert.equal(await reopen(),before+4,"reload duplicated the Shoal reward");
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.locator(".bcm-mini-sim-start").first().click();
+  await page.locator("[data-crew-start]").first().click();
+  await page.waitForFunction(()=>window.BCMiniSimAPI?.getRuntime()?.running);
+  await page.waitForTimeout(1500);
+  await page.keyboard.down("KeyS");
+  await page.waitForFunction(()=>/ROOM 0|ТРАССА|SLIPSTREAM/.test(document.querySelector(".bcm-mini-sim-status").textContent));
+  await page.keyboard.up("KeyS");
+  await page.waitForFunction(()=>window.BCMiniSimAPI.getRuntime().scene.getObjectByName("room3-slipstream")?.visible);
+  // Cross every actual gate in order. Move the pilot, never write lap counters.
+  const lap=()=>page.evaluate(async()=>{
+    const rt=window.BCMiniSimAPI.getRuntime(), ship=rt.ship;
+    const gates=rt.scene.getObjectByName("room3-slipstream").children.filter(o=>o.isGroup && o.children[0]?.position.y===-2.2);
+    if (gates.length<3) throw Error("course missing");
+    for(let i=1;i<=gates.length;i++) {
+      const gate=gates[i%gates.length];
+      const dir=new window.THREE.Vector3(0,0,1).applyQuaternion(gate.quaternion);
+      for (const offset of [-1,1]) {
+        ship.position.copy(gate.position).addScaledVector(dir,offset);
+        ship.velocity.set(0,0,0);
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      }
+    }
+  });
+  await lap();
+  assert.equal(await page.evaluate(()=>localStorage.getItem("bcm-calico-first-1:room0")),null);
+  await lap();
+  await page.waitForFunction(()=>localStorage.getItem("bcm-calico-first-1:room0")==="ready");
+  assert.equal(await reopen(),before+6);
+  assert.equal(await reopen(),before+6,"reload duplicated the Room 0 reward");
   assert.deepEqual(errors,[]);
   console.log("Calico balances",amounts);
 } finally {await browser.close();}

@@ -113,3 +113,19 @@ function highSpeedDodge(src) {
  return [early,r.wantLane===0];
 }
 test("Fast rivals anticipate pylons further ahead than slow rivals",()=>{assert.deepEqual(highSpeedDodge(read(FILE)),[true,true]);});
+
+test("Room 0 first finish requires both laps and an active race",()=>{
+  const src=read("mini-sim/assets/js/mini-sim.js");
+  const body=src.slice(src.indexOf("  function finishRace()"),src.indexOf("  function collideRoom0Labyrinth()"));
+  const finish=Function("window","race","playRaceCutscene",body+";finishRace();");
+  const wins=[],clips=[];
+  const run=patch=>finish({BCMCalicoVoyageCore:{recordFirstWin:id=>wins.push(id)}},
+    {active:true,busy:false,laps:2,needed:2,...patch},clip=>clips.push(clip));
+  run({active:false});run({busy:true});
+  assert.deepEqual(clips,[]);
+  run({laps:1});
+  assert.deepEqual(wins,[]);
+  run({});
+  assert.deepEqual(wins,["room0"]);
+  assert.equal(clips.at(-1),"return");
+});
