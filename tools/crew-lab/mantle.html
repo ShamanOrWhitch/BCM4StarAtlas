@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Crew Lab: подтягивание</title>
+<style>html,body{margin:0;background:#070b10}canvas{display:block}</style></head><body>
+<script src="../../mini-sim/assets/js/three.min.js"></script>
+<script src="../../mini-sim/assets/js/crew-rig.js"></script>
+<script src="../../mini-sim/assets/js/crew-core.js"></script>
+<script>
+/* Developer harness (BUG-118). Rows are races, columns are moments of one pull-up. The game's own
+   crewLedgeStep moves the pilot at 60 steps a second; the picture is the game's applyCrewFigure. ?dir=-1 mirrors. */
+(function () {
+  const core = window.BCMCrewCore, dir = new URLSearchParams(location.search).get("dir") === "-1" ? -1 : 1;
+  const crew = [["Profound Punaab", 565475], ["High Punaab", 1369091], ["Mierese", 1011784], ["Sogmian", 1022097], ["Human", 63545], ["Ustur", 723352]]
+    .map(([species, id]) => ({ species, image: "https://cdn.staratlas.com/crew/v1/" + id + "_full.jpeg" }));
+  // Seconds after the grab. The direction is held, so the pull starts by itself after the grip.
+  const moments = [0.1, 0.24, 0.45, 0.6, 0.72, 0.8, 0.88, 1.1];
+  const cellW = 2.3, cellH = 3.3, W = moments.length * cellW, H = 3 * cellH;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.setSize(1440, Math.round(1440 * H / W));
+  document.body.appendChild(renderer.domElement);
+  const lab = window.__mantleLab = { ready: false, failed: [], poses: {} };
+  const textures = crew.map((c) => core.requestCrewTexture(THREE, c.image));
+  lab.draw = function (from) {
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0x24384a);
+    const camera = new THREE.OrthographicCamera(0, W, H, 0, 0.1, 50); camera.position.z = 10;
+    crew.slice(from, from + 3).forEach((c, row) => moments.forEach((until, col) => {
+      const texture = textures[from + row], scale = core.crewSize(c.species), d = core.crewBodyDimensions(scale);
+      const edge = (col + (dir > 0 ? 0.42 : 0.58)) * cellW, top = (2 - row) * cellH + 1.35;
+      const slab = new THREE.Mesh(new THREE.PlaneGeometry(cellW * 0.5, 0.35), new THREE.MeshBasicMaterial({ color: 0x8a6a48 }));
+      slab.position.set(edge + dir * cellW * 0.25, top - 0.175, 0); scene.add(slab);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, alphaTest: 0.035, depthWrite: false }));
+      sprite.renderOrder = 5; scene.add(sprite);
+      const legs = core.createCrewLegs(THREE, scene, 5);
+      const dt = 1 / 60, p = { x: edge - dir * d.hangOffset, y: top - d.hangDrop, vy: -2, facing: dir, grounded: false, hang: null, bodyScale: scale };
+      let pose = null;
+      const draw = () => { pose = core.applyCrewFigure(THREE, sprite, legs, { crew: c, facing: dir, hanging: !!p.hang, grip: p.hang, climbing: !!p.hang?.pulling,
+        moving: false, grounded: p.grounded, vy: p.vy, index: 0 }, dt, { texture, height: 1.78, maxWidth: 1.3, feetY: p.y, place: (along, y) => ({ x: p.x + along, y, z: 0.45 }) }); };
+      for (let t = 0; t <= until; t += dt) {
+        const step = core.crewLedgeStep(p, { dir }, () => ({ top, edgeX: edge }), dt);
+        if (step) Object.assign(p, step, { hang: step.hang });
+        draw();
+      }
+      (lab.poses[c.species] = lab.poses[c.species] || []).push({ until, state: pose.state, limbs: legs.filter((l) => l.visible).length });
+    }));
+    renderer.render(scene, camera);
+  };
+  Promise.allSettled(textures.map((t) => t.bcmCrewReady)).then((all) => {
+    all.forEach((r, i) => { if (r.status !== "fulfilled") lab.failed.push(crew[i].species + ": " + (r.reason && r.reason.message)); });
+    lab.ready = true;
+  });
+})();
+</script></body></html>

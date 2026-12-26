@@ -486,6 +486,19 @@
     const actionPhase=store.bcmActionState===motionState?Number(store.bcmActionPhase)||0:0;
     store.bcmActionState=motionState;
     store.bcmActionPhase=(actionPhase+seconds*actionRate)%1;
+    // BUG-118: how far the pull-up is, for the arms and knees applyCrewFigure draws.
+    const grip = hanging && actor.grip || null;
+    const last = store.bcmMantle || null;
+    let mantle = null;
+    if (grip) {
+      mantle = { dir: grip.dir < 0 ? -1 : 1, scale: Number(grip.scale) || 1, progress: grip.pulling ? Number(grip.progress) || 0 : 0,
+        age: (last && !last.stand ? last.age : 0) + seconds, stand: 0 };
+    } else if (last && grounded && (last.stand || last.progress > .7)) {
+      // On top: from the knee to the feet. A picture only, the pilot may already run.
+      const stand = (last.stand || 0) + seconds / MANTLE_STAND_SECONDS;
+      if (stand < 1) mantle = { dir: last.dir, scale: last.scale, progress: 1, age: last.age, stand: Math.max(stand, .001) };
+    }
+    store.bcmMantle = mantle;
     const squash = 1 + bounce * motion.squash * amp*.55;
     const direction = actor.direction !== undefined ? actor.direction : actor.facing;
     return {
@@ -504,6 +517,7 @@
       // Hanging from a ledge: stretched, still, no walk sway.
       hanging: hanging,
       grip: actor.grip || null,
+      mantle: mantle,
       // The side the wall is on (0: none), and how far both shins swing to it, radians.
       wallSide: wall || (kick ? -kick : 0),
       wallLegs: store.bcmWallLegs
@@ -587,6 +601,144 @@
     delete data.bcmLegParts;
   }
 
+  /* BUG-118 — the pull-up over an edge. Before it the standing cut-out rose like a lift.
+     Pure numbers. Lengths are for a Crew of scale 1 (metres), angles in radians, "in" = towards the slab.
+     drop: how far the drawn feet are under the physical ones; lean: the body tips in;
+     lead / trail: the shins, back = the foot goes away from the slab; the lead knee goes up and in;
+     over: the hands walk from the lip to the front of the knee; off: they leave the slab. */
+  const MANTLE_STAND_SECONDS = .2;
+  function crewMantlePose(mantle, hasShins) {
+    const ease = (v) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
+    const mix = (a, b, t) => a + (b - a) * t;
+    const t = mantle.progress, caught = ease(mantle.age / .1), up = ease(t / .76), over = ease((t - .76) / .24), stood = ease(mantle.stand);
+    const swing = Math.exp(-mantle.age * 5) * Math.sin(mantle.age * 15) * .55 * (1 - up);
+    const knee = ease((up - .55) / .45) * (1 - stood);
+    const kneel = hasShins ? .46 : .34 * (1 - over);
+    return {
+      drop: mix(.42 * caught, kneel, up) * (1 - stood),
+      lean: (.5 * ease((up - .5) / .5) - .18 * over) * (1 - stood) - .06 * caught * (1 - up),
+      lead: { back: (.75 * caught * (1 - knee) + swing) * (1 - stood), lift: .44 * knee, forward: .26 * knee },
+      trail: { back: (mix(.95 * caught + .3 * Math.sin(up * Math.PI), 1.45, knee) + swing * .7) * (1 - stood) },
+      squash: hasShins ? 1 : 1 - .16 * Math.sin(Math.min(1, over) * Math.PI * .5) * (1 - stood),
+      over: over,
+      off: stood
+    };
+  }
+
+  /* Two bones from the shoulder to the hand; the elbow bends to the side of `bend` (+1 / -1).
+     Out of reach the arm is straight and the hand falls short: an arm never stretches. */
+  function crewArmBones(shoulder, hand, upper, fore, bend) {
+    const dx = hand.x - shoulder.x, dy = hand.y - shoulder.y;
+    const reach = Math.max(Math.abs(upper - fore) + .001, Math.min(upper + fore - .001, Math.hypot(dx, dy)));
+    const line = Math.atan2(dy, dx);
+    const open = Math.acos(Math.max(-1, Math.min(1, (upper * upper + reach * reach - fore * fore) / (2 * upper * reach))));
+    const a = line + open * bend;
+    const elbow = { x: shoulder.x + Math.cos(a) * upper, y: shoulder.y + Math.sin(a) * upper };
+    const wrist = { x: shoulder.x + Math.cos(line) * reach, y: shoulder.y + Math.sin(line) * reach };
+    // Sprite angles: a limb hangs down at 0.
+    const angle = (from, to) => Math.atan2(to.x - from.x, from.y - to.y);
+    return { elbow: elbow, hand: wrist, upperAngle: angle(shoulder, elbow), foreAngle: angle(elbow, wrist) };
+  }
+
+  // Grey shapes tinted with the Crew's own sleeve: most art has no separate arm to move.
+  const mantleArt = {};
+  function mantleTexture(THREE, kind) {
+    if (mantleArt[kind]) return mantleArt[kind];
+    const canvas = document.createElement("canvas"); canvas.width = 32; canvas.height = 96;
+    const ctx = canvas.getContext("2d");
+    const shade = ctx.createLinearGradient(0, 0, 32, 0);
+    shade.addColorStop(0, "#6f6f6f"); shade.addColorStop(.4, "#ffffff"); shade.addColorStop(1, "#5c5c5c");
+    ctx.lineWidth = 1; ctx.strokeStyle = "#3a3a3a"; ctx.fillStyle = shade;
+    const shape = (draw) => { ctx.beginPath(); draw(); ctx.closePath(); ctx.fill(); ctx.stroke(); };
+    if (kind === "upper") shape(() => { ctx.arc(16, 15, 13, Math.PI, 0); ctx.lineTo(26, 84); ctx.arc(16, 84, 10, 0, Math.PI); });
+    else {
+      shape(() => { ctx.arc(16, 12, 10, Math.PI, 0); ctx.lineTo(24, 72); ctx.lineTo(8, 72); });
+      ctx.fillStyle = "#c4c4c4"; shape(() => ctx.rect(6, 66, 20, 7));
+      ctx.fillStyle = shade; shape(() => ctx.ellipse(16, 83, 12, 11, 0, 0, Math.PI * 2));
+      ctx.beginPath(); [11, 16, 21].forEach((x) => { ctx.moveTo(x, 84); ctx.lineTo(x, 92); }); ctx.stroke();
+    }
+    return (mantleArt[kind] = prepareCrewTexture(THREE, new THREE.CanvasTexture(canvas)));
+  }
+  // The mean colour of the outer edge between the shoulder and the hip: that is the sleeve.
+  function mantleTint(parts, cut) {
+    if (parts.mantleTint) return parts.mantleTint;
+    let r = 0, g = 0, b = 0, n = 0;
+    try {
+      const w = parts.image.width, h = parts.image.height, y0 = Math.round((cut.headBottom + .08) * h), y1 = Math.round(cut.hip * h);
+      const px = canvasContext(parts.image).getImageData(0, y0, w, Math.max(1, y1 - y0)).data;
+      for (let y = 0; y < y1 - y0; y += 2) for (const step of [1, -1]) {
+        let x = step > 0 ? 0 : w - 1;
+        while (x >= 0 && x < w && px[(y * w + x) * 4 + 3] < 200) x += step;
+        for (let k = 3; k < w * .1; k += 1) {
+          const i = (y * w + x + step * k) * 4;
+          if (px[i + 3] > 200) { r += px[i]; g += px[i + 1]; b += px[i + 2]; n += 1; }
+        }
+      }
+    } catch (e) { n = 0; }
+    if (!n) return (parts.mantleTint = "rgb(150,164,176)");
+    // Never so dark that the arm is lost on the body it is drawn over.
+    const lift = Math.max(1.1, 84 / Math.max(1, r / n, g / n, b / n));
+    return (parts.mantleTint = "rgb(" + [r, g, b].map((v) => Math.min(255, Math.round(v / n * lift))).join(",") + ")");
+  }
+
+  /* Draws the arms and knees of a pull-up over the assembled figure. at: the figure's frame
+     { width, height, feetY, rotation, place }. The extra limbs join `legs`, so a level that
+     hides or removes the legs takes them too. */
+  function applyCrewMantle(THREE, sprite, legs, parts, layout, pose, move, at, species, own) {
+    const m = pose.mantle, dir = m.dir, k = m.scale;
+    const arms = legs.filter((limb) => limb.userData && limb.userData.bcmMantle);
+    while (arms.length < 4) {
+      const limb = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, alphaTest: .035 }));
+      limb.userData.bcmMantle = arms.length % 2 ? "fore" : "upper";
+      limb.renderOrder = Math.max(Number(sprite.renderOrder) || 0, Number(legs[0].renderOrder) || 0) + (arms.length < 2 ? 3 : 2);
+      if (sprite.material && sprite.material.depthTest === false) limb.material.depthTest = false;
+      const parent = legs[0].parent || sprite.parent;
+      if (parent) parent.add(limb);
+      legs.push(limb); arms.push(limb);
+    }
+    if (layout && layout.shins) {
+      const lead = (layout.shins[1].x - layout.shins[0].x) * dir > 0 ? 1 : 0;
+      [0, 1].forEach((i) => {
+        const shin = own[i], part = layout.shins[i], to = i === lead ? move.lead : move.trail;
+        const joint = crewFigureJointPoint(part.x * at.width, part.top * at.height, at.rotation);
+        const p = at.place(joint.x + dir * (to.forward || 0) * k, at.feetY + joint.y + (to.lift || 0) * k);
+        shin.position.set(p.x, p.y, p.z);
+        shin.material.rotation = -dir * to.back;
+      });
+    }
+    const rig = window.BCMCrewRig, cut = rig ? rig.rigProfile(species).cut : { headBottom: .15, hip: .48, knee: .73 };
+    const height = at.height, tint = mantleTint(parts, cut), origin = at.place(0, at.feetY), grip = pose.grip;
+    const along = Number.isFinite(origin.along) ? origin.along : origin.x;
+    // The Crew's own forearm where the art has one; the other arm borrows it. Else a drawn sleeve and fist.
+    const cutArm = parts.arms && layout && layout.arms ? (parts.arms[0] ? 0 : 1) : -1;
+    const armArt = cutArm >= 0 ? layout.arms[cutArm] : null;
+    const upper = height * .19, fore = armArt ? armArt.height * height : height * .23;
+    [0, 1].forEach((i) => {
+      const shoulder = crewFigureJointPoint(dir * (i ? .1 : -.06) * at.width, height * (1 - cut.headBottom - .075), at.rotation);
+      shoulder.y += at.feetY;
+      // On the lip while climbing, then beside the knee, then down at the hip.
+      const knee = { x: dir * (.34 + i * .1) * k, y: at.slabY };
+      const lip = grip ? { x: grip.edgeX - along + dir * (.05 + i * .13) * k, y: grip.top } : knee;
+      const hip = { x: dir * (i ? .16 : -.12) * k, y: at.feetY + height * (1 - cut.hip) - .04 * k };
+      const mix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      const bones = crewArmBones(shoulder, mix(mix(lip, knee, move.over), hip, move.off), upper, fore, -dir);
+      const put = (limb, from, angle, texture, w, h, pivotX) => {
+        if (limb.material.map !== texture) { limb.material.map = texture; limb.material.needsUpdate = true; }
+        // The far arm is a shade darker, so the two do not merge.
+        limb.material.color.setStyle(pivotX === undefined ? tint : "#ffffff");
+        if (limb.material.color.convertSRGBToLinear) limb.material.color.convertSRGBToLinear();
+        limb.material.color.multiplyScalar(i ? .62 : 1);
+        const p = at.place(from.x, from.y);
+        limb.center.set(pivotX === undefined ? .5 : pivotX, 1); limb.position.set(p.x, p.y, p.z); limb.scale.set(w, h, 1);
+        limb.material.rotation = angle; limb.visible = sprite.visible !== false;
+      };
+      put(arms[i * 2], shoulder, bones.upperAngle, mantleTexture(THREE, "upper"), height * .075, upper * 1.12);
+      if (armArt) put(arms[i * 2 + 1], bones.elbow, bones.foreAngle, parts.arms[cutArm].texture, armArt.width * at.width, fore, armArt.pivotX);
+      else put(arms[i * 2 + 1], bones.elbow, bones.foreAngle, mantleTexture(THREE, "fore"), height * .07, fore);
+    });
+    own.slice(2).forEach((arm) => { arm.visible = false; });
+  }
+
   function applyCrewFigure(THREE, sprite, legs, actor, dt, opts) {
     if (!sprite || !actor) return null;
     const o = opts || {};
@@ -608,19 +760,24 @@
     const aspect = image ? Number(image.width || 1) / Math.max(1, Number(image.height || 1)) : 0.6;
     const width = Math.max((o.minWidth || 0.55) * size, Math.min((o.maxWidth || 1.75) * size, height * aspect));
     const pad = Number(texture && texture.userData && texture.userData.bcmCutoutFeetPadRatio || 0);
-    const feetY = (Number(o.feetY) || 0) - pad * height + pose.bob;
+    // The stand-in figure of a guest without a Crew has no cut parts, but it has hands too.
+    const pieces = parts || (pose.mantle && image ? data.bcmPlainParts && data.bcmPlainParts.image === image ? data.bcmPlainParts : (data.bcmPlainParts = { image: image }) : null);
+    const move = pose.mantle && pieces && legs && legs.length >= 2 && THREE && THREE.SpriteMaterial ? crewMantlePose(pose.mantle, !!pieces.splittable) : null;
+    const scaleX = move ? 2 - move.squash : pose.scaleX, scaleY = move ? move.squash : pose.scaleY;
+    const feetY = (Number(o.feetY) || 0) - pad * height + (move ? -move.drop * pose.mantle.scale : pose.bob);
     const place = typeof o.place === "function" ? o.place : function (along, y) { return { x: along, y: y, z: 0 }; };
     sprite.center.set(0.5, 0);
     const at = place(0, feetY);
     sprite.position.set(at.x, at.y, at.z);
-    sprite.scale.set(width * pose.scaleX, height * pose.scaleY, 1);
+    sprite.scale.set(width * scaleX, height * scaleY, 1);
     // Side views roll with the pose; Tower passes a smaller roll that follows the mirror.
-    const bodyRotation=(Number(pose.rotation)||0)*(o.rotationScale===undefined?1:pose.face*o.rotationScale);
+    const bodyRotation=move?-pose.mantle.dir*move.lean:(Number(pose.rotation)||0)*(o.rotationScale===undefined?1:pose.face*o.rotationScale);
     if (sprite.material) sprite.material.rotation=bodyRotation;
     const layout = crewFigureLayout(parts, pose);
     // Forearms join the figure's limb list as [2] and [3], so a level that hides or
     // disposes "the legs" handles them too. They draw over the body.
-    if (legs && legs.length === 2 && layout && layout.arms && THREE && THREE.Sprite && THREE.SpriteMaterial) {
+    const own = (legs || []).filter((limb) => !(limb.userData && limb.userData.bcmMantle));
+    if (legs && own.length === 2 && layout && layout.arms && THREE && THREE.Sprite && THREE.SpriteMaterial) {
       const parent = legs[0].parent || sprite.parent;
       [0, 1].forEach(function () {
         const arm = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, alphaTest: 0.035 }));
@@ -629,7 +786,8 @@
         arm.renderOrder = Math.max(Number(sprite.renderOrder) || 0, Number(legs[0].renderOrder) || 0) + 1;
         if(sprite.material?.depthTest===false)arm.material.depthTest=false;
         if (parent && parent.add) parent.add(arm);
-        legs.push(arm);
+        legs.splice(own.length, 0, arm);
+        own.push(arm);
       });
     }
     // A held weapon: the forearm on the facing side points ahead, the other one reaches across to it.
@@ -640,7 +798,8 @@
     const held = aim ? crewHeldWeaponPose(actor.beamCombat) : null;
     // Metres the arms went back with the gun; 0 when this art has no separate arm to move.
     data.bcmHeldBack = held && layout.arms[lead] ? held.back * height : 0;
-    (legs || []).forEach(function (limb, i) {
+    if (legs && legs.length > own.length) legs.forEach((limb) => { if (limb.userData && limb.userData.bcmMantle) limb.visible = false; });
+    own.forEach(function (limb, i) {
       const isArm = i >= 2;
       const k = i % 2;
       const part = layout && (isArm ? layout.arms && layout.arms[k] : layout.shins && layout.shins[k]);
@@ -652,21 +811,20 @@
         limb.material.needsUpdate = true;
       }
       mirrorMap(limb.material.map, layout.mirror);
-      const along = part.x * width * pose.scaleX;
-      const joint=crewFigureJointPoint(along,part.top*height*pose.scaleY,bodyRotation);
+      const along = part.x * width * scaleX;
+      const joint=crewFigureJointPoint(along,part.top*height*scaleY,bodyRotation);
       const p = place(joint.x-(isArm ? aim*data.bcmHeldBack : 0),feetY+joint.y);
       limb.position.set(p.x, p.y, p.z);
-      const limbHeight = part.height * height * pose.scaleY;
-      const grip = pose.grip;
-      // A round wall (Tower) measures the edge along the wall and returns that coordinate as p.along.
-      // Both hands reach for the edge (IDEA-152). crewGripPose caps the stretch of the far arm.
-      const contact = isArm && grip && (!grip.pulling || grip.progress < 0.47) ? crewGripPose(grip.edgeX-(Number.isFinite(p.along) ? p.along : p.x), grip.top-p.y, limbHeight) : null;
-      limb.scale.set(part.width * width * pose.scaleX, contact ? contact.length : limbHeight, 1);
+      const limbHeight = part.height * height * scaleY;
+      limb.scale.set(part.width * width * scaleX, limbHeight, 1);
       // At a wall the hand that does not hold the gun lets go of it.
       const balancing = isArm && k !== lead && pose.state === "wall-slide";
-      limb.material.rotation = contact ? contact.angle : balancing ? part.rotation+bodyRotation : isArm && aim ? aim * (k === lead ? 1.3 : 1.05 * held.support) : part.rotation+bodyRotation;
+      limb.material.rotation = balancing ? part.rotation+bodyRotation : isArm && aim ? aim * (k === lead ? 1.3 : 1.05 * held.support) : part.rotation+bodyRotation;
       if (isArm && limb.center) limb.center.set(part.pivotX, 1);
     });
+    // A round wall (Tower) measures the edge along the wall and returns that coordinate as place().along.
+    if (move) applyCrewMantle(THREE, sprite, legs, pieces, layout, pose, move, { width: width * scaleX, height: height * scaleY,
+      feetY: feetY, slabY: Number(o.feetY) || 0, rotation: bodyRotation, place: place }, profile.species, own);
     return pose;
   }
 
@@ -2497,6 +2655,8 @@
     crewBodyDimensions: crewBodyDimensions,
     crewFindLedge: crewFindLedge,
     crewGripPose: crewGripPose,
+    crewMantlePose: crewMantlePose,
+    crewArmBones: crewArmBones,
     crewWorldHitbox: crewWorldHitbox,
     crewTraceHorizontal: crewTraceHorizontal,
     speciesMotion: speciesMotion,
