@@ -2302,3 +2302,10 @@ body:has(#bcm-hull-dive) .bcm-comic-dialog-operator{top:8px;bottom:auto;left:8px
 #bcm-hull-dive[data-hull-inset=""] [data-hull-alarms] button span{margin-left:6px;font-size:11px}
 #bcm-hull-dive [data-hull-alarm-pin]{position:absolute;z-index:8;pointer-events:none;transform:translate(-50%,-50%);width:76px;height:76px;border:4px solid #ffc04a;border-radius:50%;box-shadow:0 0 0 3px #07131c,0 0 26px #ffc04a;color:#fff3d6;font:700 14px/1 system-ui;white-space:nowrap;display:flex;justify-content:center;align-items:flex-end;text-shadow:0 0 5px #000,0 0 5px #000;animation:bcm-hull-pin 1s ease-in-out infinite alternate}
 @keyframes bcm-hull-pin{to{box-shadow:0 0 0 3px #07131c,0 0 6px #ffc04a}}
+
+/* BUG-124: on a phone held sideways the right edge belongs to the column of flight buttons, so the corner buttons stand left of it, in line with the music. */
+@media (pointer:coarse) and (orientation:landscape){
+  .bcm-mini-sim .bcm-warp-launch{top:52px;right:92px}
+  .bcm-mini-sim [data-tactical-toggle]{top:52px;right:188px}
+  .bcm-mini-sim.game-active [data-calico-entry="flight"]{top:98px;right:92px;font-size:12px}
+}
