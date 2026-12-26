@@ -30,17 +30,24 @@ async function play(name) {
   };
   const press = (l) => (phone ? l.tap({ timeout: 20000 }) : l.click({ timeout: 20000 }));
   // One held control: a key, or a finger on the on-screen button of the same meaning.
-  let finger = false;
+  let finger = null;
   const hold = async (key, selector) => {
     if (!phone) return page.keyboard.down(key);
     const b = await page.locator(selector).boundingBox();
     if (!b) throw new Error("no on-screen button " + selector);
-    finger = true;
-    return touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
+    finger = { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 0 };
+    return touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });
+  };
+  const secondFinger = async (selector) => {
+    const b = await page.locator(selector).boundingBox();
+    if (!b || !finger) throw new Error("no on-screen button " + selector);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger, { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 1 }] });
+    await page.waitForTimeout(60);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [finger] });
   };
   const release = async (key) => {
     if (!phone) return page.keyboard.up(key);
-    if (finger) { finger = false; await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
+    if (finger) { finger = null; await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
   };
   const goal = () => page.evaluate(() => {
     const n = document.querySelector(".bcm-flight-goal"), r = n?.querySelector("span").getBoundingClientRect();
@@ -83,11 +90,12 @@ async function play(name) {
     await page.waitForTimeout(1500);
     const start = await tower();
     await step("landed in the Tower", { y: start });
-    // The Tower: walk to one side and the other with jumps; a phone turns by its tilt, here only the jump button.
+    // The Tower: walk to one side and the other with jumps; a phone holds ◀ or ▶ and taps the jump with a second finger.
     let low = start, last = start;
     for (let i = 0; i < TOWER_SECONDS; i += 1) {
-      if (i % 5 === 0) { await release("d"); await hold(i % 10 ? "a" : "d", '[data-tower-player="0"][data-tower-control="jump"]'); }
+      if (i % 5 === 0) { await release("d"); await hold(i % 10 ? "a" : "d", `[data-tower-player="0"][data-tower-control="${i % 10 ? "left" : "right"}"]`); }
       if (!phone) await page.keyboard.press("Space", { delay: 60 });
+      else await secondFinger('[data-tower-player="0"][data-tower-control="jump"]');
       await page.waitForTimeout(900);
       last = await tower() ?? last;
       low = Math.min(low, last);

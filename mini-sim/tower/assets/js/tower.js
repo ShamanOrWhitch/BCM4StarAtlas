@@ -3868,6 +3868,7 @@
       mobile?.setAttribute("aria-hidden", "false");
       mobile?.querySelector(".bcm-tower-mobile-p2")?.toggleAttribute("hidden", mode !== "multi");
       root.classList.toggle("is-multi", mode === "multi");
+      mobile?.classList.toggle("is-multi", mode === "multi");
       syncTowerInputHelp();
 
       try {
@@ -4461,7 +4462,7 @@
         if(activeKind==="touch")flashControlHelp(touchHelp);
         touchHelp.textContent = mode === "multi"
           ? "Управление · P1: наклон + ПРЫЖОК · P2: ◀ / ▶ + JET. Кто первым спустится вниз?"
-          : "Управление · наклон телефона — поворот башни · ПРЫЖОК — джетпак";
+          : "Управление · ◀ ▶ или наклон — поворот башни · ПРЫЖОК — джетпак";
       }
     }
 

@@ -207,6 +207,22 @@
     pointer-events: auto;
 }
 
+/* One player: the turn under the left thumb, the jump under the right one. A phone without a tilt sensor can still turn. */
+.bcm-tower-mobile:not(.is-multi) .bcm-tower-mobile-p1 {
+    flex: 1;
+    align-items: flex-end;
+    pointer-events: none;
+}
+
+.bcm-tower-mobile:not(.is-multi) .bcm-tower-mobile-p1 button[data-tower-control="jump"] {
+    margin-left: auto;
+}
+
+/* Two players share the width: the first one turns by the tilt, as before. */
+.bcm-tower-mobile.is-multi .bcm-tower-mobile-p1 button:not([data-tower-control="jump"]) {
+    display: none;
+}
+
 .bcm-tower-mobile[hidden],
 .bcm-tower-mobile-player[hidden],
 .bcm-tower-mobile-player button[hidden] {

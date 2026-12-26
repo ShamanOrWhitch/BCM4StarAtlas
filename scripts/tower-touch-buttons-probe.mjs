@@ -60,6 +60,38 @@ try {
   check("after a touch: ПРЫЖОК is on screen", touch.visible, touch);
   await page.screenshot({ path: resolve(out, "2-touch.png") }).catch(() => {});
 
+  // Owner's phone may have no tilt sensor: a finger held on ▶ or ◀ turns the pilot, letting go stops, and nothing overlaps.
+  const layout = await page.evaluate(() => [...document.querySelectorAll(".bcm-tower-mobile-p1 button")].map((b) => {
+    const r = b.getBoundingClientRect();
+    return { action: b.dataset.towerControl, left: r.left, right: r.right, width: r.width, inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight };
+  }));
+  check("◀ ▶ and ПРЫЖОК stand side by side inside the frame", layout.length === 3 &&
+    layout.every((b, i) => b.inside && b.width >= 44 && (!i || b.left >= layout[i - 1].right)), layout);
+  const cdp = await page.context().newCDPSession(page);
+  const at = () => page.evaluate(() => { const p = window.BCMTowerAPI.getNetPresence().position; return Math.atan2(p[2], p[0]); });
+  const moved = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  const turn = async (press, letGo) => {
+    const from = await at();
+    await press();
+    await page.waitForTimeout(500);
+    await letGo();
+    const to = await at();
+    await page.waitForTimeout(700);
+    const rest = await at();
+    await page.waitForTimeout(400);
+    return { turned: +moved(from, to).toFixed(3), afterRelease: +moved(rest, await at()).toFixed(3) };
+  };
+  const finger = (action) => turn(async () => {
+    const b = await page.locator('.bcm-tower-mobile-p1 [data-tower-control="' + action + '"]').boundingBox();
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
+  }, () => cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }));
+  const right = await finger("right"), left = await finger("left");
+  await page.screenshot({ path: resolve(out, "2b-turned.png") }).catch(() => {});
+  const keyD = await turn(() => page.keyboard.down("d"), () => page.keyboard.up("d"));
+  check("▶ turns the pilot the way D does, ◀ the other way", Math.abs(right.turned) > 0.03 &&
+    Math.sign(right.turned) === Math.sign(keyD.turned) && Math.sign(left.turned) === -Math.sign(right.turned), { right, left, keyD });
+  check("letting go of the button stops the turn", Math.abs(right.afterRelease) < 0.02 && Math.abs(left.afterRelease) < 0.02, { right, left });
+
   // A pad button press moves the device to the gamepad.
   await page.evaluate(() => {
     const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));

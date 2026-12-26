@@ -13,7 +13,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Tower keeps a separate release number; this is its sole semantic version source.
-define('BCM_TOWER_VERSION', '0.3.7');
+define('BCM_TOWER_VERSION', '0.3.8');
 define('BCM_TOWER_PATH', __DIR__ . '/');
 define('BCM_TOWER_URL', trailingslashit(plugin_dir_url(__FILE__)));
 
@@ -380,7 +380,7 @@ function bcm_tower_shortcode($atts = array()) {
             <div class="bcm-tower-menu-help">
                 <strong>Управление</strong>
                 <div class="bcm-tower-menu-help-keyboard">Клавиатура/мышь: A/D — поворот · Space — джетпак · W/S — высота · мышь — обзор.</div>
-                <div class="bcm-tower-menu-help-touch">Телефон: наклон — поворот башни · ПРЫЖОК — джетпак. В MULTI второй игрок: ◀ / ▶ + JET.</div>
+                <div class="bcm-tower-menu-help-touch">Телефон: ◀ ▶ или наклон — поворот башни · ПРЫЖОК — джетпак. В MULTI второй игрок: ◀ / ▶ + JET.</div>
                 <div class="bcm-tower-menu-help-gamepad">Геймпад: левый стик — поворот/высота · A — прыжок · X — действие · Y — новый спуск. В MULTI: один геймпад — P2, два — P1/P2.</div>
                 <div class="bcm-tower-menu-warning">Осторожно: падение на 5 пролётов — возврат в начало.</div>
             </div>
@@ -395,7 +395,7 @@ function bcm_tower_shortcode($atts = array()) {
                 <strong>Управление</strong> · A/D — поворот · Space — джетпак · W/S — высота · мышь — обзор · R — новый спуск
             </div>
             <div class="bcm-tower-help bcm-tower-help-touch">
-                <strong>Управление</strong> · наклон телефона — поворот · ПРЫЖОК — джетпак
+                <strong>Управление</strong> · ◀ ▶ или наклон — поворот · ПРЫЖОК — джетпак
             </div>
             <div class="bcm-tower-help bcm-tower-help-gamepad"></div>
             <div class="bcm-tower-help bcm-tower-help-multi">
@@ -411,6 +411,8 @@ function bcm_tower_shortcode($atts = array()) {
 
         <div class="bcm-tower-mobile" aria-hidden="true">
             <div class="bcm-tower-mobile-player bcm-tower-mobile-p1">
+                <button data-tower-player="0" data-tower-control="left" type="button" aria-label="Повернуть налево">◀</button>
+                <button data-tower-player="0" data-tower-control="right" type="button" aria-label="Повернуть направо">▶</button>
                 <button data-tower-player="0" data-tower-control="jump" type="button">ПРЫЖОК</button>
             </div>
             <div class="bcm-tower-mobile-player bcm-tower-mobile-p2" hidden>
