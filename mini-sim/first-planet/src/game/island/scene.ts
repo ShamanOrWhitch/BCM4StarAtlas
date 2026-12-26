@@ -1,3 +1,4 @@
+import { islandBudget } from "./island-budget";
 import { townBoxes } from "./town-boxes";
 import { parkedDetail } from "./parked-detail";
 import * as THREE from "three";
@@ -2265,12 +2266,13 @@ export function createIsland(
   let prevPhase: Phase = "gate";
   let elapsed = 0;
 
+  const islandPixels = islandBudget();
   function resize() {
     const w = host.clientWidth || 1;
     const h = host.clientHeight || 1;
     // Keep the CSS viewport, pointer coordinates and HTML controls at full size.
     const ratio = Math.min(window.devicePixelRatio || 1, 1);
-    const budget = softwareRaster ? Math.sqrt((832 * 468) / (w * h)) : 1;
+    const budget = softwareRaster ? Math.sqrt((wasDancing ? 832 * 468 : islandPixels.pixels()) / (w * h)) : 1;
     renderer.setDrawingBufferSize(w, h, Math.min(ratio, budget));
     camera.aspect = w / Math.max(1, h);
     camera.updateProjectionMatrix();
@@ -2363,6 +2365,7 @@ export function createIsland(
         danceRoom.enter();
         danceRoom.scene.add(pilot, rivalSpot);
         wasDancing = true;
+        if (softwareRaster) { islandPixels.sample(0, false); resize(); }
       }
       moveJahmanToHall();
       pilot.visible = true;
@@ -2419,6 +2422,7 @@ export function createIsland(
       roomFrames++;
       return;
     }
+    if (softwareRaster && islandPixels.sample(realDt * 1000, phase === "play" && !document.hidden && !wasDancing)) resize();
     const snapping = wasDancing || (prevPhase !== "play" && phase === "play");
     if (wasDancing) {
       stopTeacherDemo();
@@ -2427,6 +2431,7 @@ export function createIsland(
       danceRoom?.leave();
       scene.add(pilot, rivalSpot);
       wasDancing = false;
+      if (softwareRaster) resize();
     }
     // Prefetch only at the hall, so the opening ceremony normally has both bodies.
     if (phase === "play" && sim.onHallFloor()) void loadRival();
