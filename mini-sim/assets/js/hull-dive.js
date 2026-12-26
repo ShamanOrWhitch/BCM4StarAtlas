@@ -1550,7 +1550,7 @@
       // place along the hull — room furniture, builds (blueprints as blue ghosts) and the other Crew in
       // their own race models. Models are in metres; the side view draws a 1.78 m human 1.42 high.
       // IDEA-157 (owner 26.12): in the other ships' holds the Crew that is not played lives too, not only on the Calico.
-      const meshBase=(()=>{try{return new URL("../../",new URL(window.BCMMiniSimConfig?.gltfLoaderUrl||"",location.href)).href;}catch{return null;}})();
+      const meshBase=(()=>{try{return new URL("../../",new URL(window.BCMMiniSimConfig.gltfLoaderUrl,window.location.href)).href;}catch{return null;}})();
       const lifeRoster=()=>{
         const ship=core()?.shipInfo?.().id,list=voyageCore?.rosterFor?.(ship)||[],played=players.map((p,i)=>p.crew?voyageCore?.crewSeatId?.(ship,p.crew.shipSeat,p.crew.shipDuty):list[i]?.id);
         const models=["hahnemann","ja_victorn"];
@@ -1579,13 +1579,13 @@
         const lifeKey="bcm-hold-life-1:"+(core()?.shipInfo?.().id||""),lifePlaces=window.BCMHoldLife?.PLACES[fromCalico?"calico":"plain"];
         const alive=c=>!/^pilot/.test(c.id)&&!c.restingBunk&&!core()?.crewSurvival?.(c.id)?.incapacitated;
         let life=null,lifeView=null,lifeSaved=0;
-        if(window.BCMHoldLife&&(world.crew||[]).some(alive)){
+        if(window.BCMHoldLife&&meshBase&&(world.crew||[]).some(alive)){
           let saved=null;try{saved=JSON.parse(localStorage.getItem(lifeKey));}catch{}
           life=window.BCMHoldLife.create({crew:world.crew.filter(alive).map(c=>({id:c.id,x:c.x})),stations:lifePlaces,saved,hooks:{
             busy:id=>{const w=core()?.partyState?.().find(q=>q.id===id);return w?.part?{x:w.x}:null;},
             reach:(from,to)=>{const D=core();return !D?.constrainCrewX||Math.abs(D.constrainCrewX(from,to)-to)<.05;},
             safe:x=>{const r=core()?.ship?.().rooms[roomAt(x)];return !r||r.air>.3&&r.fire<.05&&r.water<.35&&r.smoke<.5;}}});
-          lifeView=window.BCMHoldLife.mount({THREE,scene,floor,places:lifePlaces,life,english:en,load:file=>model((fromCalico?new URL("../../",new URL(window.BCMMiniSimConfig?.gltfLoaderUrl||"",location.href)).href:meshBase)+file)});
+          lifeView=window.BCMHoldLife.mount({THREE,scene,floor,places:lifePlaces,life,english:en,load:file=>model(meshBase+file)});
           window.BCMHullDive.life=()=>({people:life.people(),garden:life.garden(),meals:life.meals(),alerts:life.alerts(),figures:crewViews.size});
         }
         moveParty=(dt)=>{
