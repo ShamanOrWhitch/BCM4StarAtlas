@@ -2,11 +2,13 @@
 /**
  * Split one flat, vertex-coloured SupaCrew-style GLB into six rigid joint chains.
  * Pure Node.js; no dependencies, network, skinning, or material/texture edits.
+ * A human is then given its finished shape by finish-human.mjs; the other races keep their source shapes.
  * Usage: node tools/crew/joint-split.mjs <source.glb>
  * Writes <source>_jointed.glb beside the source.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { finishHuman } from './finish-human.mjs';
 
 const input = process.argv[2];
 if (!input) { console.error('Usage: node tools/crew/joint-split.mjs <source.glb>'); process.exit(2); }
@@ -119,7 +121,7 @@ const scene0=j.scenes?.[j.scene||0];if(!scene0)throw Error('No default glTF scen
 const outBin=Buffer.concat([bin0,...extraBin]);j.buffers[0].byteLength=binLen;j.nodes=nodes;
 const jsonBuf=Buffer.from(JSON.stringify(j));const jp=pad4(jsonBuf);if(jp.length>jsonBuf.length)jp.fill(0x20,jsonBuf.length);
 const bp=pad4(outBin),total=12+8+jp.length+8+bp.length,out=Buffer.alloc(total);out.writeUInt32LE(0x46546c67,0);out.writeUInt32LE(2,4);out.writeUInt32LE(total,8);out.writeUInt32LE(jp.length,12);out.writeUInt32LE(0x4e4f534a,16);jp.copy(out,20);let at=20+jp.length;out.writeUInt32LE(bp.length,at);out.writeUInt32LE(0x004e4942,at+4);bp.copy(out,at+8);
-const outPath=path.join(path.dirname(sourcePath),`${stem}_jointed.glb`);fs.writeFileSync(outPath,out);
+const outPath=path.join(path.dirname(sourcePath),`${stem}_jointed.glb`);fs.writeFileSync(outPath,race==='human'?finishHuman(out):out);
 const countScene=(rootIds,seen=new Set())=>{let n=0;for(const id of rootIds){if(seen.has(id))continue;seen.add(id);const nd=j.nodes[id];if(nd.mesh!==undefined)for(const p of j.meshes[nd.mesh].primitives)n+=j.accessors[p.indices].count/3;n+=countScene(nd.children||[],seen);}return n;};
 const triAfter=countScene(scene0.nodes),size=fs.statSync(outPath).size;
 console.log(`Input: ${sourcePath}`);console.log(`Output: ${outPath}`);console.log(`Race: ${race}; GLB bytes ${bytes.length} → ${size}; triangles ${triBefore} → ${triAfter}`);console.log(JSON.stringify(jointReport,null,2));

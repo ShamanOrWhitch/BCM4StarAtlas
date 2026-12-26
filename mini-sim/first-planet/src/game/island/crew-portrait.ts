@@ -13,7 +13,7 @@ export function portraitRegion(width: number, height: number) {
   return { x: Math.floor((width-w)/2), y: 0, w, h };
 }
 
-type PaletteRole = "body" | "upper" | "lower" | "accent";
+type PaletteRole = "hair" | "body" | "upper" | "lower" | "accent";
 type Palette = Partial<Record<PaletteRole, number>>;
 const paletteCache = new WeakMap<HTMLCanvasElement, Palette>();
 
@@ -51,8 +51,36 @@ export function crewPalette(canvas: HTMLCanvasElement): Palette {
   } catch { /* unavailable pixels: keep the authored materials */ }
   return palette;
 }
+/** Skin and hair of a person on the picture: the commonest skin tone of the face, the commonest colour above it.
+ * A tone that is not found stays out, and the model keeps its own. */
+export function crewFaceTones(canvas: HTMLCanvasElement): Palette {
+  const tones: Palette={};
+  if(!portraitRegion(canvas.width,canvas.height))return tones;
+  try{
+    const {width:w,height:h}=canvas,ctx=canvas.getContext("2d");
+    if(!ctx)return tones;
+    const pixels=ctx.getImageData(0,0,w,h).data;
+    const skinny=(r:number,g:number,b:number)=>r>60&&r>g*1.12&&g>b*1.02&&r-b>24&&r<g*2.1&&r<b*3;
+    const common=(y0:number,y1:number,skin:boolean)=>{
+      const bins=new Map<number,number[]>();
+      for(let y=Math.floor(y0*h);y<y1*h;y++)for(let x=Math.floor(.3*w);x<.7*w;x++){
+        const i=(y*w+x)*4,r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+        if(pixels[i+3]<220||skinny(r,g,b)!==skin)continue;
+        const key=(r>>5)*64+(g>>5)*8+(b>>5),bin=bins.get(key)??[0,0,0,0];
+        bin[0]++;bin[1]+=r;bin[2]+=g;bin[3]+=b;bins.set(key,bin);
+      }
+      const best=[...bins.values()].sort((a,b)=>b[0]-a[0])[0];
+      return best&&best[0]>=12?(Math.round(best[1]/best[0])<<16)|(Math.round(best[2]/best[0])<<8)|Math.round(best[3]/best[0]):undefined;
+    };
+    tones.body=common(.04,.17,true);tones.hair=common(0,.05,false);
+  }catch{ /* unavailable pixels: keep the authored materials */ }
+  return tones;
+}
+
 export function crewPaletteRole(name: string): PaletteRole | null {
   const n=name.toLowerCase();
+  if(/^face_(eyelid|mouth)/.test(n))return "body";
+  if(/^hair/.test(n))return "hair";
   // Keep eyes, visor, lights and facial detail authored.
   if(/eye|iris|visor|glow|light|mouth|nose|stripe|ridge|pattern|trim|seam/.test(n))return null;
   if(/^(head(?:_|$)|helmet|face|lower_face|muzzle|neck|ear|fur|cheek_fur)/.test(n))return "body";
@@ -134,6 +162,8 @@ export function attachCrewPortrait(body: THREE.Object3D, person?: CrewPerson,
   anchor.name = "bcm_nft_portrait_anchor";
   anchor.position.set(center.x,center.y,front+size.y*.015);
   head.attach(anchor);
+  let sculpted = false;
+  body.traverse(obj => { if (/^face_eye_/.test(obj.name)) sculpted = true; });
   let cancelled = false;
   let restorePalette: (() => void) | undefined;
   let portrait: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined;
@@ -142,6 +172,9 @@ export function attachCrewPortrait(body: THREE.Object3D, person?: CrewPerson,
     const canvas = result.canvas;
     const crop = portraitRegion(canvas.width, canvas.height);
     if (!crop) return;
+    // A figure with a face of its own (tools/crew/finish-human.mjs) takes the person's colours; no picture is glued on it.
+    // Owner 26.12.2026: "Приклеена к нему рожа отвратительно, не сочетается, не обтекает".
+    if(sculpted){restorePalette=applyCrewPalette(body,{...crewPalette(canvas),...crewFaceTones(canvas)});return;}
     restorePalette=applyCrewPalette(body,crewPalette(canvas));
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;

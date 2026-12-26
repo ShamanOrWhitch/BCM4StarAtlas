@@ -27,21 +27,6 @@ const look = () => page.evaluate(() => {
   const runtime = window.BCMiniSimAPI && window.BCMiniSimAPI.getRuntime ? window.BCMiniSimAPI.getRuntime() : null;
   const scene = runtime ? runtime.scene : null;
   const bubble = scene ? scene.getObjectByName("ship-shields") : null;
-  // The angle between a bolt and the ship's nose, in degrees.
-  const angle = (name) => {
-    if (!scene || !runtime.ship) return null;
-    let found = null;
-    scene.traverse((n) => { if (n.name === name) found = n; });
-    if (!found) return null;
-    // A line bolt runs from its first point to its second; the tracer (D-157, from the hull's nose) flies along its own
-    // up axis.
-    const p = found.geometry.attributes.position.array;
-    const d = found.isLine
-      ? new window.THREE.Vector3(p[3] - p[0], p[4] - p[1], p[5] - p[2]).normalize()
-      : new window.THREE.Vector3(0, 1, 0).applyQuaternion(found.quaternion).normalize();
-    const nose = new window.THREE.Vector3(0, 0, -1).applyQuaternion(runtime.ship.quaternion);
-    return Math.round(d.angleTo(nose) * 180 / Math.PI);
-  };
   return {
     posts: { ...D.posts() },
     vents: D.ship().rooms.map(r => r.ventOpen),
@@ -50,13 +35,19 @@ const look = () => page.evaluate(() => {
     aim: D.gunAim(),
     shields: +D.postPower("shields").toFixed(2),
     bubble: !!(bubble && bubble.visible),
-    gunBolt: angle("ship-gun-bolt"),
-    pilotBolt: angle("ship-pilot-bolt"),
     line: document.querySelector("#bcm-hull-dive [data-hull-posts]")?.textContent || "",
   };
 });
-/** A slow frame may draw the shot later than any fixed pause; a shot that never comes still fails its check. */
-const drawn = (name) => page.waitForFunction((bolt) => !!window.BCMiniSimAPI.getRuntime().scene.getObjectByName(bolt), name, { timeout: 3000 }).catch(() => {});
+/** The angle of a bolt to the nose in the very frame it is first seen: it lives 1.5 s, and a slow machine could ask too late. */
+const drawn = (name) => page.waitForFunction((bolt) => {
+  const { scene, ship } = window.BCMiniSimAPI.getRuntime(), T = window.THREE, found = scene.getObjectByName(bolt);
+  if (!found) return null;
+  // A line bolt runs from its first point to its second; the tracer flies along its own up axis.
+  const p = found.geometry.attributes.position.array;
+  const d = found.isLine ? new T.Vector3(p[3] - p[0], p[4] - p[1], p[5] - p[2]).normalize()
+    : new T.Vector3(0, 1, 0).applyQuaternion(found.quaternion).normalize();
+  return { angle: Math.round(d.angleTo(new T.Vector3(0, 0, -1).applyQuaternion(ship.quaternion)) * 180 / Math.PI) };
+}, name, { timeout: 3000 }).then(async (h) => (await h.jsonValue()).angle).catch(() => null);
 /** Walks the first crew member step by step into the post's floor zone, then presses X once. */
 async function takePost(key, post) {
   for (let i = 0; i < 120; i += 1) {
@@ -130,8 +121,8 @@ try {
   report.tookGun = await takePost("a", "gun");
   await page.keyboard.down("d"); await page.waitForTimeout(2200); await page.keyboard.up("d"); // aim right (few frames headless)
   await page.keyboard.press("Space");
-  await drawn("ship-gun-bolt");
-  report.atGun = await look();
+  const gunBolt = await drawn("ship-gun-bolt");
+  report.atGun = { ...await look(), gunBolt };
   await page.screenshot({ path: resolve(out, "02-gun.png") });
   // Back to the helm: the pilot's own shot (fire at the helm) goes straight ahead.
   await page.keyboard.press("x"); // leave the gun
@@ -139,8 +130,8 @@ try {
   report.tookHelm = await takePost("a", "helm");
   await page.waitForTimeout(500);
   await page.keyboard.press("Space");
-  await drawn("ship-pilot-bolt");
-  report.pilot = await look();
+  const pilotBolt = await drawn("ship-pilot-bolt");
+  report.pilot = { ...await look(), pilotBolt };
   report.checks = {
     helmAtStart: report.start.posts.helm === 0,
     helmFliesTheShip: report.helmFlies.thrust > 0.5 && report.helmFlies.speed > 0,

@@ -209,6 +209,8 @@ jobs:
               scripts/first-planet-fleet-load.test.mjs
               scripts/first-planet-race-gate-sign.test.mjs
               scripts/island-hull-proxy.test.mjs
+              scripts/island-town.test.mjs
+              scripts/scene-metrics.test.mjs
               scripts/island-resident-stroll.test.mjs
               scripts/scene-transition.test.mjs
               scripts/spring-core.test.mjs

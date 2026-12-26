@@ -292,3 +292,27 @@ test("portrait follows the curved head all the way to the edges", async () => {
   assert.ok(depths.length>100 && Math.max(...depths)-Math.min(...depths)>.06);
   cleanup();
 });
+
+test("IDEA-160 D5: a human with a face of its own takes the colours of the NFT, and no picture is glued on it",async()=>{
+  const { crewFaceTones } = await import("../mini-sim/first-planet/src/game/island/crew-portrait.ts");
+  const bytes=readFileSync(new URL("../mini-sim/assets/mesh/characters 3d/human/hahnemann_prototype_jointed.glb",import.meta.url));
+  const j=JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)).toString("utf8")),names=j.nodes.map(n=>n.name);
+  for(const part of ["face_eye_1","face_eye_-1","face_mouth","ear_1","ear_-1"])
+    assert.ok(j.nodes[names.indexOf("head")].children.some(i=>names[i]===part),part+" turns with the head");
+  const triangles=j.meshes.reduce((n,m)=>n+j.accessors[m.primitives[0].indices].count/3,0);
+  assert.ok(triangles<20000,"light enough for a deck of people: "+triangles);
+
+  // White hair over a brown face over a grey suit.
+  const w=100,h=400,data=new Uint8ClampedArray(w*h*4);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)data.set([...(y<20?[230,230,232]:y<70?[150,96,70]:[70,74,80]),255],(y*w+x)*4);
+  const canvas={width:w,height:h,getContext:()=>({getImageData:()=>({data})})};
+  assert.deepEqual(crewFaceTones(canvas),{body:0x966046,hair:0xe6e6e8});
+
+  const body=new THREE.Group(),head=new THREE.Mesh(new THREE.BoxGeometry(.16,.24,.14),new THREE.MeshStandardMaterial({color:0xffffff})),eye=new THREE.Mesh(new THREE.BoxGeometry(.01,.01,.01),new THREE.MeshStandardMaterial());
+  head.name="head";eye.name="face_eye_1";head.add(eye);body.add(head);
+  const stop=attachCrewPortrait(body,{image:"nft"},async()=>({canvas}));
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(body.getObjectByName("bcm_nft_portrait"),undefined);
+  assert.ok(head.material.color.r>head.material.color.b*1.25,"the head turns to the skin of the person (65 % over white)");
+  stop();assert.equal(head.material.color.getHex(),0xffffff);
+});

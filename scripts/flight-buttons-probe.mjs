@@ -19,10 +19,13 @@ try {
   const context = await browser.newContext({ viewport: { width: 812, height: 375 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   page.on("pageerror", (error) => report.errors.push(error.message));
-  await page.addInitScript(() => localStorage.setItem("bcm-mini-sim-safe-mode", "1"));
+  // The game asks for the full screen on a phone; a full-screen window on Linux cannot be given the next size.
+  await page.addInitScript(() => { localStorage.setItem("bcm-mini-sim-safe-mode", "1"); Element.prototype.requestFullscreen = async () => {}; });
   await page.route("**/*", (route) => new URL(route.request().url()).origin === url.origin
     ? route.continue() : route.fulfill({ status: 204 }));
   await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 60000 });
+  // The test page alone forces 520 px of height; the game itself takes the height of the phone.
+  await page.addStyleTag({ content: ".bcm-mini-sim.game-active{min-height:0!important}" });
   await page.waitForFunction(() => !!window.BCMiniSimAPI?.getRuntime?.(), null, { timeout: 60000, polling: 100 });
   await page.locator(".bcm-mini-sim-start").first().click({ timeout: 60000 });
   await page.locator("[data-crew-start]:visible").first().click({ timeout: 60000 });
