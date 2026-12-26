@@ -67,3 +67,18 @@ test("without toolkits they still slow the leak with a patch, and do not stand t
   const { D } = ship(); D.cargo().toolkits = 0; breach(D); run(D, 20);
   assert.ok(D.part("stern-low").patched && D.part("stern-low").breach < .05); assert.ok(D.partyState().every((w) => !w.part));
 });
+
+// IDEA-160, step D4: the aptitudes of the Crew NFT.
+test("an engineer is sent to the broken system from farther away and mends it faster; without skills nothing changes", () => {
+  const time = (work, only) => { const { D } = ship(); D.cargo().toolkits = 30; const x = D.part("engine").x;
+    D.setPartySource(() => [{ id: "near", x }, { id: "far", x: x - 2, work }].filter((c) => !only || c.id === only)); D.part("engine").condition = 20; let who = null, done = null;
+    run(D, 60, (t) => { who ||= D.partyState().find((w) => w.part)?.id; if (D.part("engine").condition >= 75) done ??= t; }); return { who, done }; };
+  assert.equal(time(null).who, "near"); assert.equal(time({ repair: 2 }).who, "far");
+  const slow = time(null, "far").done, fast = time({ repair: 2 }, "far").done; assert.ok(fast < slow - 1, fast + " against " + slow); assert.equal(time({ repair: NaN }, "far").done, slow);
+});
+
+test("the medic's treatment gives health back, but wakes nobody and heals no healthy one", () => {
+  const { D } = ship(); const all = D.ship().crewSurvival; all.rig = { reserveMs: 1000, hpMilli: 40000 }; all.medical = { reserveMs: 1000, hpMilli: 0 };
+  assert.equal(D.treatCrew("rig", 25), true); assert.equal(D.crewSurvival("rig").health, 65); D.treatCrew("rig", 90); assert.equal(D.crewSurvival("rig").health, 100);
+  assert.equal(D.treatCrew("rig", 25), false); assert.equal(D.treatCrew("medical", 25), false); assert.equal(D.treatCrew("nobody", 25), false); assert.equal(D.treatCrew("rig", NaN), false);
+});

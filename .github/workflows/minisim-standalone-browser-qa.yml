@@ -394,6 +394,15 @@ jobs:
         env:
           MINISIM_QA_CHILD: scripts/hold-alarms-probe.mjs
           BCM_ALARMS_SHIP: plain
+      - name: The skills of the Crew NFT work in the hold (IDEA-160 D4)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/hold-skills-probe.mjs
+          BCM_SKILLS_SHIP: plain
+      - name: A finished Ring route pays the Calico once (IDEA-153 B2)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/calico-ring-reward-probe.mjs
       - name: Check two pilots across Tower and Twinsun (NET-2)
         run: node scripts/minisim-standalone-qa.mjs
         env:

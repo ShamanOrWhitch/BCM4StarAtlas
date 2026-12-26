@@ -6,6 +6,8 @@
  * Step 3: the water runs in four pipes. A shot that opens the hull over a pipe breaks it too: the water runs out on the floor,
  * the place it fed stands dry, until somebody mends the pipe and mops up. The layer view shows the portions in the pipes.
  * Step 4: the toilet clogs after CLOG_AT flushes and somebody has to clear it; alarms() puts every trouble of the hold into words.
+ * IDEA-160, step D4: the NFT itself matters. readCrew() reads the aptitudes and the character of a Crew from any source; the skilled one
+ * takes the work of the trade and does it faster, Hospitality cooks the harvest, Medical treats the wounded.
  * The damage-control party (ship-damage-core.js) comes first: a Crew it has called drops the errand. */
 (function (root) {
   "use strict";
@@ -13,17 +15,46 @@
   // Seconds from full to nothing. Short, so that one flight shows the whole day.
   const NEEDS = Object.freeze({ toilet: 150, food: 210, rest: 300 });
   const ASK = Object.freeze({ toilet: 35, food: 45, rest: 30 });
-  const WORK = Object.freeze({ toilet: 6, food: 8, rest: 16, plant: 4, water: 4, harvest: 4, clean: 6, mend: 7, unclog: 6 });
+  const WORK = Object.freeze({ toilet: 6, food: 8, rest: 16, plant: 4, water: 4, harvest: 4, clean: 6, mend: 7, unclog: 6, cook: 5, heal: 5 });
   const WATER = 14, FLUSH = 2, POUR = 3, RECLAIM = 6, FILTER_LASTS = 20, FILTER_ASK = 35, LEAK = 0.12;   // units, units, units, seconds a unit, units a filter, %, units a second
   const CLOG_AT = 12;   // flushes
   const GROW = 60, PICK = 3, MEALS_MAX = 12;
   const NEED_AT = Object.freeze({ toilet: "toilet", food: "table", rest: "bed" });
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // Whose trade a work is, and how many times faster a minor and a major do it. Our numbers: Star Atlas gives the two words only.
+  const TRADE = Object.freeze({ mend: "Engineering", unclog: "Engineering", clean: "Engineering", plant: "Science", water: "Science", harvest: "Science", cook: "Hospitality", heal: "Medical" });
+  const FASTER = Object.freeze([1, 1.5, 2]), HEAL = 25, HEAL_ASK = 80;   // health points a treatment, treated below this health
+  const TRADES = ["Command", "Flight", "Operator", "Engineering", "Medical", "Science", "Fitness", "Hospitality"];
+  const OCEAN = ["openness", "conscientiousness", "extraversion", "agreeableness", "neuroticism"];
+  /**
+   * The one reader of a Crew's abilities, whatever it came from (DATA_SOURCES.md): the default roster, the wallet through our server,
+   * the wallet read in the browser, a row of the crew menu. → { skills: { Engineering: 2 (major) or 1 (minor) }, ocean: { openness: 0…100 or null, … } }
+   */
+  const read = new WeakMap();   // asked every frame by the alarm party
+  function readCrew(profile) {
+    if (!profile || typeof profile !== "object") return readRow(null);
+    if (!read.has(profile)) read.set(profile, readRow(profile));
+    return read.get(profile);
+  }
+  function readRow(profile) {
+    const skills = {}, ocean = Object.fromEntries(OCEAN.map((k) => [k, null]));
+    const level = (v) => (/^major$/i.test(String(v)) ? 2 : /^minor$/i.test(String(v)) ? 1 : Number(v) >= 50 ? 2 : Number(v) > 0 ? 1 : 0);
+    const skill = (name, v) => { const key = TRADES.find((t) => t.toLowerCase() === String(name || "").trim().toLowerCase()), n = level(v); if (key && n) skills[key] = Math.max(skills[key] || 0, n); };
+    const mind = (name, v, share) => { const key = String(name || "").trim().toLowerCase(), n = Number(v); if (!(key in ocean) || ocean[key] !== null || v === null || v === "" || !Number.isFinite(n)) return; ocean[key] = clamp(Math.round(share && n <= 1 ? n * 100 : n), 0, 100); };
+    const rows = [profile, profile?.raw].filter((r) => r && typeof r === "object");
+    for (const r of rows) {
+      for (const a of [r.aptitudes, r.characteristics?.aptitudes]) if (Array.isArray(a)) a.forEach((q) => skill(q?.name, q?.xp)); else if (a && typeof a === "object") Object.entries(a).forEach(([k, v]) => skill(k, v));
+      for (const k of OCEAN) mind(k, r.characteristics?.[k]);
+    }
+    for (const r of rows) for (const t of Array.isArray(r.traits) ? r.traits : []) { const k = t?.trait ?? t?.trait_type; skill(k, t?.value); mind(k, t?.value, true); }
+    return { skills, ocean };
+  }
   const num = (v, or) => (Number.isFinite(v) ? v : or);
 
   /**
-   * crew: [{ id, x }]; stations: { toilet, table, bed, garden, filter } → x; saved: what snapshot() gave before.
+   * crew: [{ id, x, profile? }], the profile is the NFT for readCrew(); stations: { toilet, table, bed, garden, filter } → x; saved: what snapshot() gave before.
    * hooks: busy(id) → { x } while the alarm holds this Crew; reach(from, to) → can they walk there; safe(x) → is the air good there;
+   *        patients() → [{ id, x, health }], everybody who can be treated; heal(id, points) gives the health back;
    *        power() → does the reclaimer get electricity; random() for tests.
    */
   function create({ crew = [], stations = {}, saved = null, hooks = {} } = {}) {
@@ -31,6 +62,7 @@
     const garden = { stage: "empty", t: 0 };
     if (["empty", "sown", "growing", "ripe"].includes(saved?.garden?.stage)) { garden.stage = saved.garden.stage; garden.t = clamp(num(saved.garden.t, 0), 0, GROW); }
     let meals = clamp(Math.floor(num(saved?.meals, crew.length + 2)), 0, MEALS_MAX);
+    let raw = clamp(Math.floor(num(saved?.raw, 0)), 0, 1);   // a harvest nobody has cooked yet
     // An old save has no water: the ship starts with clean tanks. A broken one is brought back to the same total.
     const tank = { clean: WATER, dirty: 0, bed: 0, filter: clamp(num(saved?.water?.filter, 100), 0, 100), running: false };
     if (saved?.water) {
@@ -55,7 +87,8 @@
     const people = crew.map((c, i) => {
       const was = saved?.needs?.[c.id], start = (kind, n) => clamp(num(was?.[kind], n), 0, 100);
       // A new crew does not queue at one door: everybody begins the day at another point of it.
-      return { id: c.id, home: c.x, x: c.x, facing: 1, doing: "idle", job: null, left: 0, pause: 1 + i * 1.7, moving: false,
+      const { skills, ocean } = readCrew(c.profile), mood = (k) => ocean[k] ?? 50;
+      return { id: c.id, skills, ocean, diligence: 1.15 - 0.3 * mood("conscientiousness") / 100, nerves: 0.85 + 0.3 * mood("neuroticism") / 100, company: mood("extraversion"), home: c.x, x: c.x, facing: 1, doing: "idle", job: null, left: 0, pause: 1 + i * 1.7, moving: false,
         needs: { toilet: start("toilet", 42 + (i * 23) % 50), food: start("food", 90 - (i * 31) % 50), rest: start("rest", 70 - (i * 17) % 38) } };
     });
     const at = (kind) => stations[kind];
@@ -68,14 +101,29 @@
     const drain = (place, n) => { const q = pipeOf("waste", place); if (q) q.sent += n; if (q && q.broken !== null) q.spill += n; else tank.dirty += n; };
     const feed = (place, n) => { const q = pipeOf("clean", place); if (q) q.sent += n; };
     function mended(q) { q.broken = null; q.work = 0; tank.dirty += q.spill; q.spill = 0; }   // mopped up: into the dirty tank
+    const skillOf = (p, kind) => p.skills[TRADE[kind]] || 0;
+    const timeOf = (p, kind) => WORK[kind] * (TRADE[kind] ? p.diligence / FASTER[skillOf(p, kind)] : 1);
+    const wantsOf = (p) => Object.keys(ASK).filter((k) => p.needs[k] < ASK[k] && (k !== "food" || meals > 0));
+    // Somebody who knows the trade better and has nothing to do takes it: the work is left to them.
+    function leave(p, kind, x) {
+      const o = people.filter((q) => q !== p && skillOf(q, kind) > skillOf(p, kind) && (!q.job || q.job.place === "stroll") && q.doing !== "alarm" && !hooks.busy?.(q.id) && !wantsOf(q).length && open(q, x))
+        .sort((a, b) => skillOf(b, kind) - skillOf(a, kind))[0];
+      if (o?.job) { o.job = null; o.doing = "idle"; }
+      return !!o;
+    }
+    const wounded = () => (hooks.patients?.() || []).filter((w) => w && Number.isFinite(w.x) && w.health > 0 && w.health < HEAL_ASK);
     const gardenWork = () => ({ empty: "plant", sown: "water", ripe: "harvest" }[garden.stage] || null);
 
     function choose(p) {
       // Running water first: one Crew to a break.
       const burst = pipes.find((q) => q.broken !== null && !taken("pipe:" + q.id, p) && open(p, q.broken));
-      if (burst) return { kind: "mend", place: "pipe:" + burst.id, x: burst.broken, pipe: burst };
-      if (clogged() && open(p, at("toilet")) && !taken("toilet", p)) return { kind: "unclog", place: "toilet", x: at("toilet") };
-      const wants = Object.keys(ASK).filter((k) => p.needs[k] < ASK[k] && (k !== "food" || meals > 0)).sort((a, b) => p.needs[a] - p.needs[b]);
+      if (burst && !leave(p, "mend", burst.broken)) return { kind: "mend", place: "pipe:" + burst.id, x: burst.broken, pipe: burst };
+      if (p.skills.Medical) {
+        const w = wounded().filter((q) => q.id !== p.id && !taken("patient:" + q.id, p) && open(p, q.x)).sort((a, b) => a.health - b.health)[0];
+        if (w && !leave(p, "heal", w.x)) return { kind: "heal", place: "patient:" + w.id, x: w.x, patient: w.id };
+      }
+      if (clogged() && open(p, at("toilet")) && !taken("toilet", p) && !leave(p, "unclog", at("toilet"))) return { kind: "unclog", place: "toilet", x: at("toilet") };
+      const wants = wantsOf(p).sort((a, b) => p.needs[a] - p.needs[b]);
       for (const kind of wants) {
         const place = NEED_AT[kind];
         if (!open(p, at(place)) || taken(place, p) || dryPipe(kind) || free(p) < costs(kind)) continue;
@@ -84,12 +132,16 @@
       // The one place they need is taken: wait beside it, not at the other end of the ship.
       const queue = wants.find((k) => k === "toilet" && open(p, at("toilet")));
       if (queue) return { kind: "wait", place: "stroll", x: at("toilet") + (p.x < at("toilet") ? -0.7 : 0.7), seconds: 1.5 };
-      if (tank.filter < FILTER_ASK && open(p, at("filter")) && !taken("filter", p)) return { kind: "clean", place: "filter", x: at("filter") };
+      if (tank.filter < FILTER_ASK && open(p, at("filter")) && !taken("filter", p) && !leave(p, "clean", at("filter"))) return { kind: "clean", place: "filter", x: at("filter") };
+      if (raw && p.skills.Hospitality && meals < MEALS_MAX && open(p, at("table")) && !taken("table", p) && !leave(p, "cook", at("table"))) return { kind: "cook", place: "table", x: at("table") };
       const work = gardenWork(), dry = work === "water" && (dryPipe("water") || free(p) < POUR + FLUSH);   // the last flush is not for the plants
-      if (work && !dry && open(p, at("garden")) && !taken("garden", p)) return { kind: work, place: "garden", x: at("garden") };
+      if (work && !dry && open(p, at("garden")) && !taken("garden", p) && !leave(p, work, at("garden"))) return { kind: work, place: "garden", x: at("garden") };
       if (p.pause > 0) return null;
       const spots = [p.home, ...Object.values(stations).map((x) => x + 0.6)].map((x) => clamp(x, -5.8, 5.8)).filter((x) => Math.abs(x - p.x) > 0.8 && open(p, x));
       if (!spots.length) return null;
+      // Extraverts go where the others are, introverts back to their own corner.
+      const crowd = (x) => people.reduce((n, o) => n + (o !== p && Math.abs(o.x - x) < 1.2 ? 1 : 0), 0);
+      if (p.company >= 60) spots.sort((a, b) => crowd(b) - crowd(a)).splice(2); else if (p.company <= 35) spots.sort((a, b) => crowd(a) - crowd(b)).splice(2);
       return { kind: "stroll", place: "stroll", x: spots[Math.floor(random() * spots.length) % spots.length], seconds: 0 };
     }
     function finish(p, job) {
@@ -98,10 +150,12 @@
       if (job.kind === "unclog") { toilet.uses = 0; toilet.work = 0; }
       if (job.kind === "mend" && job.pipe.broken !== null) mended(job.pipe);
       if (job.kind === "clean") tank.filter = 100;
+      if (job.kind === "cook") { raw = 0; meals = Math.min(MEALS_MAX, meals + 1); }
+      if (job.kind === "heal") hooks.heal?.(job.patient, HEAL);
       if (job.kind === "food") { meals = Math.max(0, meals - 1); p.needs.toilet = Math.max(0, p.needs.toilet - 30); }
       if (job.kind === "plant") { garden.stage = "sown"; garden.t = 0; }
       if (job.kind === "water") { garden.stage = "growing"; garden.t = 0; const n = Math.min(tank.clean, POUR); tank.clean -= n; tank.bed += n; feed("garden", n); }
-      if (job.kind === "harvest") { garden.stage = "empty"; garden.t = 0; meals = Math.min(MEALS_MAX, meals + PICK); hooks.onHarvest?.(p.id); }
+      if (job.kind === "harvest") { garden.stage = "empty"; garden.t = 0; meals = Math.min(MEALS_MAX, meals + PICK); raw = 1; hooks.onHarvest?.(p.id); }
       p.job = null; p.doing = "idle"; p.pause = 2 + random() * 4;
     }
     function step(dt) {
@@ -114,14 +168,16 @@
       if (tank.running) { const n = Math.min(tank.dirty, dt / RECLAIM, tank.filter * FILTER_LASTS / 100); tank.dirty -= n; tank.clean += n; tank.filter = Math.max(0, tank.filter - n * 100 / FILTER_LASTS); if (tank.filter < 1e-6) tank.filter = 0; }
       if (garden.stage === "growing") { garden.t = Math.min(GROW, garden.t + dt); if (garden.t >= GROW) garden.stage = "ripe"; }
       for (const p of people) {
-        for (const k in NEEDS) p.needs[k] = Math.max(0, p.needs[k] - dt * 100 / NEEDS[k]);
+        for (const k in NEEDS) p.needs[k] = Math.max(0, p.needs[k] - dt * 100 / NEEDS[k] * (k === "rest" ? p.nerves : 1));
         const called = hooks.busy?.(p.id);
         if (called) { p.job = null; p.doing = "alarm"; p.moving = false; if (Number.isFinite(called.x)) p.x = called.x; p.pause = 1; continue; }
         if (p.doing === "alarm") p.doing = "idle";
         p.pause = Math.max(0, p.pause - dt);
+        // The wounded one walks on: the medic follows, and stops when the health is back.
+        if (p.job?.kind === "heal") { const w = wounded().find((q) => q.id === p.job.patient); if (w) { if (Math.abs(w.x - p.x) > 0.7) p.job.x = w.x - Math.sign(w.x - p.x) * 0.5; else p.job.x = p.x; } else { p.job = null; p.doing = "idle"; } }
         // A shut bulkhead or bad air on the way: give the errand up, another one may be possible.
         if (p.job && (!open(p, p.job.x) || dryPipe(p.job.kind) || (p.job.pipe && p.job.pipe.broken === null) || (p.job.kind === "unclog" && !clogged()))) { p.job = null; p.doing = "idle"; }
-        if (!p.job) { p.job = choose(p); if (p.job) p.left = p.job.seconds ?? WORK[p.job.kind]; }
+        if (!p.job) { p.job = choose(p); if (p.job) p.left = p.job.time = p.job.seconds ?? timeOf(p, p.job.kind); }
         const job = p.job;
         if (!job) { p.doing = "idle"; p.moving = false; continue; }
         const d = job.x - p.x;
@@ -132,11 +188,14 @@
     }
     return {
       step,
-      /** Everyone now: doing is walk, idle, alarm, wait, toilet, food, rest, plant, water, harvest, clean, mend or unclog; going is where a walk leads. */
+      /** Everyone now: doing is walk, idle, alarm, wait, toilet, food, rest, plant, water, harvest, clean, mend, unclog, cook or heal; going is where a walk leads;
+       *  faster is how many times the trade speeds up what they do or go to do. */
       people: () => people.map((p) => ({ id: p.id, x: p.x, facing: p.facing, moving: p.moving, doing: p.doing, going: p.job && p.job.kind !== "stroll" ? p.job.kind : null,
-        progress: p.job && !p.moving ? clamp(1 - p.left / (p.job.seconds || WORK[p.job.kind] || 1), 0, 1) : 0, needs: { ...p.needs } })),
+        progress: p.job && !p.moving ? clamp(1 - p.left / (p.job.time || 1), 0, 1) : 0, faster: FASTER[p.job ? skillOf(p, p.job.kind) : 0], skills: { ...p.skills }, ocean: { ...p.ocean }, needs: { ...p.needs } })),
       garden: () => ({ stage: garden.stage, grown: garden.stage === "ripe" ? 1 : garden.t / GROW }),
       meals: () => meals,
+      /** A harvest waits for the cook. */
+      raw: () => raw > 0,
       /** The toilet: flushes since it was cleared, and whether it is clogged. */
       toilet: () => ({ uses: toilet.uses, clogged: clogged() }),
       /** The water of the ship: clean, dirty, what the bed holds, the filter in % and whether the reclaimer runs. */
@@ -173,7 +232,7 @@
         if (people.some((p) => p.needs.rest <= 0)) list.push({ code: "tired", x: at("bed") });
         return list;
       },
-      snapshot: () => ({ version: 1, meals, toilet: { uses: toilet.uses }, garden: { ...garden }, water: { clean: tank.clean, dirty: tank.dirty, bed: tank.bed, filter: tank.filter },
+      snapshot: () => ({ version: 1, meals, raw, toilet: { uses: toilet.uses }, garden: { ...garden }, water: { clean: tank.clean, dirty: tank.dirty, bed: tank.bed, filter: tank.filter },
         pipes: Object.fromEntries(pipes.filter((q) => q.broken !== null).map((q) => [q.id, { broken: q.broken, spill: q.spill }])), holes: [...holes], needs: Object.fromEntries(people.map((p) => [p.id, { ...p.needs }])) })
     };
   }
@@ -217,8 +276,9 @@
     calico: Object.freeze({ toilet: 5.55, table: -3.15, bed: 0.55, garden: -1.5, filter: 2.3 })
   });
   const WORDS = { toilet: ["туалет", "toilet"], food: ["ест", "eats"], rest: ["спит", "sleeps"], plant: ["сажает", "plants"], water: ["поливает", "waters"],
-    harvest: ["собирает", "picks"], clean: ["фильтр", "filter"], mend: ["чинит", "mends"], unclog: ["прочищает", "clears"], wait: ["терпит", "waits"], alarm: ["авария", "alarm"] };
-  const TINT = { toilet: "#8fd3ff", food: "#ffcf7a", rest: "#c3b4ff", plant: "#9be38a", water: "#7cc9ff", harvest: "#b8f08a", clean: "#7ff0e0", mend: "#ffc76a", unclog: "#ffc76a", wait: "#ffb08a", alarm: "#ff8a7a" };
+    harvest: ["собирает", "picks"], clean: ["фильтр", "filter"], mend: ["чинит", "mends"], unclog: ["прочищает", "clears"], cook: ["готовит", "cooks"], heal: ["лечит", "treats"], wait: ["терпит", "waits"], alarm: ["авария", "alarm"] };
+  const TINT = { toilet: "#8fd3ff", food: "#ffcf7a", rest: "#c3b4ff", plant: "#9be38a", water: "#7cc9ff", harvest: "#b8f08a", clean: "#7ff0e0", mend: "#ffc76a", unclog: "#ffc76a", cook: "#ffcf7a", heal: "#ff9db0", wait: "#ffb08a", alarm: "#ff8a7a" };
+  const TRADE_WORDS = { Command: ["командир", "command"], Flight: ["пилот", "pilot"], Operator: ["оператор", "operator"], Engineering: ["инженер", "engineer"], Medical: ["медик", "medic"], Science: ["учёный", "scientist"], Fitness: ["боец", "fighter"], Hospitality: ["повар", "cook"] };
   function icon(g, kind) {
     g.lineWidth = 5; g.lineCap = g.lineJoin = "round"; g.strokeStyle = g.fillStyle = TINT[kind];
     const line = (...p) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
@@ -229,6 +289,8 @@
     else if (kind === "clean") { line([14, 14], [50, 14], [36, 32], [36, 50], [28, 50], [28, 32], [14, 14]); }
     else if (kind === "mend") { line([8, 24], [24, 24]); line([40, 24], [56, 24]); g.beginPath(); g.moveTo(32, 26); g.quadraticCurveTo(44, 48, 32, 52); g.quadraticCurveTo(20, 48, 32, 26); g.fill(); }
     else if (kind === "unclog") { line([32, 8], [32, 36]); g.beginPath(); g.arc(32, 50, 15, Math.PI, 0); g.fill(); }
+    else if (kind === "heal") { g.lineWidth = 12; line([32, 14], [32, 50]); line([14, 32], [50, 32]); }
+    else if (kind === "cook") { line([10, 28], [46, 28]); line([14, 28], [18, 50], [38, 50], [42, 28]); line([23, 18], [23, 10]); line([33, 18], [33, 10]); }
     else if (kind === "alarm") { line([32, 12], [32, 36]); g.beginPath(); g.arc(32, 50, 4, 0, 7); g.fill(); }
     else { line([32, 54], [32, 26]); for (const d of [-1, 1]) { g.beginPath(); g.ellipse(32 + d * 11, 22, 12, 6, d * -0.6, 0, 7); g.fill(); } if (kind === "harvest") line([14, 54], [50, 54]); }
   }
@@ -390,15 +452,18 @@
     // Over each head: what they do now. One word and its sign; a plain walk says where to.
     const signs = new Map(), labels = {};
     // The Crew's own first name stands under it, and stays when there is nothing to tell.
-    const label = (kind, who) => (labels[(kind || "") + "|" + who] ||= paint(256, 112, (g) => {
+    const label = (kind, who, faster = 1, trade = "") => (labels[(kind || "") + "|" + who + "|" + faster + "|" + trade] ||= paint(256, 112, (g) => {
       g.textBaseline = "middle"; g.lineWidth = 3;
       if (kind) {
-        const text = WORDS[kind][english ? 1 : 0]; g.font = "600 34px system-ui"; const w = 78 + g.measureText(text).width, x = (256 - w) / 2;
+        const text = WORDS[kind][english ? 1 : 0] + (faster > 1 ? " ×" + (english ? String(faster) : String(faster).replace(".", ",")) : ""); g.font = "600 34px system-ui"; const w = 78 + g.measureText(text).width, x = (256 - w) / 2;
         g.fillStyle = "rgba(8,20,28,.86)"; g.strokeStyle = TINT[kind]; g.beginPath(); g.moveTo(x + 20, 3); g.arcTo(x + w, 3, x + w, 69, 20); g.arcTo(x + w, 69, x, 69, 20); g.arcTo(x, 69, x, 3, 20); g.arcTo(x, 3, x + w, 3, 20); g.closePath(); g.fill(); g.stroke();
         g.save(); g.translate(x + 6, 4); icon(g, kind); g.restore(); g.fillStyle = "#f2f7f7"; g.fillText(text, x + 62, 38);
       }
+      // Nothing to tell: the trade of the NFT stands over the name.
+      else if (trade) { g.font = "600 27px system-ui"; g.textAlign = "center"; g.lineWidth = 6; g.lineJoin = "round"; g.strokeStyle = "rgba(6,14,20,.9)"; g.strokeText(trade, 128, 64); g.fillStyle = "#ffcf7a"; g.fillText(trade, 128, 64); g.textAlign = "left"; }
       if (who) { g.font = "600 27px system-ui"; g.textAlign = "center"; g.lineWidth = 6; g.strokeStyle = "rgba(6,14,20,.9)"; g.lineJoin = "round"; g.strokeText(who, 128, 93); g.fillStyle = "#cfe6ea"; g.fillText(who, 128, 93); }
     }));
+    const tradeOf = (p) => { const best = Object.entries(p.skills || {}).sort((a, b) => b[1] - a[1])[0]; return best ? TRADE_WORDS[best[0]][english ? 1 : 0] : ""; };
     const firstName = (id) => String(name?.(id) || "").trim().split(/\s+/)[0].slice(0, 14);
     // The sleeper's own head on the pillow: the top of the cutout, turned to lie down.
     const faces = new Map(), pillowFace = add(bed, new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.05, depthWrite: false }), -0.42, 0.05, 0.12);
@@ -424,8 +489,8 @@
           let sign = signs.get(p.id);
           if (!sign) { sign = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false })); sign.renderOrder = 30; sign.scale.set(1.3, 0.569, 1); sign.center.set(0.5, 0.35); sign.name = "hold-life:sign"; group.add(sign); signs.set(p.id, sign); }
           const kind = p.doing === "walk" ? p.going : p.doing;
-          const who = firstName(p.id), key = (WORDS[kind] ? kind : "") + "|" + who; sign.visible = key !== "|"; if (!sign.visible) continue;
-          if (sign.userData.kind !== key) { sign.userData.kind = key; sign.material.map = label(WORDS[kind] ? kind : "", who); sign.material.needsUpdate = true; }
+          const who = firstName(p.id), known = WORDS[kind] ? kind : "", faster = known ? p.faster || 1 : 1, trade = known ? "" : tradeOf(p), key = known + "|" + who + "|" + faster + "|" + trade; sign.visible = !!(known || who || trade); if (!sign.visible) continue;
+          if (sign.userData.kind !== key) { sign.userData.kind = key; sign.material.map = label(known, who, faster, trade); sign.material.needsUpdate = true; }
           sign.material.opacity = p.doing === "walk" || p.doing === "idle" ? 0.72 : 1;
           const up = p.doing === "toilet" ? H + 0.24 : p.doing === "rest" ? 1.42 : (heads?.(p.id) || 1.42) + 0.22;
           sign.position.set(p.x, floor + up + 0.02 * Math.sin(time * 3 + p.x), 1.2);
@@ -437,5 +502,5 @@
       dispose() { closed = true; scene.remove(group); }
     };
   }
-  root.BCMHoldLife = Object.freeze({ create, mount, alarms, ALARMS, CLOG_AT, PLACES, WORDS, NEEDS, ASK, WORK, GROW, PICK, MEALS_MAX, WALK, WATER, FLUSH, POUR, RECLAIM, FILTER_LASTS, LEAK });
+  root.BCMHoldLife = Object.freeze({ create, mount, alarms, readCrew, TRADE, FASTER, HEAL, HEAL_ASK, ALARMS, CLOG_AT, PLACES, WORDS, NEEDS, ASK, WORK, GROW, PICK, MEALS_MAX, WALK, WATER, FLUSH, POUR, RECLAIM, FILTER_LASTS, LEAK });
 })(typeof window !== "undefined" ? window : globalThis);

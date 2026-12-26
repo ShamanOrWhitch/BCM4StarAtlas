@@ -1685,10 +1685,15 @@
         let life=null,lifeView=null,lifeSaved=0;
         if(window.BCMHoldLife&&meshBase&&(world.crew||[]).some(alive)){
           let saved=null;try{saved=JSON.parse(localStorage.getItem(lifeKey));}catch{}
-          life=window.BCMHoldLife.create({crew:world.crew.filter(alive).map(c=>({id:c.id,x:c.x})),stations:lifePlaces,saved,hooks:{
+          life=window.BCMHoldLife.create({crew:world.crew.filter(alive).map(c=>({id:c.id,x:c.x,profile:c.profile})),stations:lifePlaces,saved,hooks:{
             power:()=>{const D=core();return D?.equipmentPower?D.equipmentPower("life")>0:true;},
             busy:id=>{const w=core()?.partyState?.().find(q=>q.id===id);return w?.part?{x:w.x}:null;},
             reach:(from,to)=>{const D=core();return !D?.constrainCrewX||Math.abs(D.constrainCrewX(from,to)-to)<.05;},
+            // IDEA-160, D4: a medic treats the played Crew and the others alike. The unconscious are for the rescue, not for this.
+            patients:()=>{const D=core();return [...players.map((p,i)=>({id:"player:"+i,x:p.x,health:p.recovering?0:p.survival?.read()?.health??100})),
+              ...life.people().map(p=>({id:p.id,x:p.x,health:D?.crewSurvival?.(p.id)?.health??100}))];},
+            heal:(id,points)=>{const D=core(),n=/^player:(\d+)$/.exec(id),p=n&&players[+n[1]];if(!(p?p.survival?.treat?.(points):D?.treatCrew?.(id,points))||!p)return;
+              const v=p.survival.read();notifyStatus(say("Медик подлечил тебя · здоровье ","The medic treated you · health ")+Math.round(v.health)+"%",2500);},
             safe:x=>{const r=core()?.ship?.().rooms[roomAt(x)];return !r||r.air>.3&&r.fire<.05&&r.water<.35&&r.smoke<.5;}}});
           const who=id=>world.crew.find(c=>c.id===id);
           lifeView=window.BCMHoldLife.mount({THREE,scene,floor,places:lifePlaces,life,english:en,load:file=>model(meshBase+file),
@@ -1699,7 +1704,7 @@
                 rooms:ship.rooms.map((r,i)=>({x:VENT_X[i],y:-.55,open:r.ventOpen!==false,stale:r.co2>.001})),
                 leaks:ship.parts.filter(p=>p.kind==="plate"&&(D.breachFlow?.(p.id)||0)>.02).map(p=>({x:p.x,y:p.y,fromX:VENT_X[p.room],fromY:-.55}))};}});
           pipeLife=life;pipeView=lifeView;pipeButton.hidden=false;
-          window.BCMHullDive.life=()=>({people:life.people(),garden:life.garden(),water:life.water(),meals:life.meals(),alerts:life.alerts(),alarms:alarmRows.map(r=>({...r})),toilet:life.toilet(),pipes:life.pipes(),layer:lifeView.layer(),portions:lifeView.portions(),figures:crewViews.size});
+          window.BCMHullDive.life=()=>({people:life.people(),garden:life.garden(),water:life.water(),meals:life.meals(),raw:life.raw(),alerts:life.alerts(),alarms:alarmRows.map(r=>({...r})),toilet:life.toilet(),pipes:life.pipes(),layer:lifeView.layer(),portions:lifeView.portions(),figures:crewViews.size});
         }
         moveParty=(dt)=>{
           const D=core(),working=new Map((D?.partyState?.()||[]).map(w=>[w.id,w])),living=new Map();
@@ -1714,7 +1719,7 @@
               // Shown a little behind the rules, never in a jump: the alarm may call from another place.
               const dx=p.x-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),4*dt*(window.BCM_LIFE_SPEED||1)),moving=p.moving||Math.abs(dx)>.03;
               v.g.position.x+=step;v.g.visible=!lifeView.hidden(p);
-              v.pose({facing:moving?Math.sign(dx)||p.facing:p.facing,moving,speed:moving?1.5:0,grounded:true,vy:0,action:!moving&&["plant","water","harvest","clean","mend","unclog","food","alarm"].includes(p.doing)?"repair":""},dt);
+              v.pose({facing:moving?Math.sign(dx)||p.facing:p.facing,moving,speed:moving?1.5:0,grounded:true,vy:0,action:!moving&&["plant","water","harvest","clean","mend","unclog","cook","heal","food","alarm"].includes(p.doing)?"repair":""},dt);
               continue;
             }
             const w=working.get(id),busy=!!w?.part,goal=busy?w.x:v.home,dx=goal-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),(busy?4:1.6)*dt);

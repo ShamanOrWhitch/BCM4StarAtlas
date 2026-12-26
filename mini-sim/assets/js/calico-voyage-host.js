@@ -67,9 +67,12 @@
     D.setPartySource(()=>{
       const id=D.shipInfo?.()?.id,session=sessions.get(id);
       if(!session?.roster)return [];
-      const helm=session.helmCrewId?.();
-      return session.roster().filter(m=>m.id!==helm&&!led.includes(m.id)&&m.id!==session.controlled?.(0)&&m.id!==session.controlled?.(1))
-        .map((m,i)=>({id:m.id,x:(POST_X[m.post]??0)+(i%3-1)*.3}));
+      const helm=session.helmCrewId?.(),chosen=root.BCMMiniCrewSelection?.shipId===id?root.BCMMiniCrewSelection.players:null;
+      // IDEA-160, D4: an engineer mends and pumps faster, a fit one puts the fire out faster.
+      const work=seat=>{const L=root.BCMHoldLife,p=Array.isArray(chosen)&&chosen.find(q=>q?.shipSeat===seat);if(!L?.readCrew||!p)return null;
+        const s=L.readCrew(p).skills,f=n=>L.FASTER[n||0];return {repair:f(s.Engineering),pump:f(s.Engineering),fire:f(s.Fitness)};};
+      return session.roster().map((m,seat)=>({...m,seat})).filter(m=>m.id!==helm&&!led.includes(m.id)&&m.id!==session.controlled?.(0)&&m.id!==session.controlled?.(1))
+        .map((m,i)=>({id:m.id,x:(POST_X[m.post]??0)+(i%3-1)*.3,work:work(m.seat)}));
     });
   }
   function helmThrustAllowed(shipId=selectedShip()?.id){

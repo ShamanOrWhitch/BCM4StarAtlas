@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-const box = vm.createContext({ Math, Number, Object, Array });
+const box = vm.createContext({ Math, Number, Object, Array, WeakMap });
 vm.runInContext(readFileSync(new URL("../mini-sim/assets/js/hold-life.js", import.meta.url), "utf8"), box);
 const L = box.BCMHoldLife, stations = { toilet: 5.4, table: -3.4, bed: 4.4, garden: 0.4, filter: 1.9 };
 const crew = [{ id: "navigator", x: -4.4 }, { id: "medical", x: -1 }, { id: "rig", x: 2.6 }];

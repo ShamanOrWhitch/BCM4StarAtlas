@@ -324,14 +324,17 @@
     for(const c of crew){
       if(!party.has(c.id))party.set(c.id,{id:c.id,x:Number.isFinite(c.x)?c.x:0,job:null,doing:"idle",facing:1});
       const w=party.get(c.id);
+      // IDEA-160, D4: work = { repair, fire, pump } from the aptitudes of the NFT, 1 without them.
+      w.work=c.work||null;
       if(w.job&&!tasks.some(t=>t.key===w.job))w.job=null;
     }
     // Nobody walks into bad air with less than ten seconds left in the suit.
+    const pace=(w,t)=>Math.max(1,Math.min(2,num(w.work?.[t.kind],1)));
     const canGo=(w,t)=>Math.abs(constrainCrewX(w.x,t.x)-t.x)<.3&&(!badAir(state.rooms[t.room])||crewSurvival(w.id).airSeconds>10);
     for(const w of party.values())if(w.job&&!canGo(w,tasks.find(t=>t.key===w.job)))w.job=null;
     for(const t of tasks){
       if(party.job(t.key))continue;
-      const free=[...party.values()].filter(w=>!w.job&&canGo(w,t)&&(w.gaveUp!==t.key||available()>=1)).sort((a,b)=>Math.abs(a.x-t.x)-Math.abs(b.x-t.x))[0];
+      const free=[...party.values()].filter(w=>!w.job&&canGo(w,t)&&(w.gaveUp!==t.key||available()>=1)).sort((a,b)=>Math.abs(a.x-t.x)-4*pace(a,t)-Math.abs(b.x-t.x)+4*pace(b,t))[0];
       if(free)free.job=t.key;
     }
     for(const w of party.values()){
@@ -340,9 +343,10 @@
       const d=t.x-w.x;
       if(Math.abs(d)>.35){w.doing="run";w.facing=Math.sign(d);w.x=constrainCrewX(w.x,w.x+Math.sign(d)*Math.min(Math.abs(d),PARTY.walk*dt));changed=true;continue;}
       w.doing=t.kind;changed=true;
-      if(t.kind==="fire")douse(t.room,dt*PARTY.skill);
-      else if(t.kind==="pump")handPump(t.room,dt*PARTY.skill);
-      else{const r=repair(t.part,dt*PARTY.skill);if(r&&(r.stage==="needs-toolkit"||r.stage==="patching"&&part(t.part).patched)){w.gaveUp=t.key;w.job=null;}}
+      const effort=dt*PARTY.skill*pace(w,t);
+      if(t.kind==="fire")douse(t.room,effort);
+      else if(t.kind==="pump")handPump(t.room,effort);
+      else{const r=repair(t.part,effort);if(r&&(r.stage==="needs-toolkit"||r.stage==="patching"&&part(t.part).patched)){w.gaveUp=t.key;w.job=null;}}
     }
     return changed;
   }
@@ -516,6 +520,7 @@
       advance:(ms,room,resting,submerged,height)=>valid()&&advanceCrewSurvival(id,ms,room,resting,token,submerged,height),
       surface:(ms,unsafe,recovery,airMode)=>valid()&&advanceSurfaceSurvival(id,ms,unsafe,recovery,token,airMode),
       firstAid:()=>valid()&&firstAid(id),
+      treat:points=>valid()&&treatCrew(id,points),
       release:()=>{if(valid())survivalClaims.delete(id);}
     };
   }
@@ -523,6 +528,12 @@
   function firstAid(id){
     const old=state.crewSurvival[id];if(!old||old.hpMilli>0)return false;
     state.crewSurvival[id]={reserveMs:Math.max(old.reserveMs,30000),hpMilli:25000};dirty=true;return true;
+  }
+  // IDEA-160, D4: a Crew with the Medical aptitude gives health back. The unconscious are for the rescue, not for this.
+  function treatCrew(id,points){
+    const old=state.crewSurvival[id],add=Math.round(num(points,0)*1000);
+    if(!old||!(add>0)||old.hpMilli<=0||old.hpMilli>=CREW_HP_MILLI)return false;
+    state.crewSurvival[id]={...old,hpMilli:Math.min(CREW_HP_MILLI,old.hpMilli+add)};dirty=true;return true;
   }
   function advanceCrewSurvival(id, elapsedMs, roomId, resting, token, submerged=false,height=.5) {
     if(survivalClaims.has(id)&&survivalClaims.get(id)!==token)return false;
@@ -1182,6 +1193,7 @@
     TOOLKIT_MINT: TOOLKIT_MINT,
     postPower: postPower,
     crewSurvival: crewSurvival,
+    treatCrew: treatCrew,
     aidCrew: (id)=>!survivalClaims.has(id)&&firstAid(id),
     filterRemaining,filterOperating,canInstallFilter,installFilter,
     claimCrewSurvival: claimCrewSurvival,
