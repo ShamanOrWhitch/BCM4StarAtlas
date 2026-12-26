@@ -7,6 +7,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { LOCATIONS, LOCATION_IDS, isFlightLocation } from "../../mini-sim/network/locations.mjs";
 import { SimRoomRegistry } from "../../mini-sim/network/room-registry.mjs";
 import { createPirateBattle, hitInBattle, battleFrame, stepPirateBattle } from "../../mini-sim/network/pirate-battle.mjs";
+import { isHoldActs, isHoldPeople, isHoldState } from "../../mini-sim/network/shared-hold.mjs";
 import "../../mini-sim/assets/js/calico-deck-core.js";
 
 const HOST = "127.0.0.1";
@@ -55,6 +56,9 @@ const clientFields = new Map([
   ["flight:warp", ["type", "x", "y"]],
   ["flight:guard", ["type", "category", "size", "hull"]],
   ["flight:hit", ["type", "what", "i", "from", "dir"]],
+  ["hold:visit", ["type", "id"]],
+  ["hold:state", ["type", "state", "people"]],
+  ["hold:act", ["type", "x", "y", "facing", "acts"]],
   ["ping", ["type", "nonce"]],
   ["deck:get", ["type"]],
   ["deck:command", ["type", "revision", "action", "cellId", "module"]]
@@ -100,7 +104,7 @@ function acceptFlightPose(pilot, { sequence, locationId, position, quaternion })
 // IDEA-159, N3: which ship a friend flies and who sits at its helm. The game looks the ship up in its own catalogue.
 function acceptFlightShip(pilot, { shipId, shipFile, name }) {
   if (!pilot.flight || typeof shipId !== "string" || !/^[a-z0-9_-]{1,48}$/i.test(shipId) ||
-      typeof shipFile !== "string" || !/^[\w./-]{0,160}$/.test(shipFile) || typeof name !== "string") {
+      typeof shipFile !== "string" || !/^[\w. /-]{0,160}$/.test(shipFile) || typeof name !== "string") {
     throw new TypeError("Invalid ship");
   }
   pilot.ship = { shipId, shipFile, name: [...name.replace(/[\p{C}\s]+/gu, " ").trim()].slice(0, 24).join("") };
@@ -292,6 +296,47 @@ export function createNetworkLabServer({
     }
   }
 
+  // N5: a friend in the hold of another's ship. pilot.aboard is the owner's id while the visit lasts.
+  const guestsOf = (host) => [...pilots.values()].filter(({ aboard }) => aboard === host.id);
+  const tellGuests = (host) => send(host.socket, { type: "hold:guests", ids: guestsOf(host).map(({ id }) => id) });
+
+  function boardShip(pilot, id) {
+    if (!pilot.flight || (id !== null && typeof id !== "string")) throw new TypeError("Invalid visit");
+    const before = pilots.get(pilot.aboard), host = pilots.get(id);
+    const welcome = host && host !== pilot && host.roomId === pilot.roomId && pilot.locationId !== FLIGHT_IDLE;
+    pilot.aboard = welcome ? id : null;
+    if (before && before !== host) tellGuests(before);
+    if (welcome) tellGuests(host);
+    else if (id !== null) send(pilot.socket, { type: "hold:closed" });
+  }
+
+  // The owner or the guest flew away or left: the visit is over.
+  function endVisits(pilot) {
+    if (pilot.aboard) {
+      boardShip(pilot, null);
+      send(pilot.socket, { type: "hold:closed" });
+    }
+    for (const guest of guestsOf(pilot)) {
+      guest.aboard = null;
+      send(guest.socket, { type: "hold:closed" });
+    }
+  }
+
+  function shareHold(pilot, { state, people }) {
+    if (!pilot.flight || !isHoldState(state) || !isHoldPeople(people)) throw new TypeError("Invalid hold");
+    for (const { socket } of guestsOf(pilot)) send(socket, { type: "hold:state", id: pilot.id, state, people });
+  }
+
+  function workInHold(pilot, { x, y, facing, acts }) {
+    if (!pilot.flight || !isHoldPeople([[x, y, facing]]) || !isHoldActs(acts)) throw new TypeError("Invalid work");
+    const host = pilots.get(pilot.aboard);
+    if (!host) return;
+    send(host.socket, { type: "hold:act", id: pilot.id, x, y, facing, acts });
+    for (const guest of guestsOf(host)) {
+      if (guest !== pilot) send(guest.socket, { type: "hold:act", id: pilot.id, x, y, facing, acts: [] });
+    }
+  }
+
   function sendDeckState(pilot, { code, ack } = {}) {
     const peers = [...pilots.values()]
       .filter((peer) => peer !== pilot && peer.roomId === pilot.roomId && peer.deckSubscribed)
@@ -387,6 +432,7 @@ export function createNetworkLabServer({
     });
     pilot.roomId = destination.roomId;
     pilot.locationId = destination.locationId;
+    endVisits(pilot);
     pilot.pose = null;
     pilot.guard = null;
     pilot.lastInputAt = -Infinity;
@@ -453,6 +499,15 @@ export function createNetworkLabServer({
           for (const event of events) tellFighters(pilot.roomId, event);
           break;
         }
+        case "hold:visit":
+          boardShip(pilot, message.id);
+          break;
+        case "hold:state":
+          shareHold(pilot, message);
+          break;
+        case "hold:act":
+          workInHold(pilot, message);
+          break;
         case "input": {
           if (pilot.flight) throw new TypeError("Flight uses world-space poses");
           const { sequence, moveX, moveY } = message;
@@ -563,6 +618,7 @@ export function createNetworkLabServer({
       pose: null,
       ship: null,
       guard: null,
+      aboard: null,
       spawn: startingPosition(slot),
       visit: 0,
       lastInputAt: -Infinity,
@@ -578,6 +634,7 @@ export function createNetworkLabServer({
     socket.on("message", (data, isBinary) => processMessage(pilot, data, isBinary));
     socket.on("close", () => {
       rooms.leave({ roomId: pilot.roomId, clientId: id });
+      endVisits(pilot);
       pilots.delete(id);
       broadcastCode(code);
       broadcast(pilot.roomId);

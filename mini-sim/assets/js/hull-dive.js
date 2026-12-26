@@ -249,6 +249,8 @@
     const say = (ru, english) => en ? english : ru;
     const root = document.createElement("div");
     root.id = "bcm-hull-dive";
+    // IDEA-159, N5: the hold of a friend's ship. The posts there are the friend's; the guest repairs, puts out fires and pumps.
+    const friendHost=fromCalico?null:core()?.visiting?.()&&window.BCMNetHold?.host?.()||null;
     // Over the flight the Calico hold is a small window that can fill the screen; from the deck it always does.
     const inset=!!entry?.inset,companion=inset&&!!entry.companion;
     if(companion){root.dataset.hullSeat="companion";window.BCMHoldSeat={padIndex:entry.padIndex};}
@@ -370,7 +372,7 @@
       return text.replaceAll("{post}",buttons[0]).replaceAll("{repair}",buttons[1]).replaceAll("{pump}",buttons[2]);
     }
     function updateExitHint() {
-      const prefix = fromCalico&&!inset?say("НАЗАД НА ПАЛУБУ","BACK TO DECK"):say("НАЗАД В ПОЛЁТ", "BACK TO FLIGHT");
+      const prefix = friendHost?say("НА СВОЙ КОРАБЛЬ","TO YOUR SHIP"):fromCalico&&!inset?say("НАЗАД НА ПАЛУБУ","BACK TO DECK"):say("НАЗАД В ПОЛЁТ", "BACK TO FLIGHT");
       const kind = device?.kind ?? (window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "pointer");
       const changed = root.dataset.hullInput !== kind;
       root.dataset.hullInput = kind;
@@ -392,23 +394,26 @@
       entry?.displayName || entry?.crewName || entry?.name ||
       (entry?.mint ? String(entry.mint).slice(0, 8) + "…" : "Crew " + (index + 1))
     ).slice(0, 28);
+    if(friendHost)root.querySelector("[data-hull-header] > div > div").textContent=say("ТРЮМ ДРУГА","FRIEND'S HOLD")+(friendHost.named?" · "+friendHost.name:"");
     const players = fromCalico?[{x:entry.cargoEntry?sharedCargo?.entryX()??(rooms[entry.room].x0+rooms[entry.room].x1)/2:(rooms[entry.room].x0+rooms[entry.room].x1)/2,y:floor+.42,facing:1,sprite:null,texture:null,crew:entry.profile||null,name:entry.name||entry.crewId}]:[
       { x: -4.75, y: floor + 0.42, facing: 1, sprite: null, texture: null, crew: crewSelection[0] || null, name: crewName(crewSelection[0], 0) },
       { x: 4.75, y: floor + 0.42, facing: -1, sprite: null, texture: null, crew: crewSelection[1] || null, name: crewName(crewSelection[1], 1) }
-    ].slice(0, window.BCMMiniCrewSelection?.maxPlayers === 1 ? 1 : 2);
+    ].slice(0, friendHost||window.BCMMiniCrewSelection?.maxPlayers === 1 ? 1 : 2);
+    // A guest comes in through the middle and leaves the helm to its owner.
+    if(friendHost)players[0].x=.8;
     // Same physical ship/seat identity as the strategic deck; no inferred legacy slot.
     const survivalShip=core()?.shipInfo?.().id;
     const selectionShip=window.BCMMiniCrewSelection?.shipId;
     const voyageCore=window.BCMCalicoVoyageCore;
     for(const player of players){
-      const id=fromCalico?entry.crewId:survivalShip&&survivalShip===selectionShip&&player.crew
-        ?voyageCore?.crewSeatId?.(survivalShip,player.crew.shipSeat,player.crew.shipDuty):null;
+      const id=fromCalico?entry.crewId:survivalShip&&(friendHost||survivalShip===selectionShip)&&player.crew
+        ?voyageCore?.crewSeatId?.(friendHost?selectionShip:survivalShip,player.crew.shipSeat,player.crew.shipDuty):null;
       player.survival=id?core()?.claimCrewSurvival?.(id):null;
       player.recovering=false;player.climbing=false;player.vy=0;
       const crewCore=window.BCMCrewCore;
       player.bodyHeight=1.42*(crewCore?.crewSize(crewCore.readCrewProfile(player.crew).species)||1);
     }
-    const vessel=fromCalico?null:window.BCMiniSimAPI?.getRuntime?.()?.ship;
+    const vessel=fromCalico||friendHost?null:window.BCMiniSimAPI?.getRuntime?.()?.ship;
     const location=vessel&&holdLocations.get(vessel);
     const seats=JSON.stringify(players.map(p=>[p.crew?.mint,p.crew?.shipSeat,p.name]));
     const resumeWalk=location&&location.seats===seats&&location.ship===survivalShip&&
@@ -470,6 +475,8 @@
       document.removeEventListener("visibilitychange", onVisibilityChange);
       document.removeEventListener("fullscreenchange",mountHold);
       clearHeldKeys();
+      for(const v of visitors.values())dropVisitor(v);
+      visitors.clear();window.BCMHullDive.visitors=()=>[];
       players.forEach((player) => {
         if (!player.sprite) return;
         const release=window.BCMCrewCore?.disposeCrewFigureTexture||((t)=>t?.dispose?.());
@@ -504,6 +511,7 @@
       window.BCMHullDive.cargoState=()=>[];window.BCMHullDive.cargoScreen=()=>null;
       if(companion)window.BCMHoldSeat=null;
       window.BCMHullHelmState = { engaged: false, thrust: 0, yaw: 0 };
+      if(friendHost)window.BCMNetHold?.left();
       if (typeof onClose === "function") onClose(fromCalico?{shipId:entry.shipId,crewId:entry.crewId,side:holdSide(),room:roomAt(players[0].x),x:players[0].x,placed:placedCargo.size,drain:pumpStart===null?null:{room:pumpZone,before:pumpStart,after:core().ship().rooms[pumpZone].water},cargoMoved:cargoMoved||Math.abs(players[0].x-cargoStartX)>.2}:undefined);
       if(outgoing&&document.querySelector?.("dialog[data-calico-deck][open]"))transition.reveal(outgoing,say("Палуба","Deck"));
     }
@@ -539,6 +547,65 @@
       if(on)notifyStatus(say("Синее — чистая вода, бурое — грязная, зелёное — воздух, серое — CO₂. Зелёная стрелка — выход, белая — вход.",
         "Blue is clean water, brown is dirty, green is air, grey is CO2. Green arrow: out, white arrow: in."),6000);
     }
+
+    // IDEA-159, N5: over to the friend's ship. B on the keyboard, RB on a gamepad (Y in the Calico hold, where RB is the cargo), the button on a phone.
+    const visitButton=document.createElement("button");let visitPadHeld=true,visitAt=0;
+    visitButton.type="button";visitButton.dataset.hullVisit="";visitButton.hidden=true;
+    visitButton.style.cssText="position:absolute;z-index:11;right:12px;top:52px;min-height:40px;padding:0 10px;border:1px solid #5ef0ff;background:#10303c;color:#d8faff;border-radius:8px;font:700 11px/1.2 system-ui;white-space:nowrap";
+    root.append(visitButton);
+    const visitFriend=()=>friendHost||companion||window.BCMMiniSimSession?.mode==="multi"?null:window.BCMNetHold?.friends?.()[0]||null;
+    function goVisit(){
+      const friend=visitFriend();if(!friend)return;
+      if(window.BCMNetHold.visit(friend.id))notifyStatus(say("Перехожу на корабль друга: ","Going over to your friend's ship: ")+friend.name,3000);
+    }
+    // On the press, as the pipes: the captions change with the kind of input and a click would miss.
+    visitButton.addEventListener("pointerdown",e=>{if(!e.button)goVisit();});visitButton.addEventListener("click",e=>{if(!e.detail)goVisit();});
+    function stepVisit(now,pad){
+      const held=!!pad?.buttons?.[sharedCargo?3:5]?.pressed;if(held&&!visitPadHeld)goVisit();visitPadHeld=held;
+      if(now-visitAt<250)return;
+      visitAt=now;const friend=visitFriend();visitButton.hidden=!friend;if(!friend)return;
+      const text=say("ТРЮМ ДРУГА","FRIEND'S HOLD")+(friend.named?": "+friend.name.toUpperCase():"")+(root.dataset.hullInput==="pad"?sharedCargo?" · Y":" · RB":root.dataset.hullInput==="touch"?"":" · B");
+      if(visitButton.textContent!==text)visitButton.textContent=text;
+    }
+    // The people of the other screens in this hold: a green suit with the name over it.
+    const visitors=new Map();
+    function stepVisitors(dt){
+      const here=window.BCMNetHold?.people?.()||[];
+      for(const [id,v] of visitors)if(!here.some(p=>p.id===id)){dropVisitor(v);visitors.delete(id);}
+      for(const p of here){
+        let v=visitors.get(p.id);
+        if(!v){
+          if(!scene||!root._addCrewSprite)return;
+          v={x:p.x,y:p.y,facing:p.facing,sprite:null,texture:null,legs:null,crew:null,label:document.createElement("div")};
+          v.label.dataset.hullVisitor=p.id;
+          v.label.style.cssText="position:absolute;z-index:6;pointer-events:none;transform:translate(-50%,-100%);padding:1px 6px;border-radius:6px;background:rgba(4,20,28,.82);color:#9dffd2;font:700 11px/1.3 system-ui;white-space:nowrap";
+          root.append(v.label);visitors.set(p.id,v);
+          root._addCrewSprite(v,3+visitors.size,makeFallbackChibiTexture(window.THREE,"#4fbf8f","#d8ffe9"));
+        }
+        // Their place comes ten times a second; a jump longer than two metres is not walked.
+        const before={x:v.x,y:v.y},k=Math.abs(p.x-v.x)>2?1:1-Math.exp(-12*dt);
+        v.x+=(p.x-v.x)*k;v.y+=(p.y-v.y)*k;if(Math.abs(p.x-v.x)<.004)v.x=p.x;
+        const act={repair:"repair",douse:"suppress",handPump:"pump"}[p.work]||"";
+        const visual=holdCrewVisualState(v,before,dt,water[roomAt(v.x)],act,false);if(!visual.moving)visual.facing=p.facing;v.facing=visual.facing;v.work=act;
+        if(v.sprite){
+          if(window.BCMCrewCore?.applyCrewFigure)window.BCMCrewCore.applyCrewFigure(window.THREE,v.sprite,v.legs,{...visual,crew:null,index:3},dt,{texture:v.texture,height:1.42,feetY:v.y-.34,place:(along,y)=>({x:v.x+along,y,z:.8})});
+          else v.sprite.position.set(v.x,v.y+.16,.8);
+        }
+        const at=window.BCMHullDive.worldToScreen?.(v.x,v.y+1.2),box=at&&root.getBoundingClientRect();
+        v.label.hidden=!at||!p.name;
+        if(at){
+          v.label.style.left=at.x-box.left+"px";v.label.style.top=at.y-box.top+"px";
+          const text=p.name+(act?" · "+({repair:say("чинит","repairs"),suppress:say("тушит","fights the fire"),pump:say("качает воду","pumps water")})[act]:"");
+          if(v.label.textContent!==text)v.label.textContent=text;
+        }
+      }
+    }
+    function dropVisitor(v){
+      v.label.remove();
+      if(v.sprite){(window.BCMCrewCore?.disposeCrewFigureTexture||(t=>t?.dispose?.()))(v.texture);v.sprite.material.dispose?.();scene?.remove(v.sprite);}
+      for(const limb of v.legs||[]){limb.material.dispose?.();scene?.remove(limb);}
+    }
+    window.BCMHullDive.visitors=()=>[...visitors].map(([id,v])=>({id,x:+v.x.toFixed(2),y:+v.y.toFixed(2),work:v.work||"",drawn:!!v.sprite,label:v.label.textContent}));
 
     // IDEA-157, step 4: the troubles of the hold as a list of words, as in the owner's colony. A press shows the place:
     // the mouse or a finger on the line, J on the keyboard, LT on a gamepad (each press the next line).
@@ -603,7 +670,7 @@
     ]);
     if(sharedCargo)for(const code of ["KeyG","KeyQ","KeyC"])handledCodes.add(code);
     if(inset)handledCodes.add("KeyV");
-    handledCodes.add("KeyL");handledCodes.add("KeyJ");
+    handledCodes.add("KeyL");handledCodes.add("KeyJ");handledCodes.add("KeyB");
     // The second player at the same keyboard has the arrows side of it; every other key flies the ship.
     if(companion){handledCodes.clear();for(const code of ["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Period","Slash","Comma","ShiftRight","Enter"])handledCodes.add(code);}
     let helmTogglePending = false;
@@ -628,6 +695,7 @@
       if(inset&&down&&!event.repeat&&event.code==="KeyV")toggleSize();
       if(!companion&&down&&!event.repeat&&event.code==="KeyL")togglePipes();
       if(!companion&&down&&!event.repeat&&event.code==="KeyJ")nextAlarm();
+      if(!companion&&down&&!event.repeat&&event.code==="KeyB")goVisit();
       if (down && !event.repeat && (handledCodes.has(event.code) || event.code === "Escape" || event.code === "KeyU")) {
         observeControlInput(event);
       }
@@ -729,7 +797,7 @@
     // Crew 1 starts at the helm. Ownership can move to any Crew at the helm station.
     // X releases/reclaims it; the helm icon and gamepad LB use the same handoff.
     let helmOwner = 0;
-    if(fromCalico)helmOwner=-1;
+    if(fromCalico||friendHost)helmOwner=-1;
     if(resumeWalk){
       helmOwner=-1;
       window.BCMHullHelmState={engaged:false,thrust:0,yaw:0};
@@ -833,7 +901,7 @@
     window.BCMHullDive.kit = () => ({ name: kitName, sprites: Object.keys(kitSprites), hiddenBoxes: stationProps.filter((m) => !m.visible).length, plates: plateDressing ? plateDressing.current() : {},sections:sectionTiles.map(s=>({id:s.id,room:s.room,floor:s.floor,wall:s.wall,floorLoaded:!!s.floorMat.map,wallLoaded:!!s.wallMat.map})) });
     // Read only, for QA and the HUD: where each crew member stands and what they hold.
     window.BCMHullDive.crew = () => players.map((player, index) => ({
-      x: +player.x.toFixed(2), y:+player.y.toFixed(2), crewId:fromCalico?entry.crewId:null, room:roomAt(player.x), climbing:!!player.climbing, station: stationAt(player),
+      x: +player.x.toFixed(2), y:+player.y.toFixed(2), facing:player.facing<0?-1:1, crewId:fromCalico?entry.crewId:null, room:roomAt(player.x), climbing:!!player.climbing, station: stationAt(player),
       holds: helmOwner === index ? "helm" : postOf(index),
     }));
     window.BCMHullDive.cargoState=()=>sharedCargo?.view()||[];
@@ -995,6 +1063,10 @@
       // explicitly select nearby equipment. All local controls have floor space
       // outside the station zones (including the forward vent).
       if (localControl(player,index,null,id)) return true;
+      if (id && friendHost) {
+        notifyStatus(say("Посты этого корабля у его хозяина. Твоё дело — чинить, тушить и качать воду.", "The posts of this ship are its owner's. You repair, put out fires and pump."), 2800);
+        return false;
+      }
       if (!id) {
         notifyStatus(say("Подойди к посту, переборке, насосу или жизнеобеспечению и нажми X.", "Approach a station, hatch, pump or life support and press X."), 2400);
         return false;
@@ -1020,7 +1092,7 @@
       return true;
     }
     let pilotMode = true;
-    if(fromCalico)pilotMode=false;
+    if(fromCalico||friendHost)pilotMode=false;
     if(resumeWalk)pilotMode=false;
     let helmToggleWasDown = [false, false];
     let enginePower = 0;
@@ -1660,7 +1732,7 @@
         if(!nobody.length||!window.BCMCrewCore?.defaultCrew)return Promise.resolve();
         return window.BCMCrewCore.defaultCrew().then(rows=>{for(const c of nobody)if(rows[c.seat]?.image){c.profile=rows[c.seat];c.name=rows[c.seat].name;}});
       };
-      const world=fromCalico?entry.world:meshBase&&window.BCMHoldLife?{props:[],sites:[],crew:lifeRoster()}:null;
+      const world=friendHost?null:fromCalico?entry.world:meshBase&&window.BCMHoldLife?{props:[],sites:[],crew:lifeRoster()}:null;
       const dressWorld=()=>{
         const gl=new THREE.GLTFLoader(),cache=new Map(),scale=1.42/1.78;
         const model=url=>{if(!cache.has(url))cache.set(url,gl.loadAsync(url).then(g=>g.scene));return cache.get(url);};
@@ -2109,6 +2181,7 @@
         player.legs=window.BCMCrewCore?.createCrewLegs?.(THREE,scene,22+index)||null;
         for(const limb of player.legs||[])limb.material.depthTest=false;
       };
+      root._addCrewSprite=addCrewSprite;
       players.forEach((player, index) => {
         if(fromCalico&&entry.avatarCanvas){
           const texture=setCrewTextureColorSpace(THREE,new THREE.CanvasTexture(entry.avatarCanvas));
@@ -2719,8 +2792,8 @@
         }else player.sprite.position.set(player.x,player.y+.16,.82+index*.015);
       });
       // The status line: what is being worked on, else what is broken worst, else the ship is whole.
-      const fx = D ? D.effects() : null;
-      const kits = D ? D.cargo().toolkits : 0;
+      const fx = D ? D.effects(true) : null;
+      const kits = D ? D.cargo(true).toolkits : 0;
       const walletLeft = D ? D.walletLeft() : 0;
       const broken = D ? D.ship().parts.filter((p) => p.condition < 100 || p.breach > 0).sort((a, b) => (b.breach - a.breach) || (a.condition - b.condition)) : [];
       showWork(mending);
@@ -2763,8 +2836,8 @@
         else if(survival.some(v=>v&&v.airSeconds<=0))status.textContent=say("Воздух кончился. Уйди в отсек с воздухом и заделай пробоину.", "Oxygen depleted. Get to a compartment with air and close the breach.");
       }
       // The game's own toolkits and the wallet's are two counts with two labels (IDEA-160, D3).
-      walletEl.hidden = !(D && D.cargo().wallet > 0);
-      if (!walletEl.hidden) walletEl.textContent = say("КОШЕЛЁК: TOOLKIT ", "WALLET: TOOLKIT ") + walletLeft + "/" + D.cargo().wallet;
+      walletEl.hidden = !(D && D.cargo(true).wallet > 0);
+      if (!walletEl.hidden) walletEl.textContent = say("КОШЕЛЁК: TOOLKIT ", "WALLET: TOOLKIT ") + walletLeft + "/" + D.cargo(true).wallet;
       const box=toolbox();
       weldEl.textContent = say("В ТРЮМЕ: TOOLKITS ", "HOLD: TOOLKITS ") + kits + (box?box.carried?say(" в руках"," in hand"):toolboxNear(players[0],0)?say(" рядом"," near"):" "+(box.x<players[0].x?"←":"→"):"")
         + (fx ? " · HP " + Math.round(D.hp()) + "/" + Math.round(D.maxHp()) + " · " + say("КОРПУС ", "HULL ") + Math.round(fx.hull) + "%" : "");
@@ -2886,7 +2959,7 @@
       if(actionDescription&&status.textContent===actionStatus)status.setAttribute("aria-description",actionDescription);
       else status.removeAttribute("aria-description");
       if(status.textContent.includes("{"))status.textContent=controlHint(status.textContent,hintSeat);
-      moveParty?.(dt);paintGases?.(now);
+      moveParty?.(dt);paintGases?.(now);stepVisitors(dt);stepVisit(now,assignedPads[0]);
       if (root._paint) root._paint();
       frame = requestAnimationFrame(tick);
     }

@@ -136,7 +136,8 @@ test("a friend's ship, name and Warp run reach the room only (IDEA-159, N3)", ()
     const [a, stranger] = [room("ABC234"), room("XYZ789")];
     const [{ pilotId }] = await Promise.all([a, stranger].map(welcome));
     const say = (message) => a.send(JSON.stringify(message));
-    const file = "mesh/ships/xxsmall/opal_jet/opal_jet_teal_flight.glb";
+    // A folder of the catalogue may have a space in its name.
+    const file = "mesh/ships/medium/fimbull packlite/packlite.glb";
     say({ type: "flight:ship", shipId: "opal", shipFile: file, name: "  Юки\u0000\n " + "я".repeat(40) });
     await until(() => a.inbox.some(({ type, ships }) => type === "ships" && ships.length === 1));
     // A friend who comes later learns the ship too.
@@ -188,4 +189,37 @@ test("one battle for the room: the same pirates, one health, and a sector left a
     a.inbox.length = 0;
     say(a, { type: "flight:guard", category: "Fighter", size: "small", hull: 900 });
     assert.equal((await until(() => a.inbox.find(({ type }) => type === "error"))).code, "INVALID_MESSAGE");
+  }));
+
+test("a guest in a friend's hold: the owner's picture goes to the guest, the guest's work to the owner (IDEA-159, N5)", () =>
+  withRooms(async ({ room }) => {
+    const [a, b, stranger] = [room("ABC234"), room("ABC234"), room("XYZ789")];
+    const [{ pilotId: idA }, { pilotId: idB }] = await Promise.all([a, b, stranger].map(welcome));
+    const say = (socket, message) => socket.send(JSON.stringify(message));
+    const got = (socket, type) => until(() => socket.inbox.findLast((message) => message.type === type));
+    [a, b, stranger].forEach((socket, index) => enter(socket, index));
+    const state = { id: "packlite", size: "medium", category: "Freight", kits: 3, rooms: Array(3).fill(Array(11).fill(0)),
+      parts: Array(13).fill([100, 0, 0, 0]), doors: [1, 1], gear: [1, 1] };
+    say(stranger, { type: "hold:visit", id: idA });
+    await got(stranger, "hold:closed");
+    say(b, { type: "hold:visit", id: idA });
+    assert.deepEqual((await got(a, "hold:guests")).ids, [idB]);
+    say(a, { type: "hold:state", state, people: [[1, -1.3, 1]] });
+    assert.deepEqual(await got(b, "hold:state"), { type: "hold:state", id: idA, state, people: [[1, -1.3, 1]] });
+    const work = { type: "hold:act", x: 0, y: -1.3, facing: -1, acts: [["repair", "hold-low", 0.1]] };
+    say(b, work);
+    assert.deepEqual(await got(a, "hold:act"), { ...work, id: idB });
+    for (const bad of [{ ...work, acts: [["reset", 0, 1]] }, { type: "hold:state", state: { ...state, kits: "9" }, people: [] }]) {
+      b.inbox.length = 0;
+      say(b, bad);
+      assert.equal((await got(b, "error")).code, "INVALID_MESSAGE");
+    }
+    say(a, { type: "travel", locationId: "flight--36-29" });
+    await got(b, "hold:closed");
+    a.inbox.length = 0;
+    say(b, work);
+    say(b, { type: "ping", nonce: 7 });
+    await got(b, "pong");
+    assert.equal(a.inbox.some(({ type }) => type === "hold:act"), false);
+    assert.equal(stranger.inbox.some(({ type }) => type === "hold:state" || type === "hold:act"), false);
   }));

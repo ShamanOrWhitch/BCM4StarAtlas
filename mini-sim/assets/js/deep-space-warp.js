@@ -379,7 +379,7 @@
     };
 
     window.BCMDeepSpaceWarpGetNetFlightSector = () => {
-      if (state.mode === "tube" || state.mode === "result" || state.mode === "maze" || state.hullOpen) return null;
+      if (state.mode === "tube" || state.mode === "result" || state.mode === "maze") return null;
       const { x, y } = state.nav?.current || {};
       return Number.isInteger(x) && Number.isInteger(y) ? { x, y } : null;
     };
@@ -2989,7 +2989,8 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         syncHullButtonVisibility();
         if(!companion&&!state.hullToMap)window.BCMiniSimAPI?.requestFlightPointerLock?.();
       };
-      const calico=runtime.ship&&window.BCMCalicoVoyageHost?.selectedShip?.()?.id==="calico-evac"&&window.BCMCalicoCockpitHold;
+      // IDEA-159, N5: a friend's hold is the plain one, whatever ship the guest came from.
+      const calico=!window.BCMShipDamage?.visiting?.()&&runtime.ship&&window.BCMCalicoVoyageHost?.selectedShip?.()?.id==="calico-evac"&&window.BCMCalicoCockpitHold;
       if(calico){
         // Until the window is up the ship is flown as before; on a failure the plain hold opens instead of nothing.
         window.BCMHullHelmState={engaged:false,thrust:0,yaw:0};
@@ -3018,6 +3019,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       return true;
     }
 
+    window.BCMDeepSpaceWarpOpenHold = openHullInterior;
     const hullEntryPadWasDown = new Map();
     const ringEntryPadWasDown = new Map();
     window.BCMDeepSpaceWarpPoll = () => {

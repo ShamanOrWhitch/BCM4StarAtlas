@@ -1139,7 +1139,97 @@
     return state.cargo.toolkits;
   }
 
-  function save() {
+  // IDEA-159, N5: a visit to a friend's hold. While it lasts, `state` is a picture of the friend's ship: the friend's game counts it and
+  // sends it, the guest's hands go back as orders. The guest's own ship stays in visit.home and lives on by its own clock.
+  var visit = null;
+  const GUEST_WORK = { repair, douse, handPump, setBulkhead, setVent, setEquipment, resetBreaker };
+  const LASTING = ["repair", "douse", "handPump"];
+  const GEAR = ["life", "pump"];
+  /** Runs fn on the player's own ship, wherever the player is. */
+  function own(fn) {
+    if (!visit) return fn();
+    const there = state, info = shipInfo;
+    state = visit.home; shipInfo = visit.info;
+    try { return fn(); } finally { state = there; shipInfo = info; }
+  }
+  // refit and reset put a new state in place, so the visit must be over first.
+  const atHomeOnly = fn => (...args) => { endVisit(); return fn(...args); };
+  const atHome = fn => (...args) => own(() => fn(...args));
+  /** What a guest must know of the player's own ship, in numbers. */
+  function holdPicture() {
+    return own(() => {
+      const n = v => Math.round(v * 1e4) / 1e4;
+      return { id: shipInfo.id, size: shipInfo.size, category: shipInfo.category || "", kits: available(),
+        rooms: state.rooms.map(r => [r.water, r.fire, r.smoke, r.temperatureC, r.suppressant, r.ventOpen ? 1 : 0, r.air, r.co2,
+          roomGasMean(r, "H2"), roomGasMean(r, "Cl2"), roomGasMean(r, "CO")].map(n)),
+        parts: state.parts.map(p => [p.condition, p.patched ? 1 : 0, p.work, p.breakerTripped ? 1 : 0].map(n)),
+        doors: state.bulkheads.map(d => d.open ? 1 : 0), gear: GEAR.map(id => state.equipment[id] ? 1 : 0) };
+    });
+  }
+  function drawPicture(pic) {
+    state.cargo.toolkits = Math.max(0, Math.floor(num(pic.kits, 0)));
+    state.rooms.forEach((r, i) => {
+      const v = pic.rooms[i];
+      r.water = clamp(num(v[0], 0), 0, 1); r.fire = clamp(num(v[1], 0), 0, 1); r.smoke = clamp(num(v[2], 0), 0, 1);
+      r.temperatureC = clamp(num(v[3], 22), -80, 180); r.suppressant = clamp(num(v[4], 0), 0, SUPPRESSION_CAP); r.ventOpen = v[5] === 1;
+      r.air = num(v[6], 1); r.co2 = num(v[7], CO2_BASE);
+      for (const l of r.gasLayers) ["H2", "Cl2", "CO"].forEach((k, j) => { l[k] = clamp(num(v[8 + j], 0), 0, 20); });
+    });
+    state.parts.forEach((p, i) => {
+      const v = pic.parts[i];
+      p.condition = clamp(num(v[0], 100), 0, 100); p.patched = v[1] === 1; p.work = clamp(num(v[2], 0), 0, 1);
+      p.breakerTripped = p.kind === "system" && v[3] === 1; settle(p);
+    });
+    state.bulkheads.forEach((d, i) => { d.open = pic.doors[i] === 1; });
+    GEAR.forEach((id, i) => { state.equipment[id] = pic.gear[i] === 1; });
+  }
+  function beginVisit(pic) {
+    if (visit || !pic || !pic.id) return false;
+    save();
+    visit = { home: state, info: shipInfo, orders: new Map() };
+    survivalClaims.clear();
+    state = fresh();
+    // The body of the guest is the same body: its air and health go along.
+    state.crewSurvival = visit.home.crewSurvival;
+    state.shipId = String(pic.id);
+    shipInfo = { id: state.shipId, name: "", size: CLASS_HP[pic.size] ? pic.size : "small", hp: 0, category: String(pic.category || ""), holdKit: "" };
+    applyLayout(state); drawPicture(pic);
+    return true;
+  }
+  function endVisit() {
+    if (!visit) return false;
+    state = visit.home; shipInfo = visit.info; visit = null;
+    survivalClaims.clear(); setPosts({}); save();
+    return true;
+  }
+  /** The guest's hands: seen at once on the picture, and kept as an order for the owner of the ship. */
+  function guestWork(name) {
+    const work = GUEST_WORK[name];
+    return (target, value) => {
+      const result = work(target, value);
+      if (visit) {
+        const key = name + "|" + target, before = LASTING.includes(name) ? visit.orders.get(key)?.[2] || 0 : 0;
+        visit.orders.set(key, [name, target, before + Number(value === undefined ? 1 : value)]);
+      }
+      return result;
+    };
+  }
+  function takeOrders() {
+    if (!visit) return [];
+    const list = [...visit.orders.values()].slice(0, 12);
+    visit.orders.clear();
+    return list;
+  }
+  /** Orders of a guest, done on the player's own ship with the ship's own toolkits. */
+  function doOrders(list) {
+    own(() => { for (const [name, target, value] of Array.isArray(list) ? list.slice(0, 12) : []) {
+      if (!Object.hasOwn(GUEST_WORK, name)) continue;
+      GUEST_WORK[name](target, LASTING.includes(name) ? clamp(num(value, 0), 0, .5) : value === 1);
+    } });
+  }
+
+  function save() { return own(saveOwn); }
+  function saveOwn() {
     saveClock = 0;
     dirty = false;
     try {
@@ -1164,34 +1254,42 @@
 
   root.BCMShipDamage = {
     ship: function () { return state; },
-    hit: hit,
-    step: step,
-    lampState,setBulkhead,toggleBulkhead,setVent,setDuct,setDuctFan,ductFanPower,setDuctFilter,purgeDuctFilter,ductFilterStatus,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
-    breakerStatus,resetBreaker,systemPower,
-    douse: douse,
+    hit: atHome(hit),
+    step: atHome(step),
+    holdPicture, beginVisit, endVisit, takeOrders, doOrders,
+    seePicture: function (pic) { if (visit) drawPicture(pic); },
+    visiting: function () { return !!visit; },
+    homeInfo: function () { return visit ? visit.info : shipInfo; },
+    lampState,setBulkhead:guestWork("setBulkhead"),toggleBulkhead:function(i){const d=state.bulkheads[i];return d?this.setBulkhead(i,!d.open):false;},setVent:guestWork("setVent"),setDuct,setDuctFan,ductFanPower,setDuctFilter,purgeDuctFilter,ductFilterStatus,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment:guestWork("setEquipment"),electricalPower,equipmentPower,handPump:guestWork("handPump"),DOOR_X,
+    breakerStatus,resetBreaker:guestWork("resetBreaker"),systemPower,
+    douse: guestWork("douse"),
     SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, STANDARD_GAS, H2_FLAMMABLE, CL2_UNSAFE, SYSTEM_LEAKS, PUMP_MODES, gasPump, setGasPump, setPartySource, partyState, airAdvice, gasAt, gasAlarm, setRoomGas, photosynthesize, nitrogenReserve, fixNitrogen, feedFromDuct, waterVapor, evaporateWater, condenseWater,
-    repair: repair,
+    repair: guestWork("repair"),
     partAt: partAt,
     canReach: canReach,
     part: part,
-    effects: effects,
-    cargo: function () { return state.cargo; },
-    addToolkits: addToolkits,
+    // The flight asks for its own ship; the hold (here = true) for the one it shows.
+    effects: function (here) { return here ? effects() : own(effects); },
+    cargo: function (here) { return here || !visit ? state.cargo : visit.home.cargo; },
+    addToolkits: atHome(addToolkits),
     setPosts: setPosts,
-    refit: refit,
+    refit: atHomeOnly(refit),
     setShieldFocus: setShieldFocus,
     shieldFocus: function () { return shieldFocus; },
     setGunAim: setGunAim,
     gunAim: function () { return { yaw: gunAim.yaw, pitch: gunAim.pitch }; },
-    setShip: setShip,
+    setShip: function (info) {
+      if (visit && String(info && info.id || "") === visit.info.id) return visit.info;
+      endVisit(); return setShip(info);
+    },
     shipInfo: function () { return shipInfo; },
-    maxHp: maxHp,
-    hp: hp,
+    maxHp: atHome(maxHp),
+    hp: atHome(hp),
     available: available,
     walletLeft: walletLeft,
     isWallet: function (owner) { return !!owner && state.cargo.walletKey === walletMark(owner); },
     toolkitsFromInventory: toolkitsFromInventory,
-    setWalletToolkits: setWalletToolkits,
+    setWalletToolkits: atHome(setWalletToolkits),
     TOOLKIT_MINT: TOOLKIT_MINT,
     postPower: postPower,
     crewSurvival: crewSurvival,
@@ -1204,7 +1302,7 @@
     posts: function () { return posts; },
     POSTS: POSTS,
     save: save,
-    reset: reset,
+    reset: atHomeOnly(reset),
     layoutOf: layoutOf,
     ROOMS: ROOMS
   };

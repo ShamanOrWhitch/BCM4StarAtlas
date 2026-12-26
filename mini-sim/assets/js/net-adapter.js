@@ -197,11 +197,119 @@
       hulls.clear();
       return;
     }
-    const damage = window.BCMShipDamage, info = damage?.shipInfo?.() || {};
+    const damage = window.BCMShipDamage, info = damage?.homeInfo?.() || damage?.shipInfo?.() || {};
     const message = { type: "flight:guard", category: String(info.category || "").slice(0, 80), size: String(info.size || "").slice(0, 20),
       hull: Math.max(0, Math.min(100, Math.round(damage?.effects?.().hull ?? 100))) };
     const key = localRoom + JSON.stringify(message);
     if (key !== guardSent && send(message)) guardSent = key;
+  }
+
+  // IDEA-159, N5: the shared hold. guests: who stands in this pilot's hold; host: whose hold this pilot is in.
+  const guests = new Map();
+  let host = null, hostPeople = [], hostHeard = 0, asked = null;
+  const damageCore = () => window.BCMShipDamage;
+  const friendName = (id) => ships.get(id)?.name.split(" ")[0] || (window.BCMDialogue?.language === "en" ? "Friend" : "Друг");
+  const notice = (ru, en) => window.dispatchEvent(new CustomEvent("bcm:pilot-notice", { detail: { text: window.BCMDialogue?.language === "en" ? en : ru } }));
+  const person = (p) => [p.x, p.y, p.facing];
+  const working = (acts) => acts.find(([name]) => ["repair", "douse", "handPump"].includes(name))?.[0];
+  const stand = (map, id, [x, y, facing], acts = []) => {
+    const now = performance.now(), before = map.get(id), hands = working(acts);
+    map.set(id, { x, y, facing, work: hands || before?.work, workUntil: hands ? now + 350 : before?.workUntil || 0, seen: now });
+  };
+
+  window.BCMNetHold = {
+    /** Friends whose ship can be boarded from here, the nearest first. */
+    friends() {
+      const own = window.BCMiniSimAPI?.getRuntime?.()?.ship;
+      if (!own || !localRoom.startsWith("flight-") || status !== "connected") return [];
+      return [...peers].filter(([id]) => ships.has(id)).map(([id, marker]) => ({ id, name: friendName(id), named: !!ships.get(id).name, far: marker.position.distanceTo(own.position) }))
+        .sort((a, b) => a.far - b.far);
+    },
+    /** Ask the friend's game for its hold; the window changes when the first picture of it comes. */
+    visit(id) {
+      if (host || !send({ type: "hold:visit", id })) return false;
+      asked = { id, until: performance.now() + 5000 };
+      return true;
+    },
+    /** The window of the friend's hold is closed: back on one's own ship. */
+    left() {
+      if (!host) return;
+      send({ type: "hold:visit", id: null });
+      host = null;
+      guests.clear();
+      hostPeople = [];
+      damageCore()?.endVisit?.();
+    },
+    host: () => host && { id: host, name: friendName(host), named: !!ships.get(host)?.name },
+    /** Everybody in this hold who is not at this screen. */
+    people() {
+      const now = performance.now();
+      const others = [...guests].map(([id, p]) => ({ id, name: friendName(id), ...p }));
+      if (host) hostPeople.forEach(([x, y, facing], i) => others.push({ id: host + ":" + i, name: i ? "" : friendName(host), x, y, facing }));
+      return others.map((p) => ({ ...p, work: p.workUntil > now ? p.work : "" }));
+    }
+  };
+
+  function closeVisit(ru, en) {
+    asked = null;
+    if (!host) return;
+    if (!window.BCMHullDive?.close?.()) window.BCMNetHold.left();
+    window.BCMNetHold.left();
+    notice(ru, en);
+  }
+
+  function applyHold(message) {
+    const D = damageCore();
+    if (!D?.beginVisit) return;
+    if (message.type === "hold:guests" && Array.isArray(message.ids)) {
+      if (host) return;
+      for (const id of guests.keys()) if (!message.ids.includes(id)) {
+        guests.delete(id);
+        notice(friendName(id) + ": вернулся на свой корабль", friendName(id) + " has left your hold");
+      }
+      for (const id of message.ids) if (!guests.has(id)) {
+        stand(guests, id, [0, -1.33, 1]);
+        notice(friendName(id) + " в твоём трюме и поможет с ремонтом", friendName(id) + " is in your hold and will help to repair");
+      }
+    } else if (message.type === "hold:act") {
+      if (!Array.isArray(message.acts) || (message.id === pilotId)) return;
+      stand(guests, message.id, [message.x, message.y, message.facing], message.acts);
+      if (!host) D.doOrders(message.acts);
+    } else if (message.type === "hold:state") {
+      if (host === message.id) {
+        D.seePicture(message.state);
+      } else if (asked?.id === message.id) {
+        asked = null;
+        window.BCMHullDive?.close?.();
+        if (!D.beginVisit(message.state)) return void send({ type: "hold:visit", id: null });
+        host = message.id;
+        guests.clear();
+        if (!window.BCMDeepSpaceWarpOpenHold?.() || !document.getElementById("bcm-hull-dive")) window.BCMNetHold.left();
+      } else return;
+      hostPeople = message.people;
+      hostHeard = performance.now();
+    } else if (message.type === "hold:closed") {
+      if (asked) notice("Друг уже улетел из этого сектора", "Your friend has left this sector");
+      closeVisit("Друг улетел, ты снова на своём корабле", "Your friend flew away, you are back on your ship");
+    }
+  }
+
+  function shareHold(now) {
+    const D = damageCore();
+    if (!D?.holdPicture) return;
+    if (asked && now > asked.until) {
+      asked = null;
+      send({ type: "hold:visit", id: null });
+      notice("Друг не ответил, попробуй ещё раз", "Your friend did not answer, try again");
+    }
+    const crew = document.getElementById("bcm-hull-dive") ? window.BCMHullDive?.crew?.() || [] : [];
+    if (host) {
+      if (now - hostHeard > 4000) closeVisit("Связь с кораблём друга пропала, ты снова на своём", "The link to your friend's ship is lost, you are back on yours");
+      else if (crew[0]) send({ type: "hold:act", x: crew[0].x, y: crew[0].y, facing: crew[0].facing, acts: D.takeOrders() });
+      for (const [id, p] of guests) if (now - p.seen > 2000) guests.delete(id);
+    } else if (guests.size) {
+      send({ type: "hold:state", state: D.holdPicture(), people: crew.slice(0, 2).map(person) });
+    }
   }
 
   function sendPose(surface, runtime) {
@@ -325,6 +433,8 @@
         applyPirates(message);
       } else if (["pirate", "tufa", "rock"].includes(message?.type) && guardSent) {
         window.BCMSectorSpace.netEvent(message, pilotId);
+      } else if (typeof message?.type === "string" && message.type.startsWith("hold:")) {
+        applyHold(message);
       } else if (message?.type === "room" && Number.isInteger(message.count)) {
         pilotsInRoom = message.count;
         updateBadge();
@@ -336,6 +446,8 @@
     opened.onclose = ({ code }) => {
       if (opened !== socket) return;
       socket = pilotId = requestedRoom = undefined;
+      if (!host) guests.clear();
+      closeVisit("Связь с кораблём друга пропала, ты снова на своём", "The link to your friend's ship is lost, you are back on yours");
       rtt = pingSent = null;
       pilotsInRoom = 0;
       shipSent = warpSent = guardSent = "";
@@ -393,6 +505,7 @@
     if (api) announce(api);
     if (localRoom !== requestedRoom && send({ type: "travel", locationId: localRoom })) requestedRoom = localRoom;
     guard();
+    shareHold(now);
     if (pingSent === null && now >= nextPing && send({ type: "ping", nonce: now })) {
       pingSent = now;
       nextPing = now + 2000;

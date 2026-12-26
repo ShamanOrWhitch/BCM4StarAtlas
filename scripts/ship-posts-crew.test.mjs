@@ -156,7 +156,7 @@ test("X at a post boundary cannot silently toggle nearby ventilation or hatches"
   const source=hold.slice(from,zonesEnd)+hold.slice(a,b)+hold.slice(c,d);
   const D=core(),player={x:1.001,y:-1.43};
   const api=Function("D","player","say","notifyStatus",
-    "const floor=-1.43,players=[player],POST_NAMES={helm:'helm',radar:'radar',gun:'gun',shields:'shields'};let helmOwner=-1,pilotMode=false;const postOwner={radar:-1,gun:-1,shields:-1};const core=()=>D;"+source+";return {takePost,stationAt,localControl,postOf,helm:()=>helmOwner}")(
+    "const floor=-1.43,players=[player],POST_NAMES={helm:'helm',radar:'radar',gun:'gun',shields:'shields'};let helmOwner=-1,pilotMode=false;const friendHost=null,postOwner={radar:-1,gun:-1,shields:-1};const core=()=>D;"+source+";return {takePost,stationAt,localControl,postOf,helm:()=>helmOwner}")(
       D,player,(a,b)=>b,()=>{});
   const originalVent=D.ship().rooms[1].ventOpen;
   assert.equal(api.stationAt(player),"shields");
