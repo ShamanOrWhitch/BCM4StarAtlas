@@ -1544,6 +1544,8 @@
               const nodes = Array.from(path.nodes.values()).filter((n) => !n.large);
               let node = nodes.find((n) => n.astral && (n.astralMode === "drift" || n.astralMode === "flux"));
               if (!node) { node = nodes.find((n) => n !== path.current) || nodes[0]; node.astral = true; node.astralMode = "drift"; node.airBubbles = node.airBubbles || []; }
+              // Entered for its jet and balloon: a roaming creature shoots the pilot down before he touches the balloon.
+              (node.mobs || []).forEach((mob) => { mob.alive = false; mob.respawnAt = Infinity; if (mob.mesh) mob.mesh.visible = false; });
               path.panelNode = null;
               placeParty(enterRingCell(worldState, node, "left", qaPlayer), qaPlayer);
               qaPlayer.worldY = 0; qaPlayer.vy = 0; qaPlayer.grounded = true; qaPlayer.hp = qaPlayer.maxHp;
@@ -1589,7 +1591,7 @@
               const p = players.find(Boolean);
               if (!fl || !p) return { flight: false };
               const t = (performance.now() - fl.startedAt) / 1000;
-              return { flight: true, hx: fl.hx, inPanel: !!p.flightPanel, x: p.worldX - fl.hx, y: p.worldY, vy: p.vy, hp: p.hp, jet: p.jetFuel,
+              return { flight: true, hx: fl.hx, inPanel: !!p.flightPanel, x: p.worldX - fl.hx, y: p.worldY, vy: p.vy, hp: p.combat ? p.combat.hp : p.hp, jet: p.jetFuel,
                 grounded: !!p.grounded, pit: [fl.F.pit.minX, fl.F.pit.maxX], ceilingY: fl.F.ceilingY,
                 gates: fl.F.gates.map((g) => ({ x: g.x, gap: window.BCMRingPanels.flightGapAt(g, t) })),
                 bubbles: fl.bubbles.filter((b) => b.mesh.visible).length, t,
@@ -2354,6 +2356,14 @@
             if(b.mesh)b.mesh.visible=!b.taken;
           });
         }
+      }
+      // A frame moves the pilot by 0.05 s at most. The gates and the balloon of a flight room lose the rest of a slow
+      // frame too: on the wall clock they ran away from a pilot who fell in slow motion.
+      function holdFlightClocks(path,lostMs) {
+        if(!path||!(lostMs>0))return;
+        const flights=new Set([path.flight]);
+        path.panelCache?.forEach(entry=>flights.add(entry.flight));
+        flights.forEach(fl=>{if(fl)fl.startedAt+=lostMs;});
       }
       function rememberRingPanel(cache,node,entry,states) {
         cache.delete(node);cache.set(node,entry);
@@ -6360,6 +6370,7 @@
         if (done) return;
         try {
           const dt = frameStamp ? Math.min(0.05, Math.max(0.001, (now - frameStamp) / 1000)) : 1 / 60;
+          if (frameStamp) holdFlightClocks(worldState.cellPath, now - frameStamp - dt * 1000);
           frameStamp = now;
           updatePlayers(dt);
           updateWeaponShots(dt);

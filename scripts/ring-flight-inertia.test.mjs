@@ -125,3 +125,32 @@ test("return from Ring exploration does not require defeating the bosses",()=>{
  path.routeCrystals[0].taken=true;
  face(world,home,{});assert.equal(path.pendingReturn,true);
 });
+
+test("BUG-129: a slow frame holds the flight room's clock back, so a pilot dropped on the balloon pops it at any frame rate",()=>{
+ const code=RING_SRC.slice(RING_SRC.indexOf("      const RING_PANEL_CACHE_LIMIT"),RING_SRC.indexOf("      function buildCellPanel("));
+ const {holdFlightClocks}=new Function(code+";return {holdFlightClocks}")();
+ const drop=(fps,hold)=>{
+  let pops=0;
+  for(let i=0;i<60;i+=1){
+   const b={x:0,y:1.35,radius:.42,ampX:.7,ampY:.12,period:5+(i%4)*.5,phase:i*.37};
+   const flight={startedAt:0},cached={startedAt:0},path={flight,panelCache:new Map([["here",{flight}],["next",{flight:cached}],["plain",{flight:null}]])};
+   const real=1000/fps,dt=Math.min(.05,real/1000);
+   let now=i*713;
+   const at=M.balloonAt(b,now/1000),x=at.x;
+   let y=at.y+.7,vy=0,touch=null;
+   while(!touch&&y>-1.2){
+    now+=real;if(hold)holdFlightClocks(path,real-dt*1000);
+    const t=(now-flight.startedAt)/1000,before=y;
+    vy-=M.FLIGHT.gravity*dt;y+=vy*dt;
+    touch=M.balloonTouch(b,t-dt,t,before,x,y);
+   }
+   assert.equal(cached.startedAt,flight.startedAt,"rooms kept for the other pilot are held as well, each once");
+   if(touch==="pop")pops+=1;
+  }
+  return pops;
+ };
+ for(const fps of [60,20,10,5,3,2])assert.equal(drop(fps,true),60,fps+" frames a second");
+ assert.ok(drop(5,false)<45,"on the wall clock the balloon ran away");
+ const frame=RING_SRC.slice(RING_SRC.indexOf("      function frame(now) {"));
+ assert.ok(frame.indexOf("holdFlightClocks(worldState.cellPath")>0&&frame.indexOf("holdFlightClocks(worldState.cellPath")<frame.indexOf("updatePlayers(dt)"));
+});
