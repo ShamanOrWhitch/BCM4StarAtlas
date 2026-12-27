@@ -555,3 +555,14 @@ test("BUG-065 island labels and unique actions follow walking, driving and flyin
   assert.match(prompt("T — земля","touch",true,true),/«Земля» — посадка/);
   assert.match(prompt("T — полёт · F — спешиться","touch",true,false),/«Полёт» — взлететь/);
 });
+
+test("BUG-065 hall touch offers handoff only during a live battle", async () => {
+  const { danceTouchButtons } = await import("../mini-sim/first-planet/src/game/island/control-hints.ts");
+  for (const solo of [true, false]) {
+    const buttons = danceTouchButtons(solo, false);
+    assert.equal(new Set(buttons.map(b => b.code)).size, buttons.length);
+    assert.equal(buttons.find(b => b.code === "KeyR")?.label, "Выход");
+    assert.equal(buttons.find(b => b.code === "KeyE")?.label, solo ? undefined : "Ход");
+    assert.deepEqual(danceTouchButtons(solo, true), [{code:"KeyE", label:"Готово", primary:true}]);
+  }
+});

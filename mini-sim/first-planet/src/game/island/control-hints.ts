@@ -86,3 +86,14 @@ export function islandTouchActions(riding: boolean, flight: boolean, carpet: boo
     extras: [tape]
   };
 }
+
+export function danceTouchButtons(solo: boolean, over: boolean) {
+  if (over) return [{ code:"KeyE", label:"Готово", primary:true }];
+  return [
+    { code:"Space", label:"99", primary:true },
+    { code:"KeyW", label:"Топрок" },
+    { code:"KeyQ", label:"Фриз" },
+    ...(solo ? [] : [{ code:"KeyE", label:"Ход" }]),
+    { code:"KeyR", label:"Выход" },
+  ];
+}

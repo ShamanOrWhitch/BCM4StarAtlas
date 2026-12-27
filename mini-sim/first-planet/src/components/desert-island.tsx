@@ -10,7 +10,7 @@ import type { IslandHud } from "@/game/island/sim";
 import {analyzeRhythm,type RhythmChart} from "@/game/bboy/rhythm";
 import {captureIslandReturn,restoreIslandReturn,type IslandRaceReturn} from "@/game/island/race-return";
 import { TouchPad, useTouchDevice } from "./touch-pad";
-import { islandTouchActions, islandControlText, islandPromptText, islandHallLabel, islandCameraText, islandDanceText, requestPandaControls, islandIntroContext, type IslandInputKind } from "@/game/island/control-hints";
+import { danceTouchButtons, islandTouchActions, islandControlText, islandPromptText, islandHallLabel, islandCameraText, islandDanceText, requestPandaControls, islandIntroContext, type IslandInputKind } from "@/game/island/control-hints";
 
 import { useInputKind } from "./use-input-kind";
 
@@ -452,6 +452,7 @@ export function DesertIsland({
             </div>
             <div className="pointer-events-auto flex items-start gap-2">
               <canvas
+                hidden={!!hud.dance}
                 ref={mapRef}
                 width={180}
                 height={180}
@@ -460,6 +461,7 @@ export function DesertIsland({
               <div className="flex flex-col gap-2">
                 <button
                   type="button"
+                  hidden={!!hud.dance}
                   aria-expanded={inventoryOpen}
                   onClick={() => setInventoryOpen((open) => !open)}
                   className="min-h-11 min-w-20 rounded-xl border border-line bg-surface/92 px-3 text-xs font-semibold tracking-wide text-fg"
@@ -494,6 +496,7 @@ export function DesertIsland({
                 ) : null}
                 <button
                   type="button"
+                  hidden={!!hud.dance}
                   aria-label="На посадочную"
                   onClick={() => worldRef.current?.sim.respawn()}
                   className="grid size-11 place-items-center rounded-xl border border-line bg-surface/88"
@@ -711,19 +714,14 @@ export function DesertIsland({
         </section>
       ) : null}
 
-      {phase === "play" && !talk && touchDevice && (!hud.dance || hud.dance.controls === "keyboard") ? (
+      {phase === "play" && !talk && touchDevice && !hud.dance?.bow && (!hud.dance || hud.dance.controls === "keyboard") ? (
         <TouchPad
           stick={{ up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD" }}
-          row={!hud.dance}
-          {...(hud.dance ? { buttons: [
-            { code: "Space", label: "99", primary: true },
-            { code: "KeyW", label: "Топрок" },
-            { code: "KeyQ", label: "Фриз" },
-            { code: "KeyE", label: hud.dance.over ? "Готово" : "Ход" },
-            { code: "KeyR", label: "Выход" },
-          ] } : islandTouchActions(hud.mode === "bike", hud.flightMode, !!hud.carpet))}
+          row
+          {...(hud.dance ? { buttons: danceTouchButtons(hud.dance.mode === "solo", hud.dance.over) }
+            : islandTouchActions(hud.mode === "bike", hud.flightMode, !!hud.carpet))}
           tilt={tilt}
-          onTilt={() => void toggleTilt().then((on) => setTilt(on || tiltEnabled()))}
+          onTilt={hud.dance ? undefined : () => void toggleTilt().then((on) => setTilt(on || tiltEnabled()))}
         />
       ) : null}
 

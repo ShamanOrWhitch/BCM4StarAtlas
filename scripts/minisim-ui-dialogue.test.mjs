@@ -471,3 +471,18 @@ test("BUG-065 only the island, bike and race instructions move above the touch c
   assert.match(rule[2],/left: 50%/);
   assert.match(rule[2],/translateX\(-50%\)/);
 });
+
+test("BUG-065 hall intro follows solo and battle on all inputs", async () => {
+  const mini = await read("mini-sim/assets/js/mini-sim.js");
+  const src = mini.slice(mini.indexOf("  function phonePrimaryControls("),mini.indexOf("  const CONTROL_INTRO_LEVELS"));
+  let solo = true;
+  const document = {querySelector: s => solo && s === '[data-bcm-bboy="solo"]' ? {} : null};
+  const copy = Function("window","interfaceLanguage",src+";return controlsCopy;")({document},"ru");
+  for (const kind of ["touch","pad","pointer"]) {
+    const m = copy("dance",kind).message;
+    assert.match(m,/Соло/);
+    assert.doesNotMatch(m,/передать ход|«Ход»/i);
+  }
+  solo = false;
+  assert.match(copy("dance","touch").message,/«Ход»/);
+});

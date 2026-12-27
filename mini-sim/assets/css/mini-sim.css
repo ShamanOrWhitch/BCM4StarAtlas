@@ -2338,3 +2338,26 @@ body:has([data-bcm-touch-pad]) .bcm-comic-dialog-operator:is([data-controls-leve
   }
   @media (orientation: portrait) { width: calc(100vw - 24px); }
 }
+
+/* The dance score occupies the top. Leave a lane between stick and moves. */
+body:has([data-bcm-touch-pad]) .bcm-comic-dialog-operator[data-controls-level="dance"] {
+  left: max(156px, 20vw);
+  right: auto;
+  width: min(36vw, calc(100vw - 506px));
+  min-width: 0;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  padding: 7px 29px 7px 9px;
+  gap: 6px;
+  & .bcm-comic-dialog-copy p { font-size: 14px; line-height: 1.25; }
+  & .bcm-comic-dialog-copy strong { font-size: 11px; margin: 0 0 2px; }
+  & .bcm-comic-dialog-avatar { width: 28px; height: 28px; flex-basis: 28px; }
+  & .bcm-comic-dialog-close { width: 28px; height: 28px; top: 2px; right: 2px; }
+  & .bcm-comic-dialog-choices:empty { display: none; }
+  @media (max-width: 749px) {
+    left: 4px;
+    bottom: calc(152px + env(safe-area-inset-bottom));
+    width: min(280px, 46vw);
+    & .bcm-comic-dialog-avatar { display: none; }
+    & .bcm-comic-dialog-copy p { font-size: 12px; }
+  }
+}
