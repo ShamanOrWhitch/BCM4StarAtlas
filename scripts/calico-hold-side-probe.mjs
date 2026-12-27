@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {fileURLToPath} from "node:url";
 import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
@@ -22,7 +23,7 @@ try{
   await page.waitForFunction(()=>window.BCMHullDive?.worldState?.()?.drawn.includes("hold-prop:shields")&&document.querySelector("[data-hull-side]"));
   const read=()=>page.evaluate(()=>{const b=document.querySelector("[data-hull-side]"),w=window.BCMHullDive.worldState();return {side:b.dataset.hullSide,label:b.getAttribute("aria-label"),text:b.textContent,colors:[...b.children].map(e=>getComputedStyle(e).backgroundColor),actual:w.side,visible:document.querySelector("#bcm-hull-dive")._sideObjects.filter(o=>o.visible).map(o=>o.name),crew:window.BCMHullDive.crew()[0]};});
   const port=await read();assert.equal(port.side,"port");assert.equal(port.actual,"port");assert.equal(port.text,"");assert.equal(port.colors[0],"rgb(111, 214, 255)");assert.ok(port.visible.includes("hold-prop:pump"));assert.ok(!port.visible.includes("hold-prop:shields"));
-  await page.screenshot({path:new URL(device+"-R5-port.png",out).pathname});
+  await page.screenshot({path:fileURLToPath(new URL(device+"-R5-port.png",out))});
   report.stage=device+":hatch";const hatch=[-3.6,1.35,4.75][port.crew.room];let current=port.crew.x;
   if(Math.abs(current-hatch)>.15){
    const dir=Math.sign(hatch-current);
@@ -36,9 +37,9 @@ try{
   if(device==="touch")await page.locator('[data-hull-control="helm"]').tap();else await press(4);
   await page.waitForFunction(()=>document.querySelector("[data-hull-side]")?.dataset.hullSide==="starboard"&&window.BCMHullDive.worldState().side==="starboard");
   const starboard=await read();assert.equal(starboard.text,"");assert.equal(starboard.colors[1],"rgb(255, 199, 106)");assert.ok(starboard.visible.includes("hold-prop:shields"));assert.ok(!starboard.visible.includes("hold-prop:pump"));assert.notEqual(starboard.label,port.label);
-  await page.screenshot({path:new URL(device+"-R5-starboard.png",out).pathname});assert.deepEqual(errors,[]);
+  await page.screenshot({path:fileURLToPath(new URL(device+"-R5-starboard.png",out))});assert.deepEqual(errors,[]);
   report.devices.push({device,port,starboard,errors});await page.close();page=null;
  }
  report.status="PASS";report.stage="complete";
-}catch(e){report.failure=String(e.stack||e);if(page){report.crew=await page.evaluate(()=>window.BCMHullDive?.crew?.()).catch(()=>null);await page.screenshot({path:new URL("failure.png",out).pathname}).catch(()=>{});}process.exitCode=1;}
+}catch(e){report.failure=String(e.stack||e);if(page){report.crew=await page.evaluate(()=>window.BCMHullDive?.crew?.()).catch(()=>null);await page.screenshot({path:fileURLToPath(new URL("failure.png",out))}).catch(()=>{});}process.exitCode=1;}
 finally{await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));await browser.close();}

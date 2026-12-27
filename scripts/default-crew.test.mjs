@@ -58,3 +58,15 @@ test("the hold shows the chosen people, never two nameless models by turns", () 
   assert.doesNotMatch(hold, /ja_victorn/); assert.match(hold, /holdCrew\?\.\(ship,chosen,played\)/);
   assert.match(readFileSync(file("js/calico-voyage-host.js"), "utf8"), /chosen\?\.find\(p=>p\?\.shipSeat===seat\)/); assert.match(hold, /BCMCrewCore\.defaultCrew\(\)/);
 });
+
+test("nobody chosen: the default Crew sits on the ship with its names and abilities, a choice comes first", async () => {
+  const window = { BCMMiniSimConfig: { crewRosterUrl: "https://site.test/p/assets/crew-roster.json?ver=1" } };
+  const context = vm.createContext({ window, console, URL, Request, setTimeout, document: {}, fetch: async () => ({ ok: true, json: async () => rows }) });
+  for (const name of ["crew-core", "hold-life"]) vm.runInContext(readFileSync(file("js/" + name + ".js"), "utf8"), context);
+  const C = window.BCMCrewCore; assert.equal(C.crewAboard("calico-evac"), null, "the list is on its way"); await C.defaultCrew();
+  const aboard = C.crewAboard("calico-evac"); assert.equal(C.crewAboard("calico-evac"), aboard);
+  for (const seat of [0, 3, 6]) { const p = aboard.players.find((q) => q.shipSeat === seat); assert.equal(p.name, rows[seat].name); assert.ok(Object.keys(window.BCMHoldLife.readCrew(p).skills).length, p.name); }
+  // Seats left empty before the flight stay empty; a choice made for another ship does not count here.
+  const mine = window.BCMMiniCrewSelection = { shipId: "calico-evac", players: [{ name: "Mine", shipSeat: 1 }] };
+  assert.equal(C.crewAboard("calico-evac"), mine); assert.equal(C.crewAboard("other").players[1].name, rows[1].name);
+});

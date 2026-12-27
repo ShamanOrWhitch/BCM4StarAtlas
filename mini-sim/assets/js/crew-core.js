@@ -903,6 +903,8 @@
   // A picture of anybody else's Crew is not in index.json and goes the usual way.
   let bundledList = null;
   let defaultList = null;
+  let defaultRows = null;
+  let defaultAboard = null;
   function rosterUrl() {
     return String((window.BCMMiniSimConfig && window.BCMMiniSimConfig.crewRosterUrl) || "");
   }
@@ -925,9 +927,18 @@
     if (!defaultList) {
       const url = rosterUrl();
       defaultList = (url ? fetch(url, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : [])) : Promise.resolve([]))
-        .then((rows) => (Array.isArray(rows) ? rows : [])).catch(() => { defaultList = null; return []; });
+        .then((rows) => (defaultRows = Array.isArray(rows) ? rows : [])).catch(() => { defaultList = null; return []; });
     }
     return defaultList;
+  }
+  // Who sits where on this ship: the crew chosen before the flight, else the default Crew seat by seat, with the same names,
+  // abilities and characters everywhere (IDEA-160, D4). null while the default list is still on its way.
+  function crewAboard(shipId) {
+    const chosen = window.BCMMiniCrewSelection;
+    if (chosen && chosen.shipId === shipId && Array.isArray(chosen.players)) return chosen;
+    if (!defaultRows) { defaultCrew(); return null; }
+    if (!defaultAboard || defaultAboard.shipId !== shipId) defaultAboard = { source: "default", shipId, players: defaultRows.map((crew, seat) => Object.assign({}, crew, { shipSeat: seat })) };
+    return defaultAboard;
   }
 
   /* ---------------------------------------------------------------------------
@@ -2957,6 +2968,7 @@
     officialCrewCutoutUrl: officialCrewCutoutUrl,
     bundledCutoutUrl: bundledCutoutUrl,
     defaultCrew: defaultCrew,
+    crewAboard: crewAboard,
     crewCutout: crewCutout,
     crewSolid: crewSolid,
     crewSolidSource: crewSolidSource,

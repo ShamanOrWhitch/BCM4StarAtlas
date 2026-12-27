@@ -78,7 +78,8 @@
       const id=D.shipInfo?.()?.id,session=sessions.get(id);
       const selection=root.BCMMiniCrewSelection,chosen=selection?.shipId===id&&Array.isArray(selection.players)?selection.players:null;
       // IDEA-160, D4: an engineer mends and pumps faster, a fit one puts the fire out faster.
-      const work=seat=>{const L=root.BCMHoldLife,p=chosen?.find(q=>q?.shipSeat===seat);if(!L?.readCrew||!p)return null;
+      const aboard=root.BCMCrewCore?.crewAboard?.(id)?.players||chosen;
+      const work=seat=>{const L=root.BCMHoldLife,p=aboard?.find(q=>q?.shipSeat===seat);if(!L?.readCrew||!p)return null;
         const s=L.readCrew(p).skills,f=n=>L.FASTER[n||0];return {repair:f(s.Engineering),pump:f(s.Engineering),fire:f(s.Fitness)};};
       if(id!=="calico-evac"||!session?.roster){
         const crew=id&&id!=="calico-evac"?holdCrew(id,chosen,played):[],away=[...led,session?.controlled?.(0),session?.controlled?.(1)];

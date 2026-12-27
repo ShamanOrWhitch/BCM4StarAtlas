@@ -37,6 +37,9 @@ try {
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
   await page.locator('[data-calico-entry="start"]').click();
   await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2 && window.BCMCalicoLivingQA().life);
+  // IDEA-160, D4: nobody was chosen, so the default Crew is here by name and with its abilities.
+  report.aboard = await page.evaluate(() => { const q = window.BCMCalicoLivingQA(), seats = window.BCMCalicoVoyageCore.rosterFor("calico-evac").map((m) => m.id); return { chosen: !!window.BCMMiniCrewSelection, people: q.actors.map((a) => { const p = window.BCMCrewCore.crewAboard("calico-evac").players.find((c) => c.shipSeat === seats.indexOf(a.id)); return { name: p.name, skills: window.BCMHoldLife.readCrew(p).skills, label: document.querySelector('.calico-crew-label[data-crew-id="' + a.id + '"]')?.textContent }; }) }; });
+  for (const p of report.aboard.people) { assert.ok(p.label?.includes(p.name), JSON.stringify(p)); assert.ok(Object.values(p.skills).some((n) => n > 0), p.name); }
   report.start = await life(); assert.deepEqual(report.start.fixtures.map((f) => f.kind).sort(), ["table", "wc"]); await page.locator("[data-calico-direct-toggle]").click(); await page.waitForTimeout(900); await shot("start");
   const food = await seen("food", null, ["food"]); assert.equal(food.seat, true); assert.equal(food.shown, true); assert.ok(food.label);
   const wc = await seen("toilet", null, ["toilet"]).catch(async (e) => { report.stuck = await life(); throw e; }); assert.equal(wc.shown, false);

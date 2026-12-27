@@ -90,6 +90,8 @@
     if(selection?.shipId!==shipId||!Array.isArray(selection.players))return null;
     return selection.players.find(p=>p&&p.shipSeat===index)||null;
   }
+  // The chosen crew, or the default one with the same rights: names, abilities and characters.
+  const crewAboard=shipId=>window.BCMCrewCore?.crewAboard?.(shipId)||window.BCMMiniCrewSelection;
   // Anchor the badge to the actual animated head/helmet of this GLB.
   // A world AABB of the entire rotated body is not a head position.
   function crewHeadAnchor(T,body){
@@ -230,7 +232,7 @@
         const ranked=people.slice().sort((a,b)=>Number(b.id===selected)-Number(a.id===selected)).slice(0,MAX_LIVE);
         const chosen=new Set(ranked.map(p=>p.id));
         for(const id of models.keys())if(!chosen.has(id))remove(id);
-        const selection=window.BCMMiniCrewSelection;
+        const selection=crewAboard(shipId);
         const rig=window.BCMCrewRig;
         let depthRank=0;
         for(const p of people){
@@ -984,7 +986,7 @@
         row.setAttribute("aria-pressed", String(id === selected));
         const post=crew.post || id;
         const label=host.postLabel(post,hooks.english()) || l[id] || post;
-        const profile=voyageCrewProfile(session.shipId,Number(actor.dataset.crewIndex),window.BCMMiniCrewSelection);
+        const profile=voyageCrewProfile(session.shipId,Number(actor.dataset.crewIndex),crewAboard(session.shipId));
         const person=modelView?(profile?.displayName||profile?.name):null;
         const photo=profile?.image||crewArt[Number(actor.dataset.crewIndex)%crewArt.length];
         const shownPhoto=modelView?photo:crewArt[Number(actor.dataset.crewIndex)%crewArt.length];
@@ -1221,7 +1223,7 @@
     function dispose(){window.BCMCalicoVoyageHost?.setLedCrew?.([]);clearTimeout(parkTimer);parked=park=null;held=false;onHoldResume=null;panel.inert=false;generation++;cancelAnimationFrame(raf);raf=0;deckLife?.save();deckLife=null;if(items&&grid)saveItems();saveLocalCrew();evaButton.hidden=true;evaButton.onclick=null;buildMenu.hidden=true;buildButton.onclick=null;holdButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
     let crewNames=id=>id;
     function holdWorld(hero){
-      const selection=window.BCMMiniCrewSelection;
+      const selection=crewAboard(session.shipId);
       const H=cargo.holdCellX,file=f=>new URL("../../"+f,voyageBase()).href;
       const S=c=>deck.holdSideOf?.(c)||null;
       const props=cargo.fixedProps.filter(p=>p.file&&!p.life).map(p=>({kind:p.kind,system:p.system||null,side:S(p),url:file(p.file),x:H(p)})).filter(p=>Number.isFinite(p.x));
@@ -1243,6 +1245,7 @@
     // the deck's measured cells, cargo and Crew, but no second picture of the deck: the hull is loaded, measured and let go.
     let cockpitReady=null,unfoldAt=0;   // unfoldAt: 0 no, -1 waits for the first frame, else the time of the turn
     async function prepareCockpit(){
+      await window.BCMCrewCore?.defaultCrew?.();
       if(transport&&grid&&items&&actors)return true;
       const T=window.THREE;if(!T||!cargo||!builds||!live)return false;
       if(!T.GLTFLoader)await new Promise((resolve,reject)=>{
@@ -1278,7 +1281,7 @@
       const actor=actors.find(a=>a.index===own&&able(a))||actors.find(a=>able(a)&&roster[a.index]?.post==="rig")||actors.find(able);
       if(!actor||!damage)return null;
       actor.path=[];actor.moving=false;actor.restingBunk=null;construction?.cancel(actor);transport.cancel(actor);
-      const sideRef={value:deck.holdSideOf?.(actor.cell)||"port"},profile=voyageCrewProfile(session.shipId,actor.index,selection);
+      const sideRef={value:deck.holdSideOf?.(actor.cell)||"port"},profile=voyageCrewProfile(session.shipId,actor.index,crewAboard(session.shipId));
       return {shipId:session.shipId,crewId:actor.id,profile,name:profile?.name||actor.id,room:Math.max(0,deck.compartment(actor.cell)),padIndex,avatarCanvas:null,
         cargo:cargo.createHoldCargo(actor,items,transport,saveItems,()=>sideRef.value),sideRef,cargoEntry:deck.compartment(actor.cell)>=0,world:holdWorld(actor),inset:true,companion};
     }
@@ -1636,19 +1639,18 @@
       crewNames=id=>models.get(id)?.label.textContent||id;
       // IDEA-160 (owner 27.12): on the deck walk the player's own people, whoever's wallet it is. The race model stands in until the
       // figure of the NFT is built, and stays when the card cannot be had. Nobody chosen: the same default Crew as in the hold.
-      const crewCore=window.BCMCrewCore,chosenCrew=selection?.shipId===session.shipId&&Array.isArray(selection.players);
+      const crewCore=window.BCMCrewCore;await crewCore?.defaultCrew?.();if(!valid())return;
       async function wearPerson(model,actor,profile,spec){
         if(!crewCore?.crewSolid)return;
         try{
-          const person=profile||(chosenCrew?null:(await crewCore.defaultCrew())[actor.index]);if(!person)return;
-          const figure=await crewCore.crewSolid(person,{lite:true});if(!valid()||models.get(actor.id)!==model)return;
-          const body=crewCore.crewSolidModel(T,figure),height=1.55*(profile?spec:voyageCrewModel(person.species)).height/1.78;
+          if(!profile)return;
+          const figure=await crewCore.crewSolid(profile,{lite:true});if(!valid()||models.get(actor.id)!==model)return;
+          const body=crewCore.crewSolidModel(T,figure),height=1.55*spec.height/1.78;
           free(body);paintModel(body);
           model.headAnchor.parent?.remove(model.headAnchor);model.mesh.remove(model.body);model.mesh.add(body);
           Object.assign(model,{body,solid:body,bodyHeight:height,baseScale:height/figure.height,joints:[]});model.mesh.scale.setScalar(model.baseScale);
           for(const side of ["L","R"])for(const kind of ["thigh","shin","foot","upper_arm","forearm","hand"]){const node=body.getObjectByName(kind+"_"+side);if(node)model.joints.push({node,kind,side,rest:node.rotation.x});}
           model.headAnchor=crewHeadAnchor(T,body);
-          if(!profile)model.profile=window.BCMCrewRig?.rigProfile(person.species,person.sex);
           // For the bunk: how far the back stands out behind the feet, and how to lay the tail along the legs.
           body.updateMatrixWorld(true);const inverse=new T.Matrix4().copy(body.matrixWorld).invert(),tail=body.getObjectByName("tail"),back=new T.Box3(),point=new T.Vector3();let end=null;
           body.traverse(o=>{
@@ -1676,9 +1678,8 @@
       selected[0]??=actors.find(a=>a.id===returningHero&&a.id!==selected[1])?.id||actors.find(a=>a.id!==selected[1])?.id||null;
       returningHero=null;
       // The stand-in is of the race of the one who comes: a raccoon does not start as a tall human.
-      const standIns=chosenCrew||!crewCore?.defaultCrew?[]:await crewCore.defaultCrew().catch(()=>[]);if(!valid())return;
       for(const actor of actors){
-        const profile=voyageCrewProfile(session.shipId,actor.index,selection),species=profile?.species||profile?.spec||standIns[actor.index]?.species||"human",spec=voyageCrewModel(species);
+        const profile=voyageCrewProfile(session.shipId,actor.index,crewAboard(session.shipId)),species=profile?.species||profile?.spec||"human",spec=voyageCrewModel(species);
         const body=(await load(new URL("../mesh/characters 3d/"+spec.file,voyageBase()).href)).scene;
         if(!valid()){free(body);flush();return;}
         free(body);
@@ -1742,7 +1743,7 @@
           busy:a=>selected.includes(a.id)||onAlarm.has(a.id)||!!a.carrying||!!construction.job(a)||!!transport.task(a)||repairOrder?.actor===a||evaApproach?.actor===a||eva?.actor===a||!!session.emergency(a.id)||!!session.rescue(a.id)||claimed(a),
           blocked:c=>cargo.fixedBlocked(c)||builds.isOccupied(grid,c),canCross:(a,b)=>deck.passageOpen(a,b,window.BCMCalicoVoyageHost?.damage(session.shipId)),
           safe:c=>{const D=window.BCMCalicoVoyageHost?.damage(session.shipId),room=window.BCMCalicoVoyageCore?.compartmentConditions(c.room||"corridor",D);return !room||window.BCMCalicoVoyageCore.habitableRoom(room);},
-          profile:a=>voyageCrewProfile(session.shipId,a.index,selection),home:a=>{const room=session.job(a.id)?.duty;return deck.WALK_ROOMS[room]?room:roster[a.index]?.room||a.cell.room;},
+          profile:a=>voyageCrewProfile(session.shipId,a.index,crewAboard(session.shipId)),home:a=>{const room=session.job(a.id)?.duty;return deck.WALK_ROOMS[room]?room:roster[a.index]?.room||a.cell.room;},
           partX:id=>window.BCMCalicoVoyageHost?.damage(session.shipId)?.part?.(id)?.x,onDuty:(kind,id,place)=>{window.BCMCalicoVoyageHost?.damage(session.shipId)?.tend?.(place);},
           seated:a=>{const watch=WATCH_POSTS[roster[a.index]?.post];return !!watch&&!watch.roomy;},
           power:()=>(window.BCMCalicoVoyageHost?.damage(session.shipId)?.equipmentPower?.("life")??1)>0,
@@ -2538,7 +2539,7 @@
       function enterSide(actor,index,allowHealthy,padIndex){
         // The hero enters the side of the ship they stand on; in the corridor or a centre room, the side they face.
         const sideRef={value:deck.holdSideOf?.(actor.cell)||((actor.face?.[0]||0)>0?"starboard":"port")};
-        const damage=window.BCMCalicoVoyageHost?.damage(session.shipId),profile=voyageCrewProfile(session.shipId,actor.index,selection);
+        const damage=window.BCMCalicoVoyageHost?.damage(session.shipId),profile=voyageCrewProfile(session.shipId,actor.index,crewAboard(session.shipId));
         return hooks.hold?.({shipId:session.shipId,crewId:actor.id,profile,name:profile?.name||actor.id,room:index,padIndex,
           avatarCanvas:repairAvatar(actor),cargo:cargo.createHoldCargo(actor,items,transport,saveItems,()=>sideRef.value),sideRef,
           cargoEntry:allowHealthy&&!deck.compartmentDamage(damage,index)?.damaged,world:holdWorld(actor)});
