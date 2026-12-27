@@ -68,7 +68,7 @@ async function eventually(page, read, accept, timeout = 15000) {
 const look = (page) => page.evaluate(() => {
   const D = window.BCMShipDamage, H = window.BCMHullDive, plate = D.part("hold-low");
   return { open: !!document.getElementById("bcm-hull-dive"), ship: D.shipInfo().id, home: D.homeInfo().id, visiting: D.visiting(), breach: plate.breach, plate: plate.condition,
-    kits: D.available(), fire: D.ship().rooms[1].fire, visitors: H.visitors?.() ?? [], crew: H.crew?.() ?? [], button: document.querySelector("[data-hull-visit]:not([hidden])")?.textContent ?? null,
+    kits: D.available(), life: (() => { const l = document.getElementById("bcm-hull-dive") && H.life?.(); return l ? { people: l.people.map((p) => [p.id, +p.x.toFixed(1), p.doing]), figures: l.figures, garden: l.garden.stage, live: H.friendLife?.()?.live ?? null } : null; })(), fire: D.ship().rooms[1].fire, visitors: H.visitors?.() ?? [], crew: H.crew?.() ?? [], button: document.querySelector("[data-hull-visit]:not([hidden])")?.textContent ?? null,
     exit: document.querySelector("[data-hull-exit]")?.textContent ?? null, title: document.querySelector("[data-hull-header] > div > div")?.textContent ?? null,
     status: document.querySelector("[data-hull-status]")?.textContent ?? null, said: [...window.bcmSaid],
     net: { mode: window.BCMMiniSimSession?.mode, friends: window.BCMNetHold?.friends(), flight: window.BCMiniSimAPI.getNetFlightMode(), label: document.querySelector(".bcm-net-friend span")?.textContent } };
@@ -96,6 +96,19 @@ try {
   const seenA = await eventually(a, look, (seen) => seen.visitors[0]?.drawn);
   check("The owner sees the guest with a name", seenA.visitors[0]?.drawn && seenA.visitors[0].label.length > 1 && seenA.said.some((text) => text.includes("в твоём трюме")), [seenA.visitors, seenA.said]);
 
+  // The day of the owner's Crew at the guest's screen, and the NFT of each at the screen of the other.
+  const ownDay = await eventually(a, look, (seen) => seen.life?.people.length && seen.life.figures >= seen.life.people.length, 30000);
+  const guestDay = await eventually(b, look, (seen) => seen.life?.people.length === ownDay.life.people.length && seen.life.figures >= seen.life.people.length && seen.visitors[0]?.card, 30000);
+  await b.waitForTimeout(500);
+  await shot(b, "2b-phone-sees-the-owners-crew");
+  check("The guest sees the owner's free Crew, each cut out, and the garden", guestDay.life?.people.length > 0 && guestDay.life.figures >= guestDay.life.people.length && !!guestDay.life.garden, [ownDay.life, guestDay.life]);
+  check("The guest sees the NFT of the owner", guestDay.visitors[0].card > 0, guestDay.visitors);
+  const withFace = await eventually(a, look, (seen) => seen.visitors[0]?.card, 20000);
+  await shot(a, "2c-owner-sees-the-guests-nft");
+  check("The owner sees the NFT of the guest", withFace.visitors[0]?.card > 0, withFace.visitors);
+  const saves = await b.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("bcm-hold-life-1:")));
+  check("The friend's day is not written over the guest's own", !saves.some((key) => key.endsWith("packlite")), saves);
+
   // The guest walks to the plate and holds the repair button, as a finger does.
   await b.bringToFront();
   const hold = (name, down) => b.evaluate(([n, d]) => document.querySelector(`[data-hull-control="${n}"]`).dispatchEvent(new PointerEvent(d ? "pointerdown" : "pointerup", { bubbles: true, cancelable: true, pointerId: 5 })), [name, down]);
@@ -116,6 +129,16 @@ try {
   check("The guest closes the breach on both screens for the owner's toolkits", done.breach === 0 && mended.breach === 0 && mended.plate > 45 && mended.kits < 60, [done.plate, mended.plate, mended.kits]);
   const works = await a.evaluate(() => window.bcmWorks);
   check("The owner saw the guest at work", works.includes("repair"), works);
+
+  // The owner shuts the hold and flies on: the Crew does not freeze at the guest's screen.
+  await a.bringToFront();
+  await a.keyboard.press("u");
+  await eventually(a, look, (seen) => !seen.open);
+  const flown = await eventually(b, look, (seen) => seen.life?.live === false, 10000);
+  const track = new Set();
+  for (let i = 0; i < 24; i += 1) { track.add(JSON.stringify((await look(b)).life?.people)); await b.waitForTimeout(500); }
+  await shot(b, "5-owner-flew-on");
+  check("The Crew lives on when the owner shuts the hold", flown.life?.live === false && flown.visiting && track.size > 3, [flown.life, track.size]);
 
   await b.bringToFront();
   await b.locator("[data-hull-exit]").tap();

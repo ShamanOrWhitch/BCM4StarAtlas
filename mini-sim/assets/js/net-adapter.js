@@ -219,6 +219,9 @@
   // IDEA-159, N5: the shared hold. guests: who stands in this pilot's hold; host: whose hold this pilot is in.
   const guests = new Map();
   let host = null, hostPeople = [], hostHeard = 0, asked = null;
+  // The chosen Crew of the others by pilot, and the day of the owner's Crew: { life, live, heard }.
+  const looks = new Map();
+  let hostLife = null, lifeSent = 0, lookSent = 0;
   const damageCore = () => window.BCMShipDamage;
   const friendName = (id) => ships.get(id)?.name.split(" ")[0] || (window.BCMDialogue?.language === "en" ? "Friend" : "Друг");
   const notice = (ru, en) => window.dispatchEvent(new CustomEvent("bcm:pilot-notice", { detail: { text: window.BCMDialogue?.language === "en" ? en : ru } }));
@@ -250,16 +253,19 @@
       host = null;
       guests.clear();
       hostPeople = [];
+      hostLife = null;
       damageCore()?.endVisit?.();
     },
     host: () => host && { id: host, name: friendName(host), named: !!ships.get(host)?.name },
     /** Everybody in this hold who is not at this screen. */
     people() {
       const now = performance.now();
-      const others = [...guests].map(([id, p]) => ({ id, name: friendName(id), ...p }));
-      if (host) hostPeople.forEach(([x, y, facing], i) => others.push({ id: host + ":" + i, name: i ? "" : friendName(host), x, y, facing }));
+      const others = [...guests].map(([id, p]) => ({ id, name: friendName(id), hero: looks.get(id)?.[0], ...p }));
+      if (host) hostPeople.forEach(([x, y, facing], i) => others.push({ id: host + ":" + i, name: i ? "" : friendName(host), x, y, facing, hero: looks.get(host)?.[i] }));
       return others.map((p) => ({ ...p, work: p.workUntil > now ? p.work : "" }));
-    }
+    },
+    /** The day of the owner's Crew for a guest, or null; live: the owner's game counts it now. */
+    life: () => (host && hostLife ? { life: hostLife.life, live: hostLife.live && performance.now() - hostLife.heard < 1500 } : null)
   };
 
   function closeVisit(ru, en) {
@@ -281,6 +287,7 @@
       }
       for (const id of message.ids) if (!guests.has(id)) {
         stand(guests, id, [0, -1.33, 1]);
+        lifeSent = lookSent = 0;
         notice(friendName(id) + " в твоём трюме и поможет с ремонтом", friendName(id) + " is in your hold and will help to repair");
       }
     } else if (message.type === "hold:act") {
@@ -295,11 +302,17 @@
         window.BCMHullDive?.close?.();
         if (!D.beginVisit(message.state)) return void send({ type: "hold:visit", id: null });
         host = message.id;
+        hostLife = null;
+        lookSent = 0;
         guests.clear();
         if (!window.BCMDeepSpaceWarpOpenHold?.() || !document.getElementById("bcm-hull-dive")) window.BCMNetHold.left();
       } else return;
       hostPeople = message.people;
       hostHeard = performance.now();
+    } else if (message.type === "hold:life") {
+      if (host === message.id) hostLife = { life: message.life, live: message.live, heard: performance.now() };
+    } else if (message.type === "hold:look") {
+      if (Array.isArray(message.heroes)) looks.set(message.id, message.heroes);
     } else if (message.type === "hold:closed") {
       if (asked) notice("Друг уже улетел из этого сектора", "Your friend has left this sector");
       closeVisit("Друг улетел, ты снова на своём корабле", "Your friend flew away, you are back on your ship");
@@ -321,6 +334,16 @@
       for (const [id, p] of guests) if (now - p.seen > 2000) guests.delete(id);
     } else if (guests.size) {
       send({ type: "hold:state", state: D.holdPicture(), people: crew.slice(0, 2).map(person) });
+      // Five times a second while the owner's hold is open; with it shut the last day goes out now and then for a new guest.
+      const day = window.BCMHullDive?.lifePicture?.();
+      if (day && now - lifeSent > (day.live ? 200 : 2000)) {
+        lifeSent = now;
+        send({ type: "hold:life", life: day.life, live: day.live });
+      }
+    }
+    if ((host || guests.size) && crew[0] && now - lookSent > 2000) {
+      lookSent = now;
+      send({ type: "hold:look", heroes: window.BCMHullDive.heroes?.() || [] });
     }
   }
 

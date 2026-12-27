@@ -477,6 +477,8 @@
       clearHeldKeys();
       for(const v of visitors.values())dropVisitor(v);
       visitors.clear();window.BCMHullDive.visitors=()=>[];
+      if(!friendHost){const day=window.BCMHullDive.lifePicture?.();window.BCMHullDive.lifePicture=()=>day&&day.ship===(core()?.homeInfo?.().id)?{...day,live:false}:null;}
+      window.BCMHullDive.friendLife=null;
       players.forEach((player) => {
         if (!player.sprite) return;
         const release=window.BCMCrewCore?.disposeCrewFigureTexture||((t)=>t?.dispose?.());
@@ -567,7 +569,11 @@
       const text=say("ТРЮМ ДРУГА","FRIEND'S HOLD")+(friend.named?": "+friend.name.toUpperCase():"")+(root.dataset.hullInput==="pad"?sharedCargo?" · Y":" · RB":root.dataset.hullInput==="touch"?"":" · B");
       if(visitButton.textContent!==text)visitButton.textContent=text;
     }
-    // The people of the other screens in this hold: a green suit with the name over it.
+    // A Crew NFT goes over the wire as the number of its card; the address of the picture is made here.
+    const cardOf=c=>Number((String(c?.image||"").match(/\/crew\/v1\/(\d+)(?:_full)?\.(?:jpe?g|png|webp)/i)||[])[1])||0;
+    const crewOfCard=(card,species,name="")=>card?{id:"card:"+card,name,species,image:"https://cdn.staratlas.com/crew/v1/"+card+"_full.jpeg"}:null;
+    window.BCMHullDive.heroes=()=>players.slice(0,2).map(p=>[cardOf(p.crew),String(p.crew?.species||"").slice(0,24)]);
+    // The people of the other screens in this hold: their chosen Crew with the name over it, a green suit until the picture is cut.
     const visitors=new Map();
     function stepVisitors(dt){
       const here=window.BCMNetHold?.people?.()||[];
@@ -580,7 +586,15 @@
           v.label.dataset.hullVisitor=p.id;
           v.label.style.cssText="position:absolute;z-index:6;pointer-events:none;transform:translate(-50%,-100%);padding:1px 6px;border-radius:6px;background:rgba(4,20,28,.82);color:#9dffd2;font:700 11px/1.3 system-ui;white-space:nowrap";
           root.append(v.label);visitors.set(p.id,v);
-          root._addCrewSprite(v,3+visitors.size,makeFallbackChibiTexture(window.THREE,"#4fbf8f","#d8ffe9"));
+          v.index=3+visitors.size;root._addCrewSprite(v,v.index,makeFallbackChibiTexture(window.THREE,"#4fbf8f","#d8ffe9"));
+        }
+        const card=p.hero?.[0]||0;
+        if(card&&card!==v.card){
+          v.card=card;const crew=crewOfCard(card,p.hero[1]);
+          makeCrewTexture(window.THREE,crew).then(texture=>{
+            if(closed||visitors.get(p.id)!==v||v.card!==card){(window.BCMCrewCore?.disposeCrewFigureTexture||(t=>t?.dispose?.()))(texture);return;}
+            undressVisitor(v);v.crew=crew;root._addCrewSprite(v,v.index,texture);
+          }).catch(()=>{});
         }
         // Their place comes ten times a second; a jump longer than two metres is not walked.
         const before={x:v.x,y:v.y},k=Math.abs(p.x-v.x)>2?1:1-Math.exp(-12*dt);
@@ -588,7 +602,7 @@
         const act={repair:"repair",douse:"suppress",handPump:"pump"}[p.work]||"";
         const visual=holdCrewVisualState(v,before,dt,water[roomAt(v.x)],act,false);if(!visual.moving)visual.facing=p.facing;v.facing=visual.facing;v.work=act;
         if(v.sprite){
-          if(window.BCMCrewCore?.applyCrewFigure)window.BCMCrewCore.applyCrewFigure(window.THREE,v.sprite,v.legs,{...visual,crew:null,index:3},dt,{texture:v.texture,height:1.42,feetY:v.y-.34,place:(along,y)=>({x:v.x+along,y,z:.8})});
+          if(window.BCMCrewCore?.applyCrewFigure)window.BCMCrewCore.applyCrewFigure(window.THREE,v.sprite,v.legs,{...visual,crew:v.crew,index:3},dt,{texture:v.texture,height:1.42,feetY:v.y-.34,place:(along,y)=>({x:v.x+along,y,z:.8})});
           else v.sprite.position.set(v.x,v.y+.16,.8);
         }
         const at=window.BCMHullDive.worldToScreen?.(v.x,v.y+1.2),box=at&&root.getBoundingClientRect();
@@ -600,12 +614,12 @@
         }
       }
     }
-    function dropVisitor(v){
-      v.label.remove();
+    function dropVisitor(v){v.label.remove();undressVisitor(v);}
+    function undressVisitor(v){
       if(v.sprite){(window.BCMCrewCore?.disposeCrewFigureTexture||(t=>t?.dispose?.()))(v.texture);v.sprite.material.dispose?.();scene?.remove(v.sprite);}
       for(const limb of v.legs||[]){limb.material.dispose?.();scene?.remove(limb);}
     }
-    window.BCMHullDive.visitors=()=>[...visitors].map(([id,v])=>({id,x:+v.x.toFixed(2),y:+v.y.toFixed(2),work:v.work||"",drawn:!!v.sprite,label:v.label.textContent}));
+    window.BCMHullDive.visitors=()=>[...visitors].map(([id,v])=>({id,x:+v.x.toFixed(2),y:+v.y.toFixed(2),work:v.work||"",drawn:!!v.sprite,card:v.crew?v.card:0,label:v.label.textContent}));
 
     // IDEA-157, step 4: the troubles of the hold as a list of words, as in the owner's colony. A press shows the place:
     // the mouse or a finger on the line, J on the keyboard, LT on a gamepad (each press the next line).
@@ -1738,7 +1752,8 @@
         if(!nobody.length||!window.BCMCrewCore?.defaultCrew)return Promise.resolve();
         return window.BCMCrewCore.defaultCrew().then(rows=>{for(const c of nobody)if(rows[c.seat]?.image){c.profile=rows[c.seat];c.name=rows[c.seat].name;}});
       };
-      const world=friendHost?null:fromCalico?entry.world:meshBase&&window.BCMHoldLife?{props:[],sites:[],crew:lifeRoster()}:null;
+      // In a friend's hold the Crew comes with the first picture of the owner's day.
+      const world=friendHost?{props:[],sites:[],crew:[]}:fromCalico?entry.world:meshBase&&window.BCMHoldLife?{props:[],sites:[],crew:lifeRoster()}:null;
       const dressWorld=()=>{
         const gl=new THREE.GLTFLoader(),cache=new Map(),scale=1.42/1.78;
         const model=url=>{if(!cache.has(url))cache.set(url,gl.loadAsync(url).then(g=>g.scene));return cache.get(url);};
@@ -1757,14 +1772,15 @@
           }};
         };
         // IDEA-157: who is free lives here, by the rules of hold-life.js. The pilot stays at the helm, the unconscious lie where they are.
-        const lifeKey="bcm-hold-life-1:"+(core()?.shipInfo?.().id||""),lifePlaces=window.BCMHoldLife?.PLACES[fromCalico?"calico":"plain"];
+        const lifeKey="bcm-hold-life-1:"+(core()?.shipInfo?.().id||""),friendDay=friendHost&&window.BCMNetHold.life(),placeName=friendDay?friendDay.life.place:fromCalico?"calico":"plain",lifePlaces=window.BCMHoldLife?.PLACES[placeName];
         const alive=c=>!/^pilot/.test(c.id)&&!c.restingBunk&&!core()?.crewSurvival?.(c.id)?.incapacitated;
         // The pictures of this hold carry their own light; the figures and the garden need a lamp, as on the Calico.
         if(!fromCalico){const lamp=new THREE.DirectionalLight(0xfff1dc,1.1);lamp.position.set(-3,5,8);scene.add(lamp);}
         let life=null,lifeView=null,lifeSaved=0;
         if(window.BCMHoldLife&&meshBase&&(world.crew||[]).some(alive)){
           let saved=null;try{saved=JSON.parse(localStorage.getItem(lifeKey));}catch{}
-          life=window.BCMHoldLife.create({crew:world.crew.filter(alive).map(c=>({id:c.id,x:c.x,profile:c.profile})),stations:lifePlaces,saved,hooks:{
+          const rules=friendDay?o=>window.BCMHoldLife.mirror(friendDay.life,o):window.BCMHoldLife.create;
+          life=rules({crew:world.crew.filter(alive).map(c=>({id:c.id,x:c.x,profile:c.profile})),stations:lifePlaces,saved,hooks:{
             power:()=>{const D=core();return D?.equipmentPower?D.equipmentPower("life")>0:true;},
             busy:id=>{const w=core()?.partyState?.().find(q=>q.id===id);if(!w?.part)return null;
               // What the emergency is, where it burns or leaks, and how high over the floor: the tool and the pose follow from it.
@@ -1786,14 +1802,17 @@
                 rooms:ship.rooms.map((r,i)=>({x:VENT_X[i],y:-.55,open:r.ventOpen!==false,stale:r.co2>.001})),
                 leaks:ship.parts.filter(p=>p.kind==="plate"&&(D.breachFlow?.(p.id)||0)>.02).map(p=>({x:p.x,y:p.y,fromX:VENT_X[p.room],fromY:-.55}))};}});
           pipeLife=life;pipeView=lifeView;pipeButton.hidden=false;
+          if(friendDay)window.BCMHullDive.friendLife=()=>({live:life.live()});
+          else window.BCMHullDive.lifePicture=()=>({ship:core()?.homeInfo?.().id,live:true,life:window.BCMHoldLife.picture(life,placeName,id=>{const c=who(id)?.profile;return {card:cardOf(c),species:c?.species,name:c?.name};})});
           window.BCMHullDive.life=()=>({people:life.people(),works:life.people().map(p=>{const v=crewViews.get(p.id);return {id:p.id,doing:p.doing,x:v?.g.position.x,tall:v?.tall,sit:v?.work?.sit||0,tool:v?.work?.tool||null,hand:v?.hand||null};}),garden:life.garden(),water:life.water(),meals:life.meals(),raw:life.raw(),alerts:life.alerts(),alarms:alarmRows.map(r=>({...r})),toilet:life.toilet(),pipes:life.pipes(),layer:lifeView.layer(),portions:lifeView.portions(),figures:crewViews.size});
         }
         moveParty=(dt)=>{
           const D=core(),working=new Map((D?.partyState?.()||[]).map(w=>[w.id,w])),living=new Map();
           if(life){
+            if(friendDay){const day=window.BCMNetHold.life();life.see(day?.life,day?.live);}
             life.hull((D?.ship?.().parts||[]).filter(q=>q.kind==="plate"));life.step(dt*(window.BCM_LIFE_SPEED||1));for(const p of life.people())living.set(p.id,p);
             lifeView.step(dt,id=>{const v=crewViews.get(id);return v?{x:v.g.position.x,top:v.tall?v.tall*(1-.2*(v.work?.sit||0))+(v.work?.raise||0):0,facing:v.facing,hand:v.hand,work:v.work}:null;});lifeSaved+=dt;
-            if(lifeSaved>5){lifeSaved=0;try{localStorage.setItem(lifeKey,JSON.stringify(life.snapshot()));}catch{}}
+            if(lifeSaved>5&&!friendDay){lifeSaved=0;try{localStorage.setItem(lifeKey,JSON.stringify(life.snapshot()));}catch{}}
           }
           for(const [id,v] of crewViews){
             const p=living.get(id);
@@ -1901,7 +1920,11 @@
           drawn:scene.children.filter(o=>(/^hold-(prop|build|crew):/).test(o.name)).map(o=>o.name)});
       };
       if(world){
-        const dress=()=>crewReady().then(()=>{if(!closed&&scene)dressWorld();});
+        const friendReady=()=>new Promise(done=>{const wait=()=>{
+          if(closed)return;
+          const day=window.BCMNetHold?.life?.();if(!day){setTimeout(wait,150);return;}
+          world.crew=day.life.crew.map((row,i)=>({id:window.BCMHoldLife.crewId(row,i),name:row[2],profile:crewOfCard(row[0],row[1],row[2]),side:null,x:row[4],height:1.78,url:meshBase+"assets/mesh/characters 3d/human/hahnemann_prototype_jointed.glb"}));done();};wait();});
+        const dress=()=>(friendHost?meshBase&&window.BCMHoldLife?friendReady():new Promise(()=>{}):crewReady()).then(()=>{if(!closed&&scene)dressWorld();});
         if(THREE.GLTFLoader){if(fromCalico)dressWorld();else dress();}
         else if(!fromCalico&&window.BCMMiniSimConfig?.gltfLoaderUrl){
           const script=document.createElement("script");script.src=window.BCMMiniSimConfig.gltfLoaderUrl;

@@ -7,7 +7,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { LOCATIONS, LOCATION_IDS, isFlightLocation } from "../../mini-sim/network/locations.mjs";
 import { SimRoomRegistry } from "../../mini-sim/network/room-registry.mjs";
 import { createPirateBattle, hitInBattle, battleFrame, stepPirateBattle } from "../../mini-sim/network/pirate-battle.mjs";
-import { isHoldActs, isHoldPeople, isHoldState } from "../../mini-sim/network/shared-hold.mjs";
+import { isHoldActs, isHoldHeroes, isHoldLife, isHoldPeople, isHoldState } from "../../mini-sim/network/shared-hold.mjs";
 import "../../mini-sim/assets/js/calico-deck-core.js";
 
 const HOST = "127.0.0.1";
@@ -61,6 +61,8 @@ const clientFields = new Map([
   ["flight:hit", ["type", "what", "i", "from", "dir"]],
   ["hold:visit", ["type", "id"]],
   ["hold:state", ["type", "state", "people"]],
+  ["hold:life", ["type", "life", "live"]],
+  ["hold:look", ["type", "heroes"]],
   ["hold:act", ["type", "x", "y", "facing", "acts"]],
   ["ping", ["type", "nonce"]],
   ["deck:get", ["type"]],
@@ -351,6 +353,18 @@ export function createNetworkLabServer({
     for (const { socket } of guestsOf(pilot)) send(socket, { type: "hold:state", id: pilot.id, state, people });
   }
 
+  function shareLife(pilot, { life, live }) {
+    if (!pilot.flight || !isHoldLife(life) || typeof live !== "boolean") throw new TypeError("Invalid life");
+    for (const { socket } of guestsOf(pilot)) send(socket, { type: "hold:life", id: pilot.id, life, live });
+  }
+
+  // Everybody in one hold sees the chosen Crew of the others.
+  function showHeroes(pilot, { heroes }) {
+    if (!pilot.flight || !isHoldHeroes(heroes)) throw new TypeError("Invalid heroes");
+    const host = pilots.get(pilot.aboard) || pilot;
+    for (const other of [host, ...guestsOf(host)]) if (other !== pilot) send(other.socket, { type: "hold:look", id: pilot.id, heroes });
+  }
+
   function workInHold(pilot, { x, y, facing, acts }) {
     if (!pilot.flight || !isHoldPeople([[x, y, facing]]) || !isHoldActs(acts)) throw new TypeError("Invalid work");
     const host = pilots.get(pilot.aboard);
@@ -530,6 +544,12 @@ export function createNetworkLabServer({
           break;
         case "hold:state":
           shareHold(pilot, message);
+          break;
+        case "hold:life":
+          shareLife(pilot, message);
+          break;
+        case "hold:look":
+          showHeroes(pilot, message);
           break;
         case "hold:act":
           workInHold(pilot, message);

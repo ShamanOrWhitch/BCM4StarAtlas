@@ -327,6 +327,55 @@
     return !want && next.sit < 0.01 && next.raise < 0.01 && Math.abs(next.lean) < 0.01 ? null : next;
   }
 
+  // ── The hold of a friend (IDEA-159, N5) ──────────────────────────────────────────────────────────────────────
+  // The owner's game sends the day of its Crew in short rows, the friend's game draws it. A person is known by the number of the
+  // NFT card and the first name, nothing else of the wallet goes out.
+  const STAGES = ["empty", "sown", "growing", "ripe"], MOST = 10, short = (n) => Math.round(num(n, 0) * 100) / 100;
+  /** who(id) → { card, species, name }. */
+  function picture(life, place, who) {
+    const s = life.snapshot(), w = life.water();
+    return {
+      place,
+      crew: life.people().slice(0, MOST).map((p) => {
+        const one = who(p.id) || {}, best = Object.entries(p.skills || {}).sort((a, b) => b[1] - a[1])[0];
+        return [one.card || 0, String(one.species || "").slice(0, 24), String(one.name || "").trim().split(/\s+/)[0].slice(0, 14), best ? best[0] : "", short(p.x), p.facing < 0 ? -1 : 1, p.moving ? 1 : 0, p.doing, p.going || "",
+          p.faster || 1, p.high === undefined ? -1 : p.high ? 1 : 0, p.alarm ? [String(p.alarm.kind || ""), short(p.alarm.at), short(p.alarm.y), p.alarm.plate ? 1 : 0] : null];
+      }),
+      tanks: [STAGES.indexOf(s.garden.stage), short(s.garden.t), s.meals, s.raw, short(w.clean), short(w.dirty), short(w.bed), short(w.filter), w.running ? 1 : 0, s.toilet.uses],
+      pipes: life.pipes().map((q) => [short(q.sent), q.broken === null ? null : short(q.broken), short(q.spill)])
+    };
+  }
+  const crewId = (row, i) => "friend:" + i + ":" + row[0];
+  /** The same day at the friend's screen. While the owner looks into the hold, his picture is shown as it comes; when he flies on with
+   *  the hold shut, nobody counts that day there, and the Crew goes on living here from the last picture. see(picture, live). */
+  function mirror(first, { stations, hooks } = {}) {
+    let seen = first, live = false, own = null;
+    const savedOf = (q) => ({ garden: { stage: STAGES[q.tanks[0]], t: q.tanks[1] }, meals: q.tanks[2], raw: q.tanks[3], water: { clean: q.tanks[4], dirty: q.tanks[5], bed: q.tanks[6], filter: q.tanks[7] }, toilet: { uses: q.tanks[9] } });
+    const start = () => {
+      own = create({ crew: seen.crew.map((row, i) => ({ id: crewId(row, i), x: row[4], profile: null })), stations, saved: savedOf(seen), hooks });
+    };
+    start();
+    const lines = own.pipes().map(({ id, line, from, to }) => ({ id, line, from, to }));
+    const rowOf = (id) => seen.crew.find((row, i) => crewId(row, i) === id);
+    return {
+      see(next, isLive) { if (next && (isLive || live)) seen = next; if (live && !isLive) start(); live = !!isLive; },
+      live: () => live,
+      hull(plates) { if (!live) own.hull(plates); },
+      step(dt) { if (!live) own.step(dt); },
+      people: () => (live ? seen.crew.map((row, i) => ({ id: crewId(row, i), x: row[4], facing: row[5], moving: !!row[6], doing: row[7], going: row[8] || null, faster: row[9], high: row[10] < 0 ? undefined : row[10] > 0,
+        alarm: row[11] ? { kind: row[11][0], at: row[11][1], y: row[11][2], plate: !!row[11][3] } : null, progress: 0, skills: row[3] ? { [row[3]]: 1 } : {}, ocean: {}, needs: {} }))
+        : own.people().map((p) => { const trade = rowOf(p.id)?.[3]; return { ...p, skills: trade ? { [trade]: 1 } : {} }; })),
+      garden: () => (live ? { stage: STAGES[seen.tanks[0]], grown: seen.tanks[0] === 3 ? 1 : seen.tanks[1] / GROW } : own.garden()),
+      meals: () => (live ? seen.tanks[2] : own.meals()),
+      raw: () => (live ? seen.tanks[3] > 0 : own.raw()),
+      toilet: () => (live ? { uses: seen.tanks[9], clogged: seen.tanks[9] >= CLOG_AT } : own.toilet()),
+      water: () => (live ? { total: WATER, clean: seen.tanks[4], dirty: seen.tanks[5], bed: seen.tanks[6], filter: seen.tanks[7], running: !!seen.tanks[8] } : own.water()),
+      pipes: () => (live ? lines.map((q, i) => ({ ...q, sent: seen.pipes[i]?.[0] || 0, broken: seen.pipes[i]?.[1] ?? null, spill: seen.pipes[i]?.[2] || 0, work: 0 })) : own.pipes()),
+      // The troubles of the day are the owner's to mend.
+      alerts: () => [], mendAt: () => undefined, unclogAt: () => undefined
+    };
+  }
+
   // ── The picture ──────────────────────────────────────────────────────────────────────────────────────────────
   const PROPS = "first-planet/mesh/library/deck_props/";
   // Where the five places stand. The floor of the cut is full of machines: the garden, the hammock and the reclaimer hang on the wall above them.
@@ -636,5 +685,5 @@
       dispose() { closed = true; scene.remove(group); }
     };
   }
-  root.BCMHoldLife = Object.freeze({ create, mount, pose, ease, alarms, readCrew, TRADE, FASTER, HEAL, HEAL_ASK, ALARMS, CLOG_AT, PLACES, WORDS, NEEDS, ASK, WORK, GROW, PICK, MEALS_MAX, WALK, WATER, FLUSH, POUR, RECLAIM, FILTER_LASTS, LEAK });
+  root.BCMHoldLife = Object.freeze({ create, picture, mirror, crewId, mount, pose, ease, alarms, readCrew, TRADE, FASTER, HEAL, HEAL_ASK, ALARMS, CLOG_AT, PLACES, WORDS, NEEDS, ASK, WORK, GROW, PICK, MEALS_MAX, WALK, WATER, FLUSH, POUR, RECLAIM, FILTER_LASTS, LEAK });
 })(typeof window !== "undefined" ? window : globalThis);

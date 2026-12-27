@@ -210,7 +210,12 @@ test("a guest in a friend's hold: the owner's picture goes to the guest, the gue
     const work = { type: "hold:act", x: 0, y: -1.3, facing: -1, acts: [["repair", "hold-low", 0.1]] };
     say(b, work);
     assert.deepEqual(await got(a, "hold:act"), { ...work, id: idB });
-    for (const bad of [{ ...work, acts: [["reset", 0, 1]] }, { type: "hold:state", state: { ...state, kits: "9" }, people: [] }]) {
+    const life = { place: "plain", crew: [[565475, "Mierese", "Crudzor", "Flight", 1, 1, 0, "food", "", 1, -1, null]], tanks: [1, 0, 3, 0, 10, 2, 2, 80, 1, 4], pipes: [[1, null, 0]] };
+    say(a, { type: "hold:life", life, live: true });
+    assert.deepEqual(await got(b, "hold:life"), { type: "hold:life", id: idA, life, live: true });
+    say(b, { type: "hold:look", heroes: [[1011784, "Mierese"]] });
+    assert.deepEqual(await got(a, "hold:look"), { type: "hold:look", id: idB, heroes: [[1011784, "Mierese"]] });
+    for (const bad of [{ type: "hold:look", heroes: [["https://example.com/x.png", ""]] }, { type: "hold:life", life: { ...life, place: "" }, live: true }, { ...work, acts: [["reset", 0, 1]] }, { type: "hold:state", state: { ...state, kits: "9" }, people: [] }]) {
       b.inbox.length = 0;
       say(b, bad);
       assert.equal((await got(b, "error")).code, "INVALID_MESSAGE");

@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { isHoldActs, isHoldPeople, isHoldState } from "../mini-sim/network/shared-hold.mjs";
+import { isHoldActs, isHoldHeroes, isHoldLife, isHoldPeople, isHoldState } from "../mini-sim/network/shared-hold.mjs";
 
 const source = readFileSync(new URL("../mini-sim/assets/js/ship-damage-core.js", import.meta.url), "utf8");
 function ship(id, size) {
@@ -78,4 +78,61 @@ test("a hit during the visit lands on the guest's own ship, and a new ship ends 
   guest.setShip({ id: "opal", size: "xx-small" });
   assert.equal(guest.visiting(), false);
   assert.equal(guest.shipInfo().id, "opal");
+});
+
+// The Crew and the garden of the owner at the guest's screen.
+const lifeBox = vm.createContext({ console });
+lifeBox.window = lifeBox;
+vm.runInContext(readFileSync(new URL("../mini-sim/assets/js/hold-life.js", import.meta.url), "utf8"), lifeBox);
+const L = lifeBox.BCMHoldLife;
+const faces = { a: { card: 565475, species: "Profound Punaab", name: "Arlinasija Otheelkorgar" }, b: { card: 1011784, species: "Mierese", name: "Crudzor Lexi Eko" } };
+const day = () => L.create({ stations: L.PLACES.plain, crew: [{ id: "a", x: -2, profile: { aptitudes: [{ name: "Medical", xp: 50 }] } }, { id: "b", x: 2, profile: null }] });
+
+test("the day of a full crew passes the server's check and fits one message at any hour", () => {
+  const crew = Array.from({ length: 14 }, (_, i) => ({ id: "c" + i, x: i - 6, profile: null }));
+  const life = L.create({ stations: L.PLACES.plain, crew });
+  for (let i = 0; i < 6000; i += 1) {
+    life.step(0.1);
+    if (i % 20) continue;
+    const wired = wire(L.picture(life, "plain", () => ({ card: 1011784, species: "Profound Punaab", name: "Щщщщщщщщщщщщщщщщщ Фамилия" })));
+    assert.ok(isHoldLife(wired), JSON.stringify(wired));
+    assert.ok(new TextEncoder().encode(JSON.stringify({ type: "hold:life", live: true, life: wired })).length < 2048);
+  }
+});
+
+test("a link, a script or an unknown word does not pass for a Crew", () => {
+  const good = wire(L.picture(day(), "plain", (id) => faces[id]));
+  const spoiled = (i, value) => ({ ...good, crew: [Object.assign([...good.crew[0]], { [i]: value })] });
+  assert.ok(isHoldLife(good));
+  assert.equal(JSON.stringify(good).includes("Otheelkorgar"), false, "only the first name goes out");
+  for (const [i, value] of [[0, "https://example.com/x.png"], [0, 1.5], [2, "<img src=x>"], [3, "constructor"], [7, "toString"], [4, null], [11, ["boom", 0, 0, 0]]]) assert.equal(isHoldLife(spoiled(i, value)), false, i + " " + value);
+  assert.equal(isHoldLife({ ...good, place: "moon" }), false);
+  assert.ok(isHoldHeroes([[565475, "Mierese"], [0, ""]]));
+  assert.equal(isHoldHeroes([["565475", "Mierese"]]), false);
+});
+
+test("the guest sees the owner's Crew as it is, and it lives on when the owner shuts the hold", () => {
+  const owner = day();
+  const send = () => wire(L.picture(owner, "plain", (id) => faces[id]));
+  const guest = L.mirror(send(), { stations: L.PLACES.plain });
+  for (let i = 0; i < 900; i += 1) {
+    owner.step(0.1);
+    guest.see(send(), true);
+    const [mine, theirs] = [owner.people(), guest.people()];
+    theirs.forEach((p, k) => {
+      assert.ok(Math.abs(p.x - mine[k].x) < 0.01);
+      assert.deepEqual([p.doing, p.going, p.moving], [mine[k].doing, mine[k].going, mine[k].moving]);
+    });
+    assert.equal(guest.garden().stage, owner.garden().stage);
+    assert.ok(Math.abs(guest.water().clean - owner.water().clean) < 0.01);
+  }
+  assert.deepEqual({ ...guest.people()[0].skills }, { Medical: 1 });
+  const last = send(), before = guest.people().map((p) => p.x), stage = guest.garden().stage;
+  guest.see(last, false);
+  assert.deepEqual(guest.people().map((p) => Math.round(p.x * 100)), before.map((x) => Math.round(x * 100)), "nobody jumps");
+  assert.equal(guest.garden().stage, stage);
+  const did = new Set();
+  for (let i = 0; i < 900; i += 1) { guest.see(last, false); guest.step(0.1); guest.people().forEach((p) => did.add(p.doing)); }
+  assert.ok(did.size > 3, [...did].join());
+  assert.deepEqual(guest.people().map((p) => p.id), last.crew.map(L.crewId));
 });
