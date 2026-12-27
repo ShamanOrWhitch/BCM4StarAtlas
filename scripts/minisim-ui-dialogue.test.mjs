@@ -461,3 +461,13 @@ test("hold particle pools spread even a small visible subset across the room and
  assert.ok(smoke.indexOf("if (!puff.mesh.visible) return;")<smoke.indexOf("puff.mesh.position.x"));
  assert.match(smoke,/particleLane\(rooms\[puff\.roomIndex\]/);assert.match(hull,/particleLane\(rooms\[bubble\.roomIndex\]/);
 });
+
+test("BUG-065 only the island, bike and race instructions move above the touch controls",()=>{
+  const rule=css.match(/body:has\(\[data-bcm-touch-pad\]\) \.bcm-comic-dialog-operator:is\(([^)]+)\) \{([\s\S]*?)\n\}/);
+  assert.ok(rule);
+  assert.deepEqual(rule[1].split(","),["island","bike","race"].map(level=>'[data-controls-level="'+level+'"]'));
+  assert.match(rule[2],/top: max\(8px, env\(safe-area-inset-top\)\)/);
+  assert.match(rule[2],/bottom: auto/);
+  assert.match(rule[2],/left: 50%/);
+  assert.match(rule[2],/translateX\(-50%\)/);
+});

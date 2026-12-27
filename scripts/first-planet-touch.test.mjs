@@ -51,3 +51,15 @@ test("BUG-065 faction flight exposes every pilot action on touch only when flyin
   }
   assert.match(view,/useTouchDevice\(\) && inputKind === "touch"/);
 });
+
+test("BUG-065 sector touch sends eight flight directions and boost through activeKeys",()=>{
+  const view=read("components/sector-world.tsx");
+  const pad=view.match(/touch && info && !error[^]*?<TouchPad([^]*?)\/>/);
+  assert.ok(pad);
+  for (const code of ["KeyW","KeyS","KeyA","KeyD","KeyR","KeyF","KeyQ","KeyE","ShiftLeft"]) {
+    assert.equal(pad[1].split('"'+code+'"').length,2,code);
+    assert.ok(view.includes('has("'+code+'"'));
+  }
+  assert.match(view,/data-sector-hint=\{kind\}/);
+  assert.match(view,/bindGamepad\(window, "sector"\)/);
+});

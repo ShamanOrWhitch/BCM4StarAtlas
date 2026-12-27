@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { TouchPad, useTouchDevice } from "./touch-pad";
+import { useInputKind } from "./use-input-kind";
 import { activeKeys, bindKeyboard } from "@/game/input";
 import { bindGamepad } from "@/game/gamepad";
 import { createSectorScene, type SectorInfo, type SectorNeighbour } from "@/game/sector/sector-scene";
@@ -31,6 +33,8 @@ export function SectorWorld({
   onReady?: () => void;
   onLoadError?: (error: unknown) => void;
 }) {
+  const kind = useInputKind(true);
+  const touch = useTouchDevice() && kind === "touch";
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [info] = useState(() => sectorInfo(sector.x, sector.y));
   const [error, setError] = useState(info ? "" : "sector-kinds.js не загружен на странице");
@@ -52,7 +56,7 @@ export function SectorWorld({
     }
     (window as unknown as { __BCM_SECTOR_QA__?: unknown }).__BCM_SECTOR_QA__ = { info, ship };
     const unbindKeys = bindKeyboard(window);
-    const unbindPad = bindGamepad(window, "island");
+    const unbindPad = bindGamepad(window, "sector");
     let frame = 0;
     let last = performance.now();
     let readySent = false;
@@ -87,7 +91,7 @@ export function SectorWorld({
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       {error ? <div className={`${panel} absolute left-4 top-4`}>{error}</div> : null}
       {info ? (
-        <div className={`${panel} absolute left-4 top-4 max-w-sm text-sm`} data-sector-card>
+        <div className={`${panel} absolute left-4 top-4 ${touch ? "max-w-[55%] !py-2 text-xs" : "max-w-sm text-sm"}`} data-sector-card>
           <div className="text-xs uppercase tracking-widest text-slate-400">Сектор [{info.x}, {info.y}]</div>
           <div className="text-lg font-bold">{info.title}</div>
           <div className="mt-1 leading-snug text-slate-300">{info.note}</div>
@@ -98,8 +102,17 @@ export function SectorWorld({
               Пираты «Жанжак»: {info.pirates < 0.15 ? "редко" : info.pirates < 0.35 ? "бывают" : "часто"}
             </div>
           )}
-          <div className="mt-2 text-xs text-slate-500">W/S — тяга · A/D — поворот · R/F — нос · Q/E — вбок · Shift — форсаж</div>
+          <div data-sector-hint={kind} className="mt-2 text-xs text-slate-300">
+            {kind === "pad" ? "Левый стик — тяга и поворот · правый вверх/вниз — наклон носа · LB/X — вбок · RB — форсаж"
+              : touch ? "Стик — тяга и поворот · Нос ↑/↓ — наклон · Сдвиг ←/→ — вбок"
+              : "W/S — тяга · A/D — поворот · R/F — нос · Q/E — вбок · Shift — форсаж"}
+          </div>
         </div>
+      ) : null}
+      {touch && info && !error ? (
+        <TouchPad row stick={{up:"KeyW",down:"KeyS",left:"KeyA",right:"KeyD"}}
+          buttons={[{code:"ShiftLeft",label:"Форсаж",primary:true},{code:"KeyR",label:"Нос ↑"},{code:"KeyF",label:"Нос ↓"}]}
+          extras={[{code:"KeyQ",label:"Сдвиг ←"},{code:"KeyE",label:"Сдвиг →"}]} />
       ) : null}
     </div>
   );

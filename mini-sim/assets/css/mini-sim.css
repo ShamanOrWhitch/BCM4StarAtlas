@@ -2312,3 +2312,29 @@ body:has(#bcm-hull-dive) .bcm-comic-dialog-operator{top:8px;bottom:auto;left:8px
   .bcm-mini-sim [data-tactical-toggle]{top:52px;right:188px}
   .bcm-mini-sim.game-active [data-calico-entry="flight"]{top:98px;right:92px;font-size:12px}
 }
+
+/* BUG-065: leave the action buttons free while the first control hint is up.
+   The operator also speaks in story scenes. Only move the touch instructions. */
+body:has([data-bcm-touch-pad]) .bcm-comic-dialog-operator:is([data-controls-level="island"],[data-controls-level="bike"],[data-controls-level="race"]) {
+  top: max(8px, env(safe-area-inset-top));
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: min(440px, 40vw);
+  @media (min-width: 800px) { width: min(440px, 35vw); }
+  min-width: 0;
+  padding: 7px 30px 7px 9px;
+  gap: 6px;
+  border-radius: 14px;
+  & .bcm-comic-dialog-copy p { font-size: 14px; line-height: 1.25; }
+  & .bcm-comic-dialog-copy strong { font-size: 11px; margin: 0 0 2px; }
+  & .bcm-comic-dialog-avatar { width: 28px; height: 28px; flex-basis: 28px; }
+  & .bcm-comic-dialog-close { width: 28px; height: 28px; top: 2px; right: 2px; }
+  & .bcm-comic-dialog-choices:empty { display: none; }
+  @media (max-height: 360px) {
+    & .bcm-comic-dialog-avatar { display: none; }
+    & .bcm-comic-dialog-copy p { font-size: 13px; }
+  }
+  @media (orientation: portrait) { width: calc(100vw - 24px); }
+}
