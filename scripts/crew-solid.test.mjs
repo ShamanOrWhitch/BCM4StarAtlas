@@ -116,3 +116,9 @@ test("a hand has a palm, four fingers and a thumb, on every body", () => {
     }
   }
 });
+
+test("the light figure for a crowd is the same person with far fewer triangles", () => {
+  const count = (m) => m.parts.reduce((s, p) => s + p.index.length / 3, 0), args = card("high male"), full = build(...args, "High Punaab", "Male"), lite = build(...args, "High Punaab", "Male", 1.8, "", true);
+  assert.deepEqual(lite.parts.map((p) => p.name), full.parts.map((p) => p.name)); assert.ok(count(lite) < 9000 && count(lite) < count(full) * .4, count(lite) + " of " + count(full));
+  lite.parts.forEach((p, i) => p.pivot.forEach((v, c) => assert.ok(Math.abs(v - full.parts[i].pivot[c]) < 1e-9, p.name)));
+});

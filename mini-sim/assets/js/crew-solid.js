@@ -188,8 +188,8 @@
     return { list, body: B, at, k };
   }
 
-  /** px: RGBA of the whole card; w, h: its size. Returns { height, turn, parts, atlas, stray }, metres for a person `tall` high; turn: radians the face looks aside (the head part turned by -turn looks ahead). */
-  function build(px, w, h, species, sex, tall = 1.8, suit = "") {
+  /** px: RGBA of the whole card; w, h: its size. lite: the same person with a quarter of the triangles, for a crowd seen from afar. Returns { height, turn, parts, atlas, stray }, metres for a person `tall` high; turn: radians the face looks aside (the head part turned by -turn looks ahead). */
+  function build(px, w, h, species, sex, tall = 1.8, suit = "", lite = false) {
     const kind = bodyFor(species, sex), { list, body, at, k } = bonesOf(kind);
     const { rgb, alpha } = shrink(px, w, h, [0, 0, w, h], W, H), face = FACES[kind], traits = FEATURES[/^(high|profound)/.test(kind) ? "punaab" : kind.split(" ")[0]];
     // The body is the piece the chest stands on. A drone or a halo is not part of it, nor is the soft shadow at the feet.
@@ -414,7 +414,7 @@
     })();
     // --- Its skin, unrolled: the angle runs down the page, the height across. Every spot takes the picture where it is seen,
     // else its twin on the other side of the face, else hair, fur or shell.
-    const ROUND = 92, TALL = 58, open01 = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const ROUND = lite ? 44 : 92, TALL = lite ? 28 : 58, open01 = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
     const angleOf = (t) => { const q = t * 2 - 1, a = Math.abs(q); return Math.sign(q) * (a * .56 + a * a * a * .44) * Math.PI; };
     const net = []; for (let i = 0; i <= ROUND; i++) for (let j = 0; j <= TALL; j++) net.push(skull.point(angleOf(i / ROUND), j / TALL));
     const facing = net.map((p, n) => { const i = n / (TALL + 1) | 0, j = n % (TALL + 1), a = net[Math.min(ROUND, i + 1) * (TALL + 1) + j], c = net[Math.max(0, i - 1) * (TALL + 1) + j], u = net[i * (TALL + 1) + Math.min(TALL, j + 1)], v = net[i * (TALL + 1) + Math.max(0, j - 1)], ax = a[0] - c[0], ay = a[1] - c[1], az = a[2] - c[2], bx = u[0] - v[0], by = u[1] - v[1], bz = u[2] - v[2], nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; return nz / (Math.hypot(nx, ny, nz) || 1); });
@@ -497,7 +497,7 @@
       if (other) for (const [i, q] of rings.entries()) q.h = other.rings[Math.round(i / (rings.length - 1) * (other.rings.length - 1))].h;
       // Where on the card a spot of this barrel finds its picture.
       const pic = (x, y, j, si) => { if (!other) return [x, y]; const q = other.rings[Math.round(Math.max(0, Math.min(1, j)) * (other.rings.length - 1))]; return [q.x - other.n[0] * si, q.y - other.n[1] * si]; };
-      const from3 = rings[0].t, span3 = rings[rings.length - 1].t - from3, TALL2 = trunk ? 46 : cloth ? 18 : 16, ROUND2 = trunk ? 44 : cloth ? 66 : 20, src2 = b.arm ? front : b.leg && bare ? bare : below;
+      const from3 = rings[0].t, span3 = rings[rings.length - 1].t - from3, TALL2 = lite ? (trunk ? 20 : 8) : trunk ? 46 : cloth ? 18 : 16, ROUND2 = lite ? (trunk ? 20 : cloth ? 33 : 10) : trunk ? 44 : cloth ? 66 : 20, src2 = b.arm ? front : b.leg && bare ? bare : below;
       for (const q of rings) {
         const e = (q.t - from3) / span3, end = Math.min(1, Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, Math.min(e, 1 - e) / (trunk ? .05 : cloth ? .16 : .09))) ** 2)) + .08);
         if (upright) { const v = chart(0, q.t)[1], shape = (w2) => along(form.torso, v, w2) * bulk * tallCells; q.f = shape(1); q.b = shape(2); if (trunk && v < .06) { const e2 = Math.min(1, (.06 - v) * 6); q.f += (q.h * .72 - q.f) * e2; q.b += (q.h * .86 - q.b) * e2; } if (cloth) { const fall = Math.max(0, Math.min(1, (v - .95) * 5)), slim = 1 - .16 * Math.max(0, v - 1.1); q.f = (along(form.torso, Math.min(1.02, v), 1) * bulk * tallCells * slim - .8 * k) + 1.5 * k * fall; q.b = (along(form.torso, Math.min(1.02, v), 2) * bulk * tallCells * slim - .8 * k) + 1.3 * k * fall; } q.f *= end; q.b *= end; }
@@ -574,21 +574,21 @@
         let volume = 0; const P = (g) => [0, 1, 2].map((c) => pos[g * 3 + c] - pos[first * 3 + c]); for (const t of tris) { const [A, B, C] = t.map(P); volume += A.reduce((v, x, g) => v + x * cross3(B, C)[g], 0); } const sums = Array.from({ length: pos.length / 3 - first }, () => [0, 0, 0]);
         for (const t of tris) { const o = volume < 0 ? [t[0], t[2], t[1]] : t, [A, B, C] = o.map(P), N3 = cross3(sub3(B, A), sub3(C, A)); idx.push(...o); for (const g of o) for (let c = 0; c < 3; c++) sums[g - first][c] += N3[c]; } for (const g of sums) nor.push(...unit3(g));
       };
-      digit([[0, -L * .16, 0, deep * .82, palm * .66], [0, L * .06, 0, deep * .86, palm * .72], [0, L * .28, 0, deep, palm * .98], [deep * .08, L * .48, 0, deep * .92, palm * 1], [deep * .14, L * .56, 0, deep * .66, palm * .9]], [0, .1, .28, .45, .5].map((v) => v * L), 0, 14);
+      digit([[0, -L * .16, 0, deep * .82, palm * .66], [0, L * .06, 0, deep * .86, palm * .72], [0, L * .28, 0, deep, palm * .98], [deep * .08, L * .48, 0, deep * .92, palm * 1], [deep * .14, L * .56, 0, deep * .66, palm * .9]], [0, .1, .28, .45, .5].map((v) => v * L), 0, lite ? 8 : 14);
       const claw = tufted ? .42 : .74;
       [[.72, .43, .235], [.25, .49, .245], [-.23, .46, .235], [-.68, .37, .205]].forEach(([z, long, thick], g) => {
         const bends = fist ? [.5, 1.9, 3.1] : [.12 + g * .03, .4 + g * .05, .72 + g * .06], rad = thick * palm * slim, bone = long * L * (fist ? .8 : 1), points = [[deep * .1, L * .47, z * palm, rad, rad]], skinT = [L * .47]; let a = deep * .1, t = L * .54, run = .54 * L;
         points.push([a, t, z * palm, rad * 1.04, rad * 1.04]); skinT.push(run); [.4, .32, .28].forEach((part, e) => { a += Math.sin(bends[e]) * bone * part; t += Math.cos(bends[e]) * bone * part; run += bone * part * (fist ? .4 : 1); const k3 = [.96, .88, claw][e]; points.push([a, t, z * palm * (1 - (e + 1) * .035), rad * k3, rad * k3]); skinT.push(run); });
-        digit(points, skinT, z, 8);
+        digit(points, skinT, z, lite ? 5 : 8);
       });
-      const th = palm * .27 * slim; digit((fist ? [[deep * .1, .1, .5], [deep * .5, .28, .98], [deep * 1.2, .46, 1.05], [deep * 1.7, .56, .62]] : [[0, .08, .5], [deep * .3, .26, 1.02], [deep * .6, .42, 1.28], [deep * .85, .57, 1.3]]).map(([a, t, z], e) => [a, t * L, z * palm, th * [1.2, 1.12, .95, claw + .06][e], th * [1.2, 1.12, .95, claw + .06][e]]), [.1, .25, .4, .5].map((v) => v * L), .9, 8);
+      const th = palm * .27 * slim; digit((fist ? [[deep * .1, .1, .5], [deep * .5, .28, .98], [deep * 1.2, .46, 1.05], [deep * 1.7, .56, .62]] : [[0, .08, .5], [deep * .3, .26, 1.02], [deep * .6, .42, 1.28], [deep * .85, .57, 1.3]]).map(([a, t, z], e) => [a, t * L, z * palm, th * [1.2, 1.12, .95, claw + .06][e], th * [1.2, 1.12, .95, claw + .06][e]]), [.1, .25, .4, .5].map((v) => v * L), .9, lite ? 5 : 8);
       return { name: b.name, parent: b.parent, pivot, position: pos, uv, index: idx, normal: nor };
     };
 
     const parts = list.map((b) => {
       if (b.name.startsWith("hand")) { const made = handOf(b); if (made) return made; }
       if (charts[b.name] && !(b.name === "skirt" && !dress)) { const made = barrel(b); if (made) return made; }
-      const head = b.name === "head", { m, box } = head ? headMask : masks[b.id], z1 = head ? zoom : 1, ox = head ? hx0 : 0, oy = head ? hy0 : 0, STEP = head ? HEAD_STEP : b.name.startsWith("hand") ? 3 : BODY_STEP;
+      const head = b.name === "head", { m, box } = head ? headMask : masks[b.id], z1 = head ? zoom : 1, ox = head ? hx0 : 0, oy = head ? hy0 : 0, STEP = (head ? HEAD_STEP : b.name.startsWith("hand") ? 3 : BODY_STEP) + (lite ? 2 : 0);
       const X = (x) => ox + x / z1, Y = (y) => oy + y / z1; // from the cells of this net to the cells of the card
       const card = [], pos = [], uv = [], idx = [], pivot = place(b, b.joint[0], b.joint[1], ahead(b, b.joint[1]));
       const out = { name: b.name, parent: b.parent || null, pivot, position: pos, uv, index: idx, normal: [] };
@@ -708,7 +708,44 @@
     return out;
   }
 
-  const api = { drape, BODIES, BACKS, bodyFor, build };
+  /* The outline of every body, 16 × 20 squares of the card, how full each is from 0 to 9: the mean of the 106 Crew of the roster.
+     Each of them is recognised by the others alone (27.12.2026: 106 of 106). */
+  const OUTLINES = {
+    "high female": "00000000000000000000000000000000000002576200000000000399973000000000189999400000000016999920000000002699972000000000499999600000000169999992000000019899999600000005879999870000000879999997000000086999999400000008799999800000000799999980000000027999997000000000499899800000000049979980000000003443210000000000000000000000",
+    "high male": "00000000000000000000001000000000000001766000000000000299952000000000299999300000000006999700000000124899985210000001899999830000001189999993000000039999999400000007999999980000001999999999300000197999998940000019799999893000000689999989100000035997896500000000498469400000000049868980000000003443210000000000000000000000",
+    "human female": "00000001100000000000002980000000000000398000000000000038711000000000018996000000000004999900000000000669992000000000083998500000000007699950000000000689995000000000049999500000000001997930000000000186591000000000008438000000000001914800000000000380280000000000036018000000000004501950000000000570033100000000022000000000",
+    "human male": "00000001000000000000001960000000000000296000000000000059710000000000059997000000000008999920000000001989994000000000276998600000000017699860000000001889997000000000079999600000000004998920000000000197690000000000009558000000000001924800000000000290470000000000027038000000000002702960000000000283123100000000002000000000",
+    "mierese female": "00000000000000000000000450000000000000198000000000000007900000000000001780000000000000899300000000000389940000000000057986000000000003799610000000000369972000000000006998400000000000898500000000000037720000000000003571000000000000627100000000000050800000000000005060000000000000705000000000000020810000000000000010000000",
+    "mierese male": "00000000100000000000000551000000000000198300000000000007830000000000014995000000000003999850000000000399994100000000055996530000000006299442100000000639934000000000047996500000000003988730000000000066660000000000007445000000000000724600000000000190360000000000007016000000000000500700000000000162194000000000025200100000",
+    "profound female": "00000000000000000000000000000000000001222000000000000399820000000000029996000000000002899500000000000179910000000000059996100000000009999930000000005889988100000002947996830000000493899891000000038499997000000003969999400000000178999930000000002899691000000000089639100000000008702940000000001760043000000000000000000000",
+    "profound male": "00000000000000000000000000000000000002845100000000000289931000000000149998200000000011899610000000011179941000000001169998100000000129999930000000005999994000000001969999810000000396999993000000039599999400000003979999930000000077997982000000003497491000000000059039200000000007903950000000001760143000000000000000000000",
+    "sogmian female": "00000000000000000000001310000000000000695001100000000029200000000000005940000000000004999300000000000499950000000000045997000000000005799500000000000589950000000000058995000000000005899700000000000189880000000000039898000000000006779700000000000721660000000000061026000000000006100810000000000650053000000000001000000000",
+    "sogmian male": "00000000000000000000001550000000000000189200000000000027833200000000039998100000000006999930000000000899995000000000097999800000000018799782000000001889976300000000099998540000000005988962000000000296694000000000029449400000000005924960000000000580394000000000056019300000000005600850000000000660079100000000000000100000",
+    "ustur 1": "00000012210000000000001420000000000000197001000000010038720100000000179999100000000039999940000000003889985000000000756994910000000194699493000000008199966300000001829998530000000094968882000000003394691000000000039359100000000004915900000000000480480000000000045028000000000004401800000000000451385000000000033000000000",
+    "ustur 2": "00000012200000000000001530000000000000498100100000001699961000000001899999810000000299999992000000039999999300000005979999960000000974999989200000196599997940000009369999657000000948999975910000088897796471000003479459611000000018925961000000002881195100000000175108700000000007500894000000001970014400000000011000000000"
+  };
+  /** Whose body is on the card. A wallet may send a Crew without its sex: then the outline tells. */
+  function recognise(px, w, h, species, sex) {
+    const named = String(sex || "").trim(), race = bodyFor(species, "male").split(" ")[0];
+    if (race === "ustur" ? /[12]/.test(named) : /^(fe)?male$/i.test(named)) return bodyFor(species, named);
+    const { alpha } = shrink(px, w, h, [0, 0, w, h], W, H), full = new Float32Array(320);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (alpha[y * W + x] > .5) full[(y >> 4) * 16 + (x >> 4)] += 9 / 256;
+    const apart = (kind) => { let t = 0; for (let n = 0; n < 320; n++) t += Math.abs(full[n] - OUTLINES[kind][n]); return t; };
+    return Object.keys(OUTLINES).filter((kind) => kind.startsWith(race + " ")).sort((a, b) => apart(a) - apart(b))[0];
+  }
+  /** What bodyFor() reads back as the same body. */
+  const sexOf = (kind) => kind === "ustur 1" ? "Body 1" : kind === "ustur 2" ? "Body 2" : kind.split(" ")[1];
+
+  const api = { drape, BODIES, BACKS, bodyFor, recognise, sexOf, build };
   root.BCMCrewSolid = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
+  // In a worker of Crew Core (crewSolid() in crew-core.js): one card in, one figure out.
+  if (typeof importScripts === "function" && typeof document === "undefined") root.onmessage = (event) => {
+    const q = event.data || {};
+    try {
+      const sex = sexOf(recognise(q.pixels, q.width, q.height, q.species, q.sex)), made = build(q.pixels, q.width, q.height, q.species, sex, 1.8, q.suit, q.lite);
+      const parts = made.parts.map((p) => ({ name: p.name, parent: p.parent, pivot: p.pivot, hang: p.hang || null, position: new Float32Array(p.position), normal: new Float32Array(p.normal), uv: new Float32Array(p.uv), index: new (p.position.length / 3 > 65535 ? Uint32Array : Uint16Array)(p.index) }));
+      root.postMessage({ id: q.id, figure: { kind: made.kind, height: made.height, turn: made.turn, parts, atlas: made.atlas } }, [made.atlas.data.buffer, ...parts.flatMap((p) => [p.position.buffer, p.normal.buffer, p.uv.buffer, p.index.buffer])]);
+    } catch (error) { root.postMessage({ id: q.id, error: String(error && error.message || error) }); }
+  };
 })(typeof window !== "undefined" ? window : globalThis);

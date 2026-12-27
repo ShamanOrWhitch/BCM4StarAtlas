@@ -10,6 +10,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { bake, releaseBakedSource, createIslandHullLifetime, loadIslandPropWithFallback, retireRejectedLandmark, settleNose, fitHeight, fitLength, fitCrabHouse, batchCrabShell, islandPropFallback, type CrabHouse } from "./bake";
 import { bindCrewRig, type CrewRig } from "./rig";
 import { attachCrewPortrait, crewPalette, type CrewPerson } from "./crew-portrait";
+import { freePerson, islandPerson, personBody, settlePerson } from "./crew-person";
 import { punaabBody, punaabLine, type NftPalette } from "./crew-variant";
 import { bowFlex, teacherLessonPose, type TeacherMove } from "../bboy/battle";
 import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
@@ -1039,11 +1040,22 @@ export function createIsland(
       body.rotation.y = 0;
       rivalSpot.add(body);
       rival = { body, rig: bindCrewRig(body, species), dance: null, turned: true };
+      void dressRival(body);
     } catch (err) {
       console.warn("BCM hall rival skipped", err);
     } finally {
       rivalLoading = false;
     }
+  }
+  /** The second person of the player's Crew takes the place of the race model as soon as the figure is built. */
+  async function dressRival(stand: THREE.Object3D) {
+    const person = await islandPerson(crewSelection()?.players || context.players, 1);
+    const wanted = () => alive && rival?.body === stand, body = await personBody(THREE, person, wanted);
+    if (!body || !person?.species) return;
+    fitHeight(body, characterHeight(person.species));
+    rivalPortrait?.(); rivalPortrait = () => freePerson(body);
+    rivalSpot.remove(stand); rivalSpot.add(body);
+    rival = { body, rig: bindCrewRig(body, person.species), dance: null, turned: true };
   }
   /** Pose one dancer for this frame: `active` dances the battle's move, otherwise it stands and breathes. */
   function poseDancer(d: Dancer, active: boolean, move: string, clipT: number, dt: number, tut?: import("../bboy/tutting").TutFlow) {
@@ -2411,6 +2423,7 @@ export function createIsland(
           }
         }
         danceRoom.update(dt, activeKeys().has("KeyC"), hall);
+        settlePerson(crewBody); settlePerson(rival?.body);
         renderer.render(danceRoom.scene, danceRoom.camera);
         roomFrames++;
         return;
@@ -2439,6 +2452,7 @@ export function createIsland(
         }
       }
       danceRoom.update(dt, activeKeys().has("KeyC"), hall);
+      settlePerson(crewBody); settlePerson(rival?.body);
       renderer.render(danceRoom.scene, danceRoom.camera);
       roomFrames++;
       return;
@@ -2797,6 +2811,7 @@ export function createIsland(
       cargoRoot.rotation.y = elapsed * .45;
     }
 
+    settlePerson(crewBody);
     renderer.render(scene, camera);
     islandFrames++;
   }
@@ -2911,9 +2926,26 @@ export function createIsland(
       crewRig = bindCrewRig(body, species);
       crewSpecies = species;
       ownDancer = null;
+      void wearPerson(token);
     } catch (err) {
       console.warn("BCM crew body skipped", err);
     }
+  }
+
+  /** The player's own person, built from the card of the NFT; until then the race model walks. */
+  async function wearPerson(token: number) {
+    const person = await islandPerson(crewSelection()?.players || context.players, 0);
+    const body = await personBody(THREE, person, () => alive && token === crewToken);
+    if (!body || !person?.species) return;
+    fitHeight(body, characterHeight(person.species));
+    body.rotation.y = Math.PI;
+    ownPortrait?.(); ownPortrait = () => freePerson(body);
+    if (crewBody) pilot.remove(crewBody);
+    pilot.add(body);
+    crewBody = body;
+    crewRig = bindCrewRig(body, person.species);
+    crewSpecies = person.species;
+    ownDancer = null;
   }
 
   function applyShip(id?: string) {

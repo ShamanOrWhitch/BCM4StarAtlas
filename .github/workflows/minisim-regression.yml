@@ -205,6 +205,7 @@ jobs:
               scripts/bboy-room.test.mjs
               scripts/crew-joint-split.test.mjs
               scripts/crew-solid.test.mjs
+              scripts/crew-solid-core.test.mjs
               scripts/ship-crew-star-atlas.test.mjs
               scripts/memory-guard.test.mjs
               scripts/crew-variant.test.mjs

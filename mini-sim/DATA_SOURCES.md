@@ -13,6 +13,7 @@ IDEA-160, шаг Д2, 26.12.2026. Составлено по коду 0.17.769. �
 | Что | Откуда | Где в коде |
 |---|---|---|
 | Имя, раса, пол, редкость, картинка | Star Atlas, `galaxy.staratlas.com/crew`; по умолчанию снимок 106 NFT | `crew-wallet.js`, `assets/crew-roster.json` |
+| 3D-фигура Crew | Картинка — Star Atlas, `cdn.staratlas.com/crew/v1/<номер>.png`. Объём, спина и суставы — **наше** | `crewSolid()` в `crew-core.js`, строит `crew-solid.js` |
 | Характер OCEAN, 0–100 | Star Atlas, там дробь 0–1; умножаем на 100 | `ocean()` в `crew-wallet.js`, `oceanTrait()` в `src/lib/desk.impl.ts` |
 | Способности, 8 штук | Star Atlas, там только слова `major` и `minor` | те же файлы |
 | Сила способности в трюме: major ×2, minor ×1,5 | **Наше** | `FASTER` в `hold-life.js` |

@@ -930,6 +930,196 @@
     return defaultList;
   }
 
+  /* ---------------------------------------------------------------------------
+     The Crew in 3D — one door for every view (owner 26–27.12.2026, IDEA-160: "the player gets their own people").
+     Any Crew NFT of any wallet becomes a figure by the same rule: its official transparent card, its race, its body, its suit.
+     No list of people, no names. crewSolid(crew) → the figure as plain numbers; crewSolidModel(THREE, figure) → a model
+     whose joints are named like those of the old race models (thigh_L, shin_L … hand_R, head, torso, skirt).
+     The figure is built once in a worker (crew-solid.js) and then kept in the player's browser.
+     A Crew without such a card is refused: the view keeps the model of the race.
+     ------------------------------------------------------------------------- */
+  // Raise it whenever crew-solid.js builds something else than before: the kept figures are then built anew.
+  const SOLID_LOOK = 1;
+  const SOLID_KEEP = 160;
+  const solids = new Map();
+  const solidJobs = [];
+  let solidWorker = null, solidBusy = null, solidCount = 0, solidBase = null;
+
+  /** What a figure is made of. crew: a row of the wallet, of the roster or of a game's selection. */
+  function crewSolidSource(crew) {
+    const raw = crew && crew.raw && typeof crew.raw === "object" ? crew.raw : null;
+    const rows = [crew && crew.traits, raw && raw.traits, crew && crew.attributes].find((list) => Array.isArray(list) && list.length) || [];
+    const trait = (name) => { const hit = rows.find((row) => row && String(row.trait || row.trait_type || "").toLowerCase() === name); return hit && hit.value !== undefined && hit.value !== null ? String(hit.value) : ""; };
+    const image = crewImageUrl(crew) || crewImageUrl(raw), number = (image.match(/\/crew\/v1\/(\d+)(?:_full)?\.(?:jpe?g|png|webp)(?:[?#].*)?$/i) || [])[1] || "";
+    return { number, species: readCrewProfile(crew).species || trait("species"), sex: String((crew && (crew.sex || crew.gender)) || trait("sex") || ""), suit: trait("suit") || trait("body") };
+  }
+  function solidStore(mode, act) {
+    return new Promise((resolve) => {
+      try {
+        const open = window.indexedDB.open("bcm-crew-solid", 1);
+        open.onupgradeneeded = () => open.result.createObjectStore("figures");
+        open.onerror = () => resolve(null);
+        open.onsuccess = () => {
+          const db = open.result, done = (value) => { db.close(); resolve(value); };
+          try { const deal = db.transaction("figures", mode); let answer = null; act(deal.objectStore("figures"), (value) => { answer = value; }); deal.oncomplete = () => done(answer); deal.onerror = deal.onabort = () => done(null); } catch (_error) { done(null); }
+        };
+      } catch (_error) { resolve(null); }
+    });
+  }
+  async function readSolid(key) {
+    const kept = await solidStore("readwrite", (store, answer) => { const ask = store.get(key); ask.onsuccess = () => { const row = ask.result; if (!row) return; answer(row); row.used = Date.now(); store.put(row, key); }; });
+    if (!kept || !kept.figure || !kept.skin) return null;
+    try { return Object.assign({}, kept.figure, { image: await blobCanvas(kept.skin) }); } catch (_error) { return null; }
+  }
+  async function keepSolid(key, figure) {
+    const skin = await new Promise((resolve) => figure.image.toBlob(resolve, "image/webp", 0.9));
+    if (!skin) return;
+    const row = { used: Date.now(), skin, figure: { kind: figure.kind, height: figure.height, turn: figure.turn, parts: figure.parts } };
+    await solidStore("readwrite", (store) => {
+      store.put(row, key);
+      // Old looks go, then whoever has not been seen for the longest time.
+      const seen = []; store.openCursor().onsuccess = (event) => { const at = event.target.result; if (at) { if (!String(at.key).startsWith(SOLID_LOOK + ":")) at.delete(); else seen.push([at.value.used, at.key]); at.continue(); return; } seen.sort((a, b) => a[0] - b[0]).slice(0, Math.max(0, seen.length - SOLID_KEEP)).forEach((old) => store.delete(old[1])); };
+    });
+  }
+  async function blobCanvas(blob) {
+    const url = URL.createObjectURL(blob);
+    try { const image = await loadImage(url), canvas = document.createElement("canvas"); canvas.width = image.naturalWidth || image.width; canvas.height = image.naturalHeight || image.height; canvasContext(canvas).drawImage(image, 0, 0); return canvas; } finally { URL.revokeObjectURL(url); }
+  }
+  /** The whole card, not cropped: the joints are measured on it. The small local copy is enough from afar. */
+  async function solidCard(source, lite) {
+    const official = "https://cdn.staratlas.com/crew/v1/" + source.number + ".png", local = await bundledCutoutUrl(official);
+    for (const url of (lite ? [local, official] : [official, local]).filter(Boolean)) {
+      try {
+        const image = await loadImage(url), w = image.naturalWidth || image.width, h = image.naturalHeight || image.height;
+        if (!(w > 200) || Math.abs(w / h - 0.8) > 0.01) continue;
+        const scale = Math.min(1, 960 / h), canvas = document.createElement("canvas");
+        canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+        const ctx = canvasContext(canvas); ctx.imageSmoothingQuality = "high"; ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        if (crewImageHasCutoutAlpha(frame.data)) return frame;
+      } catch (_error) { /* try the next copy */ }
+    }
+    throw new Error("Crew has no transparent card");
+  }
+  function solidEngine() {
+    if (solidWorker) return solidWorker;
+    const base = rosterUrl();
+    if (!/crew-roster\.json/.test(base) || typeof Worker !== "function") throw new Error("No worker for Crew figures");
+    const url = new URL(base.replace(/crew-roster\.json/, "js/crew-solid.js"), window.location.href);
+    // A worker must come from the page's own site; plugin files on another host go through a small one.
+    if (url.origin === window.location.origin) solidWorker = new Worker(url.href);
+    else { solidBase = URL.createObjectURL(new Blob(["importScripts(" + JSON.stringify(url.href) + ")"], { type: "text/javascript" })); solidWorker = new Worker(solidBase); }
+    const end = (error, figure) => { const job = solidBusy; solidBusy = null; if (job) { clearTimeout(job.timer); if (error) job.reject(error); else job.resolve(figure); } nextSolid(); };
+    const broken = () => { if (solidWorker) solidWorker.terminate(); solidWorker = null; if (solidBase) URL.revokeObjectURL(solidBase); solidBase = null; end(new Error("Crew figure worker failed")); };
+    solidWorker.onmessage = (event) => { if (!solidBusy || event.data.id !== solidBusy.id) return; if (event.data.error) end(new Error(event.data.error)); else end(null, event.data.figure); };
+    solidWorker.onerror = broken; solidWorker.bcmBroken = broken;
+    return solidWorker;
+  }
+  // One at a time: a weak computer must go on playing meanwhile. Whoever stands close by goes first.
+  function nextSolid() {
+    if (solidBusy || !solidJobs.length) return;
+    const near = solidJobs.findIndex((job) => !job.lite), job = solidJobs.splice(Math.max(0, near), 1)[0];
+    solidBusy = job;
+    // The next card comes down while this figure is being built.
+    const card = (one) => { if (!one.card) { one.card = solidCard(one.source, one.lite); one.card.catch(() => {}); } return one.card; };
+    const ready = card(job); if (solidJobs[0]) card(solidJobs[0]);
+    ready.then((frame) => {
+      const engine = solidEngine();
+      job.timer = setTimeout(() => engine.bcmBroken(), 60000);
+      engine.postMessage({ id: job.id, pixels: frame.data, width: frame.width, height: frame.height, species: job.source.species, sex: job.source.sex, suit: job.source.suit, lite: job.lite }, [frame.data.buffer]);
+    }).catch((error) => { if (solidBusy === job) solidBusy = null; job.reject(error); nextSolid(); });
+  }
+  async function makeSolid(key, source, lite) {
+    const kept = await readSolid(key);
+    if (kept) return kept;
+    const made = await new Promise((resolve, reject) => { solidJobs.push({ id: ++solidCount, source, lite, resolve, reject }); nextSolid(); });
+    const image = document.createElement("canvas"); image.width = made.atlas.width; image.height = made.atlas.height;
+    canvasContext(image).putImageData(new ImageData(made.atlas.data, image.width, image.height), 0, 0);
+    const figure = { kind: made.kind, height: made.height, turn: made.turn, parts: made.parts, image };
+    keepSolid(key, figure).catch(() => {});
+    return figure;
+  }
+  /** crew → Promise of its figure. options.lite: for a crowd or a small picture. */
+  function crewSolid(crew, options) {
+    const source = crewSolidSource(crew), lite = !!(options && options.lite);
+    if (!source.number || !source.species) return Promise.reject(new Error("Not a Crew NFT card"));
+    const key = [SOLID_LOOK, source.number, lite ? "lite" : "full"].join(":");
+    if (!solids.has(key)) {
+      const job = makeSolid(key, source, lite);
+      solids.set(key, job);
+      job.catch(() => { if (solids.get(key) === job) solids.delete(key); });
+    }
+    return solids.get(key);
+  }
+  /** The player has chosen these people: build them quietly now, so that they are ready when a view opens. */
+  function prepareCrewSolids(people, options) {
+    return Promise.all((Array.isArray(people) ? people : []).filter(Boolean).map((crew) => crewSolid(crew, options || { lite: true }).then(() => true, () => false)));
+  }
+  // The open deck of the Calico shows the whole Crew at once: its people are begun as soon as the player has settled on them.
+  let prepareSoon = 0;
+  if (window.addEventListener) window.addEventListener("bcm:minicrew-selection-changed", (event) => {
+    clearTimeout(prepareSoon);
+    if (/calico/i.test(String(event.detail && event.detail.shipId || ""))) prepareSoon = setTimeout(() => prepareCrewSolids(event.detail.players), 5000);
+  });
+  /** A model of its own: whoever asked for it frees it with disposeCrewSolid(). Faces +z, the soles at y = 0, 1.8 high. */
+  function crewSolidModel(THREE, figure) {
+    const root = new THREE.Group(), nodes = {}, map = new THREE.CanvasTexture(figure.image);
+    if ("colorSpace" in map) map.colorSpace = "srgb"; else map.encoding = 3001;
+    map.anisotropy = 4;
+    // The light is painted into the picture already: half of it shines by itself, half answers to the lamps.
+    const material = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.5, roughness: 0.82, metalness: 0 });
+    figure.parts.forEach((part) => {
+      const geometry = new THREE.BufferGeometry();
+      // The cloth of a skirt moves: its corners belong to this model alone.
+      geometry.setAttribute("position", new THREE.BufferAttribute(part.hang ? part.position.slice() : part.position, 3));
+      geometry.setAttribute("normal", new THREE.BufferAttribute(part.hang ? part.normal.slice() : part.normal, 3));
+      geometry.setAttribute("uv", new THREE.BufferAttribute(part.uv, 2));
+      geometry.setIndex(new THREE.BufferAttribute(part.index, 1));
+      const mesh = new THREE.Mesh(geometry, material); mesh.name = part.name; nodes[part.name] = { mesh, part };
+    });
+    Object.keys(nodes).forEach((name) => {
+      const own = nodes[name], up = own.part.parent && nodes[own.part.parent], from = up ? up.part.pivot : [0, 0, 0];
+      own.mesh.position.set(own.part.pivot[0] - from[0], own.part.pivot[1] - from[1], own.part.pivot[2] - from[2]);
+      (up ? up.mesh : root).add(own.mesh);
+    });
+    // On the card the face is turned aside; a living person looks ahead.
+    if (nodes.head) nodes.head.mesh.rotation.y = -figure.turn;
+    root.userData.bcmCrewSolid = { material, map, skirt: nodes.skirt || null, thighs: [nodes.thigh_R, nodes.thigh_L].map((q) => q && q.mesh), last: [0, 0] };
+    return root;
+  }
+  /** After the joints are set: a skirt goes with the legs. */
+  function poseCrewSolid(root) {
+    const own = root && root.userData && root.userData.bcmCrewSolid;
+    if (!own || !own.skirt || !own.thighs[0] || !own.thighs[1]) return;
+    // The islands wrap every joint in a pivot of their own; the angle is then the pivot's.
+    const angle = (node) => node.rotation.x + (node.parent && node.parent.name === "bcm_rig_pivot" ? node.parent.rotation.x : 0);
+    const right = angle(own.thighs[0]), left = angle(own.thighs[1]);
+    if (Math.abs(right - own.last[0]) + Math.abs(left - own.last[1]) < 0.004) return;
+    own.last = [right, left];
+    const at = own.skirt.mesh.geometry.attributes.position;
+    drapeCrewSolid(own.skirt.part, right, left, at.array); at.needsUpdate = true;
+  }
+  function disposeCrewSolid(root) {
+    const own = root && root.userData && root.userData.bcmCrewSolid;
+    if (!own) return;
+    root.traverse((node) => { if (node.isMesh && node.geometry) node.geometry.dispose(); });
+    own.map.dispose(); own.material.dispose(); root.userData.bcmCrewSolid = null;
+  }
+  // The same as drape() in crew-solid.js, which lives in the worker (a test keeps the two alike).
+  /** A skirt or a strip of cloth goes with the legs: right, left are the angles of the thighs (rotation.x, forward is minus).
+      The front hangs over the knee that is ahead, the back over the leg that is behind. Writes into out, returns it. */
+  function drapeCrewSolid(part, right, left, out = new Float32Array(part.position.length)) {
+    const p = part.position, h = part.hang; if (!h) { for (let i = 0; i < p.length; i++) out[i] = p[i]; return out; }
+    const ahead = Math.min(right, left), behind = Math.max(right, left), wide = Math.abs(h.legs[1] - h.legs[0]) || 1;
+    for (let i = 0; i < p.length; i += 3) {
+      const down = h.y - p[i + 1], side = Math.max(0, Math.min(1, (p[i] - h.legs[0]) / (h.legs[1] - h.legs[0] || wide))), own = right + (left - right) * side, front = Math.max(0, Math.min(1, p[i + 2] / .06 + .5));
+      const far = own * .55 + (ahead * front + behind * (1 - front)) * .45, t = Math.max(0, Math.min(1, down / h.tall)), a = Math.max(-1.3, Math.min(1, far)) * t * t * (3 - 2 * t), c = Math.cos(a), s2 = Math.sin(a), y = -Math.max(0, down);
+      out[i] = p[i]; if (down <= 0) { out[i + 1] = p[i + 1]; out[i + 2] = p[i + 2]; continue; }
+      out[i + 1] = h.y + y * c - p[i + 2] * s2; out[i + 2] = y * s2 + p[i + 2] * c;
+    }
+    return out;
+  }
+
   function crewImageUrl(crewOrUrl) {
     if (typeof crewOrUrl === "string") return crewOrUrl.trim();
     return String((crewOrUrl && crewOrUrl.image) || "").trim();
@@ -2768,6 +2958,12 @@
     bundledCutoutUrl: bundledCutoutUrl,
     defaultCrew: defaultCrew,
     crewCutout: crewCutout,
+    crewSolid: crewSolid,
+    crewSolidSource: crewSolidSource,
+    prepareCrewSolids: prepareCrewSolids,
+    crewSolidModel: crewSolidModel,
+    poseCrewSolid: poseCrewSolid,
+    disposeCrewSolid: disposeCrewSolid,
     requestCrewTexture: requestCrewTexture,
     loadCrewTexture: loadCrewTexture
   };

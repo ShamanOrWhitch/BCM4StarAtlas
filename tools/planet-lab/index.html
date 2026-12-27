@@ -15,6 +15,8 @@
      &species=Human|Ustur|Mierese|Sogmian|Profound|High &ship=<catalog id> -->
 <div id="planet"></div>
 <script src="../../mini-sim/assets/js/crew-rig.js"></script>
+<!-- &card=<number of a Crew NFT>&sex=Female: that very person in 3D, built by Crew Core. -->
+<script>if (new URLSearchParams(location.search).get("card")) { window.BCMMiniSimConfig = { crewRosterUrl: "/mini-sim/assets/crew-roster.json" }; document.write('<script src="../../mini-sim/assets/js/crew-core.js"><\/script>'); }</script>
 <script src="../../mini-sim/assets/js/ship-core.js"></script>
 <script src="../../mini-sim/assets/js/memory-guard.js"></script>
 <script src="../../mini-sim/assets/js/sector-kinds.js"></script>
@@ -48,7 +50,7 @@
         startMode: q.get("mode") === "race" ? "race" : undefined,
         planetSeed: Number(q.get("planetSeed") || 7) >>> 0,
         raceSeed: 7,
-        players: [{ species: q.get("species") || "Human", name: "Lab" }],
+        players: [{ species: q.get("species") || "Human", name: "Lab", ...(q.get("card") ? { sex: q.get("sex") || "", image: `https://cdn.staratlas.com/crew/v1/${q.get("card")}_full.jpeg` } : {}) }],
         // &planetAudio= / &supaflexAudio= (repository paths): the music the Tower config hands the planet.
         audioUrl: q.get("planetAudio") || undefined,
         supaflexAudioUrl: q.get("supaflexAudio") || undefined,

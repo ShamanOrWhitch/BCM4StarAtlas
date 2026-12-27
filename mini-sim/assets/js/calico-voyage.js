@@ -169,6 +169,15 @@
     function asset(spec) {
       if(assets.has(spec.file))return assets.get(spec.file);
       const entry={root:null,failed:false};assets.set(spec.file,entry);
+      if(spec.crew){
+        // The person of the NFT itself, the same for every wallet (BCMCrewCore.crewSolid). Until it is built the race model stands in.
+        window.BCMCrewCore.crewSolid(spec.crew,{lite:true}).then(figure=>{
+          if(disposed||failed)return;
+          const root=window.BCMCrewCore.crewSolidModel(THREE,figure);
+          entry.root=root;entry.solid=true;entry.minY=0;entry.cx=0;entry.cz=0;entry.height=figure.height;
+        }).catch(()=>{entry.failed=true;});
+        return entry;
+      }
       loader().then(l=>new Promise((resolve,reject)=>l.load(
         new URL("../mesh/characters 3d/"+spec.file,voyageBase()).href,resolve,undefined,reject
       ))).then(gltf=>{
@@ -187,13 +196,20 @@
       const old=models.get(id);if(!old)return;
       scene.remove(old.anchor);models.delete(id);
     }
+    // Two seats with the same card, or a card that cannot be built: the race model.
+    function personSpec(id,profile,base) {
+      const source=window.BCMCrewCore?.crewSolidSource?.(profile);if(!source?.number)return base;
+      const file="nft:"+source.number;for(const [other,m] of models)if(other!==id&&m.file===file)return base;
+      const spec={file,height:base.height,crew:profile},entry=asset(spec);return entry.root?spec:base;
+    }
     function actor(id,spec) {
       let model=models.get(id);
       if(model&&model.file!==spec.file){remove(id);model=null;}
       if(model)return model;
       const entry=asset(spec);if(!entry.root)return null;
       const anchor=new THREE.Group(),tilt=new THREE.Group(),turn=new THREE.Group();
-      const mesh=entry.root.clone(true),joints=[];
+      // A person of an NFT is one of a kind: the model itself goes on stage, its skirt moves with its own legs.
+      const mesh=entry.solid?entry.root:entry.root.clone(true),joints=[];
       for(const side of ["L","R"])for(const kind of ["thigh","shin","foot","upper_arm","forearm","hand"]){
         const node=mesh.getObjectByName(kind+"_"+side);
         if(node)joints.push({node,kind,side,rest:node.rotation.x});
@@ -201,7 +217,7 @@
       mesh.position.set(-entry.cx,-entry.minY,-entry.cz);
       turn.add(mesh);tilt.add(turn);anchor.add(tilt);scene.add(anchor);
       tilt.rotation.x=.56;
-      model={anchor,tilt,turn,joints,file:spec.file,baseHeight:entry.height,phase:0,stride:0,yaw:0};
+      model={anchor,tilt,turn,joints,solid:entry.solid?mesh:null,file:spec.file,baseHeight:entry.height,phase:0,stride:0,yaw:0};
       models.set(id,model);return model;
     }
     function paint(ctx,people,w,h,scale,now,selected,shipId,damage,project) {
@@ -220,7 +236,7 @@
         for(const p of people){
           if(!chosen.has(p.id))continue;
           const profile=voyageCrewProfile(shipId,p.index,selection),species=profile?.species||profile?.spec||"human";
-          const spec=voyageCrewModel(species),m=actor(p.id,spec);if(!m)continue;
+          const spec=personSpec(p.id,profile,voyageCrewModel(species)),m=actor(p.id,spec);if(!m)continue;
           const q=project(p.x,p.y);
           m.yaw=voyageCrewYaw(p.dx,p.dy,m.yaw);
           const desired=p.moving?1:0;
@@ -228,6 +244,7 @@
           const rp=rig?.rigProfile(species,profile?.sex);
           m.phase=rig?.stepPhase(m.phase,dt,rp,p.moving?1:0)||0;
           voyagePoseJoints(m.joints,rig?.walkPose(m.phase,rp),m.stride);
+          if(m.solid)window.BCMCrewCore.poseCrewSolid(m.solid);
           m.turn.rotation.y=m.yaw;
           // Depth ranks belong to rendered models, not the unbounded roster.
           m.anchor.position.set(q.x-w/2,h/2-q.y,depthRank++*48);
@@ -1617,6 +1634,24 @@
       cargoViews.sync(items);
       const models=new Map();
       crewNames=id=>models.get(id)?.label.textContent||id;
+      // IDEA-160 (owner 27.12): on the deck walk the player's own people, whoever's wallet it is. The race model stands in until the
+      // figure of the NFT is built, and stays when the card cannot be had. Nobody chosen: the same default Crew as in the hold.
+      const crewCore=window.BCMCrewCore,chosenCrew=selection?.shipId===session.shipId&&Array.isArray(selection.players);
+      async function wearPerson(model,actor,profile,spec){
+        if(!crewCore?.crewSolid)return;
+        try{
+          const person=profile||(chosenCrew?null:(await crewCore.defaultCrew())[actor.index]);if(!person)return;
+          const figure=await crewCore.crewSolid(person,{lite:true});if(!valid()||models.get(actor.id)!==model)return;
+          const body=crewCore.crewSolidModel(T,figure),height=1.55*(profile?spec:voyageCrewModel(person.species)).height/1.78;
+          free(body);paintModel(body);
+          model.headAnchor.parent?.remove(model.headAnchor);model.mesh.remove(model.body);model.mesh.add(body);
+          Object.assign(model,{body,solid:body,bodyHeight:height,baseScale:height/figure.height,joints:[]});model.mesh.scale.setScalar(model.baseScale);
+          for(const side of ["L","R"])for(const kind of ["thigh","shin","foot","upper_arm","forearm","hand"]){const node=body.getObjectByName(kind+"_"+side);if(node)model.joints.push({node,kind,side,rest:node.rotation.x});}
+          model.headAnchor=crewHeadAnchor(T,body);
+          if(!profile)model.profile=window.BCMCrewRig?.rigProfile(person.species,person.sex);
+        }catch(error){model.solidError=String(error?.message||error);}
+      }
+      const dressPeople=()=>{for(const m of models.values())if(m.solid)crewCore.poseCrewSolid(m.solid);};
       const WATCH_POSTS={pilot:{system:"helm",to:"к штурвалу"},navigator:{system:"radar",to:"к радару"},
         medical:{system:"pump",to:"в лазарет",roomy:true},rig:{system:"engine",to:"к реактору",roomy:true},weapons:{system:"gun",to:"к турели",roomy:true}};
       const crewTitle=id=>{
@@ -1650,7 +1685,8 @@
           const node=body.getObjectByName(kind+"_"+side);if(node)joints.push({node,kind,side,rest:node.rotation.x});
         }
         const carrySocket=new T.Group();carrySocket.name="physical-cargo:"+actor.id;pivot.add(carrySocket);
-        models.set(actor.id,{pivot,mesh,headAnchor:crewHeadAnchor(T,body),carrySocket,bodyHeight:1.55*spec.height/1.78,label,baseScale:mesh.scale.x,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)});
+        const model={pivot,mesh,body,headAnchor:crewHeadAnchor(T,body),carrySocket,bodyHeight:1.55*spec.height/1.78,label,baseScale:mesh.scale.x,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)};
+        models.set(actor.id,model);wearPerson(model,actor,profile,spec);
       }
       // A folding helm seat deploys on the occupied side of the console.
       const helmSeat=new T.Group();
@@ -2567,7 +2603,7 @@
         const rect=canvas.getBoundingClientRect();
         if(!staticQA)staticQA=computeStaticQA();
         let liveMeshes=0;scene.traverse(o=>{if(o.isMesh)liveMeshes++;});
-        lastSnapshot={life:deckLife?{people:deckLife.people().map(p=>({...p,word:lifeWord(p),shown:models.get(p.id).pivot.visible})),meals:deckLife.meals(),toilet:deckLife.toilet(),water:deckLife.water(),seat:messSeat.visible,fixtures:props.filter(p=>p.life).map(p=>({kind:p.kind,x:p.x,y:p.y,screen:screen(p.pivot.position)}))}:null,eva:eva?{crewId:eva.actor.id,x:eva.x,y:eva.y,loot:eva.loot,air:eva.lease.read()?.airSeconds,sector:eva.sectorKey}:null,airlock:hatch.visible?{cell:airlockCell(actors.find(a=>a.id===selected[0])),screen:screen(hatch.position)}:null,transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,helmSeat:seatState(helmSeat,a,model),radarSeat:seatState(radarSeat,a,model),x:a.x,y:a.y,cell:a.cell,face:a.face||[0,1],moving:a.moving,carrying:a.carrying?.id??null,restingBunk:a.restingBunk??null,sleeperFit:a.restingBunk?sleeperFit(a,model):null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot,system,systemVisual})=>({room,file,x,y,system,systemVisual,frame:projectedFrame(pivot)})),
+        lastSnapshot={crewFigures:[...models].map(([id,m])=>({id,solid:!!m.solid,error:m.solidError||null})),life:deckLife?{people:deckLife.people().map(p=>({...p,word:lifeWord(p),shown:models.get(p.id).pivot.visible})),meals:deckLife.meals(),toilet:deckLife.toilet(),water:deckLife.water(),seat:messSeat.visible,fixtures:props.filter(p=>p.life).map(p=>({kind:p.kind,x:p.x,y:p.y,screen:screen(p.pivot.position)}))}:null,eva:eva?{crewId:eva.actor.id,x:eva.x,y:eva.y,loot:eva.loot,air:eva.lease.read()?.airSeconds,sector:eva.sectorKey}:null,airlock:hatch.visible?{cell:airlockCell(actors.find(a=>a.id===selected[0])),screen:screen(hatch.position)}:null,transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,helmSeat:seatState(helmSeat,a,model),radarSeat:seatState(radarSeat,a,model),x:a.x,y:a.y,cell:a.cell,face:a.face||[0,1],moving:a.moving,carrying:a.carrying?.id??null,restingBunk:a.restingBunk??null,sleeperFit:a.restingBunk?sleeperFit(a,model):null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot,system,systemVisual})=>({room,file,x,y,system,systemVisual,frame:projectedFrame(pivot)})),
           items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,visual:p.kind,model:p.file||"procedural:"+p.kind,modelSize:p.modelSize,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),gauge:g.filter.children[0].visible,filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
@@ -2626,7 +2662,7 @@
           cameraX=turn.center.x+(target.x-turn.center.x)*u;cameraZ=turn.center.z+(target.z-turn.center.z)*u;cameraZoom=t.zoom;
           camera.position.set(cameraX+t.x,deckY+t.y,cameraZ+t.z);camera.lookAt(cameraX,deckY,cameraZ);
           const span=baseSpan/cameraZoom,aspect=w/h;camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
-          camera.updateProjectionMatrix();camera.updateMatrixWorld();renderer.render(scene,camera);
+          camera.updateProjectionMatrix();camera.updateMatrixWorld();dressPeople();renderer.render(scene,camera);
           // Publish the actual painted frame before WebGL clears its back buffer. No second renderer or capture in normal play.
           viewport.dispatchEvent(new CustomEvent("bcm:calico-turn-frame",{detail:{direction:turn.returning?"side-to-deck":"deck-to-side",progress:t.progress,canvas}}));
           staticQA=null;lastSnapshot=null;projectedFrames.clear();debug=snapshot;
@@ -3028,7 +3064,7 @@
         if(floorMat.color.getHex()!==floorTint)floorMat.color.setHex(floorTint);
         if(wallMat.color.getHex()!==wallTint)wallMat.color.setHex(wallTint);
         if(wallEdge.color.getHex()!==trimTint)wallEdge.color.setHex(trimTint);
-        saveLocalCrew();renderer.render(scene,camera);debug=snapshot;
+        saveLocalCrew();dressPeople();renderer.render(scene,camera);debug=snapshot;
       }
       // Retain just this ship's view for a short round trip through navigation.
       park=()=>{
