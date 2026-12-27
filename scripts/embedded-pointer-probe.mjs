@@ -62,6 +62,27 @@ try{
   const rearmed=await impulse();check("canvas click rearms hover look",Math.abs(rearmed.delta[1])>.01,rearmed);
   await child.evaluate(()=>document.querySelector(".bcm-mini-sim-canvas").dispatchEvent(new MouseEvent("mousedown",{button:1,bubbles:true})));
   const middle=await impulse();check("middle button releases hover look",middle.delta.every(v=>v===0),middle);
+  // Keep the key physically held across Escape. Only a new press may start thrust.
+  const drift = await child.evaluate(async () => {
+    const { ship } = window.BCMiniSimAPI.getRuntime();
+    const origin = ship.position.clone();
+    const down = (code, repeat = false) => window.dispatchEvent(new KeyboardEvent("keydown", {code,repeat,bubbles:true}));
+    const up = code => window.dispatchEvent(new KeyboardEvent("keyup", {code,bubbles:true}));
+    const frames = async () => {
+      for (let i=0; i<8; i++) await new Promise(requestAnimationFrame);
+    };
+    down("KeyW");
+    down("Escape"); up("Escape");
+    down("KeyW",true);
+    await frames();
+    const afterRepeat = ship.position.clone();
+    up("KeyW");
+    down("KeyW");
+    await frames();
+    up("KeyW");
+    return { repeat:origin.distanceTo(afterRepeat), fresh:afterRepeat.distanceTo(ship.position) };
+  });
+  check("Escape ignores repeated W until a fresh press",drift.repeat < .001 && drift.fresh > .01,drift);
   const errors=await child.evaluate(()=>window.__qaUnhandled);
   check("no unhandled pointer-lock rejection",errors.length===0,errors);
   check("no page errors",report.errors.length===0,report.errors);

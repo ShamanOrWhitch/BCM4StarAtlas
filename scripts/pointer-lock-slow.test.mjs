@@ -110,3 +110,24 @@ test("leaving flight while waiting for the browser cancels even a late grant", (
   g.lock(true);
   assert.equal(g.captured(), true);
 });
+
+test("movement auto-repeat neither restores released keys nor asks for a new lock", () => {
+  const keys = {};
+  let requests = 0;
+  const keydown = new Function("keys","requestPointerFlight","e",`
+    const running = true, root = {classList:{contains:()=>false}}, window = {}, navigator = {};
+    const pointerLocked = false, pointerLockBlocked = false;
+    ${cut("      const flightCodes = ", "      const inTower = ")}
+  `);
+  for (const code of ["KeyW","KeyS","KeyA","KeyD","KeyE","KeyQ","Space","KeyC"]) {
+    const before = requests;
+    const press = repeat => keydown(keys,() => requests++,{code,repeat});
+    press(true);
+    assert.equal(requests,before);
+    assert.ok(!keys[code]);
+    press(false);
+    press(true);
+    assert.equal(requests,before+1);
+    assert.equal(keys[code],true);
+  }
+});
