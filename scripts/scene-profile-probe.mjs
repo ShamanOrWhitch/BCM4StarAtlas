@@ -9,11 +9,13 @@ assert.equal(url.hostname,"127.0.0.1");
 url.search = "?seed=12345&bcm_qa_warp_nodamage=1&bcm_qa_ring_boss=1";
 const frames = Number(process.env.SCENE_FRAMES || 30);
 assert.ok(Number.isInteger(frames) && frames>=10 && frames<=600);
+const windows = Number(process.env.SCENE_WINDOWS || 1);
+assert.ok(Number.isInteger(windows) && windows >= 1 && windows <= 8);
 const out = process.env.SCENE_OUT || ".qa-artifacts/scene-profile";
 await mkdir(out,{recursive:true});
 const browser = await chromium.launch(qaBrowser());
 const viewport = {width:960,height:540};
-const report = {sha:process.env.SCENE_SHA,config:{viewport,frames,browser:browser.version(),seed:12345},scenes:{},errors:[]};
+const report = {sha:process.env.SCENE_SHA,config:{viewport,frames,windows,browser:browser.version(),seed:12345},scenes:{},errors:[]};
 const save = ()=>writeFile(out+"/frames.json",JSON.stringify(report,null,2));
 const routes = {};
 async function flight(page) {
@@ -195,10 +197,16 @@ try {
       await page.goto(url.href,{waitUntil:"domcontentloaded"});
       await routes[name](page,async(scene,webgl=true)=>{
         await page.waitForTimeout(1200);
-        const rows=await page.evaluate(n=>window.measureScene(n),frames);
-        const stats=summarize(rows);
-        if(webgl)assert.ok(stats.calls>0 && stats.triangles>0,scene+" not rendering");
-        if(scene==="warp-tube")assert.ok(stats.canvasDraws>0,"Warp canvas did not draw");
+        const samples=[];
+        for(let i=0;i<windows;i++){
+          const rows=await page.evaluate(n=>window.measureScene(n),frames);
+          const stats=summarize(rows);
+          if(webgl)assert.ok(stats.calls>0 && stats.triangles>0,scene+" not rendering");
+          if(scene==="warp-tube")assert.ok(stats.canvasDraws>0,"Warp canvas did not draw");
+          samples.push(rows);
+          if(windows>1)console.log(scene,"window",i+1,JSON.stringify(stats));
+        }
+        const rows=samples.flat(), stats=summarize(rows);
         report.scenes[scene]={stats,rows};
         console.log(scene,JSON.stringify(stats));
         await save();

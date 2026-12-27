@@ -684,10 +684,7 @@ export function createIsland(
   groundGeo.setAttribute("bcmGroundWeights", new THREE.BufferAttribute(gWeights, 4));
   groundGeo.setIndex(index);
   groundGeo.computeVertexNormals();
-  // Keep the original software path on Opus. Its carpet scene regressed
-  // in repeated SwiftShader entry profiles despite a lower triangle count.
-  const legacyOpus = softwareRaster && planet.id === "opus";
-  if (softwareRaster && !legacyOpus) {
+  if (softwareRaster) {
     const submitGround = groundWindow(groundGeo, n);
     // World matrices are current here, including for alternate QA cameras.
     scene.onBeforeRender = (_renderer, _scene, view) => {
@@ -1503,7 +1500,7 @@ export function createIsland(
       const source = (await loader.loadAsync(meshUrl(file))).scene;
       if (!alive) { trackLibraryResources(source, true); throw Error("island closed"); }
       const house = fitCrabHouse(source, target);
-      if (!legacyOpus) batchCrabShell(house.house);
+      batchCrabShell(house.house);
       trackLibraryResources(source, false);
       return house;
     } catch (error) {

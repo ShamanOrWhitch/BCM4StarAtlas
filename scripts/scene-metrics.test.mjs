@@ -53,3 +53,8 @@ test("full comparison requires all 27 checkpoints even if both samples omit one"
   const warp={config:{routes:["warp"]},scenes:{}};
   assert.deepEqual(compare(warp,warp).map(row=>row.scene),["warp-map","warp-tube","asteroid","ring"]);
 });
+
+test("comparison rejects different window counts even with equal frame counts per window",()=>{
+  const run=windows=>({config:{frames:20,windows,routes:["opus"]},scenes:{}});
+  assert.throws(()=>compare(run(1),run(3)),/different browser/);
+});
