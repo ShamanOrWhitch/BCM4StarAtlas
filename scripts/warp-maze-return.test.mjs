@@ -732,3 +732,20 @@ test("Ring QA relocation resets swept collision origin without bypassing the nor
   assert.equal(state.ringTransitionActive,undefined);
   assert.equal(state.mode,"maze");
 });
+
+test("Warp More displays just the active layout even when a pad remains connected", () => {
+  const nodes = {};
+  const overlay = {querySelector: key => nodes[key] = {}};
+  let changed;
+  const win = { BCMInputDevice:{kind:"pointer"}, addEventListener(name, fn) {
+    assert.equal(name,"bcm:input-device");
+    changed = fn;
+  }};
+  new Function("window","overlay","mobileRenderTarget",
+    section(warp, "    const mapHints = {", "    const closeButton = overlay.querySelector"))(win,overlay,true);
+  for (const [kind, label] of [["pointer","key"],["pad","pad"],["touch","touch"],["pointer","key"]]) {
+    win.BCMInputDevice.kind = kind;
+    changed();
+    assert.deepEqual(Object.keys(nodes).filter(key => !nodes[key].hidden), ["[data-warp-" + label + "-hint]"]);
+  }
+});
