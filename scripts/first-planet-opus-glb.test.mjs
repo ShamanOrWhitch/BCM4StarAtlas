@@ -91,3 +91,21 @@ test("Opus minimap skips distant sparks, keeps a clipped spark and drops it when
     assert.equal(draws.filter(r=>r[2]===3).length,0);
   }finally{f.release();f.dispose();}
 });
+
+test("map redraws on player motion, turning, mutable cargo, removal, resize and remount",async()=>{
+  const {mapChanged}=await import("../mini-sim/first-planet/src/game/island/map-marks.ts");
+  const changed=mapChanged(), map={width:180,height:180}, cargo={x:2,z:4};
+  assert.ok(changed(map,0,0,0,null));
+  assert.equal(changed(map,0,0,0,null),false);
+  assert.ok(changed(map,1,0,0,null));
+  assert.ok(changed(map,1,1,0,null));
+  assert.ok(changed(map,1,1,.1,null));
+  assert.ok(changed(map,1,1,.1,cargo));
+  cargo.z++;
+  assert.ok(changed(map,1,1,.1,cargo));
+  assert.equal(changed(map,1,1,.1,cargo),false);
+  assert.ok(changed(map,1,1,.1,null));
+  map.width++;
+  assert.ok(changed(map,1,1,.1,null));
+  assert.ok(changed({...map},1,1,.1,null));
+});

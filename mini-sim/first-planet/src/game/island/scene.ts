@@ -1,4 +1,4 @@
-import { onMap } from "./map-marks";
+import { mapChanged, onMap } from "./map-marks";
 import { groundWindow } from "./ground-window";
 import { islandLights } from "./light-volume";
 import { islandBudget } from "./island-budget";
@@ -2794,9 +2794,11 @@ export function createIsland(
   }
 
   let cargoMapMarker: { x: number; y: number } | null = null;
+  const needsMap = mapChanged();
   function paintMap(canvasMap: HTMLCanvasElement) {
     const ctx = canvasMap.getContext("2d");
     if (!ctx) return;
+    if (!opusLook && !needsMap(canvasMap, sim.x, sim.z, sim.yaw, sim.cargoEvent.active)) return;
     const w = canvasMap.width;
     const h = canvasMap.height;
     ctx.clearRect(0, 0, w, h);
