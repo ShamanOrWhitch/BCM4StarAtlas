@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { scanWallet } from "@/lib/desk.impl";
+import { scanWallet, walletCells } from "@/lib/desk.impl";
 
 const OWNER_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const ALLOWED_ORIGIN = "https://walkingyog.com";
@@ -48,6 +48,10 @@ export const Route = createFileRoute("/api/wallet-scan")({
         }
 
         try {
+          // The Safe asks only for the tokens as they lie: it finds the positions of Orca by them.
+          if (body && typeof body === "object" && (body as { cells?: unknown }).cells === true) {
+            return Response.json(await walletCells(owner), { headers: corsHeaders(request) });
+          }
           const scan = await scanWallet(owner);
           return Response.json(scan, { headers: corsHeaders(request) });
         } catch (error) {

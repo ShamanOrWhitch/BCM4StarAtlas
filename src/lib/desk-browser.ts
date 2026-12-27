@@ -221,11 +221,32 @@ export async function scanDeskWallet({ data }: { data: { owner: string } }): Pro
   };
 }
 
-/** The tokens of a wallet, asked by the site's own server: Solana does not give this list to a page. */
-export async function loadDeskCells({ data }: { data: { owner: string } }): Promise<import("./desk-types").DeskCells> {
-  const raw = await post("galia_desk_cells", { owner: data.owner });
+type DeskCells = import("./desk-types").DeskCells;
+function cellsFrom(owner: string, raw: Record<string, unknown>): DeskCells {
   if (!Array.isArray(raw.cells)) throw new Error("Кошелёк не прочитался");
-  return { owner: data.owner, sol: Number(raw.sol ?? 0), cells: raw.cells as import("./desk-types").DeskCells["cells"] };
+  return { owner, sol: Number(raw.sol ?? 0), cells: raw.cells as DeskCells["cells"] };
+}
+/**
+ * The tokens of a wallet. Solana does not give this list to a page, so it is asked by our server on Render, then by the site
+ * itself (its hosting often cannot reach Solana), and at last from Jupiter, which knows the tokens but not the NFTs.
+ */
+export async function loadDeskCells({ data }: { data: { owner: string } }): Promise<DeskCells> {
+  const { owner } = data;
+  try {
+    const res = await fetch(RENDER_WALLET, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ owner, cells: true }), signal: AbortSignal.timeout(20_000) });
+    if (res.ok) return cellsFrom(owner, (await res.json()) as Record<string, unknown>);
+  } catch {
+    /* the next one */
+  }
+  try {
+    return cellsFrom(owner, (await withTimeout(post("galia_desk_cells", { owner }), 9_000)) ?? {});
+  } catch {
+    /* the last one */
+  }
+  const res = await fetch(`https://lite-api.jup.ag/ultra/v1/holdings/${owner}`, { signal: AbortSignal.timeout(12_000) });
+  if (!res.ok) throw new Error("Сеть Solana сейчас не отдаёт кошелёк. Повтори через минуту.");
+  const json = (await res.json()) as { uiAmount?: number; tokens?: Record<string, Array<{ uiAmount: number; decimals: number }>> };
+  return { owner, partial: true, sol: json.uiAmount ?? 0, cells: Object.entries(json.tokens ?? {}).flatMap(([mint, list]) => list.map((x) => ({ mint, amount: x.uiAmount, decimals: x.decimals }))) };
 }
 
 // The WordPress Desk has no server of ours: what is read by it says so instead of breaking the build of the whole Desk.

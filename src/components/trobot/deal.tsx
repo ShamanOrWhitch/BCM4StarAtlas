@@ -48,6 +48,7 @@ export function TrobotDeal({ owner }: { owner: string }) {
     try {
       const mine = await loadDeskCells({ data: { owner } });
       setCells(mine);
+      if (mine.partial) throw new Error("Монеты видны, а позиции Orca сеть сейчас не отдаёт.");
       setPositions(await orcaPositions(mine));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Кошелёк не прочитался");

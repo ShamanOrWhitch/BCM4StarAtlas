@@ -129,5 +129,5 @@ export type WalletScan = {
   crewPartial?: boolean;
 };
 
-/** What lies on a wallet, token by token, and its SOL: nothing is guessed about it. */
-export type DeskCells = { owner: string; sol: number; cells: Array<{ mint: string; amount: number; decimals: number }> };
+/** What lies on a wallet, token by token, and its SOL: nothing is guessed about it. partial: the NFTs could not be read. */
+export type DeskCells = { owner: string; sol: number; cells: Array<{ mint: string; amount: number; decimals: number }>; partial?: boolean };
