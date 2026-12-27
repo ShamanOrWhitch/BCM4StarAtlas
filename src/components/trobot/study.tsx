@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { PairChart } from "./pair-chart";
 import { Couple, compare, linesOf, live, runsOf } from "@/lib/trobot/core/couple.js";
-import { confOf, count, dollars, rememberWay, small, watchPair, WAYS, type PairData } from "@/lib/trobot/pair";
+import { confOf, count, dollars, rememberWay, small, STEPS, watchPair, WAYS, type PairData } from "@/lib/trobot/pair";
 
 const DAY = 864e5;
 const PERIODS = [
@@ -12,7 +12,6 @@ const PERIODS = [
   { days: 3000, label: "всё время" },
 ];
 const FEES = [0.003, 0.01, 0.02];
-const STEPS = [0.03, 0.05, 0.1];
 const KEY = "galia-trobot-study";
 type Set = { mode: string; step: number; days: number; fee: number; atlas: number; polis: number };
 const START: Set = { mode: "auto", step: 0.1, days: 365, fee: 0.003, atlas: 10000, polis: 100 };
@@ -61,6 +60,8 @@ export function TrobotStudy() {
     const [low, high] = linesOf(mid, conf);
     return { w, from: w.from, mid, low, high, points: candles.filter((x) => x.t + 9e5 >= from) };
   }, [candles, knows, set]);
+  const atlas = useMemo(() => (run?.points ?? []).map((x) => ({ t: x.t, c: x.v })), [run?.points]);
+  const polis = useMemo(() => (run?.points ?? []).map((x) => ({ t: x.t, c: x.v * x.c })), [run?.points]);
   const table = useMemo(() => {
     if (!candles || !knows || !(set.atlas + set.polis > 0)) return [];
     return compare(candles, knows, Date.now() - set.days * DAY, confOf({ ...set, mode: "auto" }))
@@ -116,6 +117,7 @@ export function TrobotStudy() {
           <PairChart
             label="Цена POLIS в ATLAS, линии стратегии и учебные сделки"
             className="h-72 md:h-96"
+            store="study"
             points={run.points}
             now={P > 0 ? P / A : null}
             format={(x) => count(x, 1)}
@@ -126,11 +128,11 @@ export function TrobotStudy() {
           <div className="grid gap-3 md:grid-cols-2">
             <div>
               <h3 className="mb-1 font-display text-sm text-fg">ATLAS / USDC</h3>
-              <PairChart label="Цена ATLAS в USDC и сделки" className="h-48" points={run.points.map((x) => ({ t: x.t, c: x.v }))} now={A || null} format={small} marks={flat} />
+              <PairChart label="Цена ATLAS в USDC и сделки" className="h-56" store="atlas" points={atlas} now={A || null} format={small} marks={flat} />
             </div>
             <div>
               <h3 className="mb-1 font-display text-sm text-fg">POLIS / USDC</h3>
-              <PairChart label="Цена POLIS в USDC и сделки" className="h-48" points={run.points.map((x) => ({ t: x.t, c: x.v * x.c }))} now={P || null} format={small} marks={flat} />
+              <PairChart label="Цена POLIS в USDC и сделки" className="h-56" store="polis" points={polis} now={P || null} format={small} marks={flat} />
             </div>
           </div>
           <div>

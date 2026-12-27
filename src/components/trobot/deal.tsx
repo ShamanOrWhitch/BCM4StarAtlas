@@ -8,9 +8,8 @@ import { MINTS } from "@/lib/trobot/core/pair.js";
 import { orcaPositions, type OrcaPosition } from "@/lib/trobot/orca";
 import { hasPhantom, phantomAddress, signRecord } from "@/lib/trobot/phantom";
 import { count, dollars, rememberedWay, watchPair, wayName, WAYS, type ChosenWay, type PairData } from "@/lib/trobot/pair";
-import { Pult, type PultView, type RobotDeal, type RobotView } from "@/lib/trobot/pult";
+import { Pult, type PlanStep, type PultView, type RobotDeal, type RobotView, type Trial } from "@/lib/trobot/pult";
 
-const DAY = 864e5;
 const BOT_KEY = "galia-trobot-address";
 const KIND: Record<string, string> = { in: "ты дал Троботу", test: "вернул для проверки", out: "ты забрал", back: "вернул всё", give: "прислал излишек", close: "закрыт, вернул всё" };
 const amount = (cells: DeskCells | null, mint: string) => cells?.cells.reduce((sum, cell) => sum + (cell.mint === mint ? cell.amount : 0), 0) ?? 0;
@@ -26,6 +25,34 @@ function savedBot(): string {
   }
 }
 
+/** Asks for a count that changes nothing: quietly, the keys stay alive. */
+type Peek = (deed: string, more?: Record<string, unknown>) => Promise<PultView | null>;
+/** From the widest grid to the finest; null: the Trobot decides by the step. */
+const GRID = [0.1, 0.05, 0.03, 0.02, 0.01];
+const LEASTS = [null, 0.08, 0.04, 0.02, 0.01];
+const TICKETS_KEY = "galia-orca-tickets";
+function keptTickets(owner: string): string[] {
+  try {
+    const kept = JSON.parse(localStorage.getItem(TICKETS_KEY) ?? "null") as { owner?: string; mints?: unknown } | null;
+    return kept?.owner === owner && Array.isArray(kept.mints) ? kept.mints.filter((x): x is string => typeof x === "string").slice(0, 40) : [];
+  } catch {
+    return [];
+  }
+}
+function keepTickets(owner: string, mints: string[]): void {
+  try {
+    localStorage.setItem(TICKETS_KEY, JSON.stringify({ owner, mints }));
+  } catch {
+    /* no memory */
+  }
+}
+/** The edges of the positions of the pair, each in its own colour. */
+const EDGES = ["#37d3ff", "#ff9d5c", "#9be38a", "#ff8ad0", "#c4b0ff"];
+const bordersOf = (positions: OrcaPosition[] | null) =>
+  (positions ?? [])
+    .filter((p) => p.names.join() === "POLIS,ATLAS")
+    .flatMap((p, i) => ([[p.lo, "низ"], [p.hi, "верх"]] as const).map(([v, name]) => ({ v, color: EDGES[i % EDGES.length], text: `позиция ${i + 1}, ${name} ${count(v, 1)}` })));
+
 /** The Safe's first table: the real tokens of this wallet, wherever they lie, and the Trobot that works with them. */
 export function TrobotDeal({ owner }: { owner: string }) {
   const [pair, setPair] = useState<PairData | null>(null);
@@ -37,6 +64,7 @@ export function TrobotDeal({ owner }: { owner: string }) {
   const [link, setLink] = useState<"none" | "opening" | "allow" | "door" | "on" | "lost">("none");
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
   const [working, setWorking] = useState(false);
+  const borders = useMemo(() => bordersOf(positions), [positions]);
   const pult = useRef<Pult | null>(null);
   const was = useRef<RobotView["purse"]>(null);
 
@@ -48,8 +76,12 @@ export function TrobotDeal({ owner }: { owner: string }) {
     try {
       const mine = await loadDeskCells({ data: { owner } });
       setCells(mine);
-      if (mine.partial) throw new Error("Монеты видны, а позиции Orca сеть сейчас не отдаёт.");
-      setPositions(await orcaPositions(mine));
+      // Jupiter alone does not name the tickets of Orca: those found last time are asked for again, so the table does not stand empty.
+      const tickets = mine.partial ? keptTickets(owner) : [];
+      if (mine.partial && !tickets.length) throw new Error("Монеты видны, а позиции Orca сеть сейчас не отдаёт.");
+      const found = await orcaPositions(mine.partial ? { ...mine, cells: [...mine.cells, ...tickets.map((mint) => ({ mint, amount: 1, decimals: 0 }))] } : mine);
+      setPositions(found);
+      if (!mine.partial) keepTickets(owner, found.map((p) => p.mint));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Кошелёк не прочитался");
     }
@@ -64,6 +96,13 @@ export function TrobotDeal({ owner }: { owner: string }) {
     return () => window.clearInterval(clock);
   }, [readWallet]);
 
+  const peek = useCallback<Peek>(async (deed, more) => {
+    try {
+      return (await pult.current?.ask(deed, more))?.data ?? null;
+    } catch {
+      return null;
+    }
+  }, []);
   const look = useCallback(async () => {
     const remote = pult.current;
     if (!remote?.ready) return;
@@ -202,7 +241,7 @@ export function TrobotDeal({ owner }: { owner: string }) {
 
       <div className="flex flex-col gap-3 rounded-lg border border-line bg-bg p-3">
         {robot && live ? (
-          <RobotPanel robot={robot} view={view} pair={pair} working={working} mine={mine} act={act} say={setMessage} />
+          <RobotPanel robot={robot} view={view} pair={pair} working={working} mine={mine} act={act} peek={peek} say={setMessage} />
         ) : (
           <div className="flex flex-wrap items-center gap-3">
             <button
@@ -229,6 +268,7 @@ export function TrobotDeal({ owner }: { owner: string }) {
       {owner && positions ? (
         <div>
           <h3 className="mb-2 font-display text-base text-fg">Позиции в Orca</h3>
+          {borders.length && pair?.candles.length ? <div className="mb-3"><PairChart label="Цена POLIS в ATLAS и границы позиций Orca" className="h-72 md:h-80" store="orca" start="1d" volumes={view?.volumes} points={pair.candles} now={pair.usd ? pair.usd[0] / pair.usd[1] : null} format={(x) => count(x, 1)} lines={borders} /></div> : null}
           {positions.length ? (
             <div className="grid gap-3 md:grid-cols-2">{positions.map((p) => <PositionCard key={p.mint} p={p} />)}</div>
           ) : (
@@ -274,7 +314,7 @@ function doing(r: RobotView): [string, string] {
   return ["Работает", `${r.note && !/лежат как надо/.test(r.note) ? r.note : "Монеты разложены как надо, ждёт своей цены"}. Смотрел рынок ${ago < 90 ? `${ago} с` : `${Math.round(ago / 60)} мин`} назад.`];
 }
 
-function RobotPanel({ robot, view, pair, working, mine, act, say }: { robot: RobotView; view: PultView | null; pair: PairData | null; working: boolean; mine: boolean; act: Act; say: (m: { text: string; bad?: boolean }) => void }) {
+function RobotPanel({ robot, view, pair, working, mine, act, peek, say }: { robot: RobotView; view: PultView | null; pair: PairData | null; working: boolean; mine: boolean; act: Act; peek: Peek; say: (m: { text: string; bad?: boolean }) => void }) {
   const config = view?.cabinet?.config ?? null;
   const [way, setWay] = useState<ChosenWay | null>(null);
   const [give, setGive] = useState({ POLIS: "", ATLAS: "" });
@@ -286,8 +326,14 @@ function RobotPanel({ robot, view, pair, working, mine, act, say }: { robot: Rob
     const clock = window.setTimeout(() => setSure(false), 8_000);
     return () => window.clearTimeout(clock);
   }, [sure]);
+  const [extra, setExtra] = useState<{ shape: string; least: number | null; mid: number | null } | null>(null);
+  const [trial, setTrial] = useState<Trial | null>(null);
+  const [told, setTold] = useState("");
   const picked = way ?? (config ? { mode: config.mode, step: config.step } : { mode: "auto", step: 0.1 });
-  const changed = !config || config.mode !== picked.mode || config.step !== picked.step;
+  const stands = { shape: config?.shape ?? "edge", least: config?.least ?? null, mid: config?.mid ?? null };
+  const more = extra ?? stands;
+  const changed = !config || config.mode !== picked.mode || config.step !== picked.step || more.shape !== stands.shape || more.least !== stands.least || more.mid !== stands.mid;
+  const asked = { ...picked, shape: more.shape, least: more.least, mid: more.mid };
   const [title, text] = doing(robot);
   const purse = robot.purse;
   const [P, A] = pair?.usd ?? [0, 0];
@@ -297,9 +343,12 @@ function RobotPanel({ robot, view, pair, working, mine, act, say }: { robot: Rob
   const free = { POLIS: Math.max(0, Math.floor((view?.purse?.POLIS ?? 0) - (view?.stay.POLIS ?? 10))), ATLAS: Math.max(0, Math.floor((view?.purse?.ATLAS ?? 0) - (view?.stay.ATLAS ?? 100))) };
   const his = { POLIS: Math.floor(purse?.POLIS ?? 0), ATLAS: Math.floor(purse?.ATLAS ?? 0) };
   const whole = (value: string) => Math.max(0, Math.floor(Number(value.replace(/\s/g, "").replace(",", ".")) || 0));
-  const points = useMemo(() => (pair?.candles ?? []).filter((x) => x.t > Date.now() - 45 * DAY), [pair?.candles]);
+  const points = pair?.candles ?? [];
   const mid = useMemo(() => (pair ? (runsOf(pair.knows, Date.now()).lines?.mid ?? null) : null), [pair]);
-  const lines = [mid ? { v: mid, color: "#9eb6c4", text: `середина ${count(mid, 1)}` } : null, robot.plan?.up ? { v: robot.plan.up.ratio, color: "#ff8a5c", text: `здесь отдаст ${robot.plan.up.from} (${count(robot.plan.up.ratio, 1)})` } : null, robot.plan?.down ? { v: robot.plan.down.ratio, color: "#7ad69a", text: `здесь отдаст ${robot.plan.down.from} (${count(robot.plan.down.ratio, 1)})` } : null].filter((x) => x !== null);
+  const plan = trial ?? robot.plan;
+  const will = trial ? "примерка: отдаст" : "здесь отдаст";
+  const center = more.mid ?? mid;
+  const lines = [center ? { v: center, color: "#9eb6c4", text: `середина ${count(center, 1)}` } : null, plan?.up ? { v: plan.up.ratio, color: "#ff8a5c", text: `${will} ${plan.up.from} (${count(plan.up.ratio, 1)})` } : null, plan?.down ? { v: plan.down.ratio, color: "#7ad69a", text: `${will} ${plan.down.from} (${count(plan.down.ratio, 1)})` } : null].filter((x) => x !== null);
   const done = robot.list.filter((deal) => deal.state === "done");
   const came = robot.moves.filter((move) => move.kind === "in").at(-1);
   const marks = [...(came ? [{ t: came.t, color: "#37d3ff", text: "монеты у Тробота" }] : []), ...done.map((deal) => ({ t: deal.t, color: deal.from === "POLIS" ? "#ff5a36" : "#ffffff", text: `${count(deal.gave)} ${deal.from} → ${deal.to}` }))];
@@ -310,8 +359,41 @@ function RobotPanel({ robot, view, pair, working, mine, act, say }: { robot: Rob
     ...(robot.since ? [{ t: robot.since, text: "старт, начал работать" }] : []),
   ].sort((a, b) => b.t - a.t).slice(0, 12);
   const key = "h-11 rounded-lg border border-line bg-surface-2 px-4 font-display text-sm text-fg disabled:opacity-50";
+  const slide = "mt-1 block h-11 w-full accent-brass disabled:opacity-40";
   const field = "mt-1 h-11 w-full rounded-lg border border-line bg-surface px-3 font-mono text-base text-fg";
 
+  /** While a slider moves the Trobot counts what it would be, and changes nothing. */
+  const wish = JSON.stringify(asked);
+  const known = !!config;
+  useEffect(() => {
+    if (!changed || !known) {
+      setTrial(null);
+      setTold("");
+      return;
+    }
+    let old = false;
+    const clock = window.setTimeout(() => {
+      void peek("cabinet-try", JSON.parse(wish) as Record<string, unknown>).then((data) => {
+        if (old) return;
+        const t = data?.trial;
+        setTrial(t ?? null);
+        const year = (x: Trial["year"]) => (x ? `монет ${x.times >= 1 ? "+" : "−"}${count(Math.abs(x.times - 1) * 100)}% при обменах: ${count(x.swaps)}` : "нет счёта");
+        const at = (x: PlanStep) => (x ? `на ${count(x.ratio, 1)} отдаст ${count(x.amount)} ${x.from}` : "обмена не будет");
+        setTold(t ? `Примерка. Вверх: ${at(t.up)}. Вниз: ${at(t.down)}. Прошлый год с этим: ${year(t.year)}. С тем, что стоит сейчас: ${year(t.was)}. Прошлое не обещает будущего.` : "Тробот на компьютере старый и примерять не умеет: его надо перезапустить.");
+      });
+    }, 250);
+    return () => {
+      old = true;
+      window.clearTimeout(clock);
+    };
+  }, [wish, changed, known, peek]);
+  async function findBest() {
+    setTold("Перебираю настройки на прошлом годе…");
+    const best = (await peek("cabinet-best"))?.best?.config;
+    if (!best) return setTold("Не подобрал: Тробота на компьютере надо перезапустить.");
+    setWay({ mode: best.mode, step: best.step });
+    setExtra({ shape: best.shape ?? "edge", least: best.least ?? null, mid: best.mid ?? null });
+  }
   async function fund() {
     let polis = Math.min(free.POLIS, whole(give.POLIS));
     let atlas = Math.min(free.ATLAS, whole(give.ATLAS));
@@ -357,20 +439,30 @@ function RobotPanel({ robot, view, pair, working, mine, act, say }: { robot: Rob
         <Tile name="Прибавилось монет" value={`${grown > 0.005 ? "+" : ""}${count(Math.abs(grown) < 0.005 ? 0 : grown, 2)}%`} note={robot.count ? `обменов ${robot.count}` : "обменов ещё не было"} tone={grown > 0.005 ? "text-ok" : grown < -0.005 ? "text-danger" : "text-fg"} />
         <Tile name="Стратегия" value={wayName(config?.mode)} note={config ? `шаг ${count(config.step * 100)}%` : "ещё не выбрана"} />
       </div>
-      {points.length ? <PairChart label="Цена POLIS в ATLAS, линии и сделки Тробота" className="h-72 md:h-80" points={points} now={P ? P / A : null} format={(x) => count(x, 1)} lines={lines} marks={marks} /> : null}
+      {points.length ? <PairChart label="Цена POLIS в ATLAS, линии и сделки Тробота" className="h-80 md:h-96" store="pair" start="4h" volumes={view?.volumes} points={points} now={P ? P / A : null} format={(x) => count(x, 1)} lines={lines} marks={marks} /> : null}
       <div className="grid gap-2 md:grid-cols-2">
         {([["Если POLIS подорожает", robot.plan?.up], ["Если POLIS подешевеет", robot.plan?.down]] as const).map(([name, step]) => (
           <Tile key={name} name={name} value={step ? `до ${count(step.ratio, 1)} ATLAS` : "менять не будет"} note={step ? `отдаст ${count(step.amount)} ${step.from}, возьмёт ${step.to}` : undefined} />
         ))}
       </div>
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="flex-1 basis-40 text-xs text-muted">Стратегия{way && changed ? " (принесена с Рынка)" : ""}<select className={field} value={picked.mode} onChange={(e) => setWay({ ...picked, mode: e.target.value })}>{WAYS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        <label className="w-28 text-xs text-muted">Шаг<select className={field} value={picked.step} onChange={(e) => setWay({ ...picked, step: Number(e.target.value) })}>{[0.03, 0.05, 0.1].map((x) => <option key={x} value={x}>{count(x * 100)}%</option>)}</select></label>
-        <button type="button" className={key} disabled={working || !changed} onClick={() => void act("cabinet-way", picked, "Ставлю…", `Стоит «${wayName(picked.mode)}», шаг ${count(picked.step * 100)}%`)}>Поставить</button>
+      <div className="grid gap-3 rounded-lg border border-line bg-bg p-3 md:grid-cols-2">
+        <label className="text-xs text-muted">Стратегия{way && changed ? " (принесена с Рынка)" : ""}<select className={field} value={picked.mode} onChange={(e) => setWay({ ...picked, mode: e.target.value })}>{WAYS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <label className="text-xs text-muted">Сколько менять<select className={field} value={more.shape} onChange={(e) => setExtra({ ...more, shape: e.target.value })}><option value="edge">к краю больше</option><option value="even">поровну</option></select></label>
+        <label className="text-sm text-muted">Делений на сетке: <span className="text-fg">по {count(Math.round(Math.log(2) / Math.log(1 + picked.step)))} в каждую сторону, через {count(picked.step * 100)}%</span><input type="range" className={slide} min={0} max={GRID.length - 1} step={1} value={Math.max(0, GRID.indexOf(picked.step))} onChange={(e) => setWay({ ...picked, step: GRID[Number(e.target.value)] })} /></label>
+        <label className="text-sm text-muted">Наименьший обмен: <span className="text-fg">{more.least ? `${count(more.least * 100)}% монет` : "сам, по делениям"}</span><input type="range" className={slide} min={0} max={LEASTS.length - 1} step={1} value={Math.max(0, LEASTS.indexOf(more.least))} onChange={(e) => setExtra({ ...more, least: LEASTS[Number(e.target.value)] })} /></label>
+        <label className="text-sm text-muted">Середина сетки: <span className="text-fg">{more.mid ? count(more.mid, 1) : `сам, ${count(mid, 1)}`}</span><input type="range" className={slide} disabled={!more.mid} min={40} max={150} step={0.5} value={more.mid ?? mid ?? 74} onChange={(e) => setExtra({ ...more, mid: Number(e.target.value) })} /></label>
+        <label className="flex min-h-11 items-center gap-2 text-sm text-muted"><input type="checkbox" className="size-5 accent-brass" checked={!more.mid} onChange={(e) => setExtra({ ...more, mid: e.target.checked ? null : Math.round(mid ?? 74) })} />Середину считает сам, по всем годам</label>
+        <div className="flex flex-wrap gap-2 md:col-span-2">
+          <button type="button" className={key} disabled={working} onClick={() => void findBest()}>Подбери сам</button>
+          <button type="button" className={key} disabled={working || !changed} onClick={() => { setWay(null); setExtra(null); }}>Как сейчас</button>
+          <button type="button" className={`${key} border-brass`} disabled={working || !changed} onClick={() => void act("cabinet-way", asked, "Ставлю…", `Стоит «${wayName(picked.mode)}», через ${count(picked.step * 100)}%`).then((done) => { if (done) setExtra(null); })}>Поставить</button>
+        </div>
       </div>
+      {told ? <p role="status" className="text-sm text-muted">{told}</p> : null}
       <div className="grid gap-4 md:grid-cols-2">
         <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void fund(); }}>
           <p className="text-sm text-fg">Дать Троботу <span className="text-muted">можно до {count(free.POLIS)} POLIS и {count(free.ATLAS)} ATLAS</span></p>
+          <p className="text-sm text-muted">На кошельке {count(view?.purse?.POLIS)} POLIS и {count(view?.purse?.ATLAS)} ATLAS, из них {count(view?.stay.POLIS ?? 10)} и {count(view?.stay.ATLAS ?? 100)} всегда остаются. Больше монет лежит в Orca: их сначала снимают там.</p>
           <div className="flex gap-2">
             <label className="flex-1 text-xs text-muted">POLIS<input className={field} inputMode="numeric" value={give.POLIS} onChange={(e) => setGive({ ...give, POLIS: e.target.value })} /></label>
             <label className="flex-1 text-xs text-muted">ATLAS<input className={field} inputMode="numeric" value={give.ATLAS} onChange={(e) => setGive({ ...give, ATLAS: e.target.value })} /></label>

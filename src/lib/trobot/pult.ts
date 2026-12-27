@@ -1,3 +1,4 @@
+import type { Volume } from "./chart";
 /**
  * The remote control of the owner's own Trobot. It lives on the owner's computer (http://127.0.0.1:8377) together with its
  * key; the site never sees the key and cannot reach the server. A small window of the Trobot itself, opened from here and
@@ -26,7 +27,10 @@ export type RobotView = {
   list: RobotDeal[];
   count: number;
 };
-export type PultView = { address: string | null; robot: RobotView | null; cabinet: { config: { mode: string; step: number } | null } | null; purse: Purse | null; stay: { POLIS: number; ATLAS: number }; tx?: string };
+export type PultView = { address: string | null; robot: RobotView | null; cabinet: { config: Config | null } | null; purse: Purse | null; stay: { POLIS: number; ATLAS: number }; tx?: string; trial?: Trial; best?: { config: Config }; volumes?: Volume[] };
+/** least: the smallest exchange as a part of all the tokens; mid: the owner's own middle of the grid. Without them the Trobot decides. */
+export type Config = { mode: string; step: number; shape?: string; least?: number | null; mid?: number | null };
+export type Trial = { up: PlanStep; down: PlanStep; year: { times: number; swaps: number } | null; was: { times: number; swaps: number } | null };
 type Answer = { trobot: "answer"; id: number; data?: PultView; error?: string; wait?: "allow" | "door" };
 
 export const PULT = "http://127.0.0.1:8377";

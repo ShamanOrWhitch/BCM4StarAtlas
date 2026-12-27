@@ -86,6 +86,8 @@ export function watchPair(onData: (data: PairData) => void, onError: (text: stri
   };
 }
 
+/** The divisions of the grid; the Trobot of the owner knows the two finest since 1.3.1. */
+export const STEPS = [0.01, 0.02, 0.03, 0.05, 0.1];
 const WAY_KEY = "galia-trobot-way";
 export type ChosenWay = { mode: string; step: number };
 export function rememberWay(way: ChosenWay): void {
@@ -98,7 +100,7 @@ export function rememberWay(way: ChosenWay): void {
 export function rememberedWay(): ChosenWay | null {
   try {
     const way = JSON.parse(localStorage.getItem(WAY_KEY) ?? "null") as ChosenWay | null;
-    return way && WAYS.some((item) => item.id === way.mode) && [0.03, 0.05, 0.1].includes(way.step) ? way : null;
+    return way && WAYS.some((item) => item.id === way.mode) && STEPS.includes(way.step) ? way : null;
   } catch {
     return null;
   }
