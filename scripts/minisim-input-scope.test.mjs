@@ -73,3 +73,26 @@ test("Tower mobile jump uses one input event path on modern phones and softer ti
   assert.match(source, /const dead = 2\.0;[\s\S]*?\) \/ 11,/);
   assert.match(css, /\.bcm-tower-mobile-player\[hidden\][\s\S]*?display: none !important/);
 });
+
+test("BUG-065 step 6: no retired padConnected flag in Mini-Sim runtime or bundles", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const scan = spawnSync("git", ["grep", "-l", "-w", "padConnected", "--",
+    "mini-sim/*.js", "mini-sim/*.ts", "mini-sim/*.tsx"], { cwd:repoRoot, encoding:"utf8" });
+  // git grep returns 1 for no matches. A missing git or broken checkout must fail too.
+  assert.equal(scan.status, 1, scan.error?.message || scan.stderr || scan.stdout);
+});
+
+test("BUG-065 hint consumers share the tracker while physical controls keep their own bindings", async () => {
+  const js = name => read("mini-sim/assets/js/" + name + ".js");
+  const component = name => read("mini-sim/first-planet/src/components/" + name);
+  for (const name of ["mini-sim","hull-dive","crew-core"]) {
+    assert.match(await js(name), /BCMInputDevice/, name);
+  }
+  assert.match(await js("crew-core"), /hintKind:\s*controlHintKind\(\)/);
+  assert.match(await read("mini-sim/tower/assets/js/tower.js"), /inputDevice\?\.now\?\.\(\)\?\.kind/);
+  assert.match(await component("use-input-kind.ts"), /device\.onChange\(/);
+  assert.match(await component("sector-world.tsx"), /useInputKind\(true\)/);
+  for (const name of ["desert-island","sphere-world","battle-world"]) {
+    assert.match(await component(name + ".tsx"), /useInputKind\(live\)/, name);
+  }
+});
