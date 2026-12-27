@@ -1649,6 +1649,14 @@
           for(const side of ["L","R"])for(const kind of ["thigh","shin","foot","upper_arm","forearm","hand"]){const node=body.getObjectByName(kind+"_"+side);if(node)model.joints.push({node,kind,side,rest:node.rotation.x});}
           model.headAnchor=crewHeadAnchor(T,body);
           if(!profile)model.profile=window.BCMCrewRig?.rigProfile(person.species,person.sex);
+          // For the bunk: how far the back stands out behind the feet, and how to lay the tail along the legs.
+          body.updateMatrixWorld(true);const inverse=new T.Matrix4().copy(body.matrixWorld).invert(),tail=body.getObjectByName("tail"),back=new T.Box3(),point=new T.Vector3();let end=null;
+          body.traverse(o=>{
+            const p=o.isMesh&&o.geometry.attributes.position;if(!p)return;let ofTail=false;for(let n=o;n&&n!==body;n=n.parent)if(n===tail)ofTail=true;
+            for(let i=0;i<p.count;i+=1){point.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);if(ofTail){tail.worldToLocal(point);if(!end||point.lengthSq()>end.lengthSq())end=point.clone();}else back.expandByPoint(point.applyMatrix4(inverse));}
+          });
+          model.back=Math.max(0,-back.min.z);
+          if(tail)model.tail={node:tail,rest:tail.rotation.x,lying:end?Math.atan2(-end.z,-end.y):0};
         }catch(error){model.solidError=String(error?.message||error);}
       }
       const dressPeople=()=>{for(const m of models.values())if(m.solid)crewCore.poseCrewSolid(m.solid);};
@@ -1667,8 +1675,10 @@
       if(selected[1]===selected[0])selected[1]=null;
       selected[0]??=actors.find(a=>a.id===returningHero&&a.id!==selected[1])?.id||actors.find(a=>a.id!==selected[1])?.id||null;
       returningHero=null;
+      // The stand-in is of the race of the one who comes: a raccoon does not start as a tall human.
+      const standIns=chosenCrew||!crewCore?.defaultCrew?[]:await crewCore.defaultCrew().catch(()=>[]);if(!valid())return;
       for(const actor of actors){
-        const profile=voyageCrewProfile(session.shipId,actor.index,selection),species=profile?.species||profile?.spec||"human",spec=voyageCrewModel(species);
+        const profile=voyageCrewProfile(session.shipId,actor.index,selection),species=profile?.species||profile?.spec||standIns[actor.index]?.species||"human",spec=voyageCrewModel(species);
         const body=(await load(new URL("../mesh/characters 3d/"+spec.file,voyageBase()).href)).scene;
         if(!valid()){free(body);flush();return;}
         free(body);
@@ -1762,7 +1772,7 @@
             let mat=lifeMats.get(p.id);
             if(!mat){mat=new T.Group();const cloth=new T.Mesh(new T.BoxGeometry(.7,.06,1.75),new T.MeshBasicMaterial({color:0x3f6f9a})),pillow=new T.Mesh(new T.BoxGeometry(.5,.12,.3),new T.MeshBasicMaterial({color:0xd8dde0}));pillow.position.set(0,.05,-.72);mat.add(cloth,pillow);scene.add(mat);lifeMats.set(p.id,mat);}
             mat.visible=true;mat.position.copy(m.pivot.position);mat.position.y+=.03;mat.position.z+=m.bodyHeight/2;
-            m.pivot.rotation.y=0;m.mesh.rotation.x=-Math.PI/2;m.pivot.position.y+=.16;m.pivot.position.z+=m.bodyHeight;
+            m.pivot.rotation.y=0;m.mesh.rotation.x=-Math.PI/2;if(m.tail)m.tail.node.rotation.x=m.tail.rest+m.tail.lying;m.pivot.position.y+=m.solid?.06+m.back*m.mesh.scale.x:.16;m.pivot.position.z+=m.bodyHeight;
           }else if(p.look){
             m.pivot.rotation.y=Math.atan2((p.look.x-a.x)*cellX,(p.look.y-a.y)*cellZ);
             if(["unclog","cook","help",...Object.keys(window.BCMHoldLife.DUTIES)].includes(p.doing))for(const j of m.joints)if(j.kind==="upper_arm"||j.kind==="forearm")j.node.rotation.x=j.rest-.6+Math.sin(now*.012)*.28;
@@ -2879,6 +2889,7 @@
           if(actor.moving||construction.job(actor)||transport.task(actor))actor.restingBunk=null;
           const bunk=actor.restingBunk&&grid.sites.find(s=>s.id===actor.restingBunk&&s.status==="built");
           m.mesh.rotation.x=bunk?-Math.PI/2:0;
+          if(m.tail)m.tail.node.rotation.x=m.tail.rest+(bunk?m.tail.lying:0);
           m.mesh.position.set(0,0,0);
           m.pivot.scale.setScalar(1);
           if(bunk){
@@ -2890,7 +2901,7 @@
             const standingHeight=m.bodyHeight*m.mesh.scale.x/m.baseScale;
             m.pivot.scale.setScalar(length/standingHeight);
             m.pivot.position.z+=length/2;
-            m.pivot.position.y+=(height?height*1.48/1.72:cellX*.75)+length*.09;
+            m.pivot.position.y+=(height?height*1.48/1.72:cellX*.75)+(m.solid?m.back*m.mesh.scale.x*length/standingHeight:length*.09);
           }else if(Math.hypot(actor.x-x,actor.y-y)>1e-5)m.pivot.rotation.y=Math.atan2((actor.x-x)*cellX,(actor.y-y)*cellZ);
           const rig=window.BCMCrewRig;m.stride+=(Number(actor.moving)-m.stride)*Math.min(1,dt*12);
           if(rig){m.phase=rig.stepPhase(m.phase,dt,m.profile,Number(actor.moving));voyagePoseJoints(m.joints,rig.walkPose(m.phase,m.profile),m.stride);}
