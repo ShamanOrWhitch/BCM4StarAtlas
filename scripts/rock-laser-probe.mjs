@@ -208,8 +208,10 @@ try {
   const shootAndHear = async (n) => {
     await page.keyboard.press("KeyT");
     await page.waitForFunction((n) => window.__qaNotices.length >= n, n, { timeout: 40000, polling: 50 }).catch(() => {});
-    await page.waitForTimeout(120);
-    const line = await page.evaluate(() => document.querySelector(".bcm-mini-sim-status")?.textContent || "");
+    // The page samples its own status line 300 ms after the notice: a slow computer read it from here after the notice was gone.
+    const sampled = (i) => window.__qaNotices[i]?.lines.find((l) => l.startsWith("300: "));
+    await page.waitForFunction(sampled, n - 1, { timeout: 10000, polling: 50 }).catch(() => {});
+    const line = ((await page.evaluate(sampled, n - 1)) || "").slice(5);
     await page.waitForTimeout(400); // the gun's cooldown
     return line;
   };
@@ -294,6 +296,13 @@ try {
     repeating.catch(() => {});
     return async () => { held = false; await repeating; await page.keyboard.up("KeyW"); };
   };
+  // Why the ship did not move: is the mouse held, is the thrust key accepted, does the engine work (BUG-104).
+  const flightState = () => page.evaluate(() => {
+    const api = window.BCMiniSimAPI, rt = api.getRuntime();
+    return { pointer: api.getFlightPointerState(), focus: document.hasFocus(), running: rt.running, damageClock: rt.damageClockActive,
+      damage: window.BCMShipDamage?.effects?.(), speed: rt.ship.velocity.length(),
+      status: document.querySelector(".bcm-mini-sim-status")?.textContent || "" };
+  });
   // Blocked: from 0.6 m, thrust takes the ship to 1.4 m (the heap's face is 2.6 m out, minus the hull), then four times
   // as long again (3.2 m more at that pace, and it is still speeding up) does not take it past the heap's middle (3.4).
   await standBefore();
@@ -305,13 +314,7 @@ try {
   const releaseAtHeap = await holdForward();
   const reached = await alongAtLeast(1.4);
   const toHeap = Date.now() - t0;
-  // Why the ship did not move: is the mouse held, is the thrust key accepted, does the engine work (BUG-104).
-  report.maze.flight = await page.evaluate(() => {
-    const api = window.BCMiniSimAPI, rt = api.getRuntime();
-    return { pointer: api.getFlightPointerState(), focus: document.hasFocus(), running: rt.running, damageClock: rt.damageClockActive,
-      thrust: window.BCMShipDamage?.effects?.().thrust, speed: rt.ship.velocity.length(), 
-      status: document.querySelector(".bcm-mini-sim-status")?.textContent || "" };
-  });
+  report.maze.flight = await flightState();
   await page.waitForTimeout(Math.max(3000, toHeap * 4));
   await releaseAtHeap();
   const blocked = await along();
@@ -346,9 +349,11 @@ try {
   await page.waitForTimeout(300);
   const releaseThrough = await holdForward();
   const through = await alongAtLeast(4.6);
+  // Read with the key still held: CI on 6034bf64 left the ship at 1.0 m for 180 s and the log did not say why.
+  report.maze.flightThrough = await flightState();
   await releaseThrough();
   report.maze.throughAt = Math.round((await along()) * 100) / 100;
-  check("the passage is open: thrust takes the ship into the next cell", through, report.maze.throughAt);
+  check("the passage is open: thrust takes the ship into the next cell", through, { at: report.maze.throughAt, inputDrops: await page.evaluate(() => window.__qaInputDrops), before: report.maze.flight, flight: report.maze.flightThrough });
   check("no page errors", !report.errors.length, report.errors);
   report.status = "PASS";
 } catch (e) {
