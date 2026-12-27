@@ -216,7 +216,7 @@ try {
   await page.screenshot({ path: resolve(out, "failure.png") }).catch(() => {});
 } finally {
   await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 2));
-  console.log(JSON.stringify({ status: report.status, checks: report.checks.map((c) => (c.ok ? "ok " : "FAIL ") + c.name), failure: report.failure, errors: report.errors.slice(0, 3) }, null, 2));
+  console.log(JSON.stringify({ status: report.status, checks: report.checks.map((c) => (c.ok ? "ok " : "FAIL ") + c.name), gateThrown: report.gateThrown, gateReentered: report.gateReentered, failure: report.failure, errors: report.errors.slice(0, 3) }, null, 2));
   await browser.close();
   process.exitCode = report.status === "PASS" ? 0 : 1;
 }

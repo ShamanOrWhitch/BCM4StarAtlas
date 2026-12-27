@@ -1562,6 +1562,9 @@
                 const node = nodes.find((n) => window.BCMRingPanels.buildPanel(path.panelSeed, n,
                   { half: path.half, height: path.cellHeight, run: path.panelRun }).traps.some((t) => t.kind === kind));
                 if (!node) continue;
+                // The room is entered for its trap: roaming creatures would hit the pilot first (a hit pilot is safe
+                // from the blade for a second) or throw him back onto the gate's plate.
+                (node.mobs || []).forEach((mob) => { mob.alive = false; mob.respawnAt = Infinity; if (mob.mesh) mob.mesh.visible = false; });
                 path.panelNode = null;
                 placeParty(enterRingCell(worldState, node, "left", qaPlayer), qaPlayer);
                 qaPlayer.worldY = 0; qaPlayer.hp = qaPlayer.maxHp;
@@ -1574,7 +1577,7 @@
               const p = players.find(Boolean);
               if (!path || !p) return null;
               const swing = path.pendulums && path.pendulums[0], gate = path.gate;
-              return { homeX: path.homeX, x: p.worldX - path.homeX, y: p.worldY, grounded: !!p.grounded, hp: p.hp,
+              return { homeX: path.homeX, x: p.worldX - path.homeX, y: p.worldY, grounded: !!p.grounded, hp: p.combat ? p.combat.hp : p.hp,
                 pendulum: swing ? { angle: swing.arm.rotation.z, swing: swing.trap.swing } : null,
                 gate: gate ? { bottom: gate.state.bottom, drawn: gate.bars.position.y, height: gate.trap.height,
                   hold: gate.state.hold, pressed: gate.state.pressed.slice(), plates: gate.trap.plates } : null,
