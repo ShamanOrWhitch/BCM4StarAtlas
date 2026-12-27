@@ -3,6 +3,7 @@ import { Play } from "lucide-react";
 import { AppNav, type DeskTab } from "@/components/app-nav";
 import { launchPlay } from "@/lib/galia-play";
 
+/** On the site the round home button of the theme lies over the upper left corner: the title stands beside it. */
 export function AppChrome({
   current,
   kicker,
@@ -18,7 +19,7 @@ export function AppChrome({
 }) {
   return (
     <div className="flex h-dvh flex-col bg-bg text-fg">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3 md:h-16 md:px-6">
+      <header className={`flex h-14 shrink-0 items-center gap-2 border-b border-line pr-3 md:h-16 md:pr-6 ${typeof window !== "undefined" && window.GALIA_WP ? "pl-[4.5rem]" : "pl-3 md:pl-6"}`}>
         <div className="min-w-0 flex-1">
           <p className="font-display text-[10px] tracking-[0.22em] text-brass uppercase">{kicker}</p>
           <h1 className="truncate font-display text-lg font-semibold leading-tight md:text-2xl">{title}</h1>

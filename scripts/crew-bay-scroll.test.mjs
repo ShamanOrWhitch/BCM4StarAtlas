@@ -10,7 +10,8 @@ const bay = readFileSync(new URL("../src/components/crew/bay.tsx", import.meta.u
 
 test("BUG-010: the crew column scrolls on a small screen instead of clipping the list", () => {
   const section = bay.slice(bay.indexOf("<section"), bay.indexOf("</section>"));
-  assert.match(section, /<section className="[^"]*min-h-0[^"]*overflow-hidden/, "the crew column is not height-bounded, so overflow-y-auto never scrolls");
-  assert.match(section, /max-h-\[46%\][^"]*overflow-y-auto/, "the filter and wallet-ship stack cannot scroll, so the cards stay below the fold");
-  assert.match(section, /min-h-0 flex-1 overflow-y-auto/, "the crew card list does not scroll");
+  // Owner 27.12.2026: two scrollers one inside the other are awkward on a phone. There the whole column scrolls as one; from md on, as before.
+  assert.match(section, /<section className="[^"]*min-h-0[^"]*(?<!:)overflow-y-auto[^"]*md:overflow-hidden/, "on a phone the column itself scrolls, on a wide screen it is height-bounded");
+  assert.match(section, /md:max-h-\[46%\][^"]*md:overflow-y-auto/, "the filter and wallet-ship stack cannot scroll, so the cards stay below the fold");
+  assert.match(section, /md:min-h-0 md:flex-1 md:overflow-y-auto/, "the crew card list does not scroll");
 });

@@ -1,8 +1,9 @@
-import type { Crew, Species } from "@/data/crew";
+import { cardOf, type Crew, type Species } from "@/data/crew";
 import { assetUrl } from "@/lib/asset-url";
 
-function portraitSrc(c: Crew) {
-  if (c.image) return c.image;
+export function portraitSrc(c: Crew) {
+  const card = cardOf(c);
+  if (card) return assetUrl(card);
   const female = c.sex === "Female";
   const key: Record<Species, string> = {
     "High Punaab": female ? "high-punaab-female" : "high-punaab-male",
@@ -17,7 +18,9 @@ function portraitSrc(c: Crew) {
 
 function glyph(c: Crew) {
   if (c.ustur) return c.ustur.replace(".", "").slice(0, 2).toUpperCase();
-  return (c.given[0] + (c.family[0] ?? c.given[1] ?? "")).toUpperCase();
+  // Some family names begin with a sign of their own (𐎏 Outro): the letter after it is taken.
+  const [a = "", b = ""] = [c.given, c.family].map((word) => /\p{L}/u.exec(word.replace(/[\u{10000}-\u{10ffff}]/gu, ""))?.[0] ?? "");
+  return (a + (b || (c.given[1] ?? ""))).toUpperCase();
 }
 
 export function CrewPortrait({ crew, size = "md" }: { crew: Crew; size?: "sm" | "md" | "lg" }) {
@@ -25,7 +28,7 @@ export function CrewPortrait({ crew, size = "md" }: { crew: Crew; size?: "sm" | 
   const type = size === "lg" ? "text-xs" : "text-[9px]";
   return (
     <span className={`relative inline-flex shrink-0 overflow-hidden rounded-md bg-surface-2 ${dim}`} aria-hidden>
-      <img src={portraitSrc(crew)} alt="" className="size-full object-cover" />
+      <img src={portraitSrc(crew)} alt="" loading="lazy" decoding="async" className="size-full object-cover object-top" />
       <span
         className={`absolute right-0 bottom-0 left-0 bg-bg/70 px-0.5 text-center font-display font-semibold tracking-wide text-fg ${type}`}
       >

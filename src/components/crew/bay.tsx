@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Gem, Search, SlidersHorizontal, Star, X } from "lucide-react";
+import { ChevronDown, Gem, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import {
   APTITUDES,
   CREW,
@@ -17,7 +17,7 @@ import {
 import { DIAMOND_ROWS, STATIONS, XP_RATES, diamondRecipe } from "@/data/diamonds";
 import { EMPTY_QUERY, filterCrew, type CrewQuery, type SortKey } from "@/lib/crew-query";
 import { loadStars, saveStars } from "@/lib/crew-stars";
-import { CrewPortrait } from "@/components/crew/portrait";
+import { CrewPortrait, portraitSrc } from "@/components/crew/portrait";
 import { packetOf } from "@/data/packets";
 import { walletCrew, walletFleet, type FleetHold } from "@/lib/wallet-crew";
 import { scanDeskWallet } from "@/lib/desk";
@@ -81,6 +81,7 @@ function HeldCrew({ onLive }: { onLive: (crew: Crew[] | null, items: WalletItem[
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState(false);
+  const [open, setOpen] = useState(false);
 
   async function load(address: string) {
     const next = address.trim();
@@ -127,7 +128,12 @@ function HeldCrew({ onLive }: { onLive: (crew: Crew[] | null, items: WalletItem[
   }, []);
 
   return (
-    <div className="shrink-0 border-b border-line px-4 py-3 md:px-5">
+    <div className="shrink-0 border-b border-line px-4 py-2 md:px-5 md:py-3">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-11 w-full items-center justify-between font-display text-sm text-fg md:hidden">
+        <span>{live ? "Команда с ключа" : "Команда по умолчанию. Открыть свою"}</span>
+        <ChevronDown className={`size-5 text-brass transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      <div className={open ? "pb-2 md:pb-0" : "hidden md:block"}>
       <form
         className="flex flex-col gap-2 sm:flex-row"
         onSubmit={(event) => {
@@ -140,7 +146,7 @@ function HeldCrew({ onLive }: { onLive: (crew: Crew[] | null, items: WalletItem[
           onChange={(event) => setOwner(event.target.value)}
           placeholder="Ключ — разбор пойдёт по его картам"
           spellCheck={false}
-          className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 font-mono text-sm text-fg outline-none placeholder:text-faint"
+          className="h-11 min-w-0 shrink-0 rounded-lg border border-line bg-surface px-3 font-mono text-sm text-fg outline-none placeholder:text-faint sm:flex-1"
         />
         <button type="submit" className="h-11 rounded-lg border border-line bg-surface px-3 font-display text-sm">
           {busy ? "Собираю…" : "Его команда"}
@@ -152,14 +158,15 @@ function HeldCrew({ onLive }: { onLive: (crew: Crew[] | null, items: WalletItem[
             onClick={() => {
               setLive(false);
               onLive(null, [], null, false);
-              setNote("Снова заложенный список, для гостя без кошелька.");
+              setNote("Снова команда по умолчанию.");
             }}
           >
-            Старый список
+            Команда по умолчанию
           </button>
         ) : null}
       </form>
-      {note ? <p className="mt-2 text-sm text-muted">{note}</p> : <p className="mt-2 text-sm text-muted">Без ключа виден старый экипаж для симуляции. С ключом фильтры работают по загруженным картам.</p>}
+      {note ? <p className="mt-2 text-sm text-muted">{note}</p> : <p className="mt-2 text-sm text-muted">Без ключа здесь команда по умолчанию: настоящие Crew NFT из Star Atlas. С ключом фильтры работают по загруженным картам.</p>}
+      </div>
     </div>
   );
 }
@@ -203,6 +210,7 @@ export function CrewBay() {
     });
   }, [live, walletItems, source, selected]);
 
+  const narrowed = JSON.stringify({ ...query, q: "", sort: "" }) !== JSON.stringify({ ...EMPTY_QUERY, q: "", sort: "" });
   function patch(p: Partial<CrewQuery>) {
     setQuery((q) => ({ ...q, ...p }));
   }
@@ -252,8 +260,8 @@ export function CrewBay() {
           <Filters query={query} patch={patch} toggleArr={toggleArr} />
         </aside>
 
-        <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <div className="max-h-[46%] min-h-0 shrink-0 overflow-y-auto overscroll-contain">
+        <section className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain md:flex md:flex-col md:overflow-hidden">
+          <div className="contents md:block md:max-h-[46%] md:min-h-0 md:shrink-0 md:overflow-y-auto md:overscroll-contain">
           <HeldCrew
             onLive={(crew, items, held) => {
               setLive(crew);
@@ -264,8 +272,8 @@ export function CrewBay() {
             }}
           />
           {holds.length ? (
-            <div className="shrink-0 border-b border-line px-4 py-3 md:px-5">
-              <p className="font-display text-xs tracking-[0.16em] text-brass uppercase">Корабли ключа и ордера</p>
+            <details className="shrink-0 border-b border-line px-4 py-1 md:px-5 md:py-2">
+              <summary className="flex min-h-11 cursor-pointer items-center font-display text-xs tracking-[0.16em] text-brass uppercase">Корабли ключа и ордера · {holds.length}</summary>
               <ul className="mt-2 flex flex-col gap-1">
                 {holds.map((hold) => (
                   <li key={hold.name} className="text-sm text-muted">
@@ -276,10 +284,10 @@ export function CrewBay() {
                   </li>
                 ))}
               </ul>
-            </div>
+            </details>
           ) : null}
-          <div className="flex shrink-0 flex-col gap-3 border-b border-line px-4 py-3 md:px-5">
-            <div className="grid gap-3 sm:grid-cols-2">
+          <div className="sticky top-0 z-10 flex shrink-0 flex-col gap-2 border-b border-line bg-bg px-4 py-2 md:static md:gap-3 md:px-5 md:py-3">
+            <div className="hidden gap-3 md:grid md:grid-cols-2">
               <label className="block">
                 <span className="font-display text-xs tracking-wide text-muted uppercase">Нервозность ≤ {query.nMax}</span>
                 <input
@@ -319,10 +327,10 @@ export function CrewBay() {
                 onClick={() => setFiltersOpen(true)}
               >
                 <SlidersHorizontal className="size-4 text-brass" />
-                Фильтр
+                Фильтр{narrowed ? <span className="size-2 rounded-full bg-brass" aria-label="включён" /> : null}
               </button>
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="hidden gap-2 overflow-x-auto pb-1 md:flex">
               <button
                 type="button"
                 onClick={() => patch({ tensor: [], official: [] })}
@@ -346,7 +354,7 @@ export function CrewBay() {
                 );
               })}
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="hidden gap-2 overflow-x-auto pb-1 md:flex">
               <button
                 type="button"
                 onClick={() => patch({ aptitudes: [] })}
@@ -395,11 +403,11 @@ export function CrewBay() {
           </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto p-3 md:p-4">
+          <div className="p-3 pb-20 md:min-h-0 md:flex-1 md:overflow-y-auto md:p-4">
             {rows.length === 0 ? (
               <p className="px-2 py-10 text-center text-muted">Никого. Снимите фильтр.</p>
             ) : (
-              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              <ul className="grid grid-cols-2 gap-2 xl:grid-cols-3">
                 {rows.map((c) => {
                   const t = tensorTier(c.tensorRank);
                   const active = selected?.id === c.id;
@@ -411,18 +419,19 @@ export function CrewBay() {
                           setPicked(c.id);
                           setMobileDetail(true);
                         }}
-                        className={`flex w-full flex-col gap-2 rounded-lg border-2 px-3 py-3 text-left transition-colors duration-150 ${t === "unknown" ? "border-line" : TIER_BORDER[t]} ${
+                        className={`flex size-full flex-col gap-2 rounded-lg border-2 p-2 text-left sm:p-3 transition-colors duration-150 ${t === "unknown" ? "border-line" : TIER_BORDER[t]} ${
                           active ? "bg-surface-2" : "bg-surface hover:bg-surface-2/70"
                         }`}
                       >
-                        <div className="flex items-start gap-3">
-                          <CrewPortrait crew={c} size="lg" />
+                        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
+                          <img src={portraitSrc(c)} alt="" loading="lazy" decoding="async" className="aspect-[4/5] w-full rounded-md bg-surface-2 object-cover object-top sm:hidden" />
+                          <span className="hidden sm:block"><CrewPortrait crew={c} size="lg" /></span>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate font-display text-lg font-medium leading-tight">{displayName(c)}</p>
+                            <p className="truncate font-display text-base font-medium leading-tight sm:text-lg">{displayName(c)}</p>
                             <p className="mt-1 text-sm text-fg">
                               {c.aptitudes.map((a) => `${a.name} ${a.xp === 50 ? "major" : "minor"}`).join(" · ") || "профессия не прочитана"}
                             </p>
-                            <p className={`mt-1 font-mono text-xs ${TIER_CLASS[t]}`}>{TIER_LABEL[t]}</p>
+                            <p className={`mt-1 font-mono text-xs ${t === "unknown" ? RARITY_CLASS[c.official] : TIER_CLASS[t]}`}>{t === "unknown" ? c.official : TIER_LABEL[t]}</p>
                           </div>
                         </div>
                       </button>
@@ -502,9 +511,11 @@ function Filters({
     <div className="flex flex-col gap-5">
       <p className="font-display text-xs tracking-[0.18em] text-brass uppercase">Две шкалы</p>
       <p className="text-sm leading-snug text-muted">
-        Бирюзовый алмаз на play.staratlas — слоты XP, не цвет Tensor. Rare = три ветки. Сейчас в SAGE алмаз не качает урон. N и C — ползунки над списком.
+        Бирюзовый алмаз на play.staratlas — слоты XP, не цвет Tensor. Rare = три ветки. Сейчас в SAGE алмаз не качает урон. N и C — ползунки ниже или над списком.
       </p>
 
+      <label className="block text-sm text-muted md:hidden">Нервозность не выше {query.nMax}<input type="range" min={0} max={100} value={query.nMax} onChange={(e) => patch({ nMax: Number(e.target.value) })} className="block h-11 w-full accent-brass" /></label>
+      <label className="block text-sm text-muted md:hidden">Дисциплина не ниже {query.cMin}<input type="range" min={0} max={100} value={query.cMin} onChange={(e) => patch({ cMin: Number(e.target.value) })} className="block h-11 w-full accent-brass" /></label>
       <Field label="Tensor (цвет карты)">
         <ChipRow>
           {(["anomaly", "legendary", "epic", "rare", "uncommon", "common"] as TensorTier[]).map((t) => (
@@ -611,7 +622,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
     <button
       type="button"
       onClick={onClick}
-      className={`flex h-8 items-center gap-1.5 rounded-full border px-2.5 font-display text-xs transition-colors duration-150 ${
+      className={`flex h-11 items-center gap-1.5 rounded-full border px-3 font-display text-sm md:h-8 md:px-2.5 md:text-xs transition-colors duration-150 ${
         on ? "border-brass-dim bg-surface-2 text-fg" : "border-line text-muted hover:text-fg"
       }`}
     >
@@ -635,10 +646,10 @@ function Detail({
   const gem = diamondRecipe(crew.official);
   return (
     <div className="flex flex-col p-5">
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex flex-col gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <button type="button" onClick={() => crew.image && setBig(true)} className="shrink-0">
-            <CrewPortrait crew={crew} size="lg" />
+          <button type="button" aria-label="Показать картинку целиком" onClick={() => crew.image && setBig(true)} className="shrink-0">
+            <img src={portraitSrc(crew)} alt="" className="aspect-[4/5] w-28 rounded-md bg-surface-2 object-cover object-top" />
           </button>
           <div className="min-w-0">
             <h2 className="font-display mt-1 text-2xl font-semibold leading-tight">{displayName(crew)}</h2>
@@ -655,7 +666,7 @@ function Detail({
           <button
             type="button"
             onClick={onPlay}
-            className="h-11 rounded-md border border-brass-dim bg-surface-2 px-3 font-display text-sm text-fg"
+            className="h-11 flex-1 rounded-md border border-brass-dim bg-surface-2 px-3 font-display text-sm text-fg"
           >
             Играть
           </button>
@@ -671,7 +682,7 @@ function Detail({
         <Stat k="XP spread" v={`+${xpSpread(crew)}%`} />
         <Stat k="Ветки" v={String(crew.aptitudes.length)} />
         {crew.university ? <Stat k="Универ" v={crew.university.replace(" University", "")} /> : null}
-        {crew.age ? <Stat k="Возраст" v={String(crew.age)} /> : null}
+        {crew.age ? <Stat k="Возраст" v={String(Math.floor(crew.age))} /> : null}
       </dl>
 
       <p className="mt-5 font-display text-xs tracking-wide text-muted uppercase">Aptitudes</p>
