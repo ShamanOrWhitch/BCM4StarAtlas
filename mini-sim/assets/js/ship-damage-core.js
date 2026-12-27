@@ -357,9 +357,14 @@
     return [...party.values()].map(w=>({id:w.id,x:w.x,room:w.x<DOOR_X[0]?0:w.x<DOOR_X[1]?1:2,doing:w.doing,part:w.job,facing:w.facing}));
   }
   /** A half-broken system left alone gets worse: with nobody to mend it the ship goes dark (owner: "корабль должен тухнуть"). */
+  // Owner 27.12: what the Crew has just looked after runs better for a while: it does not wear, and the radar and the shields
+  // work at half power without anybody at the post.
+  const tended={};
+  function tend(id,seconds){if(!part(id))return false;tended[id]=clamp(num(seconds,100),0,300);return true;}
+  function tendedParts(){const list={};for(const id in tended)if(tended[id]>0)list[id]=tended[id];return list;}
   function wearSystems(dt){
     let changed=false;
-    for(const p of state.parts)if(p.kind==="system"&&p.condition>0&&p.condition<PARTY.wearBelow&&!party.job(p.id)){p.condition=Math.max(0,p.condition-PARTY.wear*dt);changed=true;}
+    for(const p of state.parts)if(p.kind==="system"&&!(tended[p.id]>0)&&p.condition>0&&p.condition<PARTY.wearBelow&&!party.job(p.id)){p.condition=Math.max(0,p.condition-PARTY.wear*dt);changed=true;}
     return changed;
   }
   /** What to do first in this compartment: { code, room, part?, gas?, high? }. The words are the view's. */
@@ -806,6 +811,7 @@
   function step(dt, medium) {
     dt=clamp(num(dt,0),0,10);
     if(!dt)return;
+    for(const id in tended)tended[id]=Math.max(0,tended[id]-dt);
     const water=medium==="water",rooms=state.rooms;
     const leaks=[0,0,0],vented=[0,0,0];
     state.parts.forEach(p=>{if(p.kind==="plate")leaks[p.room]+=p.breach;});
@@ -1050,12 +1056,13 @@
   }
   /** 0..1: nobody at the post, a dead system, or its compartment without air or under water is 0. */
   function postPower(id) {
-    if (!(id in posts) || posts[id] < 0) return 0;
+    const alone = id in posts && posts[id] < 0 && (id === "radar" || id === "shields") && tended[id] > 0;
+    if (!(id in posts) || (posts[id] < 0 && !alone)) return 0;
     var p = part(id);
     if (!p) return 0;
     var r = state.rooms[p.room];
     if (r.air < 0.3 || gasAt(p.room,.65).unsafe || r.water >= 0.5) return 0;
-    return systemPower(id);
+    return systemPower(id) * (alone ? 0.5 : 1);
   }
 
   function setShieldFocus(room) { shieldFocus = clamp(Math.round(num(room, 1)), 0, 2); return shieldFocus; }
@@ -1273,6 +1280,7 @@
     cargo: function (here) { return here || !visit ? state.cargo : visit.home.cargo; },
     addToolkits: atHome(addToolkits),
     setPosts: setPosts,
+    tend: tend, tended: tendedParts,
     refit: atHomeOnly(refit),
     setShieldFocus: setShieldFocus,
     shieldFocus: function () { return shieldFocus; },

@@ -1782,7 +1782,8 @@
         if(window.BCMHoldLife&&meshBase&&(world.crew||[]).some(alive)){
           let saved=null;try{saved=JSON.parse(localStorage.getItem(lifeKey));}catch{}
           const rules=friendDay?o=>window.BCMHoldLife.mirror(friendDay.life,o):window.BCMHoldLife.create;
-          life=rules({crew:world.crew.filter(alive).map(c=>({id:c.id,x:c.x,profile:c.profile})),stations:lifePlaces,saved,hooks:{
+          life=rules({crew:world.crew.filter(alive).map(c=>({id:c.id,x:c.x,profile:c.profile})),stations:{...lifePlaces,...window.BCMHoldLife.dutyPlaces?.(id=>core()?.part?.(id)?.x)},saved,hooks:{
+            onDuty:(kind,id,place)=>{if(friendDay)return;core()?.tend?.(place);if(place==="gun")ammo=maxAmmo;},
             power:()=>{const D=core();return D?.equipmentPower?D.equipmentPower("life")>0:true;},
             busy:id=>{const w=core()?.partyState?.().find(q=>q.id===id);if(!w?.part)return null;
               // What the emergency is, where it burns or leaks, and how high over the floor: the tool and the pose follow from it.
@@ -1824,7 +1825,7 @@
               const want=v.tall?window.BCMHoldLife.pose(p,performance.now()/1000,v.tall):null,dx=p.x+(want?.dx||0)-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),4*dt*(window.BCM_LIFE_SPEED||1)),moving=p.moving||Math.abs(dx)>.03;
               v.g.position.x+=step;v.g.visible=!lifeView.hidden(p);
               v.work=window.BCMHoldLife.ease(v.work,moving?null:want,dt);v.facing=moving?Math.sign(dx)||p.facing:want?.facing||p.facing;
-              v.hand=v.pose({facing:v.facing,moving,speed:moving?1.5:0,grounded:true,vy:0,work:v.work,action:!v.work&&!moving&&["plant","water","harvest","clean","mend","unclog","cook","heal","food","alarm"].includes(p.doing)?"repair":""},dt);
+              v.hand=v.pose({facing:v.facing,moving,speed:moving?1.5:0,grounded:true,vy:0,work:v.work,action:!v.work&&!moving&&["plant","water","harvest","clean","mend","unclog","cook","heal","food","alarm",...Object.keys(window.BCMHoldLife.DUTIES)].includes(p.doing)?"repair":""},dt);
               continue;
             }
             v.work=v.hand=null;

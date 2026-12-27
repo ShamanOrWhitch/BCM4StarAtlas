@@ -6,6 +6,7 @@
 (function (root) {
   "use strict";
   const FIXTURE = Object.freeze({ toilet: "wc", table: "table" });   // place of hold-life.js → kind of the deck prop
+  const SYSTEMS = ["engine", "gun", "radar", "shields", "life"];   // duties at a machine that stands on the deck
   const same = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y;
   const adjacent = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
   const storageKey = (shipId) => "bcm-hold-life-1:" + (shipId || "");
@@ -30,6 +31,16 @@
 
     /** Where the errand leads: { cell, look: the thing they face, bunk, mat, below }, or null when it cannot be reached. */
     function target(a, job) {
+      const pick = (cells) => { for (let i = 0; i < 4 && cells.length; i += 1) { const c = cells[Math.floor(random() * cells.length) % cells.length]; if (D.walkPath(a.cell, c, hooks.blocked, hooks.canCross)) return c; } return null; };
+      // To a person: the helper and the talker stand beside them.
+      if (job.with) { const o = by.get(job.with), cell = o && nearest(a, grid.cells.filter((c) => free(a, c) && adjacent(c, o.cell))); return cell ? { cell, look: o.cell } : null; }
+      if (job.kind === "check") { const cell = pick(grid.cells.filter((c) => free(a, c) && c.room !== a.cell.room)); return cell && { cell }; }
+      if (SYSTEMS.includes(job.place)) { const thing = C.fixedProps.find((p) => p.system === job.place), cell = thing && nearest(a, grid.cells.filter((c) => free(a, c) && adjacent(c, thing))); return cell ? { cell, look: thing } : null; }
+      if (job.place === "cargo") {
+        for (const i of items) if (i.carriedBy === null && i.cell?.room === "cargo") { const cell = nearest(a, grid.cells.filter((c) => free(a, c) && adjacent(c, i.cell))); if (cell) return { cell, look: i.cell }; }
+        const cell = pick(grid.cells.filter((c) => c.room === "cargo" && free(a, c))); return cell && { cell };
+      }
+      if (job.place === "medkit") { const cell = pick(grid.cells.filter((c) => c.room === "medbay" && free(a, c))); return cell && { cell }; }
       if (job.place === "stroll") {
         if (hooks.seated?.(a)) return { cell: a.cell };
         const room = hooks.home(a), spots = grid.cells.filter((c) => c.room === room && free(a, c) && !same(c, a.cell));
@@ -73,8 +84,8 @@
       if (a.moving && a.path === w.path && a.path.length > 1) a.path.length = 1;
     }
     const crew = actors.filter((a) => !/^pilot/.test(a.id));   // the pilot stays at the helm, as in the hold
-    const life = L.create({ crew: crew.map((a) => ({ id: a.id, x: xOf(a), profile: hooks.profile?.(a) })), stations: places, saved, hooks: {
-      random, power: hooks.power, travel,
+    const life = L.create({ crew: crew.map((a) => ({ id: a.id, x: xOf(a), profile: hooks.profile?.(a) })), stations: { ...places, ...(hooks.partX ? L.dutyPlaces(hooks.partX) : {}) }, saved, hooks: {
+      random, stays: (id) => !!hooks.seated?.(by.get(id)), onDuty: hooks.onDuty, power: hooks.power, travel,
       busy: (id) => { const a = by.get(id), w = walks.get(id); return hooks.busy(a) || (a.restingBunk && a.restingBunk !== w?.bunk) || (a.moving && !ours(a)) ? { kind: "work", x: xOf(a) } : null; }
     } });
     function save() { try { hooks.storage?.setItem(key, JSON.stringify(life.snapshot())); } catch { /* a full storage must not stop the ship */ } }
@@ -92,7 +103,7 @@
       }),
       /** A need or a work has the Crew: the watch and the builders wait. */
       errand: (id) => !!errand(id),
-      release, save, toilet: life.toilet, water: life.water, meals: life.meals, garden: life.garden, pipes: life.pipes, snapshot: life.snapshot
+      duties: life.duties, release, save, toilet: life.toilet, water: life.water, meals: life.meals, garden: life.garden, pipes: life.pipes, snapshot: life.snapshot
     });
   }
   root.BCMCalicoDeckLife = Object.freeze({ create, storageKey });

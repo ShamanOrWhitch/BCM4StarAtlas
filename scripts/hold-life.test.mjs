@@ -141,3 +141,36 @@ test("one list of alarms: the ship first, then the life, each with words and a p
   assert.equal(rows.find((r) => r.code === "hunger").why, "урожай пора собрать"); assert.equal(rows.find((r) => r.code === "water").why, "уходит через трубу");
   for (const english of [false, true]) for (const r of L.alarms({ life: life.alerts(), english })) { assert.ok(Number.isFinite(r.x)); assert.equal(/[а-яё]/i.test(r.title + r.why), !english, r.title); }
 });
+
+// Owner 27.12.2026: "персонажи все начали двигаться, они просто упираются в одно и то же дело … эта точка их просто не отпускает на следующие точки".
+const six = [0, 1, 2, 3, 4, 5].map((i) => ({ id: "c" + i, x: -5 + i * 2 })), ship = { ...stations, ...L.dutyPlaces((id) => ({ engine: 4.45, gun: 0.15, radar: -2.9, shields: 1.35, life: 2.9 })[id]) };
+const dice = (seed = 7) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const minds = (o) => ({ characteristics: { openness: 50, conscientiousness: 50, extraversion: 50, agreeableness: 50, neuroticism: 50, ...o } });
+const share = (life, s) => { const n = {}; run(life, s, (people) => { for (const p of people) { (n[p.id] ||= {})[p.doing] = (n[p.id][p.doing] || 0) + 0.05; } }); return n; };
+
+test("a queue that cannot move does not hold the Crew: the filter is washed, nobody stands three in one point", () => {
+  for (const saved of [{ water: { clean: 0, dirty: 14, bed: 0, filter: 0 } }, { toilet: { uses: L.CLOG_AT } }, null]) {
+    const needs = Object.fromEntries(six.map((c) => [c.id, { toilet: 15, food: 80, rest: 80 }])), life = make({ crew: six, stations: ship, saved: { needs, ...saved }, hooks: { random: dice() } }); let pile = 0, cleared = false;
+    run(life, 600, (people) => { cleared ||= !life.toilet().clogged; const still = people.filter((p) => !p.moving); if (still.some((p) => still.filter((o) => Math.abs(o.x - p.x) < 0.25).length > 2)) pile += 0.05; });
+    assert.ok(pile < 15, "a pile for " + pile.toFixed(0) + " s"); assert.ok(life.water().filter > 0); assert.ok(cleared);
+  }
+});
+test("the round of the ship: every machine is looked after again and again, by one at a time, and most of the Crew has work", () => {
+  const done = {}, life = make({ crew: six, stations: ship, hooks: { random: dice(), onDuty: (kind) => { done[kind] = (done[kind] || 0) + 1; } } }); let idle = 0, all = 0;
+  run(life, 900, (people) => { for (const k of Object.keys(L.DUTIES)) assert.ok(people.filter((p) => p.doing === k).length <= 1, k); idle += people.filter((p) => p.doing === "idle").length; all += people.length; });
+  for (const k of Object.keys(L.DUTIES)) assert.ok(done[k] >= 5, k + " " + done[k]); assert.ok(idle / all < 0.3, "idle " + idle / all); assert.ok(life.duties().every((q) => q.left > 0));
+});
+test("the work teaches: the one who does it gets faster, and the experience is saved", () => {
+  const life = make({ crew: six, stations: ship, hooks: { random: dice() } }); run(life, 1500); const saved = JSON.parse(JSON.stringify(life.snapshot())), sum = Object.values(saved.xp.c0).reduce((a, b) => a + b, 0); assert.ok(sum > 5);
+  const next = make({ crew: six, stations: ship, saved, hooks: { random: dice() } }); assert.deepEqual(JSON.parse(JSON.stringify(next.snapshot().xp)), saved.xp); let best = 1; run(next, 300, (people) => { for (const p of people) best = Math.max(best, p.faster); }); assert.ok(best > 1.1 && best <= 3, best);
+  assert.doesNotThrow(() => run(make({ crew: six, stations: ship, saved: { xp: { c0: { Medical: "x", Science: -5 }, c1: 7 }, duties: { fuel: "x" } } }), 5));
+});
+test("the character of the NFT decides what they do: all five of OCEAN", () => {
+  const day = (o, s = 1800) => { const life = make({ crew: six.map((c, i) => ({ ...c, profile: minds(i ? {} : o) })), stations: ship, hooks: { random: dice(11) } }), n = share(life, s).c0; return { ...n, works: Object.values(life.snapshot().xp.c0 || {}).reduce((a, b) => a + b, 0) }; };
+  assert.ok(day({ conscientiousness: 95 }).works > day({ conscientiousness: 5 }).works * 2, "the dutiful one does more");
+  assert.ok(day({ extraversion: 95 }).chat > 30); assert.equal(day({ extraversion: 5 }).chat, undefined);
+  assert.ok(day({ agreeableness: 95 }).help > 30); assert.equal(day({ agreeableness: 5 }).help, undefined);
+  assert.ok(day({ neuroticism: 95 }).check > 30); assert.equal(day({ neuroticism: 5 }).check, undefined);
+  const spread = (o) => { const n = day(o, 2400), t = Object.keys(L.DUTIES).map((k) => n[k] || 0).sort((a, b) => b - a); return (t[0] + t[1] + t[2]) / t.reduce((a, b) => a + b, 0); };
+  assert.ok(spread({ openness: 5 }) > spread({ openness: 95 }) + 0.05, "the curious one tries everything");
+});

@@ -1733,6 +1733,7 @@
           blocked:c=>cargo.fixedBlocked(c)||builds.isOccupied(grid,c),canCross:(a,b)=>deck.passageOpen(a,b,window.BCMCalicoVoyageHost?.damage(session.shipId)),
           safe:c=>{const D=window.BCMCalicoVoyageHost?.damage(session.shipId),room=window.BCMCalicoVoyageCore?.compartmentConditions(c.room||"corridor",D);return !room||window.BCMCalicoVoyageCore.habitableRoom(room);},
           profile:a=>voyageCrewProfile(session.shipId,a.index,selection),home:a=>{const room=session.job(a.id)?.duty;return deck.WALK_ROOMS[room]?room:roster[a.index]?.room||a.cell.room;},
+          partX:id=>window.BCMCalicoVoyageHost?.damage(session.shipId)?.part?.(id)?.x,onDuty:(kind,id,place)=>{window.BCMCalicoVoyageHost?.damage(session.shipId)?.tend?.(place);},
           seated:a=>{const watch=WATCH_POSTS[roster[a.index]?.post];return !!watch&&!watch.roomy;},
           power:()=>(window.BCMCalicoVoyageHost?.damage(session.shipId)?.equipmentPower?.("life")??1)>0,
           plates:()=>(window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.().parts||[]).filter(p=>p.kind==="plate")}});
@@ -1764,7 +1765,7 @@
             m.pivot.rotation.y=0;m.mesh.rotation.x=-Math.PI/2;m.pivot.position.y+=.16;m.pivot.position.z+=m.bodyHeight;
           }else if(p.look){
             m.pivot.rotation.y=Math.atan2((p.look.x-a.x)*cellX,(p.look.y-a.y)*cellZ);
-            if(["unclog","cook"].includes(p.doing))for(const j of m.joints)if(j.kind==="upper_arm"||j.kind==="forearm")j.node.rotation.x=j.rest-.6+Math.sin(now*.012)*.28;
+            if(["unclog","cook","help",...Object.keys(window.BCMHoldLife.DUTIES)].includes(p.doing))for(const j of m.joints)if(j.kind==="upper_arm"||j.kind==="forearm")j.node.rotation.x=j.rest-.6+Math.sin(now*.012)*.28;
           }
         }
         const clogged=deckLife?.toilet().clogged,inside=people.some(p=>p.doing==="toilet");

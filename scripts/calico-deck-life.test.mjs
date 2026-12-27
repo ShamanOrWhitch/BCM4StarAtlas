@@ -79,3 +79,7 @@ test("half an hour without the player: nobody starves, nobody stands on a blocke
   for (let i = 0; i < 1800; i += 1) { s.run(1); const still = s.actors.filter((a) => !a.moving); for (const a of still) if (!a.restingBunk) assert.equal(s.blocked(a.cell), false); assert.equal(new Set(still.map((a) => a.cell.x + "," + a.cell.y)).size, still.length, "two in one cell"); worst = Math.min(worst, ...s.life.people().map((p) => p.needs.food)); }
   assert.ok(worst > 0, "hunger " + worst); const w = s.life.water(); assert.ok(Math.abs(w.clean + w.dirty + w.bed + s.life.pipes().reduce((n, q) => n + q.spill, 0) - w.total) < 1e-6);
 });
+test("on the deck they go round the machines, one after another, and the seated ones stay", (t) => {
+  const done = {}, s = ship(t, { hooks: { partX: (id) => ({ engine: 4.45, gun: 0.15, radar: -2.9, shields: 1.35, life: 2.9 })[id], onDuty: (kind, id, place) => { (done[kind] ||= new Set()).add(id); const thing = C.fixedProps.find((p) => p.system === place); if (thing) assert.ok(near(s.get(id), thing), kind); } } });
+  s.run(400); for (const k of ["fuel", "load", "shield", "vent", "stow", "kit"]) assert.ok(done[k], "nobody did " + k); assert.ok(!Object.values(done).some((who) => who.has("navigator-1") || who.has("pilot-1")));
+});
