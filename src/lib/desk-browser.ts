@@ -226,27 +226,37 @@ function cellsFrom(owner: string, raw: Record<string, unknown>): DeskCells {
   if (!Array.isArray(raw.cells)) throw new Error("Кошелёк не прочитался");
   return { owner, sol: Number(raw.sol ?? 0), cells: raw.cells as DeskCells["cells"] };
 }
+/** The tokens and the SOL of a wallet as Jupiter knows them: open to a page, but without the NFTs. */
+async function jupiterCells(owner: string): Promise<DeskCells> {
+  const res = await fetch(`https://lite-api.jup.ag/ultra/v1/holdings/${owner}`, { signal: AbortSignal.timeout(12_000) });
+  if (!res.ok) throw new Error("Сеть Solana сейчас не отдаёт кошелёк. Повтори через минуту.");
+  const json = (await res.json()) as { uiAmount?: number; tokens?: Record<string, Array<{ uiAmount: number; decimals: number }>> };
+  return { owner, partial: true, sol: json.uiAmount ?? 0, cells: Object.entries(json.tokens ?? {}).flatMap(([mint, list]) => list.map((x) => ({ mint, amount: x.uiAmount, decimals: x.decimals }))) };
+}
 /**
- * The tokens of a wallet. Solana does not give this list to a page, so it is asked by our server on Render, then by the site
- * itself (its hosting often cannot reach Solana), and at last from Jupiter, which knows the tokens but not the NFTs.
+ * The tokens of a wallet. Solana does not give this list to a page, so our server on Render is asked: a new one answers with
+ * all the cells, an older one with its usual scan, where the NFTs are, and then Jupiter tells the tokens. After it come the
+ * site itself (its hosting often cannot reach Solana) and Jupiter alone, which does not know the NFTs.
  */
 export async function loadDeskCells({ data }: { data: { owner: string } }): Promise<DeskCells> {
   const { owner } = data;
   try {
     const res = await fetch(RENDER_WALLET, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ owner, cells: true }), signal: AbortSignal.timeout(20_000) });
-    if (res.ok) return cellsFrom(owner, (await res.json()) as Record<string, unknown>);
+    const raw = (await res.json()) as Record<string, unknown>;
+    if (res.ok && Array.isArray(raw.cells)) return cellsFrom(owner, raw);
+    if (res.ok && Array.isArray(raw.items) && !raw.rpcWarning) {
+      const nfts = (raw.items as WalletScan["items"]).filter((item) => item.kind === "nft" && item.amount === 1).map((item) => ({ mint: item.mint, amount: 1, decimals: 0 }));
+      const tokens = await jupiterCells(owner);
+      return { owner, sol: tokens.sol, cells: [...nfts, ...tokens.cells.filter((cell) => !nfts.some((nft) => nft.mint === cell.mint))] };
+    }
   } catch {
     /* the next one */
   }
   try {
     return cellsFrom(owner, (await withTimeout(post("galia_desk_cells", { owner }), 9_000)) ?? {});
   } catch {
-    /* the last one */
+    return jupiterCells(owner);
   }
-  const res = await fetch(`https://lite-api.jup.ag/ultra/v1/holdings/${owner}`, { signal: AbortSignal.timeout(12_000) });
-  if (!res.ok) throw new Error("Сеть Solana сейчас не отдаёт кошелёк. Повтори через минуту.");
-  const json = (await res.json()) as { uiAmount?: number; tokens?: Record<string, Array<{ uiAmount: number; decimals: number }>> };
-  return { owner, partial: true, sol: json.uiAmount ?? 0, cells: Object.entries(json.tokens ?? {}).flatMap(([mint, list]) => list.map((x) => ({ mint, amount: x.uiAmount, decimals: x.decimals }))) };
 }
 
 // The WordPress Desk has no server of ours: what is read by it says so instead of breaking the build of the whole Desk.
