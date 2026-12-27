@@ -606,6 +606,7 @@ export function ShoalRace({
             { code: "KeyR", label: "На трассу", onTap: () => raceRef.current?.respawnYou() },
           ]}
           row
+          spacedActions
         />
       ) : null}
 
