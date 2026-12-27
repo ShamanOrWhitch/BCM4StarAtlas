@@ -137,7 +137,8 @@ try {
   await page.waitForTimeout(500);
   const pilotBolt = await shoot("ship-pilot-bolt");
   // A tap shorter than a frame of a slow machine: the key is up again before the hold draws. It is still a shot.
-  await page.evaluate(() => new Promise((done) => { let n = 20; const next = () => (n -= 1) ? requestAnimationFrame(next) : done(); next(); }));
+  // The gun rests 0.35 s of game time after a shot: 20 frames of a fast machine are 0.33 s, and a slow one counts at most a part of its frame.
+  await page.evaluate(() => new Promise((done) => { const from = performance.now(); let n = 30; const next = () => (n -= 1) > 0 || performance.now() - from < 600 ? requestAnimationFrame(next) : done(); next(); }));
   const tapBolt = await shoot("ship-pilot-bolt", () => page.evaluate(() => {
     for (const type of ["keydown", "keyup"]) window.dispatchEvent(new KeyboardEvent(type, { code: "Space", key: " ", bubbles: true, cancelable: true }));
   }));
