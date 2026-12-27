@@ -18,18 +18,13 @@ function check(id, description, passed, actual) {
   console.log(status, id, description, JSON.stringify(actual));
 }
 
-function skip(id, reason) {
-  results.push("SKIP");
-  console.log("SKIP", id, reason);
-}
-
-async function newPage({ held = false, hasTouch = false, isMobile = false } = {}) {
+async function newPage({ allowMedia = false, held = false, hasTouch = false, isMobile = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 1024, height: 740 }, hasTouch, isMobile });
   // The plain hold of the other ships, mended by the player alone; Calico has its own window and its own Crew.
   await page.addInitScript(() => Object.defineProperty(window, "BCMCalicoCockpitHold", { get: () => null, set() {} }));
   page.setDefaultTimeout(40000);
   await page.route("**/*", (route) => new URL(route.request().url()).origin !== address.origin ||
-    route.request().resourceType() === "media" ? route.abort() : route.continue());
+    (!allowMedia && route.request().resourceType() === "media") ? route.abort() : route.continue());
   await page.addInitScript((held) => {
     localStorage.setItem("bcm-mini-sim-language", "en");
     const state = { connected: held, button: held ? 16 : -1, axis: 0, reads: 0 };
@@ -186,7 +181,90 @@ async function redCases(page) {
   check("R3", "the same open flight hint changes keyboard → gamepad → keyboard",
     /WASD/.test(first) && /^Gamepad:/.test(second) && /WASD/.test(third),
     { first, second, third });
-  skip("R4", "шаг 4, #170");
+}
+
+async function planetHintChecks(id) {
+  const page = await newPage();
+  try {
+    await page.setViewportSize({width:812,height:375});
+    const island = id === "twinsun";
+    await page.waitForFunction(() => !!window.BCMFirstPlanetConfig);
+    await page.evaluate(async planet => {
+      const cfg = window.BCMFirstPlanetConfig;
+      const css = document.createElement("link");
+      css.rel = "stylesheet";
+      css.href = cfg.styleUrl;
+      document.head.append(css);
+      await import(cfg.bundleUrl);
+      const host = document.createElement("div");
+      host.style.cssText = "position:fixed;inset:0;z-index:99999;background:#000";
+      document.body.append(host);
+      await window.BCMFirstPlanet.mount(host, {planet, planetSeed:7, raceSeed:5, mode:"single"});
+    }, id);
+    const hint = island ? "[data-island-control-hint]" : "[data-orbis-briefing]";
+    const attr = island ? "data-island-input" : "data-orbis-input";
+    const read = async kind => {
+      const line = page.locator("[" + attr + "='" + kind + "'] " + hint);
+      await line.waitFor({state:"visible"});
+      await line.scrollIntoViewIfNeeded();
+      return line.innerText();
+    };
+    const initial = await read("pointer");
+    // A neutral connection is a baseline, not the first button edge.
+    await page.evaluate(() => {
+      window.qaPad.connected = true;
+      window.dispatchEvent(Object.assign(new Event("gamepadconnected"), {gamepad:navigator.getGamepads()[0]}));
+    });
+    await settle();
+    // Button 16 is sampled by the tracker but does not start the island or choose a ship.
+    await pad(page, {button:16});
+    const stick = await read("pad");
+    await pad(page, {button:-1});
+    await page.keyboard.press("j");
+    const keys = await read("pointer");
+    const keyboard = island ? "W A S D" : "Клик — мышь";
+    const gamepad = island ? "R3" : "RT или A";
+    check("A8 " + id, "open hints switch both ways without changing screens",
+      initial.includes(keyboard) && !initial.includes(gamepad) &&
+      stick.includes(gamepad) && !stick.includes(keyboard) && keys === initial,
+      {initial,stick,keys});
+  } finally {
+    await page.close();
+  }
+}
+
+async function towerChecks() {
+  const page = await newPage({allowMedia:true});
+  try {
+    await page.waitForFunction(() => !!window.BCMTowerAPI?.enter);
+    await page.evaluate(() => window.BCMTowerAPI.enter());
+    await page.locator('.bcm-tower [data-tower-mode="multi"]').click({timeout:90000});
+    const readHelp = async kind => {
+      const line = page.locator('.bcm-tower[data-tower-hint-kind="' + kind + '"] .bcm-tower-help:visible');
+      await line.waitFor({state:"visible"});
+      return line.evaluate(el => {
+        const crew = window.BCMCrewCore.createCrewControls();
+        crew.gamepad(navigator.getGamepads()[0]);
+        return { text:el.innerText, opacity:Number(getComputedStyle(el).opacity), crew:crew.intent().hintKind };
+      });
+    };
+    await pad(page, {connected:true});
+    await settle();
+    const initial = await readHelp("pointer");
+    await pad(page, {axis:0.65});
+    const stick = await readHelp("pad");
+    await pad(page, {axis:0});
+    await page.keyboard.press("a");
+    const keys = await readHelp("pointer");
+    check("R4", "Tower MULTI shows keyboard → assigned pad → keyboard while still connected",
+      /Right Ctrl/.test(initial.text) && /P2 \(геймпад\)/.test(stick.text) &&
+      /левый стик/.test(stick.text) && /Right Ctrl/.test(keys.text) && /Right Shift/.test(keys.text) &&
+      [initial,stick,keys].every(x => x.opacity > 0), {initial,stick,keys});
+    check("A8 Tower/Crew", "Crew control intent follows the visible Tower layout",
+      initial.crew === "pointer" && stick.crew === "pad" && keys.crew === "pointer", {initial,stick,keys});
+  } finally {
+    await page.close();
+  }
 }
 
 async function desktopChecks(page) {
@@ -312,7 +390,6 @@ async function desktopChecks(page) {
   check("A8", "the live hold changes its Panda hint and exit label back on a real movement key",
     /X takes or leaves a post; A repairs/.test(padText) && /· R3$/.test(padExit) && /A\/D walk, F repairs/.test(keyText) && /· U$/.test(keyExit),
     { padText, padExit, keyText, keyExit });
-  skip("A8 remaining consumers", "First Planet, Orbis, Tower and Crew Core are scoped to steps 3–5");
   await pad(page, { axis: 0 });
   await settle();
   const beforeFocus = await signal(page);
@@ -405,7 +482,12 @@ try {
   } finally {
     await page.close();
   }
+  if (hasDevice) await towerChecks();
   if (hasDevice) await startupAndTouchChecks();
+  if (hasDevice) {
+    await planetHintChecks("orbis");
+    await planetHintChecks("twinsun");
+  }
 } finally {
   await browser.close();
 }

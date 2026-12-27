@@ -13,7 +13,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Tower keeps a separate release number; this is its sole semantic version source.
-define('BCM_TOWER_VERSION', '0.3.9');
+define('BCM_TOWER_VERSION', '0.3.10');
 define('BCM_TOWER_PATH', __DIR__ . '/');
 define('BCM_TOWER_URL', trailingslashit(plugin_dir_url(__FILE__)));
 
@@ -399,7 +399,7 @@ function bcm_tower_shortcode($atts = array()) {
             </div>
             <div class="bcm-tower-help bcm-tower-help-gamepad"></div>
             <div class="bcm-tower-help bcm-tower-help-multi">
-                <strong>Управление</strong> · P1: A/D + W/S + Space + E · P2: ←/→ + ↑/↓ + X + Shift
+                <strong>Управление</strong> · P1: A/D + W/S + Space + E · P2: ←/→ + ↑/↓ + Right Ctrl + Right Shift
             </div>
             <div class="bcm-tower-warning">Осторожно: падение на 5 пролётов — возврат в начало.</div>
             <div class="bcm-tower-crew" aria-live="polite"></div>

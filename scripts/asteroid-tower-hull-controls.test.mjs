@@ -369,6 +369,7 @@ test("BUG-065 Tower last intentional input controls the actual hint selector, no
   assert.match(nodes.get(".bcm-tower-help-gamepad").textContent,/P2 \(геймпад\)/);
   inputDevice.kind="touch";sync(1);assert.equal(root.dataset.towerHintKind,"touch");assert.equal(classes.has("has-gamepad"),false);
   inputDevice.kind="pointer";sync(1);assert.equal(root.dataset.towerHintKind,"pointer");assert.ok(flashes.includes(nodes.get(".bcm-tower-help-multi")));
+  assert.match(nodes.get(".bcm-tower-help-multi").textContent,/Right Ctrl \+ Right Shift/);
   win.matchMedia=()=>({matches:false});inputDevice.kind="touch";sync(1);assert.equal(root.dataset.towerHintKind,"pointer");
 });
 
