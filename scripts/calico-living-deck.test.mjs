@@ -423,6 +423,96 @@ test("R3 water uses the authored barrel and bunk occupancy is exclusive and adja
  assert.match(src,/v.solid.scale.y=progress/);assert.match(src,/v.label.dataset.siteWait=reason/);
 });
 
+test("Calico software shading keeps Standard material state and maps while moving lighting to vertices", () => {
+  const voyage = readFileSync(new URL("js/calico-voyage.js", assets), "utf8");
+  const paintFactory = voyage.slice(voyage.indexOf("function softwareDeckPaint("), voyage.indexOf("function mountLivingDeck("));
+  const createPaint = vm.runInNewContext(paintFactory + "\nsoftwareDeckPaint");
+  const map = new THREE.Texture(), alphaMap = new THREE.Texture(), emissiveMap = new THREE.Texture();
+  const material = new THREE.MeshStandardMaterial({
+    color: 0x467f9f, emissive: 0x147653, emissiveIntensity: .8, metalness: .3,
+    map, alphaMap, emissiveMap, transparent: true, opacity: .6, depthWrite: false,
+    side: THREE.DoubleSide, clippingPlanes: [new THREE.Plane()], vertexColors: true
+  });
+  const originalHook = material.onBeforeCompile;
+  const originalKey = material.customProgramCacheKey();
+  assert.equal(createPaint(THREE, false)(material), material);
+  assert.equal(material.onBeforeCompile, originalHook);
+  assert.equal(material.version, 0);
+
+  const paint = createPaint(THREE, true);
+  assert.equal(paint(material), material);
+  assert.equal(material.type, "MeshStandardMaterial");
+  assert.notEqual(material.customProgramCacheKey(), originalKey);
+  assert.equal(material.version, 1);
+  paint(material);
+  assert.equal(material.version, 1);
+  for (const [name, texture] of Object.entries({map, alphaMap, emissiveMap})) assert.equal(material[name], texture);
+  assert.equal(material.transparent, true);
+  assert.equal(material.depthWrite, false);
+  assert.equal(material.side, THREE.DoubleSide);
+  assert.equal(material.vertexColors, true);
+  assert.equal(material.clippingPlanes.length, 1);
+  assert.equal(material.emissiveIntensity, .8);
+  material.color.setHex(0xffb642);
+  material.emissive.setHex(0x9e5008);
+  material.opacity = .4;
+  assert.equal(material.color.getHex(), 0xffb642);
+  assert.equal(material.emissive.getHex(), 0x9e5008);
+  assert.equal(material.opacity, .4);
+
+  const shader = { ...THREE.ShaderLib.standard };
+  material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms, THREE.ShaderLib.standard.uniforms);
+  assert.match(shader.vertexShader, /<lights_lambert_vertex>/);
+  assert.doesNotMatch(shader.fragmentShader, /<lights_physical_fragment>/);
+  for (const chunk of ["map", "alphamap", "alphatest", "emissivemap", "clipping_planes"])
+    assert.ok(shader.fragmentShader.includes("<" + chunk + "_fragment>"), chunk);
+  assert.match(shader.fragmentShader, /diffuseColor\.rgb \*= 1\.0 - metalness/);
+
+  const clone = material.clone();
+  assert.equal(clone.onBeforeCompile, originalHook);
+  assert.equal(paint(clone).customProgramCacheKey(), material.customProgramCacheKey());
+  const mapped = new THREE.MeshStandardMaterial({ normalMap: new THREE.Texture() });
+  const physical = new THREE.MeshPhysicalMaterial();
+  const custom = new THREE.MeshStandardMaterial();
+  const customHook = () => {};
+  custom.onBeforeCompile = customHook;
+  for (const excluded of [mapped, physical, custom]) {
+    const hook = excluded.onBeforeCompile;
+    paint(excluded);
+    assert.equal(excluded.onBeforeCompile, hook);
+    assert.equal(excluded.version, 0);
+  }
+});
+
+test("Calico releases a site GLB loaded after closing, including its shared texture", async () => {
+  const voyage = readFileSync(new URL("js/calico-voyage.js", assets), "utf8");
+  const disposal = voyage.slice(voyage.indexOf("function free(root)"), voyage.indexOf("release=()=>{releaseCargo"));
+  const siteLoader = voyage.slice(voyage.indexOf("const siteModelAssets="), voyage.indexOf("function fitSiteModel("));
+  const map = new THREE.Texture();
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshStandardMaterial({ map });
+  const scene = new THREE.Group();
+  scene.add(new THREE.Mesh(geometry, material), new THREE.Mesh(geometry, material));
+  const disposed = [];
+  for (const resource of [map, geometry, material])
+    resource.addEventListener("dispose", () => disposed.push(resource));
+  let open = true;
+  let finishLoad;
+  const load = () => new Promise(resolve => { finishLoad = resolve; });
+  const scope = { URL, voyageBase: () => assets.href, resources: new Set(), valid: () => open, load };
+  const { siteModel, flush } = vm.runInNewContext(disposal + siteLoader + "\n({ siteModel, flush })", scope);
+  const pending = siteModel("late.glb");
+  assert.equal(siteModel("late.glb"), pending);
+  open = false;
+  flush();
+  finishLoad({ scene });
+  assert.equal(await pending, null);
+  assert.equal(disposed.length, 3);
+  assert.deepEqual(new Set(disposed), new Set([map, geometry, material]));
+  assert.equal(scope.resources.size, 0);
+});
+
 // Exercise the shipped model loader callback and the per-frame reveal without WebGL.
 test("Calico assembly keeps real GLBs full-size and the blueprint above the cut", async () => {
   const voyage = readFileSync(new URL("js/calico-voyage.js", assets), "utf8");
@@ -439,7 +529,7 @@ test("Calico assembly keeps real GLBs full-size and the blueprint above the cut"
     v.group.position.y = 2.25;
     v.group.add(v.solid, v.ghost);
     const scope = vm.createContext({T:THREE, deck:hullDeck, v, cellX:.376, cellZ:.312,
-      builds:{CATALOG:{[type]:{width:2,height:3}}}, siteModel:async () => source});
+      builds:{CATALOG:{[type]:{width:2,height:3}}}, siteModel:async () => source, paintModel:() => {}});
     const frame = vm.runInContext(functions + "\nsyncSiteModel(v); (progress)=>{const built=progress===1;" + update + "}", scope);
     await new Promise(resolve => setImmediate(resolve));
     const model = v.models.get(file);

@@ -1090,6 +1090,34 @@
 
   // Actual hull and Crew GLBs in one WebGL world. Legacy voyage remains
   // available as a separate tab; this scene owns its renderer only while open.
+  // IDEA-153 B2.15: r128 Lambert lights the vertices. Keep the Standard
+  // material and its uniforms so deck controls and GLB material sharing still work.
+  function softwareDeckPaint(T, enabled) {
+    const lambert = T.ShaderLib?.lambert;
+    const diffuse = "#include <lightmap_fragment>";
+    if (!enabled || T.REVISION !== "128" || !lambert) return material => material;
+    const vertexShader = "#undef STANDARD\n" + lambert.vertexShader;
+    const fragmentShader = ("#undef STANDARD\n" + lambert.fragmentShader)
+      .replace("#include <common>", "#include <common>\nuniform float metalness;")
+      .replace(diffuse, diffuse + "\n\tdiffuseColor.rgb *= 1.0 - metalness;");
+    const plain = T.Material.prototype;
+    function matte(shader) {
+      shader.vertexShader = vertexShader;
+      shader.fragmentShader = fragmentShader;
+    }
+    return material => {
+      // Lambert in r128 cannot draw these maps or reproduce flat normals.
+      if (material?.type === "MeshStandardMaterial" && material.onBeforeCompile === plain.onBeforeCompile &&
+          material.customProgramCacheKey === plain.customProgramCacheKey && !material.flatShading &&
+          !material.normalMap && !material.bumpMap && !material.displacementMap &&
+          !material.envMap && !material.roughnessMap && !material.metalnessMap) {
+        material.onBeforeCompile = matte;
+        material.needsUpdate = true;
+      }
+      return material;
+    };
+  }
+
   function mountLivingDeck(panel,session,hooks){
     const deck=window.BCMCalicoDeckCore, cargo=window.BCMCalicoDeckItems, builds=window.BCMShipDeckBuilds, live=window.BCMCalicoDeckBuildsLive;
     const names={crate:"Груз",scrap:"Лом",ore:"Руда",food:"Еда",water:"Вода",tools:"Инструменты",airpump:"Газовый насос"};
@@ -1274,6 +1302,15 @@
       const renderer=new T.WebGLRenderer({antialias:true,powerPreference:"low-power"});
       const deckGL=renderer.getContext(),driverInfo=deckGL.getExtension("WEBGL_debug_renderer_info");
       const softwareDeck=driverInfo&&/SwiftShader|llvmpipe|Microsoft Basic Render Driver/i.test(deckGL.getParameter(driverInfo.UNMASKED_RENDERER_WEBGL));
+      const paintMaterial=softwareDeckPaint(T,softwareDeck);
+      const standardMaterial=options=>paintMaterial(new T.MeshStandardMaterial(options));
+      function paintModel(root){
+        if(!softwareDeck)return;
+        root.traverse(o=>{
+          if(Array.isArray(o.material))o.material.forEach(paintMaterial);
+          else paintMaterial(o.material);
+        });
+      }
       renderer.localClippingEnabled=true;
       if(T.sRGBEncoding!==undefined)renderer.outputEncoding=T.sRGBEncoding;
       const scene=new T.Scene();scene.background=new T.Color(0x101b25);
@@ -1295,6 +1332,8 @@
       if(!file)throw Error("Корпус не найден в каталоге: "+session.shipId);
       const hull=(await load(new URL("../mesh/"+file,voyageBase()).href)).scene;
       if(!valid()){free(hull);flush();return;}
+      free(hull);
+      paintModel(hull);
       const {shell,bodyBox,fit,deckY,sectionAt}=deck.fitHullDeck(T,hull,session.shipId);
       scene.add(shell);
       if(!fit)throw Error("Не удалось вписать палубу в сечение корпуса");
@@ -1326,6 +1365,7 @@
       }
       const gridLines=new T.Group();gridLines.visible=false;scene.add(gridLines);
       const gridMaterial=new T.LineBasicMaterial({color:0x7395a6,transparent:true,opacity:.35});
+      const gridSegments=[];
       const box=(sx,sy,sz,mat,x,y,z)=>{const m=new T.Mesh(new T.BoxGeometry(sx,sy,sz),mat);m.position.set(x,y,z);scene.add(m);return m;};
       const floorVerts=[],doorVerts=[],roomMeshes=new Map(),roomVerts=new Map(),roomMaterials=new Map(),roomTileState={};
       const tileLoader=new T.TextureLoader(),tileRequests=new Map();
@@ -1361,8 +1401,11 @@
         const v=roomVerts.get(id),roomMats=materialsFor(id);
         // Adjacent quads share an exact edge, not overlapping box surfaces.
         v.push(q.minX,deckY,q.minZ,q.maxX,deckY,q.minZ,q.maxX,deckY,q.maxZ,q.minX,deckY,q.minZ,q.maxX,deckY,q.maxZ,q.minX,deckY,q.maxZ);
-        const geo=new T.BufferGeometry().setFromPoints([[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([x,z])=>new T.Vector3(p.x+x*cellX/2,p.y+.014,p.z+z*cellZ/2)));
-        gridLines.add(new T.Line(geo,gridMaterial));
+        const outline=[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([x,z])=>new T.Vector3(p.x+x*cellX/2,p.y+.014,p.z+z*cellZ/2));
+        if(softwareDeck){
+          // Retain both strokes along shared edges for the same alpha blending.
+          for(let i=1;i<outline.length;i++)gridSegments.push(outline[i-1],outline[i]);
+        }else gridLines.add(new T.Line(new T.BufferGeometry().setFromPoints(outline),gridMaterial));
         for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
           if(deck.walkCell(c.x+dx,c.y+dy))continue;
           const sx=dx?wallThickness:cellX,sz=dy?wallThickness:cellZ;
@@ -1371,6 +1414,7 @@
           if(c.room){if(!roomMeshes.has(c.room))roomMeshes.set(c.room,[]);roomMeshes.get(c.room).push(wall,edge);}
         }
       }
+      if(softwareDeck)gridLines.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(gridSegments),gridMaterial));
       function makeFloor(vertices,material){
         const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(vertices,3));g.setAttribute("uv",new T.Float32BufferAttribute(deck.roomTileUV(vertices,fit),2));g.computeVertexNormals();
         const floor=new T.Mesh(g,material);scene.add(floor);return floor;
@@ -1473,7 +1517,7 @@
       // Reusable low-poly containers for the two food variants. These are
       // original shapes, not recolored crates; the rest use existing GLBs.
       function foodModel(kind){
-        const group=new T.Group(),material=(color,metalness=0)=>new T.MeshStandardMaterial({color,metalness,roughness:.65});
+        const group=new T.Group(),material=(color,metalness=0)=>standardMaterial({color,metalness,roughness:.65});
         const add=(g,m,x,y,z)=>{const mesh=new T.Mesh(g,m);mesh.position.set(x,y,z);group.add(mesh);return mesh;};
         if(kind==="wc"){
           // The toilet of the Crew: three walls, a bowl and a lamp, open to the camera above.
@@ -1537,6 +1581,8 @@
         if(!asset){
           asset=prop.file?(await load(new URL("../../"+prop.file,voyageBase()).href)).scene:foodModel(prop.kind);
           if(!valid()){free(asset);flush();return;}
+          free(asset);
+          paintModel(asset);
           propAssets.set(key,asset);
         }
         if(!prop.templateOnly)addProp(prop,asset);
@@ -1566,7 +1612,6 @@
       });
       releaseCargo=()=>{
         cargoViews.clear();
-        for(const asset of propAssets.values())free(asset);
         propAssets.clear();
       };
       cargoViews.sync(items);
@@ -1590,8 +1635,10 @@
       for(const actor of actors){
         const profile=voyageCrewProfile(session.shipId,actor.index,selection),species=profile?.species||profile?.spec||"human",spec=voyageCrewModel(species);
         const body=(await load(new URL("../mesh/characters 3d/"+spec.file,voyageBase()).href)).scene;
-        window.BCMCrewCore?.paintCrewModel?.(body,true);
         if(!valid()){free(body);flush();return;}
+        free(body);
+        window.BCMCrewCore?.paintCrewModel?.(body,true);
+        paintModel(body);
         const pivot=new T.Group(),mesh=new T.Group();scene.add(pivot);pivot.add(mesh);mesh.add(body);
         body.updateMatrixWorld(true);
         const b=new T.Box3().setFromObject(body),s=b.getSize(new T.Vector3()),c=b.getCenter(new T.Vector3());
@@ -1720,8 +1767,8 @@
       rockGeometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
       const asteroid=new T.Mesh(rockGeometry,rockMaterial);asteroid.scale.set(2.7,.55,3.2);evaGroup.add(asteroid);
       const ramp=new T.Mesh(new T.BoxGeometry(.9,.14,1),new T.MeshBasicMaterial({color:0x647783}));evaGroup.add(ramp);
-      const nugget=new T.Mesh(new T.DodecahedronGeometry(.24),new T.MeshStandardMaterial({color:0xb5a47c,metalness:.65,roughness:.5}));evaGroup.add(nugget);
-      const helmet=new T.Mesh(new T.SphereGeometry(.34,12,8),new T.MeshStandardMaterial({color:0x9ddbe4,transparent:true,opacity:.55,metalness:.25,roughness:.25}));helmet.visible=false;scene.add(helmet);
+      const nugget=new T.Mesh(new T.DodecahedronGeometry(.24),standardMaterial({color:0xb5a47c,metalness:.65,roughness:.5}));evaGroup.add(nugget);
+      const helmet=new T.Mesh(new T.SphereGeometry(.34,12,8),standardMaterial({color:0x9ddbe4,transparent:true,opacity:.55,metalness:.25,roughness:.25}));helmet.visible=false;scene.add(helmet);
       const hatch=new T.Mesh(new T.TorusGeometry(.28,.065,8,20),new T.MeshBasicMaterial({color:0x68def3}));hatch.rotation.x=-Math.PI/2;hatch.visible=false;scene.add(hatch);
       const cargoCells=deck.WALK_CELLS.filter(c=>c.room==="cargo"&&!c.door).sort((a,b)=>b.y-a.y||Math.abs(a.x-5)-Math.abs(b.x-5));
       const cellEqual=(a,b)=>a?.x===b?.x&&a?.y===b?.y;
@@ -1963,7 +2010,7 @@
         if(!file||previews.has(p.type))return;
         previews.set(p.type,null);
         siteModel(file).then(src=>{
-          if(!valid())return;
+          if(!src||!valid())return;
           const model=fitSiteModel({s:{type:p.type}},src,false);
           model.traverse(o=>{if(o.isMesh)o.material=previewMat;});
           model.visible=buildType===p.type;
@@ -2021,7 +2068,7 @@
         const center=pos(s.cell.x+(def.width-1)/2,s.cell.y+(def.height-1)/2);
         group.position.copy(center);group.add(ghost,solid);scene.add(group);
         function block(parent,x,y,z,sx,sy,sz,color,opacity=1){
-          const m=new T.Mesh(new T.BoxGeometry(sx,sy,sz),new T.MeshStandardMaterial({color,roughness:.78,transparent:opacity<1,opacity,depthWrite:opacity===1}));
+          const m=new T.Mesh(new T.BoxGeometry(sx,sy,sz),standardMaterial({color,roughness:.78,transparent:opacity<1,opacity,depthWrite:opacity===1}));
           m.position.set(x,y,z);parent.add(m);return m;
         }
         block(ghost,0,.045,0,w,.09,d,0x58bbd2,.42);
@@ -2036,13 +2083,13 @@
             for(const x of [-w*.26,0,w*.26])for(const z of [-d*.20,d*.20]){
               const stem=h*(.18+stage*.24);
               block(g,x,h*.29+stem*.5,z,w*.035,stem,w*.035,0x528748);
-              const leaf=new T.Mesh(new T.SphereGeometry(Math.max(.025,w*.045*stage),7,5),new T.MeshStandardMaterial({color:stage===3?0x91c756:0x469a55}));
+              const leaf=new T.Mesh(new T.SphereGeometry(Math.max(.025,w*.045*stage),7,5),standardMaterial({color:stage===3?0x91c756:0x469a55}));
               leaf.position.set(x,h*.29+stem,z);leaf.scale.set(1.35,.65,1);g.add(leaf);
             }
           }
         }else if(s.type==="water_filter"){
           for(const x of [-w*.23,w*.23]){
-            const m=new T.Mesh(new T.CylinderGeometry(w*.18,w*.18,h*.85,10),new T.MeshStandardMaterial({color:0x467f9f,roughness:.4}));m.position.set(x,h*.65,0);solid.add(m);
+            const m=new T.Mesh(new T.CylinderGeometry(w*.18,w*.18,h*.85,10),standardMaterial({color:0x467f9f,roughness:.4}));m.position.set(x,h*.65,0);solid.add(m);
           }
         }else if(s.type==="workbench"){
           block(solid,0,h*.55,0,w,h*.18,d,0x8a7457);
@@ -2065,7 +2112,11 @@
       // (deck.buildPropFile). Blocks above stay only until the model arrives; a blueprint is the model as a blue ghost.
       const siteModelAssets=new Map();
       function siteModel(file){
-        if(!siteModelAssets.has(file))siteModelAssets.set(file,load(new URL("../../"+file,voyageBase()).href).then(g=>g.scene));
+        if(!siteModelAssets.has(file))siteModelAssets.set(file,load(new URL("../../"+file,voyageBase()).href).then(g=>{
+          free(g.scene);
+          if(!valid()){flush();return null;}
+          return g.scene;
+        }));
         return siteModelAssets.get(file);
       }
       function fitSiteModel(v,src,ghost){
@@ -2083,7 +2134,7 @@
         if(!file||v.modelFile===file)return;
         v.modelFile=file;
         siteModel(file).then(src=>{
-          if(v.modelFile!==file||!v.group.parent)return;
+          if(!src||v.modelFile!==file||!v.group.parent)return;
           if(!v.models.has(file)){
             const solid=fitSiteModel(v,src,false),ghost=fitSiteModel(v,src,true);
             solid.name="site-model:"+v.s.type;ghost.name="site-ghost:"+v.s.type;
@@ -2096,6 +2147,7 @@
               if(part===solid)o.material=o.material.clone();
               o.material.clippingPlanes=[plane];
             });
+            paintModel(solid);paintModel(ghost);
             v.solid.add(solid);v.ghost.add(ghost);v.models.set(file,{solid,ghost,lower,upper,height});
           }
           for(const [key,m] of v.models){m.solid.visible=m.ghost.visible=key===file;}
