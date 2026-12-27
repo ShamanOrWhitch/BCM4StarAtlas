@@ -3741,13 +3741,10 @@
         }
       }
 
-      if (inlineConfig.crewName) {
-        crewEl.textContent = "CREW: " + inlineConfig.crewName;
-      } else if (inlineConfig.crewImage) {
-        crewEl.textContent = "CREW: NFT IMAGE";
-      } else {
-        crewEl.textContent = "CREW: готов к подключению NFT";
-      }
+      // The opening objective already appears in status. Keep the other route and jet updates.
+      if (modeEl && modeEl.textContent === status.textContent) modeEl.textContent = "";
+      const crewLabel = inlineConfig.crewName ? "CREW: " + inlineConfig.crewName : "";
+      if (crewEl.textContent !== crewLabel) crewEl.textContent = crewLabel;
 
       const activePlayers = players.slice(0, mode === "multi" ? 2 : 1);
       if (activePlayers.length && activePlayers.every((player) => player.finished)) {

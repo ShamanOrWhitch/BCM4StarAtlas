@@ -606,3 +606,19 @@
     font-size: 14px;
 }
 .bcm-tower-local-pair input { width: 20px; height: 20px; }
+
+/* Keep the version in the menu. Empty HUD rows take no space in play. */
+.bcm-tower-menu[hidden] ~ .bcm-tower-hud .bcm-tower-title,
+.bcm-tower-mode:empty,
+.bcm-tower-crew:empty {
+    display: none;
+}
+@media (max-height: 480px) and (orientation: landscape) {
+    .bcm-tower-hud .bcm-tower-help {
+        font-size: 12px;
+        margin-top: 4px;
+    }
+    .bcm-tower-hud .bcm-tower-warning {
+        margin-top: 4px;
+    }
+}

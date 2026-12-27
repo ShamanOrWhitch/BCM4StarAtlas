@@ -72,3 +72,32 @@ test("control hint really fades at six seconds and replaces the preceding timer"
   assert.equal(cleared,11);assert.equal(el.style.opacity,"1");assert.equal(delay,6000);assert.equal(el.__bcmHelpTimer,17);
   timer();assert.equal(el.style.opacity,"0");
 });
+
+test("Tower hides the duplicate objective but keeps routes, jet charges and named crew", () => {
+  const body = tower.slice(tower.indexOf("    function updateHud()"),tower.indexOf("    function renderViews()"));
+  const draw = new Function("mode","players","status","modeEl","crewEl","inlineConfig", `
+    const tower = {seed:1}, gameStarted = true, ascentMode = false, levelEl = {};
+    const currentLevelText = () => "0/45", wrapSector = () => 0, sectorWidth = () => 1;
+    function updateCrewMatrix() {}
+    function exposeCrewMatrix() {}
+    ${body}
+    updateHud();
+  `);
+  const modeEl = {}, crewEl = {textContent:"old"}, player = {angle:0};
+  const status = {textContent:"ПОРА СПУСТИТЬСЯ ВНИЗ"};
+  const single = config => draw("single",[player],status,modeEl,crewEl,config);
+  single({});
+  assert.equal(modeEl.textContent, "");
+  assert.equal(crewEl.textContent, "");
+  player.firstLanding = true;
+  player.jetCharges = 3;
+  single({crewName:"Mira"});
+  assert.match(modeEl.textContent,/ОГНЁМ: 3/);
+  assert.equal(crewEl.textContent,"CREW: Mira");
+  player.currentCell = {serviceRoute:true};
+  single({});
+  assert.match(modeEl.textContent,/СЕРВИСНЫЙ МАРШРУТ/);
+  status.textContent = "КТО ПЕРВЫМ СПУСТИТСЯ ВНИЗ?";
+  draw("multi",[player,player],status,modeEl,crewEl,{});
+  assert.equal(modeEl.textContent,"");
+});
