@@ -58,3 +58,30 @@ test("comparison rejects different window counts even with equal frame counts pe
   const run=windows=>({config:{frames:20,windows,routes:["opus"]},scenes:{}});
   assert.throws(()=>compare(run(1),run(3)),/different browser/);
 });
+
+test("comparison ranks repeatable savings against the larger range and retains stalls",()=>{
+  const run=means=>({config:{frames:2,windows:means.length},scenes:{tower:{
+    rows:means.flatMap(ms=>[ms-1,ms+1].map(ms=>({ms,calls:1,triangles:2,canvasDraws:0}))),
+    stats:{frameMs:means.reduce((a,b)=>a+b)/means.length}
+  }}});
+  const timing=(a,b)=>compare(run(a),run(b))[0].timing;
+  const a=[110,100,120,100], b=[80,81,79,78];
+  assert.equal(timing(a,b).before.medianMs,105);
+  assert.equal(timing(a,b).savedMs,25.5);
+  assert.equal(timing(a,b).verdict,"faster");
+  assert.equal(timing(b,a).verdict,"slower");
+  assert.equal(timing(a,[85,85,85,85]).verdict,"noise");
+  const stall=timing(a,[70,900,72,74]);
+  assert.equal(stall.verdict,"noise");
+  assert.deepEqual(stall.after.means,[70,900,72,74]);
+  assert.equal(timing([100],[10]).verdict,"repeat");
+  const short=run(b);
+  short.scenes.tower.rows.pop();
+  assert.throws(()=>compare(run(a),short),/incomplete timing/);
+});
+
+test("direct asteroid entry cannot replace any of the four required Warp samples",()=>{
+  const data={config:{routes:["asteroid-entry","warp"]},scenes:{}};
+  assert.deepEqual(compare(data,data).map(row=>row.scene),
+    ["asteroid-entry","warp-map","warp-tube","asteroid","ring"]);
+});

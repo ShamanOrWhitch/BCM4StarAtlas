@@ -41,9 +41,12 @@ function run(sha) {
 }
 const a=run(previous), b=run(current), rows=compare(a,b);
 const round=n=>Number(n.toFixed(2));
-const table=rows.map(({scene,after,delta})=>{
+// Preserve the checkpoint order in JSON. Show the slowest current scenes first in the CLI.
+const table=[...rows].sort((a,b)=>(b.timing?.after.medianMs ?? Infinity) -
+  (a.timing?.after.medianMs ?? Infinity)).map(({scene,after,delta,timing})=>{
   if(!delta){process.exitCode=1;return {scene,error:"missing sample"};}
-  return {scene,...Object.fromEntries(Object.keys(after).flatMap(k=>[[k,round(after[k])],["Δ "+k,round(delta[k])]]))};
+  return {scene,medianBefore:round(timing.before.medianMs),medianAfter:round(timing.after.medianMs),
+    savedMs:round(timing.savedMs),rangeMs:round(timing.rangeMs),verdict:timing.verdict,...Object.fromEntries(Object.keys(after).flatMap(k=>[[k,round(after[k])],["Δ "+k,round(delta[k])]]))};
 });
 console.table(table);
 writeFileSync(resolve(dir,"comparison.json"),JSON.stringify({previous,current,config:a.config,rows,

@@ -72,15 +72,36 @@ export function summarize(rows) {
     calls:mean("calls"), triangles:mean("triangles"), canvasDraws:mean("canvasDraws")};
 }
 
+// Use all contiguous windows. One slow window widens the range even if
+// the median looks good. A single run cannot establish repeatability.
+export function windowTiming({rows}, {frames,windows}) {
+  if (!Number.isInteger(frames) || frames<1 || !Number.isInteger(windows) || windows<1 ||
+      !Array.isArray(rows) || rows.length!==frames*windows) throw Error("incomplete timing windows");
+  const means = Array.from({length:windows},(_,i)=>summarize(rows.slice(i*frames,(i+1)*frames)).frameMs);
+  const sorted = [...means].sort((a,b)=>a-b);
+  const medianMs = (sorted[Math.floor((windows-1)/2)] + sorted[Math.floor(windows/2)])/2;
+  return {means,medianMs,rangeMs:sorted[windows-1]-sorted[0]};
+}
+
+function signal(before,after,config) {
+  const a=windowTiming(before,config), b=windowTiming(after,config);
+  const savedMs=a.medianMs-b.medianMs, rangeMs=Math.max(a.rangeMs,b.rangeMs);
+  const verdict=config.windows<3 ? "repeat" : Math.abs(savedMs)<=rangeMs ? "noise" :
+    savedMs>0 ? "faster" : "slower";
+  return {before:a,after:b,savedMs,rangeMs,verdict};
+}
+
 export function compare(previous, current) {
   if (JSON.stringify(previous.config) !== JSON.stringify(current.config))
     throw new Error("different browser or sampling parameters");
-  const expected = (previous.config.routes || []).flatMap(route=>checkpoints[route]);
+  const expected = (previous.config.routes || []).flatMap(route=>checkpoints[route] ?? isolated[route]);
   const names = new Set([...expected, ...Object.keys(previous.scenes), ...Object.keys(current.scenes)]);
   return [...names].map(scene=>{
     const before = previous.scenes[scene]?.stats, after = current.scenes[scene]?.stats;
     const delta = before && after ? Object.fromEntries(Object.keys(after).map(k=>[k,after[k]-before[k]])) : null;
-    return {scene,before,after,delta};
+    const timing = delta && previous.config.windows != null
+      ? signal(previous.scenes[scene],current.scenes[scene],previous.config) : null;
+    return {scene,before,after,delta,timing};
   });
 }
 
@@ -93,3 +114,6 @@ export const checkpoints = {
   sectors:["oni","space","sirius","sirius-school"],
   warp:["warp-map","warp-tube","asteroid","ring"], battle:["battle"], sector:["sector"]
 };
+
+// Optional independent entry points. Never replace a checkpoint on the normal path.
+export const isolated = {"asteroid-entry":["asteroid-entry"]};

@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { qaBrowser, openWarpNeighbours } from "../tools/qa-browser.mjs";
-import { checkpoints, installMeter, summarize } from "./scene-metrics.mjs";
+import { checkpoints, isolated, installMeter, summarize } from "./scene-metrics.mjs";
 import assert from "node:assert/strict";
 const {chromium} = createRequire(new URL("../tools/minisim-qa/package.json",import.meta.url))("playwright");
 const url = new URL(process.argv[process.argv.indexOf("--url")+1]);
@@ -180,6 +180,18 @@ routes.sector=async(p,sample)=>{
 };
 const requested = process.env.SCENE_ROUTES?.split(",") || Object.keys(routes);
 assert.deepEqual(Object.keys(routes).sort(),Object.keys(checkpoints).sort());
+// Keep the normal Warp route and its four required checkpoints intact.
+routes["asteroid-entry"] = async(p,sample)=>{
+  await flight(p);
+  await p.waitForFunction(()=>typeof window.BCMDeepSpaceWarpEnterAsteroid==="function");
+  assert.ok(await p.evaluate(()=>window.BCMDeepSpaceWarpEnterAsteroid()));
+  await p.waitForFunction(()=>window.BCMiniSimAPI.getRuntime().scene
+    .getObjectByName("bcm-procedural-asteroid-maze")?.children
+    .some(o=>o.name.startsWith("asteroid-maze-wall-panels-")));
+  await p.waitForTimeout(5000);
+  await sample("asteroid-entry");
+};
+assert.deepEqual(Object.keys(routes).sort(),Object.keys({...checkpoints,...isolated}).sort());
 report.config.routes = requested;
 try {
   for (const name of requested) {
