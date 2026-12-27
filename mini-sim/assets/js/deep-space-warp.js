@@ -895,6 +895,7 @@
           '<form class="bcm-warp-manual" data-warp-manual><label>Доп. тестовая клетка <span>X</span><input name="x" type="number" step="1" value="-39" inputmode="numeric"></label><label><span>Y</span><input name="y" type="number" step="1" value="30" inputmode="numeric"></label><button type="submit">ВЫБРАТЬ</button></form>' +
           '<div class="bcm-warp-pad-hint" data-warp-key-hint>КЛАВИАТУРА · стрелки / WASD — сектор · Enter / пробел — START WARP · Esc — отмена · колесо над картой — масштаб</div>' +
           '<div class="bcm-warp-pad-hint" data-warp-pad-hint>ГЕЙМПАД · стик / крестовина — сектор на карте · A — START WARP · X — на борт · B / Back — отмена · LB / RB — другие кнопки</div>' +
+          '<div class="bcm-warp-pad-hint" data-warp-touch-hint>Коснись сектора на карте, затем нажми START WARP. Кнопки + и − меняют масштаб.</div>' +
           '<p class="bcm-warp-footnote" data-warp-footnote></p>' +
         '</div>' +
       '</section>' +
@@ -932,8 +933,11 @@
       card.querySelector("[data-warp-current]").after(overlay.querySelector(".bcm-warp-local-area"));
       more.className = "bcm-warp-more";
       more.innerHTML = '<summary data-warp-more>Ещё</summary>';
-      for (const part of ["[data-warp-tier-preview]", "[data-warp-source]", "[data-warp-grid]", "[data-warp-sectors]", "[data-warp-manual]", "[data-warp-key-hint]", "[data-warp-pad-hint]", "[data-warp-footnote]"]) { const node = card.querySelector(part); if (node) more.append(node); }
+      for (const part of ["[data-warp-tier-preview]", "[data-warp-source]", "[data-warp-grid]", "[data-warp-sectors]", "[data-warp-manual]", "[data-warp-key-hint]", "[data-warp-pad-hint]", "[data-warp-touch-hint]", "[data-warp-footnote]"]) { const node = card.querySelector(part); if (node) more.append(node); }
       card.append(more);
+      more.addEventListener("toggle", () => {
+        if (more.open && state.mode === "map") window.BCMDialogue?.hideControlsFor?.("warp");
+      });
       }
     }
     root.appendChild(overlay);
@@ -942,6 +946,19 @@
     const ctx = backdrop.getContext("2d", { alpha: false });
     const mapView = overlay.querySelector('[data-warp-view="map"]');
     const tubeView = overlay.querySelector('[data-warp-view="tube"]');
+    const mapHints = {
+      pointer: overlay.querySelector("[data-warp-key-hint]"),
+      pad: overlay.querySelector("[data-warp-pad-hint]"),
+      touch: overlay.querySelector("[data-warp-touch-hint]")
+    };
+    function syncMapHints() {
+      const kind = window.BCMInputDevice?.kind ?? (mobileRenderTarget ? "touch" : "pointer");
+      for (const [source, hint] of Object.entries(mapHints)) {
+        if (hint) hint.hidden = source !== kind;
+      }
+    }
+    window.addEventListener("bcm:input-device", syncMapHints);
+    syncMapHints();
     const closeButton = overlay.querySelector("[data-warp-close]");
     const cancelButton = overlay.querySelector("[data-warp-cancel]");
     const startButton = overlay.querySelector("[data-warp-start]");
