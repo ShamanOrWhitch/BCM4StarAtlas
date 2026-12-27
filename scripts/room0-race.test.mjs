@@ -129,3 +129,15 @@ test("Room 0 first finish requires both laps and an active race",()=>{
   assert.deepEqual(wins,["room0"]);
   assert.equal(clips.at(-1),"return");
 });
+
+test("the rocks of the sector stay out of the Room 0 course and come back in open flight", () => {
+  const sim = read("mini-sim/assets/js/mini-sim.js");
+  const found = sim.match(/active: (!!\(running && ship\.position && [^\n]*!openSector\)),/);
+  assert.ok(found, "the rock field has no switch");
+  const rocks = (racing, exteriorFlight = true) => vm.runInNewContext(found[1], {
+    running: true, ship: { position: {} }, race: { active: racing }, exteriorFlight, rockSector: null, simPlace: null, openSector: false
+  });
+  assert.equal(rocks(true), false, "a rock can throw the ship off the track");
+  assert.equal(rocks(false), true, "open flight lost its rocks");
+  assert.equal(rocks(false, false), false);
+});

@@ -94,6 +94,8 @@ try {
   await page.waitForFunction(()=>/ROOM 0|ТРАССА|SLIPSTREAM/.test(document.querySelector(".bcm-mini-sim-status").textContent));
   await page.keyboard.up("KeyS");
   await page.waitForFunction(()=>window.BCMiniSimAPI.getRuntime().scene.getObjectByName("room3-slipstream")?.visible);
+  // The rocks of the sector stood in the course and threw the ship off it once they had loaded.
+  assert.ok(!await page.evaluate(()=>window.BCMWarpSectorSceneManager?.snapshot().active),"rocks in the Room 0 course");
   // Cross every actual gate in order. Move the pilot, never write lap counters.
   const lap=()=>page.evaluate(async()=>{
     const rt=window.BCMiniSimAPI.getRuntime(), ship=rt.ship;

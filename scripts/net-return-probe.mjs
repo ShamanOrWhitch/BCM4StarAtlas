@@ -47,8 +47,8 @@ function check(name, ok, actual) {
 }
 const shot = (page, name) => page.screenshot({ path: fileURLToPath(new URL(name + ".png", output)) });
 const ready = (page) => page.waitForFunction(() => !!window.BCMiniSimAPI?.getRuntime?.(), null, { timeout: 60000, polling: 100 });
-const says = (page, text) => page.waitForFunction((value) =>
-  document.querySelector(".bcm-mini-sim-network-status")?.textContent.includes(value), text, { timeout: 30000, polling: 100 });
+const says = (page, text, timeout = 30000) => page.waitForFunction((value) =>
+  document.querySelector(".bcm-mini-sim-network-status")?.textContent.includes(value), text, { timeout, polling: 100 });
 const status = (page, value) => page.waitForFunction((want) =>
   document.querySelector("[data-bcm-net-status]")?.dataset.bcmNetStatus === want, value, { timeout: 30000, polling: 50 });
 const reach = (page) => page.evaluate(() => [...document.querySelectorAll(
@@ -92,7 +92,8 @@ try {
   // 1. The internet blinks, the page stays open.
   await home.setOffline(true);
   await status(friend, "offline");
-  await Promise.all([says(friend, "Нет связи"), says(host, "Ждём друга")]);
+  // A goodbye that never left the phone: the server then learns it from its heartbeat, 20 to 40 seconds later.
+  await Promise.all([says(friend, "Нет связи"), says(host, "Ждём друга", 60000)]);
   await home.setOffline(false);
   await status(friend, "connected");
   await Promise.all([says(host, "игроков: 2"), says(friend, "игроков: 2")]);
