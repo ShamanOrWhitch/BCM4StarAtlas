@@ -128,3 +128,6 @@ export type WalletScan = {
   /** True when the desk kept a window instead of every card. */
   crewPartial?: boolean;
 };
+
+/** What lies on a wallet, token by token, and its SOL: nothing is guessed about it. */
+export type DeskCells = { owner: string; sol: number; cells: Array<{ mint: string; amount: number; decimals: number }> };

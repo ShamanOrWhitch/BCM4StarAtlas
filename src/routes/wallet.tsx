@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { AppChrome } from "@/components/app-chrome";
+import { TrobotDeal } from "@/components/trobot/deal";
 import { scanDeskWallet, type WalletItem, type WalletScan } from "@/lib/desk";
 import { displayName, type Crew } from "@/data/crew";
 import { walletCrew } from "@/lib/wallet-crew";
@@ -29,6 +30,7 @@ function phantom(): PhantomProvider | null {
 
 export function WalletPage() {
   const [owner, setOwner] = useState("");
+  const [dealOwner, setDealOwner] = useState("");
   const [scan, setScan] = useState<WalletScan | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -56,6 +58,7 @@ export function WalletPage() {
     }
     setLoading(true);
     setError("");
+    setDealOwner(next);
     try {
       const scan = await scanDeskWallet({ data: { owner: next } });
       rememberWalletScan(scan);
@@ -77,6 +80,7 @@ export function WalletPage() {
     const saved = cached?.owner || localStorage.getItem("galia-owner") || "";
     if (cached) {
       setOwner(cached.owner);
+      setDealOwner(cached.owner);
       setScan(cached);
       return;
     }
@@ -88,15 +92,9 @@ export function WalletPage() {
   }, []);
 
   return (
-    <AppChrome current="wallet" kicker="Player Profile · только чтение" title="Сейф кошелька">
+    <AppChrome current="wallet" kicker="Player Profile · моя сделка" title="Сейф кошелька">
       <div className="h-full overflow-y-auto">
         <div className="mx-auto flex max-w-5xl flex-col gap-4 px-3 py-4 md:px-6">
-          <p className="max-w-3xl text-sm text-muted">
-            Подпись транзакции не открывает трюм. Phantom только подтверждает, что сайт видит публичный адрес — реестр Solana и так
-            читается без неё. На ключе видны SPL, Token-2022, ATLAS, POLIS и NFT. Корабли и груз, которые уже в SAGE, лежат во флоте и
-            Cargo. Если ключ записан в Player Profile первым, вторым или третьим, ниже появятся флот и его имя. OCEAN и причёска берутся
-            из метадаты NFT и меряются формулой симулятора, не скрытым бонусом SAGE.
-          </p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
               value={owner}
@@ -117,6 +115,13 @@ export function WalletPage() {
             </button>
           </div>
           {error ? <p className="text-sm text-danger">{error}</p> : null}
+          <TrobotDeal owner={dealOwner} />
+          <p className="max-w-3xl text-sm text-muted">
+            Подпись транзакции не открывает трюм. Phantom только подтверждает, что сайт видит публичный адрес — реестр Solana и так
+            читается без неё. На ключе видны SPL, Token-2022, ATLAS, POLIS и NFT. Корабли и груз, которые уже в SAGE, лежат во флоте и
+            Cargo. Если ключ записан в Player Profile первым, вторым или третьим, ниже появятся флот и его имя. OCEAN и причёска берутся
+            из метадаты NFT и меряются формулой симулятора, не скрытым бонусом SAGE.
+          </p>
           {scan ? (
             <>
               <p className="font-mono text-xs text-faint">

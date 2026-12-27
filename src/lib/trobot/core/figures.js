@@ -1,3 +1,6 @@
+// @ts-nocheck
+// Made by tools/site.mjs of ShamanOrWhitch/TRoBot out of core/figures.mjs: do not edit here.
+/* eslint-disable */
 /* What the owner sees on a chart with his eyes: where the market goes and the figures at which he comes in. Everything is
    read candle by candle, as it was at that moment: nothing here may know a later candle. side: 1 buying, -1 selling.
    A turning point is believed only when the price has gone `turn` reaches of a candle (ATR) away from it. */

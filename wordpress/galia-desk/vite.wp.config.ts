@@ -22,7 +22,7 @@ export default defineConfig({
     cssCodeSplit: false,
     modulePreload: false,
     rollupOptions: {
-      input: fileURLToPath(new URL("../../src/wp/main.tsx", import.meta.url)),
+      input: fileURLToPath(new URL("../../src/wp/entry.ts", import.meta.url)),
       output: {
         format: "es",
         entryFileNames: "app.js",

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { CraftingPanel } from "@/components/crafting-panel";
 import { AppChrome } from "@/components/app-chrome";
+import { TrobotStudy } from "@/components/trobot/study";
 import { loadMarket, watchLiveBooks, type Candle, type MarketSnap, type ResourceRow, type TapePoint } from "@/lib/desk";
 import { fetchKrakenCandles } from "@/lib/desk-direct";
 import { bidPrice, bucketByMonth, CHART_PERIODS, fmtUsd, marketHref, priceLabel, ratioCandles, usdcSegment, type ChartPeriodId, type QuoteId } from "@/lib/market-price";
@@ -258,6 +259,7 @@ export function MarketPage() {
     <AppChrome current="market" kicker="Galaxy · Galactic Marketplace" title="Цены ресурсов">
       <div className="h-full overflow-y-auto">
         <div className="mx-auto flex max-w-5xl flex-col gap-4 px-3 py-4 md:px-6">
+          <TrobotStudy />
           <CraftingPanel market={snap} />
           <div className="flex flex-wrap items-center gap-2">
             {CHART_PERIODS.map((item) => (

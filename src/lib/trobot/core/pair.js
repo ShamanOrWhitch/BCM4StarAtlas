@@ -1,3 +1,6 @@
+// @ts-nocheck
+// Made by tools/site.mjs of ShamanOrWhitch/TRoBot out of core/pair.mjs: do not edit here.
+/* eslint-disable */
 /* ATLAS and POLIS against each other, for the time machine. Bybit does not trade them, so the prices come from the open
    archive of DefiLlama, every four hours since September 2021. The account of this pair is kept in ATLAS. */
 export const PAIR = "POLISATLAS", MINTS = { POLIS: "poLisWXnNRwC6oBu1vHiuKQzFjGL4XDSu4g9qjz9qVk", ATLAS: "ATLASXmbPQxBUYbxPsV97usA3fPQYEqzQBUHgiFCUsXx" };

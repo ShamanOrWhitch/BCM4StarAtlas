@@ -41,3 +41,14 @@ export const loadCraftWallet = createServerFn({method:"POST"}).validator((input:
 });
 
 export const loadSageShipStats=createServerFn({method:"GET"}).handler(async()=>{const {loadSageShips}=await import("./sage-ship.impl.ts");return loadSageShips();});
+
+export const loadDeskCells = createServerFn({ method: "POST" })
+  .validator((input: { owner: string }) => {
+    const owner = String(input?.owner ?? "").trim();
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(owner)) throw new Error("Нужен публичный ключ Solana.");
+    return { owner };
+  })
+  .handler(async ({ data }): Promise<import("./desk-types").DeskCells> => {
+    const { walletCells } = await import("./desk.impl.ts");
+    return walletCells(data.owner);
+  });

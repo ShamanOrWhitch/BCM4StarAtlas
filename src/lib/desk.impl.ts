@@ -707,6 +707,15 @@ async function tokensOf(owner: PublicKey, programId: string): Promise<ParsedToke
   return out;
 }
 
+/** Every token of a wallet and its SOL. A silent net is an error here, never an empty wallet. */
+export async function walletCells(address: string): Promise<import("./desk-types.ts").DeskCells> {
+  const owner = new PublicKey(address);
+  const lists = [];
+  for (const program of ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]) lists.push(...(await tokensOf(owner, program)));
+  const balance = await rpc<{ value: number }>("getBalance", [owner.toBase58()]);
+  return { owner: owner.toBase58(), sol: balance.value / 1e9, cells: lists };
+}
+
 function labelOf(raw: Buffer): string {
   const text = raw.toString("utf8").replace(/\0/g, "").trim();
   return text || "флот";

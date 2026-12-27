@@ -1,3 +1,6 @@
+// @ts-nocheck
+// Made by tools/site.mjs of ShamanOrWhitch/TRoBot out of core/couple.mjs: do not edit here.
+/* eslint-disable */
 import { read } from "./figures.js";
 import { WIDE, levelAt, middle, middles, shareAt, stepsOf } from "./wide.js";
 /* The purse of the pair: POLIS, ATLAS and USDC, nothing borrowed and nothing stopped. The owner puts in dollars, and it

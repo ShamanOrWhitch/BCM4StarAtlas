@@ -221,6 +221,13 @@ export async function scanDeskWallet({ data }: { data: { owner: string } }): Pro
   };
 }
 
+/** The tokens of a wallet, asked by the site's own server: Solana does not give this list to a page. */
+export async function loadDeskCells({ data }: { data: { owner: string } }): Promise<import("./desk-types").DeskCells> {
+  const raw = await post("galia_desk_cells", { owner: data.owner });
+  if (!Array.isArray(raw.cells)) throw new Error("Кошелёк не прочитался");
+  return { owner: data.owner, sol: Number(raw.sol ?? 0), cells: raw.cells as import("./desk-types").DeskCells["cells"] };
+}
+
 // The WordPress Desk has no server of ours: what is read by it says so instead of breaking the build of the whole Desk.
 const needsServer = async (): Promise<never> => { throw new Error("Это доступно в приложении Galia, не на странице сайта"); };
 export const loadCrafting: () => Promise<import("./crafting-core").CraftSnapshot> = needsServer;

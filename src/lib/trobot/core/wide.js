@@ -1,3 +1,6 @@
+// @ts-nocheck
+// Made by tools/site.mjs of ShamanOrWhitch/TRoBot out of core/wide.mjs: do not edit here.
+/* eslint-disable */
 /* The owner's grid for a wide sideways market (27.12.2026: "ATLAS and POLIS have one strict line in the middle, and it flies
    up and down a very long way; near it small sums on a small per cent, further bigger ones, and at the very limit the
    biggest reserve; we play without stops, it is spot"). Half and half at the middle. Every `step` away from it a part of the

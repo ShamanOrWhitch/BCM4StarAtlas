@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Galia Desk
  * Description: Полный экран Galia и стол цен. Шорткоды [galia_app] и [galia_desk]. Лабиринт не заменяет.
- * Version: 0.8.26
+ * Version: 0.8.27
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -1127,6 +1127,44 @@ function galia_desk_ajax_wallet() {
     wp_send_json_success($scan);
 }
 
+/* Every token of a wallet and its SOL, by the public address: the Safe finds the positions of Orca by them. A silent net is an
+   error here, never an empty wallet. The answer is kept for twenty seconds. */
+function galia_desk_ajax_cells() {
+    check_ajax_referer('galia_desk', 'nonce');
+    $owner = isset($_POST['owner']) ? trim(sanitize_text_field(wp_unslash($_POST['owner']))) : '';
+    if (!preg_match('/^[1-9A-HJ-NP-Za-km-z]{32,44}$/', $owner)) {
+        wp_send_json_error(array('message' => 'Нужен публичный ключ Solana.'), 400);
+    }
+    $key = 'galia_cells_' . md5($owner);
+    $kept = get_transient($key);
+    if (is_array($kept)) {
+        wp_send_json_success($kept);
+    }
+    $cells = array();
+    foreach (array('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb') as $program) {
+        $json = galia_desk_rpc('getTokenAccountsByOwner', array($owner, array('programId' => $program), array('encoding' => 'jsonParsed')));
+        if (!isset($json['result']['value']) || !is_array($json['result']['value'])) {
+            wp_send_json_error(array('message' => 'Сеть Solana сейчас не отдаёт кошелёк. Повтори через минуту.'), 502);
+        }
+        foreach ($json['result']['value'] as $row) {
+            $info = $row['account']['data']['parsed']['info'] ?? null;
+            $amount = $info['tokenAmount']['uiAmount'] ?? 0;
+            if ($info && !empty($info['mint']) && $amount > 0) {
+                $cells[] = array('mint' => $info['mint'], 'amount' => $amount, 'decimals' => (int) ($info['tokenAmount']['decimals'] ?? 0));
+            }
+        }
+    }
+    $balance = galia_desk_rpc('getBalance', array($owner));
+    if (!isset($balance['result']['value'])) {
+        wp_send_json_error(array('message' => 'Сеть Solana сейчас не отдаёт кошелёк. Повтори через минуту.'), 502);
+    }
+    $out = array('owner' => $owner, 'sol' => $balance['result']['value'] / 1e9, 'cells' => $cells);
+    set_transient($key, $out, 20);
+    wp_send_json_success($out);
+}
+
+add_action('wp_ajax_galia_desk_cells', 'galia_desk_ajax_cells');
+add_action('wp_ajax_nopriv_galia_desk_cells', 'galia_desk_ajax_cells');
 add_action('wp_ajax_galia_desk_market', 'galia_desk_ajax_market');
 add_action('wp_ajax_nopriv_galia_desk_market', 'galia_desk_ajax_market');
 add_action('wp_ajax_galia_desk_wallet', 'galia_desk_ajax_wallet');
@@ -1708,7 +1746,7 @@ function galia_desk_globe_markup($full = false) {
     </div>
     <!-- noptimize -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Rajdhani:wght@500;600;700&family=Source+Sans+3:wght@400;500;600&display=swap" />
-    <link rel="stylesheet" href="<?php echo esc_url($base . 'app.css?ver=0.8.26'); ?>" />
+    <link rel="stylesheet" href="<?php echo esc_url($base . 'app.css?ver=0.8.27'); ?>" />
     <script>
       window.GALIA_ASSET = <?php echo wp_json_encode($base); ?>;
       window.GALIA_WP = <?php echo wp_json_encode(array('ajax' => $ajax, 'nonce' => $nonce)); ?>;
@@ -1737,7 +1775,7 @@ function galia_desk_globe_markup($full = false) {
         window.addEventListener("hashchange", deskMap);
       })();
     </script>
-    <script type="module" src="<?php echo esc_url($base . 'app.js?ver=0.8.26'); ?>"></script>
+    <script type="module" src="<?php echo esc_url($base . 'app.js?ver=0.8.27'); ?>"></script>
     <!-- /noptimize -->
     <?php
     return ob_get_clean();

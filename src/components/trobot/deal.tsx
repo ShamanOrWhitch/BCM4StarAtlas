@@ -1,0 +1,398 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PairChart } from "./pair-chart";
+import { Tile } from "./study";
+import { loadDeskCells } from "@/lib/desk";
+import type { DeskCells } from "@/lib/desk-types";
+import { runsOf } from "@/lib/trobot/core/couple.js";
+import { MINTS } from "@/lib/trobot/core/pair.js";
+import { orcaPositions, type OrcaPosition } from "@/lib/trobot/orca";
+import { hasPhantom, phantomAddress, signRecord } from "@/lib/trobot/phantom";
+import { count, dollars, rememberedWay, watchPair, wayName, WAYS, type ChosenWay, type PairData } from "@/lib/trobot/pair";
+import { Pult, type PultView, type RobotDeal, type RobotView } from "@/lib/trobot/pult";
+
+const DAY = 864e5;
+const BOT_KEY = "galia-trobot-address";
+const KIND: Record<string, string> = { in: "ты дал Троботу", test: "вернул для проверки", out: "ты забрал", back: "вернул всё", give: "прислал излишек", close: "закрыт, вернул всё" };
+const amount = (cells: DeskCells | null, mint: string) => cells?.cells.reduce((sum, cell) => sum + (cell.mint === mint ? cell.amount : 0), 0) ?? 0;
+const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+const busyDeal = (deal: RobotDeal | null) => !!deal && ["signing", "sent", "lost"].includes(deal.state);
+const when = (t: number) => new Date(t).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function savedBot(): string {
+  try {
+    return localStorage.getItem(BOT_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** The Safe's first table: the real tokens of this wallet, wherever they lie, and the Trobot that works with them. */
+export function TrobotDeal({ owner }: { owner: string }) {
+  const [pair, setPair] = useState<PairData | null>(null);
+  const [cells, setCells] = useState<DeskCells | null>(null);
+  const [positions, setPositions] = useState<OrcaPosition[] | null>(null);
+  const [botCells, setBotCells] = useState<DeskCells | null>(null);
+  const [error, setError] = useState("");
+  const [view, setView] = useState<PultView | null>(null);
+  const [link, setLink] = useState<"none" | "opening" | "allow" | "door" | "on" | "lost">("none");
+  const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [working, setWorking] = useState(false);
+  const pult = useRef<Pult | null>(null);
+  const was = useRef<RobotView["purse"]>(null);
+
+  useEffect(() => watchPair(setPair, () => undefined), []);
+
+  const readWallet = useCallback(async () => {
+    if (!owner) return;
+    setError("");
+    try {
+      const mine = await loadDeskCells({ data: { owner } });
+      setCells(mine);
+      setPositions(await orcaPositions(mine));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Кошелёк не прочитался");
+    }
+  }, [owner]);
+  useEffect(() => {
+    setCells(null);
+    setPositions(null);
+    void readWallet();
+    const clock = window.setInterval(() => {
+      if (!document.hidden) void readWallet();
+    }, 180_000);
+    return () => window.clearInterval(clock);
+  }, [readWallet]);
+
+  const look = useCallback(async () => {
+    const remote = pult.current;
+    if (!remote?.ready) return;
+    try {
+      const answer = await remote.ask("look");
+      if (answer.wait) setLink(answer.wait);
+      else if (answer.data) {
+        setLink("on");
+        setView(answer.data);
+      } else setMessage({ text: answer.error ?? "Тробот не ответил", bad: true });
+    } catch {
+      setLink("lost");
+    }
+  }, []);
+  useEffect(() => {
+    const remote = new Pult(() => void look());
+    pult.current = remote;
+    const clock = window.setInterval(() => {
+      if (document.hidden) return;
+      if (remote.ready) void look();
+      else setLink((state) => (state === "on" ? "lost" : state));
+    }, 4_000);
+    return () => {
+      window.clearInterval(clock);
+      remote.stop();
+    };
+  }, [look]);
+
+  const robot = view?.robot && !view.robot.broken ? view.robot : null;
+  // The Trobot's public address is remembered: his tokens are seen even when his computer is off.
+  const live = link === "on";
+  const botAddress = robot?.address ?? "";
+  useEffect(() => {
+    if (botAddress) {
+      try {
+        localStorage.setItem(BOT_KEY, botAddress);
+      } catch {
+        /* no memory */
+      }
+    }
+  }, [botAddress]);
+  useEffect(() => {
+    const address = savedBot();
+    if (!address || live) return;
+    void loadDeskCells({ data: { owner: address } }).then(setBotCells).catch(() => undefined);
+  }, [live]);
+
+  const mine = !!owner && !!view?.address && view.address === short(owner);
+  const botPurse = live && robot?.purse ? robot.purse : botCells ? { POLIS: amount(botCells, MINTS.POLIS), ATLAS: amount(botCells, MINTS.ATLAS), USDC: 0, sol: botCells.sol } : null;
+  useEffect(() => {
+    const now = robot?.purse;
+    const before = was.current;
+    if (now && before) {
+      const p = now.POLIS - before.POLIS;
+      const a = now.ATLAS - before.ATLAS;
+      if (Math.abs(p) > 0.5 || Math.abs(a) > 5) {
+        const word = (x: number, name: string) => (Math.abs(x) > 0.5 ? `${x > 0 ? "+" : "−"}${count(Math.abs(x))} ${name}` : "");
+        setMessage({ text: `${p * a < 0 ? "Обмен прошёл" : p + a > 0 ? "Монеты пришли к Троботу" : "Монеты ушли на твой кошелёк"}: ${[word(p, "POLIS"), word(a, "ATLAS")].filter(Boolean).join(", ")}` });
+        void readWallet();
+      }
+    }
+    if (now) was.current = now;
+  }, [robot?.purse, readWallet]);
+
+  async function act(deed: string, more: Record<string, unknown>, before: string, after: string): Promise<PultView | null> {
+    if (working || !pult.current) return null;
+    setWorking(true);
+    setMessage({ text: before });
+    try {
+      const answer = await pult.current.ask(deed, more);
+      if (!answer.data) throw new Error(answer.error ?? "Тробот ждёт ответа в своём окне");
+      setView(answer.data);
+      setMessage({ text: after });
+      return answer.data;
+    } catch (reason) {
+      setMessage({ text: reason instanceof Error ? reason.message : "Не вышло", bad: true });
+      return null;
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  const [P, A] = pair?.usd ?? [0, 0];
+  const pool = useMemo(() => {
+    const sum = { POLIS: 0, ATLAS: 0, usd: 0 };
+    for (const p of positions ?? []) {
+      p.mints.forEach((mint, k) => {
+        const all = p.have[k] + (p.fee?.[k] ?? 0);
+        if (mint === MINTS.POLIS) sum.POLIS += all;
+        if (mint === MINTS.ATLAS) sum.ATLAS += all;
+      });
+      sum.usd += (p.worth ?? 0) + (p.feeWorth ?? 0);
+    }
+    return sum;
+  }, [positions]);
+  const wallet = { POLIS: amount(cells, MINTS.POLIS), ATLAS: amount(cells, MINTS.ATLAS) };
+  const usdOf = (p: number, a: number) => p * P + a * A;
+  const rows = [
+    { name: "На кошельке", known: !!cells, POLIS: wallet.POLIS, ATLAS: wallet.ATLAS, usd: usdOf(wallet.POLIS, wallet.ATLAS) },
+    { name: "В Orca", known: !!positions, POLIS: pool.POLIS, ATLAS: pool.ATLAS, usd: pool.usd },
+    { name: "У Тробота", known: !!botPurse, POLIS: botPurse?.POLIS ?? 0, ATLAS: botPurse?.ATLAS ?? 0, usd: usdOf(botPurse?.POLIS ?? 0, botPurse?.ATLAS ?? 0) + (botPurse?.USDC ?? 0) },
+  ];
+  const total = rows.reduce((sum, row) => ({ POLIS: sum.POLIS + row.POLIS, ATLAS: sum.ATLAS + row.ATLAS, usd: sum.usd + row.usd }), { POLIS: 0, ATLAS: 0, usd: 0 });
+
+  return (
+    <section aria-labelledby="trobot-deal" className="flex flex-col gap-4 rounded-xl border border-brass-dim bg-surface p-3 md:p-4">
+      <h2 id="trobot-deal" className="font-display text-lg text-fg">Моя сделка · ATLAS и POLIS</h2>
+      {owner ? (
+        <>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            <Tile name="Всего POLIS" value={cells ? count(total.POLIS) : "…"} />
+            <Tile name="Всего ATLAS" value={cells ? count(total.ATLAS) : "…"} />
+            <Tile name="В долларах" value={cells && P ? dollars(total.usd) : "…"} note="по цене этой минуты" />
+            <Tile name="SOL на комиссии" value={cells ? count(cells.sol, 4) : "…"} note={cells && pair?.sol ? dollars(cells.sol * pair.sol) : undefined} />
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted"><tr><th className="py-1 font-medium">Где лежит</th><th className="py-1 text-right font-medium">POLIS</th><th className="py-1 text-right font-medium">ATLAS</th><th className="py-1 text-right font-medium">Доллары</th></tr></thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.name} className="border-t border-line font-mono">
+                    <td className="py-2 font-sans text-fg">{row.name}</td>
+                    <td className="py-2 text-right">{row.known ? count(row.POLIS) : "—"}</td>
+                    <td className="py-2 text-right">{row.known ? count(row.ATLAS) : "—"}</td>
+                    <td className="py-2 text-right text-muted">{row.known && P ? dollars(row.usd) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {error ? <p className="text-sm text-danger">{error} <button type="button" className="h-11 underline" onClick={() => void readWallet()}>Повторить</button></p> : null}
+        </>
+      ) : (
+        <p className="text-sm text-muted">Вставь выше адрес кошелька или нажми Phantom: здесь появятся его монеты и позиции Orca.</p>
+      )}
+
+      <div className="flex flex-col gap-3 rounded-lg border border-line bg-bg p-3">
+        {robot && live ? (
+          <RobotPanel robot={robot} view={view} pair={pair} working={working} mine={mine} act={act} say={setMessage} />
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setMessage(null);
+                setLink(pult.current?.open() ? "opening" : "none");
+                if (!pult.current) return;
+                window.setTimeout(() => setLink((state) => (state === "opening" ? "lost" : state)), 9_000);
+              }}
+              className="h-12 rounded-lg border border-brass bg-surface-2 px-4 font-display text-base text-fg"
+            >
+              Подключить Тробота
+            </button>
+            <p className="min-w-0 flex-1 text-sm text-muted">
+              {link === "allow" ? "Нажми «Пустить» в окне Тробота." : link === "door" ? "Войди в кабинет в окне Тробота." : link === "opening" ? "Открываю окно Тробота на этом компьютере…" : link === "lost" ? "Тробот не отвечает. Проверь, что TroBot запущен на этом компьютере и его окно открыто, и нажми ещё раз." : "Настоящий Тробот работает на твоём компьютере, и ключ его кошелька остаётся там. Отсюда им управляют."}
+              {!live && view && !robot ? " Кошелёк Тробота сначала создаётся в его кабинете." : ""}
+            </p>
+          </div>
+        )}
+        {message ? <p role="status" className={`text-sm ${message.bad ? "text-danger" : "text-ok"}`}>{message.text}</p> : null}
+      </div>
+
+      {owner && positions ? (
+        <div>
+          <h3 className="mb-2 font-display text-base text-fg">Позиции в Orca</h3>
+          {positions.length ? (
+            <div className="grid gap-3 md:grid-cols-2">{positions.map((p) => <PositionCard key={p.mint} p={p} />)}</div>
+          ) : (
+            <p className="text-sm text-muted">У этого кошелька позиций в Orca нет.</p>
+          )}
+        </div>
+      ) : owner && !error ? <p className="text-sm text-muted">Читаю позиции Orca…</p> : null}
+    </section>
+  );
+}
+
+function PositionCard({ p }: { p: OrcaPosition }) {
+  const digits = p.price >= 10 ? 1 : p.price >= 0.1 ? 3 : 6;
+  const place = Math.min(100, Math.max(0, (Math.log(p.price / p.lo) / Math.log(p.hi / p.lo)) * 100));
+  return (
+    <article className="rounded-lg border border-line bg-bg p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="font-display text-base text-fg">{p.names[0]} / {p.names[1]} <span className="text-sm text-muted">{count(p.rate, 2)}%</span></p>
+        <p className={`text-sm ${p.works ? "text-ok" : "text-danger"}`}>{p.works ? "работает" : "вне коридора"}</p>
+      </div>
+      <p className="mt-1 font-mono text-lg text-fg">{dollars(p.worth)}</p>
+      <p className="font-mono text-sm text-muted">{count(p.have[0], p.have[0] < 10 ? 2 : 0)} {p.names[0]} + {count(p.have[1], p.have[1] < 10 ? 2 : 0)} {p.names[1]}</p>
+      <div className="relative mt-3 h-2 rounded bg-surface-2"><span className={`absolute -top-1 h-4 w-1 rounded ${p.works ? "bg-ok" : "bg-danger"}`} style={{ left: `calc(${place}% - 2px)` }} /></div>
+      <p className="mt-1 flex justify-between font-mono text-xs text-muted"><span>{count(p.lo, digits)}</span><span className="text-fg">{count(p.price, digits)}</span><span>{count(p.hi, digits)}</span></p>
+      <p className="mt-2 text-sm text-ice">
+        Урожай: {p.fee ? `${count(p.fee[0], 2)} ${p.names[0]} + ${count(p.fee[1], 2)} ${p.names[1]} (${dollars(p.feeWorth)})` : "не виден"}
+        <span className="block text-muted">За неделю, если пул торгует как сейчас: {dollars(p.week)}</span>
+      </p>
+      <a className="mt-1 inline-flex h-11 items-center text-sm text-brass underline" href={`https://www.orca.so/portfolio?tokenMint=${p.mint}`} target="_blank" rel="noreferrer">Снять или добавить в Orca</a>
+    </article>
+  );
+}
+
+type Act = (deed: string, more: Record<string, unknown>, before: string, after: string) => Promise<PultView | null>;
+
+function doing(r: RobotView): [string, string] {
+  if (!r.address) return ["Кошелька ещё нет", "Создай его в кабинете Тробота."];
+  if (r.back) return ["Отправляет монеты тебе", "Ждёт, когда сеть покажет их на твоём кошельке."];
+  if (r.order && busyDeal(r.order)) return ["Меняет прямо сейчас", `Отдаёт ${count(r.order.give)} ${r.order.from}, ждёт около ${count(r.order.get)} ${r.order.to}.`];
+  if (r.purse && !((r.worth ?? 0) > 0.05)) return ["Пустой", "Дай ему монеты ниже."];
+  if (!r.on) return ["Стоит", "Монеты лежат у него, но он не торгует. Нажми «Старт»."];
+  const ago = Math.max(0, Math.round((Date.now() - r.looked) / 1000));
+  return ["Работает", `${r.note && !/лежат как надо/.test(r.note) ? r.note : "Монеты разложены как надо, ждёт своей цены"}. Смотрел рынок ${ago < 90 ? `${ago} с` : `${Math.round(ago / 60)} мин`} назад.`];
+}
+
+function RobotPanel({ robot, view, pair, working, mine, act, say }: { robot: RobotView; view: PultView | null; pair: PairData | null; working: boolean; mine: boolean; act: Act; say: (m: { text: string; bad?: boolean }) => void }) {
+  const config = view?.cabinet?.config ?? null;
+  const [way, setWay] = useState<ChosenWay | null>(null);
+  const [give, setGive] = useState({ POLIS: "", ATLAS: "" });
+  const [take, setTake] = useState({ POLIS: "", ATLAS: "" });
+  const [sure, setSure] = useState(false);
+  useEffect(() => setWay(rememberedWay()), []);
+  useEffect(() => {
+    if (!sure) return;
+    const clock = window.setTimeout(() => setSure(false), 8_000);
+    return () => window.clearTimeout(clock);
+  }, [sure]);
+  const picked = way ?? (config ? { mode: config.mode, step: config.step } : { mode: "auto", step: 0.1 });
+  const changed = !config || config.mode !== picked.mode || config.step !== picked.step;
+  const [title, text] = doing(robot);
+  const purse = robot.purse;
+  const [P, A] = pair?.usd ?? [0, 0];
+  const unit = Math.sqrt(P * A);
+  const put = unit ? (robot.given[0] * P + robot.given[1] * A + robot.given[2]) / unit : 0;
+  const grown = put > 0 && purse ? ((purse.POLIS * P + purse.ATLAS * A + purse.USDC) / unit / put - 1) * 100 : 0;
+  const free = { POLIS: Math.max(0, Math.floor((view?.purse?.POLIS ?? 0) - (view?.stay.POLIS ?? 10))), ATLAS: Math.max(0, Math.floor((view?.purse?.ATLAS ?? 0) - (view?.stay.ATLAS ?? 100))) };
+  const his = { POLIS: Math.floor(purse?.POLIS ?? 0), ATLAS: Math.floor(purse?.ATLAS ?? 0) };
+  const whole = (value: string) => Math.max(0, Math.floor(Number(value.replace(/\s/g, "").replace(",", ".")) || 0));
+  const points = useMemo(() => (pair?.candles ?? []).filter((x) => x.t > Date.now() - 45 * DAY), [pair?.candles]);
+  const mid = useMemo(() => (pair ? (runsOf(pair.knows, Date.now()).lines?.mid ?? null) : null), [pair]);
+  const lines = [mid ? { v: mid, color: "#9eb6c4", text: `середина ${count(mid, 1)}` } : null, robot.plan?.up ? { v: robot.plan.up.ratio, color: "#ff8a5c", text: `здесь отдаст ${robot.plan.up.from} (${count(robot.plan.up.ratio, 1)})` } : null, robot.plan?.down ? { v: robot.plan.down.ratio, color: "#7ad69a", text: `здесь отдаст ${robot.plan.down.from} (${count(robot.plan.down.ratio, 1)})` } : null].filter((x) => x !== null);
+  const done = robot.list.filter((deal) => deal.state === "done");
+  const came = robot.moves.filter((move) => move.kind === "in").at(-1);
+  const marks = [...(came ? [{ t: came.t, color: "#37d3ff", text: "монеты у Тробота" }] : []), ...done.map((deal) => ({ t: deal.t, color: deal.from === "POLIS" ? "#ff5a36" : "#ffffff", text: `${count(deal.gave)} ${deal.from} → ${deal.to}` }))];
+  const both = (move: { POLIS: number; ATLAS: number; USDC: number }) => (["POLIS", "ATLAS", "USDC"] as const).filter((name) => Math.abs(move[name]) > 0.005).map((name) => `${count(Math.abs(move[name]))} ${name}`).join(" + ");
+  const journal = [
+    ...robot.moves.map((move) => ({ t: move.t, text: `${KIND[move.kind] ?? move.kind}: ${both(move)}` })),
+    ...robot.list.map((deal) => ({ t: deal.t, text: deal.state === "done" ? `обменял ${count(deal.gave)} ${deal.from} на ${count(deal.got)} ${deal.to}` : `обмен ${count(deal.give)} ${deal.from} не прошёл, монеты на месте` })),
+    ...(robot.since ? [{ t: robot.since, text: "старт, начал работать" }] : []),
+  ].sort((a, b) => b.t - a.t).slice(0, 12);
+  const key = "h-11 rounded-lg border border-line bg-surface-2 px-4 font-display text-sm text-fg disabled:opacity-50";
+  const field = "mt-1 h-11 w-full rounded-lg border border-line bg-surface px-3 font-mono text-base text-fg";
+
+  async function fund() {
+    let polis = Math.min(free.POLIS, whole(give.POLIS));
+    let atlas = Math.min(free.ATLAS, whole(give.ATLAS));
+    if (!polis && !atlas) ({ POLIS: polis, ATLAS: atlas } = free);
+    setGive({ POLIS: String(polis || ""), ATLAS: String(atlas || "") });
+    if (!hasPhantom()) return say({ text: "Phantom в этом браузере не виден. Открой сайт там, где он стоит", bad: true });
+    try {
+      if (view?.address !== short(await phantomAddress())) return say({ text: `В Phantom открыт другой кошелёк. Нужен ${view?.address ?? "тот, что в кабинете"}`, bad: true });
+    } catch (reason) {
+      return say({ text: reason instanceof Error ? reason.message : "Phantom не открылся", bad: true });
+    }
+    const ready = await act("robot-fund", { sums: { polis, atlas } }, "Готовлю и репетирую в сети…", `Окно Phantom: отдаёшь ${count(polis)} POLIS и ${count(atlas)} ATLAS Троботу. Подпиши`);
+    if (!ready?.tx) return;
+    try {
+      const signature = await signRecord(ready.tx);
+      if (await act("robot-funded", { signature }, "Подписано, жду сеть…", "Подписано. Монеты появятся у Тробота через несколько секунд")) setGive({ POLIS: "", ATLAS: "" });
+    } catch (reason) {
+      say({ text: `Не подписано: ${reason instanceof Error ? reason.message : "Phantom отказал"}`, bad: true });
+    }
+  }
+  async function out() {
+    const polis = Math.min(his.POLIS, whole(take.POLIS));
+    const atlas = Math.min(his.ATLAS, whole(take.ATLAS));
+    if (!polis && !atlas) return say({ text: "Впиши, сколько забрать, или нажми «Забрать всё»", bad: true });
+    if (await act("robot-out", { sums: { polis, atlas } }, "Отправляю на твой кошелёк…", "Отправлено, жду, когда сеть покажет монеты у тебя")) setTake({ POLIS: "", ATLAS: "" });
+  }
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        <span aria-hidden className={`size-4 rounded-full ${robot.on ? "animate-pulse bg-ok" : "bg-faint"}`} />
+        <div className="min-w-0 flex-1 basis-56">
+          <p className="font-display text-xl text-fg">Тробот: {title.toLowerCase()}</p>
+          <p className="text-sm text-muted">{text}</p>
+        </div>
+        <button type="button" disabled={working || robot.back} onClick={() => void (robot.on ? act("robot-stop", {}, "Останавливаю…", "Стоит. Монеты лежат у него") : act("robot-start", {}, "Запускаю…", "Запущен"))} className={`h-12 min-w-32 rounded-lg border px-5 font-display text-base text-fg disabled:opacity-50 ${robot.on ? "border-danger" : "border-ok"} bg-surface-2`}>
+          {robot.on ? "Стоп" : "Старт"}
+        </button>
+      </div>
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+        <Tile name="POLIS у Тробота" value={count(purse?.POLIS)} note={`внесено ${count(robot.given[0])}`} />
+        <Tile name="ATLAS у Тробота" value={count(purse?.ATLAS)} note={`внесено ${count(robot.given[1])}`} />
+        <Tile name="Прибавилось монет" value={`${grown > 0.005 ? "+" : ""}${count(Math.abs(grown) < 0.005 ? 0 : grown, 2)}%`} note={robot.count ? `обменов ${robot.count}` : "обменов ещё не было"} tone={grown > 0.005 ? "text-ok" : grown < -0.005 ? "text-danger" : "text-fg"} />
+        <Tile name="Стратегия" value={wayName(config?.mode)} note={config ? `шаг ${count(config.step * 100)}%` : "ещё не выбрана"} />
+      </div>
+      {points.length ? <PairChart label="Цена POLIS в ATLAS, линии и сделки Тробота" className="h-72 md:h-80" points={points} now={P ? P / A : null} format={(x) => count(x, 1)} lines={lines} marks={marks} /> : null}
+      <div className="grid gap-2 md:grid-cols-2">
+        {([["Если POLIS подорожает", robot.plan?.up], ["Если POLIS подешевеет", robot.plan?.down]] as const).map(([name, step]) => (
+          <Tile key={name} name={name} value={step ? `до ${count(step.ratio, 1)} ATLAS` : "менять не будет"} note={step ? `отдаст ${count(step.amount)} ${step.from}, возьмёт ${step.to}` : undefined} />
+        ))}
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex-1 basis-40 text-xs text-muted">Стратегия{way && changed ? " (принесена с Рынка)" : ""}<select className={field} value={picked.mode} onChange={(e) => setWay({ ...picked, mode: e.target.value })}>{WAYS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <label className="w-28 text-xs text-muted">Шаг<select className={field} value={picked.step} onChange={(e) => setWay({ ...picked, step: Number(e.target.value) })}>{[0.03, 0.05, 0.1].map((x) => <option key={x} value={x}>{count(x * 100)}%</option>)}</select></label>
+        <button type="button" className={key} disabled={working || !changed} onClick={() => void act("cabinet-way", picked, "Ставлю…", `Стоит «${wayName(picked.mode)}», шаг ${count(picked.step * 100)}%`)}>Поставить</button>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void fund(); }}>
+          <p className="text-sm text-fg">Дать Троботу <span className="text-muted">можно до {count(free.POLIS)} POLIS и {count(free.ATLAS)} ATLAS</span></p>
+          <div className="flex gap-2">
+            <label className="flex-1 text-xs text-muted">POLIS<input className={field} inputMode="numeric" value={give.POLIS} onChange={(e) => setGive({ ...give, POLIS: e.target.value })} /></label>
+            <label className="flex-1 text-xs text-muted">ATLAS<input className={field} inputMode="numeric" value={give.ATLAS} onChange={(e) => setGive({ ...give, ATLAS: e.target.value })} /></label>
+          </div>
+          <button className={key} disabled={working || !(free.POLIS + free.ATLAS > 0)}>Пополнить, подпись в Phantom</button>
+        </form>
+        <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void out(); }}>
+          <p className="text-sm text-fg">Забрать на свой кошелёк <span className="text-muted">у него {count(his.POLIS)} POLIS и {count(his.ATLAS)} ATLAS</span></p>
+          <div className="flex gap-2">
+            <label className="flex-1 text-xs text-muted">POLIS<input className={field} inputMode="numeric" value={take.POLIS} onChange={(e) => setTake({ ...take, POLIS: e.target.value })} /></label>
+            <label className="flex-1 text-xs text-muted">ATLAS<input className={field} inputMode="numeric" value={take.ATLAS} onChange={(e) => setTake({ ...take, ATLAS: e.target.value })} /></label>
+          </div>
+          <div className="flex gap-2">
+            <button className={`${key} flex-1`} disabled={working || robot.back}>Забрать</button>
+            <button type="button" className={`${key} flex-1`} disabled={working || robot.back} onClick={() => { if (!sure) return setSure(true); setSure(false); void act("robot-back", {}, "Возвращаю всё…", "Отправлено, жду сеть"); }}>{sure ? "Точно всё? Ещё раз" : "Забрать всё"}</button>
+          </div>
+        </form>
+      </div>
+      {!mine ? <p className="text-xs text-muted">Тробот возвращает монеты только на кошелёк {view?.address ?? "из кабинета"}.</p> : null}
+      <div>
+        <h3 className="font-display text-sm text-fg">Что происходило</h3>
+        {journal.length ? journal.map((row) => <p key={`${row.t}-${row.text}`} className="mt-1 flex gap-3 text-sm text-muted"><span className="shrink-0 font-mono">{when(row.t)}</span><span className="text-fg">{row.text}</span></p>) : <p className="mt-1 text-sm text-muted">Пока ничего.</p>}
+      </div>
+    </>
+  );
+}

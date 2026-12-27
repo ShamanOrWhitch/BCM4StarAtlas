@@ -40,14 +40,14 @@ function MapTab() {
       alive = false;
     };
   }, []);
+  // The map has a header of its own.
+  if (View) return <div className="h-dvh"><View /></div>;
   return (
     <AppChrome current="map" kicker="Galia · карта" title="Карта">
       {error ? (
         <p className="p-6 text-sm text-muted">
           Карта не загрузилась ({error}). Файл map.js должен лежать в той же папке, что и app.js. Меню сверху работает.
         </p>
-      ) : View ? (
-        <View />
       ) : (
         <p className="p-6 text-sm text-muted">Карта откроется по запросу, без автокручения.</p>
       )}
@@ -81,5 +81,11 @@ function Shell() {
   return <CrewBay />;
 }
 
-const root = document.getElementById("galia-app") || document.getElementById("galia-root");
-if (root) createRoot(root).render(<Shell />);
+let opened = false;
+/** Called by entry.ts. The parts may ask for app.js once more under another address: the desk is opened only once. */
+export function openDesk(): void {
+  if (opened) return;
+  opened = true;
+  const root = document.getElementById("galia-app") || document.getElementById("galia-root");
+  if (root) createRoot(root).render(<Shell />);
+}
