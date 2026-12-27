@@ -99,3 +99,19 @@ test("manned shields remain visible during the hold's paused flight and follow t
   D.ship().rooms[1].water=0; tick(); assert.equal(nodes[0].visible,true);
   D.setPosts({}); tick(); assert.equal(nodes[0].visible,false); assert.equal(nodes.length,1);
 });
+
+test("IDEA-160, D4: the abilities of the Crew at a post change how the post works", () => {
+  const ctx = page(["mini-sim/assets/js/hold-life.js", "mini-sim/assets/js/sage-map.js", "mini-sim/assets/js/planet-ids.js", "mini-sim/assets/js/sage-map-core.js", "mini-sim/assets/js/sector-look.js"]);
+  const D = ctx.BCMShipDamage, L = ctx.BCMHoldLife;
+  const major = { aptitudes: [{ name: "Engineering", xp: 50 }] }, minor = { aptitudes: { Engineering: "minor" } };
+  assert.deepEqual([L.postSkill(major, "shields"), L.postSkill(minor, "shields"), L.postSkill(major, "gun"), L.postSkill(null, "helm")], [2, 1, 0, 0]);
+  const by = (skill) => lost(D, () => { D.setPosts({ shields: 0 }, { shields: skill }); D.setShieldFocus(1); });
+  assert.ok(by(2) < by(1) && by(1) < by(0), "an engineer at the shields holds no better");
+  // Nobody at the post: the skill of the one who left does not stay.
+  D.setPosts({ shields: -1 }, { shields: 2 });
+  assert.equal(D.postSkill("shields"), 0);
+  // An operator still sees three jumps out with a radar the others cannot use.
+  const reach = (skill) => { D.reset(); D.setPosts({ radar: 0 }, { radar: skill }); D.part("radar").condition = 30; return Math.max(...ctx.BCMSectorLook.neighboursOf(-42, 31).map((n) => n.ring)); };
+  assert.equal(reach(0), 2);
+  assert.equal(reach(2), 3);
+});

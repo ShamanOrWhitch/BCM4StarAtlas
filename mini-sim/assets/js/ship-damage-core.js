@@ -14,7 +14,7 @@
      BCMShipDamage.repair(partId, dt)        a crew member at the part holding repair; spends toolkits
      BCMShipDamage.partAt(x, y)              the part a crew member at (x, y) in the hold can reach
      BCMShipDamage.effects()                 what the damage does outside: thrust, shields, guns, radar, hull
-     BCMShipDamage.setPosts({ helm, radar, gun, shields })  who stands at which post in the hold (crew index)
+     BCMShipDamage.setPosts({ helm, radar, gun, shields }, skills)  who stands at which post in the hold (crew index), and how skilled: 0, 1, 2
      BCMShipDamage.postPower(id)             how well a post works: manned, its system, its compartment (air, water)
      BCMShipDamage.setShieldFocus(room) / setGunAim(yaw, pitch)  the shields crew's compartment, the gunner's aim
      BCMShipDamage.setShip({ id, size, hp }) / maxHp() / hp()  the ship's own hit points (by its class, or given)
@@ -594,6 +594,7 @@
   // где щиты, они не работают"). A post is the place of its system in the hold.
   var POSTS = ["helm", "radar", "gun", "shields"];
   var posts = { helm: -1, radar: -1, gun: -1, shields: -1 };
+  var postSkills = { helm: 0, radar: 0, gun: 0, shields: 0 }; // 0, 1 minor, 2 major: BCMHoldLife.postSkill of who stands there
   var shieldFocus = 1;              // the compartment the shields crew covers most: 0 nose, 1 middle, 2 stern
   var gunAim = { yaw: 0, pitch: 0 }; // the gunner's aim, -1..1 each (±60°)
   var shipInfo = { id: "", name: "", size: "small", hp: 0 };
@@ -619,8 +620,8 @@
     state.hits += 1;
     var room = z < -0.35 ? 0 : z > 0.35 ? 2 : 1;
     // Manned shields (owner 30.11.2026: "в какую часть судна больше нужны щиты"): the compartment the shields crew
-    // covers loses 80% less, the others 30% less, as well as the post works.
-    power *= 1 - (room === shieldFocus ? 0.8 : 0.3) * postPower("shields");
+    // covers loses 80% less, the others 30% less, as well as the post works. An engineer there: 86/40% (minor), 92/50% (major).
+    power *= 1 - (room === shieldFocus ? [0.8, 0.86, 0.92] : [0.3, 0.4, 0.5])[postSkills.shields] * postPower("shields");
     var side = h && (h.side === "high" || h.side === "low") ? h.side : (hash(state.hits * 31) < 0.5 ? "low" : "high");
     var plate = part(ROOMS[room].id + "-" + side);
     plate.condition = clamp(plate.condition - power * 2, 0, 100);
@@ -1047,10 +1048,11 @@
     return best;
   }
 
-  function setPosts(map) {
+  function setPosts(map, skills) {
     POSTS.forEach(function (id) {
       var v = map && map[id];
       posts[id] = v === undefined || v === null || v === false || Number(v) < 0 ? -1 : Math.floor(Number(v) || 0);
+      postSkills[id] = posts[id] < 0 ? 0 : clamp(Math.round(num(skills && skills[id], 0)), 0, 2);
     });
     return posts;
   }
@@ -1300,6 +1302,7 @@
     setWalletToolkits: atHome(setWalletToolkits),
     TOOLKIT_MINT: TOOLKIT_MINT,
     postPower: postPower,
+    postSkill: function (id) { return postSkills[id] || 0; },
     crewSurvival: crewSurvival,
     treatCrew: treatCrew,
     aidCrew: (id)=>!survivalClaims.has(id)&&firstAid(id),

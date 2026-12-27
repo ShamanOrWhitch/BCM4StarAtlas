@@ -58,6 +58,9 @@
     for (const r of rows) for (const t of Array.isArray(r.traits) ? r.traits : []) { const k = t?.trait ?? t?.trait_type; skill(k, t?.value); mind(k, t?.value, true); }
     return { skills, ocean };
   }
+  // IDEA-160, D4: whose trade a post of the ship is. Our choice, like FASTER. → 0, 1 (minor) or 2 (major).
+  const POST_TRADE = Object.freeze({ helm: "Flight", radar: "Operator", gun: "Command", shields: "Engineering" });
+  const postSkill = (profile, post) => readCrew(profile).skills[POST_TRADE[post]] || 0;
   const num = (v, or) => (Number.isFinite(v) ? v : or);
 
   /**
@@ -782,5 +785,5 @@
       dispose() { closed = true; scene.remove(group); }
     };
   }
-  root.BCMHoldLife = Object.freeze({ create, picture, mirror, crewId, mount, pose, ease, alarms, readCrew, TRADE, DUTIES, FASTER, HEAL, HEAL_ASK, ALARMS, CLOG_AT, PLACES, dutyPlaces, WORDS, NEEDS, ASK, WORK, GROW, PICK, MEALS_MAX, WALK, WATER, FLUSH, POUR, RECLAIM, FILTER_LASTS, LEAK });
+  root.BCMHoldLife = Object.freeze({ create, picture, mirror, crewId, mount, pose, ease, alarms, readCrew, TRADE, DUTIES, FASTER, HEAL, HEAL_ASK, ALARMS, CLOG_AT, POST_TRADE, postSkill, PLACES, dutyPlaces, WORDS, NEEDS, ASK, WORK, GROW, PICK, MEALS_MAX, WALK, WATER, FLUSH, POUR, RECLAIM, FILTER_LASTS, LEAK });
 })(typeof window !== "undefined" ? window : globalThis);

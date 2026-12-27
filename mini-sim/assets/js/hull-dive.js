@@ -1063,6 +1063,16 @@
       }
       return false;
     }
+    /** IDEA-160, D4: how skilled the crew member is at this post (0, 1 minor, 2 major), how many times faster, and the words for it. */
+    const postSkill=(index,id)=>window.BCMHoldLife?.postSkill?.(players[index]?.crew,id)||0;
+    const postFaster=(index,id)=>window.BCMHoldLife?.FASTER?.[postSkill(index,id)]||1;
+    function postTalent(index,id){
+      const skill=postSkill(index,id);if(!skill)return "";
+      const words={helm:[say("разгон","thrust"),"+15%","+30%"],radar:[say("видит и битым радаром от","works with a radar at"),"35%","20%"],
+        gun:[say("темп огня","fire rate"),"×1,5","×2"],shields:[say("щит держит","the shield holds"),"86%","92%"]}[id];
+      const trade={helm:say("Пилот","Flight"),radar:say("Оператор","Operator"),gun:say("Командир","Command"),shields:say("Инженер","Engineering")}[id];
+      return " "+trade+": "+words[0]+" "+words[skill]+".";
+    }
     function takePost(index) {
       const player = players[index];
       if (!player || player.recovering || player.survival?.read()?.incapacitated) return false;
@@ -1102,15 +1112,15 @@
       if (id === "helm") {
         helmOwner = index;
         pilotMode = true;
-        notifyStatus(say("Штурвал занят. Второй член экипажа может продолжать ремонт.", "Helm engaged. The other crew member can keep repairing."), 2800);
+        notifyStatus(say("Штурвал занят. Второй член экипажа может продолжать ремонт.", "Helm engaged. The other crew member can keep repairing.")+postTalent(index,id), 2800);
         return true;
       }
       postOwner[id] = index;
-      notifyStatus(id === "gun"
+      notifyStatus((id === "gun"
         ? say("Ты за орудием: стрелки или стик — прицел, выстрел — огонь. X — отойти.", "At the gun: arrows or stick aim, fire shoots. X leaves.")
         : id === "shields"
           ? say("Ты у щитов: влево и вправо — какой отсек прикрыть. X — отойти.", "At the shields: left and right choose the compartment to cover. X leaves.")
-          : say("Ты у радара: корабль видит на прыжок дальше. X — отойти.", "At the radar: the ship sees a jump further. X leaves."), 2600);
+          : say("Ты у радара: корабль видит на прыжок дальше. X — отойти.", "At the radar: the ship sees a jump further. X leaves."))+postTalent(index,id), postSkill(index,id)?4200:2600);
       return true;
     }
     let pilotMode = true;
@@ -2495,7 +2505,7 @@
         return;
       }
       ammo -= 1;
-      shotCooldown = 0.42;
+      shotCooldown = 0.42 / postFaster(players.indexOf(player), "gun");
       notifyStatus(say("Выстрел · боезапас ", "Shot fired · ammo ") + ammo + "/" + maxAmmo, 900);
     }
 
@@ -2714,7 +2724,7 @@
         if (input.reload && Math.abs(player.x) < 1.35) {
           if (ammo < maxAmmo) {
             reloadProgress[index] += dt;
-            if (reloadProgress[index] >= 1.05) {
+            if (reloadProgress[index] >= 1.05 / postFaster(index, "gun")) {
               ammo = maxAmmo;
               reloadProgress[0] = 0;
               reloadProgress[1] = 0;
@@ -2734,7 +2744,7 @@
       // Posts (IDEA-032): a crew member on the floor within reach of a post's place works it; the helm is the helm owner.
       if (D) {
         const manned = { helm: helmOwner >= 0 ? helmOwner : -1, radar: postOwner.radar, gun: postOwner.gun, shields: postOwner.shields };
-        D.setPosts(manned);
+        D.setPosts(manned, Object.fromEntries(Object.entries(manned).map(([id,who])=>[id,who<0?0:postSkill(who,id)])));
         D.setShieldFocus(shieldFocusLocal);
         D.setGunAim(gunAim.yaw, gunAim.pitch);
         const postsEl = root.querySelector("[data-hull-posts]");
@@ -2742,7 +2752,7 @@
           const names = { helm: say("штурвал", "helm"), radar: say("радар", "radar"), gun: say("орудие", "gun"), shields: say("щиты", "shields") };
           postsEl.textContent = say("ПОСТЫ ", "POSTS ") + ["helm", "radar", "gun", "shields"].map((id) => {
             const p = D.postPower(id);
-            return names[id] + " " + (manned[id] < 0 ? "—" : p <= 0 ? "✕" : Math.round(p * 100) + "%");
+            return names[id] + " " + (manned[id] < 0 ? "—" : p <= 0 ? "✕" : Math.round(p * 100) + "%" + "★".repeat(D.postSkill?.(id) || 0));
           }).join(" · ")
             + (manned.shields >= 0 ? " · " + say("прикрыт ", "covered ") + ROOM_NAMES[shieldFocusLocal] : "")
             + (manned.gun >= 0 ? " · " + say("прицел ", "aim ") + Math.round(gunAim.yaw * 60) + "° / " + Math.round(gunAim.pitch * 60) + "°" : "");
@@ -2762,6 +2772,7 @@
         window.BCMHullHelmState={engaged:true,pilotReady:true,thrust:course.thrust,yaw:0};
       }else window.BCMHullHelmState = {
         engaged: !!activeHelmInput,pilotReady,
+        skill: activeHelmInput ? postSkill(helmOwner,"helm") : 0,
         thrust: activeHelmInput ? Number(activeHelmInput.dy) || 0 : 0,
         yaw: activeHelmInput ? Number(activeHelmInput.dx) || 0 : 0
       };

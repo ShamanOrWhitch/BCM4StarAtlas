@@ -817,10 +817,10 @@
   // the markers ride a sphere of NEIGHBOUR_DISTANCE around the camera, like a sky.
   var NEIGHBOUR_DISTANCE = 330;
   var NEIGHBOUR_SPAN = 2;
-  /** Owner 26.11.2026 (IDEA-032): a crew member at the radar post sees a jump further (ship-damage-core postPower). */
+  /** Owner 26.11.2026 (IDEA-032): a crew member at the radar post sees a jump further (ship-damage-core postPower). An operator does it with a worse radar (IDEA-160, D4). */
   function radarSpan() {
     var D = root.BCMShipDamage;
-    return D && typeof D.postPower === "function" && D.postPower("radar") >= 0.5 ? NEIGHBOUR_SPAN + 1 : NEIGHBOUR_SPAN;
+    return D && typeof D.postPower === "function" && D.postPower("radar") >= [0.5, 0.35, 0.2][D.postSkill ? D.postSkill("radar") : 0] ? NEIGHBOUR_SPAN + 1 : NEIGHBOUR_SPAN;
   }
   /** The planet a station stands over, from planet-ids.js (window.BCMPlanetIds, D-185); null without the catalogue. */
   function stationPlanet(system) {

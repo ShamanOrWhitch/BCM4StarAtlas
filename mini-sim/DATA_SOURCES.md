@@ -17,6 +17,7 @@ IDEA-160, шаг Д2, 26.12.2026. Составлено по коду 0.17.769. �
 | Характер OCEAN, 0–100 | Star Atlas, там дробь 0–1; умножаем на 100 | `ocean()` в `crew-wallet.js`, `oceanTrait()` в `src/lib/desk.impl.ts` |
 | Способности, 8 штук | Star Atlas, там только слова `major` и `minor` | те же файлы |
 | Сила способности в трюме: major ×2, minor ×1,5 | **Наше** | `FASTER` в `hold-life.js` |
+| Какая способность нужна посту: штурвал Flight, радар Operator, орудие Command, щиты Engineering | **Наше** | `POST_TRADE` в `hold-life.js` |
 | Числа способностей 50 и 25 | **Наше**: `major` = 50, `minor` = 25 | `tools/crew-roster/refresh.mjs` |
 | Университет, возраст | Star Atlas, есть только в снимке | `assets/crew-roster.json` |
 | Русские названия профессий | **Наше**, перевод способностей | `PROFESSION_LABELS` в `mini-sim.js` |

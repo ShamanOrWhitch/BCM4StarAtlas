@@ -34,6 +34,9 @@ const look = () => page.evaluate(() => {
     focus: D.shieldFocus(),
     aim: D.gunAim(),
     shields: +D.postPower("shields").toFixed(2),
+    // IDEA-160, D4: the ability of the first crew member at each post, and what the ship was told.
+    talent: Object.fromEntries(["helm", "radar", "gun", "shields"].map((id) => [id, window.BCMHoldLife.postSkill(window.BCMMiniCrewSelection?.players?.[0], id)])),
+    told: Object.fromEntries(["helm", "radar", "gun", "shields"].map((id) => [id, D.postSkill(id)])),
     bubble: !!(bubble && bubble.visible),
     line: document.querySelector("#bcm-hull-dive [data-hull-posts]")?.textContent || "",
   };
@@ -90,6 +93,8 @@ try {
   await page.goto(url + (url.includes("?") ? "&" : "?") + "bcm_qa_warp_nodamage=1", { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.locator(".bcm-mini-sim-start").first().click({ timeout: 20000 });
   await page.locator("[data-crew-start]").first().click({ timeout: 20000 });
+  // A gunner by ability, whoever the default roster puts first.
+  report.crewIsSkilled = await page.evaluate(() => { const p = window.BCMMiniCrewSelection.players[0]; p.aptitudes = [{ name: "Command", xp: 50 }, { name: "Engineering", xp: 25 }]; return window.BCMHoldLife.postSkill(p, "gun") === 2; });
   await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMHullDive && !!window.BCMShipDamage, null, { timeout: 40000 });
   await page.evaluate(() => { window.BCMShipDamage.reset(); window.BCMHullDive.open(() => {}); });
   await page.waitForTimeout(1200);
@@ -145,6 +150,8 @@ try {
   report.pilot = { ...await look(), pilotBolt, tapBolt };
   report.checks = {
     helmAtStart: report.start.posts.helm === 0,
+    abilitiesReachThePosts: [["helm", report.start], ["shields", report.atShields], ["gun", report.atGun]].every(([id, seen]) => seen.told[id] === seen.talent[id]),
+    abilityShownInTheLine: report.crewIsSkilled && report.atGun.line.includes("★"),
     helmFliesTheShip: report.helmFlies.thrust > 0.5 && report.helmFlies.speed > 0,
     offHelmNoThrust: report.offHelm.thrust === 0 && !report.offHelm.engaged,
     xTakesTheHelmBack: report.retake.posts.helm === 0 && report.retake.posts.radar < 0,

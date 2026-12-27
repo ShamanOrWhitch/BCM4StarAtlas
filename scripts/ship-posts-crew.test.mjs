@@ -138,13 +138,16 @@ test("hold gun spends ammunition only after the exterior accepts the aimed shot"
   assert.ok(from>=0&&to>from);
   const p={x:0},calls=[];
   const window={BCMShipDamage:{postPower:()=>.7},BCMiniSimGunShot:(aim,power)=>{calls.push([aim,power]);return false;}};
-  const gun=Function("window","players","notifyStatus","say","postOf",
+  let faster=1;
+  const gun=Function("window","players","notifyStatus","say","postOf","postFaster",
     "let ammo=3,maxAmmo=3,shotCooldown=0,helmOwner=-1;const gunAim={yaw:.5,pitch:-.25};"+hold.slice(from,to)+";return {fireWeapon,ammo:()=>ammo,cooldown:()=>shotCooldown}")(
-    window,[p],()=>{},(a,b)=>b,()=>"gun");
+    window,[p],()=>{},(a,b)=>b,()=>"gun",()=>faster);
   gun.fireWeapon(p);assert.equal(gun.ammo(),3);assert.equal(gun.cooldown(),0);
   assert.deepEqual(calls[0],[{yaw:.5,pitch:-.25},.7]);
   window.BCMiniSimGunShot=()=>true;gun.fireWeapon(p);assert.equal(gun.ammo(),2);assert.equal(gun.cooldown(),.42);
   window.BCMShipDamage.postPower=()=>.1;gun.fireWeapon(p);assert.equal(gun.ammo(),2);
+  // IDEA-160, D4: a gunner with the Command ability shoots again sooner.
+  window.BCMShipDamage.postPower=()=>1;faster=2;gun.fireWeapon(p);assert.equal(gun.ammo(),1);assert.equal(gun.cooldown(),.21);
 });
 
 test("X at a post boundary cannot silently toggle nearby ventilation or hatches",()=>{
@@ -156,7 +159,7 @@ test("X at a post boundary cannot silently toggle nearby ventilation or hatches"
   const source=hold.slice(from,zonesEnd)+hold.slice(a,b)+hold.slice(c,d);
   const D=core(),player={x:1.001,y:-1.43};
   const api=Function("D","player","say","notifyStatus",
-    "const floor=-1.43,players=[player],POST_NAMES={helm:'helm',radar:'radar',gun:'gun',shields:'shields'};let helmOwner=-1,pilotMode=false;const friendHost=null,postOwner={radar:-1,gun:-1,shields:-1};const core=()=>D;"+source+";return {takePost,stationAt,localControl,postOf,helm:()=>helmOwner}")(
+    "const window={},floor=-1.43,players=[player],POST_NAMES={helm:'helm',radar:'radar',gun:'gun',shields:'shields'};let helmOwner=-1,pilotMode=false;const friendHost=null,postOwner={radar:-1,gun:-1,shields:-1};const core=()=>D;"+source+";return {takePost,stationAt,localControl,postOf,helm:()=>helmOwner}")(
       D,player,(a,b)=>b,()=>{});
   const originalVent=D.ship().rooms[1].ventOpen;
   assert.equal(api.stationAt(player),"shields");
