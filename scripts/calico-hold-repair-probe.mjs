@@ -63,7 +63,10 @@ try{
   });
   const initial=await page.evaluate(()=>{
    const q=window.BCMCalicoLivingQA(),D=window.BCMShipDamage;
-   D.setPartySource?.(null);D.cargo().toolkits=100;D.hit({z:-1,power:50,side:"low"});D.hit({z:-1,power:50,side:"low"});D.hit({z:-1,power:24,side:"high"});D.save();
+   D.setPartySource?.(null);D.cargo().toolkits=100;D.hit({z:-1,power:50,side:"low"});D.hit({z:-1,power:50,side:"low"});D.hit({z:-1,power:24,side:"high"});
+   // These hits also light the nose. The fire dies only if the air leaves before the weld is done, so a quick repair
+   // came back to a burning room and its marker (red on CI, 27.12.2026). Welding is checked without fire, the fire below.
+   D.ship().rooms[0].fire=0;D.save();
    window.__repairShip=D.ship();
    return {ship:q.sessionShipId,id:q.selected[0],stock:q.stock,hp:D.hp(),breach:D.part("nose-low").breach};
   });
@@ -117,8 +120,16 @@ try{
   }
   const after=await page.evaluate(()=>{const q=window.BCMCalicoLivingQA();return {same:window.BCMShipDamage.ship()===window.__repairShip,ship:q.sessionShipId,selected:q.selected[0],stock:q.stock,rooms:q.repairCompartments,hp:window.BCMShipDamage.hp()};});
   assert.ok(after.same);assert.equal(after.ship,initial.ship);assert.equal(after.selected,initial.id);assert.deepEqual(after.stock,initial.stock);assert.equal(after.hp,repaired.hp);
-  assert.equal(after.rooms[0].integrity,100);assert.equal(after.rooms[0].breach,false);assert.equal(after.rooms[0].markerVisible,false);assert.deepEqual(errors,[]);
+  assert.equal(after.rooms[0].integrity,100);assert.equal(after.rooms[0].breach,false);assert.equal(after.rooms[0].fire,0);assert.equal(after.rooms[0].markerVisible,false);assert.deepEqual(errors,[]);
   await page.screenshot({path:fileURLToPath(new URL(device+"-04-repaired-deck.png",out))});
+  // A whole hull with a fire inside still calls for help on the deck, and the call ends with the fire.
+  report.stage=device+":fire";
+  await page.evaluate(()=>{window.BCMShipDamage.ship().rooms[0].fire=.5;});
+  await page.waitForFunction(()=>{const m=document.querySelector('[data-calico-repair-room="0"]');return m&&!m.hidden&&m.textContent.startsWith("Пожар")&&m.dataset.plateCount==="0";});
+  await page.screenshot({path:fileURLToPath(new URL(device+"-05-deck-fire.png",out))});
+  await page.evaluate(()=>{window.BCMShipDamage.ship().rooms[0].fire=0;});
+  await page.waitForFunction(()=>document.querySelector('[data-calico-repair-room="0"]')?.hidden===true);
+  assert.deepEqual(errors,[]);
   report.devices.push({device,initial,hold,repaired,after,intermediate,errors});await page.close();page=null;
  }
  report.status="PASS";report.stage="complete";
