@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.843",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.844",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.843",
+      title: "SPACE LABYRINTH — 0.17.844",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -1656,13 +1656,13 @@
   let tapePlaybackFocused = false;
   let cinemaMusicGain = 1;
   function syncMiniSimMusic() {
-    const silent = cinema.mute || tapePlaybackFocused;
+    const silentFor = (audio) => window.BCMGameAudio?.isMuted?.(audio) || cinema.mute || tapePlaybackFocused, silent = silentFor(null);
     if (musicAudio) {
       musicAudio.volume = settings.volume * cinemaMusicGain * (1 - 0.985 * tapePlaybackNear);
-      musicAudio.muted = silent;
+      musicAudio.muted = silentFor(musicAudio);
     }
     gameOstTracks.forEach((audio) => {
-      if (audio && audio !== musicAudio) audio.muted = silent;
+      if (audio && audio !== musicAudio) audio.muted = silentFor(audio);
     });
     cinema.zones.forEach((zone) => {
       if (zone.el) zone.el.muted = silent || !!zone.towerGate;
@@ -5501,12 +5501,26 @@
     root.classList.remove("game-active");
   }
 
+  // Owner 27.12.2026: a registered track brings a streamer a claim, whoever plays it. In the streamer mode the game sounds as before, but
+  // its music and the films are silent. STREAM_SAFE: files the owner has named as free for streams, by the end of the address; none yet.
+  const STREAM_KEY = "bcm-mini-sim-streamer", STREAM_SAFE = [];
+  let streamerMode = false;
+  try { streamerMode = localStorage.getItem(STREAM_KEY) === "1"; } catch (e) {}
+  const streamSafe = (audio) => STREAM_SAFE.some((name) => decodeURIComponent(String(audio?.currentSrc || audio?.src || "").split(/[?#]/)[0]).endsWith("/" + name));
+  const musicSilent = (audio) => cinema.mute || (streamerMode && !streamSafe(audio));
+  function setStreamerMode(value) {
+    streamerMode = !!value;
+    try { localStorage.setItem(STREAM_KEY, streamerMode ? "1" : "0"); } catch (e) {}
+    setAudioMute(cinema.mute);
+    return streamerMode;
+  }
+
   function registerGameOst(audio, channel) {
     if (!audio) return null;
     const key = String(channel || "other");
     gameOstTracks.set(key, audio);
     audio.dataset.bcmGameOst = key;
-    audio.muted = cinema.mute;
+    audio.muted = musicSilent(audio);
     return audio;
   }
 
@@ -5519,7 +5533,7 @@
       }
     });
     if (String(channel) === "starbase") audio.volume = settings.volume;
-    audio.muted = cinema.mute;
+    audio.muted = musicSilent(audio);
     try {
       return audio.play();
     } catch (e) {
@@ -5532,21 +5546,21 @@
     musicButton.classList.toggle("is-muted", cinema.mute);
     musicButton.setAttribute("aria-pressed", cinema.mute ? "true" : "false");
     musicButton.setAttribute("aria-label", cinema.mute ? "Включить музыку" : "Выключить музыку");
-    musicButton.title = cinema.mute ? "Музыка выключена · нажмите, чтобы включить" : "Музыка включена · нажмите, чтобы выключить";
+    musicButton.title = streamerMode ? "Режим стримера: музыка молчит, выключается в настройках" : cinema.mute ? "Музыка выключена · нажмите, чтобы включить" : "Музыка включена · нажмите, чтобы выключить";
   }
 
   function setAudioMute(value) {
     cinema.mute = !!value;
     gameOstTracks.forEach((audio) => {
-      if (audio) audio.muted = cinema.mute || tapePlaybackFocused;
+      if (audio) audio.muted = musicSilent(audio) || tapePlaybackFocused;
     });
     cinema.zones.forEach((zone) => {
-      if (zone.el) zone.el.muted = cinema.mute;
+      if (zone.el) zone.el.muted = musicSilent();
     });
     syncMiniSimMusic();
     syncMusicButton();
     window.dispatchEvent(new CustomEvent("bcm:game-music-mute", {
-      detail: { muted: cinema.mute }
+      detail: { muted: musicSilent() }
     }));
   }
 
@@ -5554,7 +5568,9 @@
     register: registerGameOst,
     playExclusive: playExclusiveGameOst,
     setMuted: setAudioMute,
-    isMuted: () => cinema.mute,
+    isMuted: (audio) => musicSilent(audio),
+    streamer: () => streamerMode,
+    setStreamer: setStreamerMode,
     stop: (audio, reset) => {
       if (!audio) return;
       try {
@@ -5653,7 +5669,7 @@
         if (!zone.active) {
           zone.active = true;
           zone.el.loop = zone.towerGate ? false : true;
-          zone.el.muted = zone.towerGate ? true : cinema.mute || tapePlaybackFocused;
+          zone.el.muted = zone.towerGate ? true : cinema.mute || !!window.BCMGameAudio?.streamer?.() || tapePlaybackFocused;
           const p = zone.el.play();
           if (p && p.catch) {
             p.catch(() => {
@@ -8110,6 +8126,7 @@
         ["volume", "audio sound громкость звук", true],
         ["invertPitch", "controls flight управление наклон инверсия", true],
         ["invertYaw", "controls flight управление реверс", true],
+        ["streamer", "audio sound stream copyright music стример музыка авторские права трек", true],
         ["safeMode", "graphics performance графика оптимизация нагрузка", true],
         ["controls", "controls keyboard gamepad touch flight warp hold ring tower island bike dance race supaflex orbis управление клавиатура геймпад телефон полёт трюм башня остров гонка", false],
         ["checkVideos", "diagnostics video проверка видео диагностика", false],
@@ -8164,6 +8181,11 @@
           if (operatorDialog && !operatorDialog.hidden && !operatorTextOnly) prepareOperatorAvatar(activeOperatorAvatarAsset);
           applySafeModeQuality();
         });
+      }
+      const streamerInput = settingsRoot.querySelector('[data-setting="streamer"]');
+      if (streamerInput) {
+        streamerInput.checked = streamerMode;
+        streamerInput.addEventListener("change", () => setStreamerMode(streamerInput.checked));
       }
       if (videoCheckButton) videoCheckButton.addEventListener("click", checkAllVideoSources);
       if (cl) cl.addEventListener("click", toggleSettings);
@@ -9402,7 +9424,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.843") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.844") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.17.843
+ * Version: 0.17.844
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.17.843');
+define('BCM_MINI_SIM_VERSION', '0.17.844');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
@@ -998,7 +998,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.843</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.844</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>
@@ -1084,6 +1084,7 @@ function bcm_mini_sim_shortcode($atts = array())
                 <label>Громкость <input type="range" min="0" max="100" value="42" data-setting="volume"></label>
                 <label><input type="checkbox" data-setting="invertPitch" checked> Инверсия вертикального наклона</label>
                 <label><input type="checkbox" data-setting="invertYaw"> Реверс лево/право</label>
+                <label><input type="checkbox" data-setting="streamer"> Режим стримера · игра без музыки / streamer mode · no music<small style="display:block;margin-top:4px;opacity:.8;font-weight:400">Музыка в игре авторская, часть треков зарегистрирована, и площадка может прислать за них жалобу или забрать доход со стрима. В этом режиме треки и фильмы молчат, звуки игры остаются. Включи до начала эфира, выбор запомнится. / Some tracks are registered: a platform may claim your stream. Here the music and films are silent, the sounds of the game stay.</small></label>
                 <label><input type="checkbox" data-setting="safeMode"> SafeMode · минимум нагрузки / low-load mode</label>
                 <p>Миссия: проверить внешние экраны и все видеозоны. Музыка только после «Играть».</p>
                 <button type="button" data-setting="checkVideos">Проверить все видео</button>

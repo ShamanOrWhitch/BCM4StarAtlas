@@ -132,8 +132,8 @@ export function mountChart(host: HTMLElement, { label, store, start, skin }: { l
   for (const item of FRAMES) key(item.name, `Одна свеча: ${item.long}`, () => choose(item.id), () => frame === item.id);
   key("−", "Мельче", () => zoom(0.7));
   key("+", "Крупнее", () => zoom(1.4));
-  key("◀", "Назад по времени", () => look({ back: view.back + page() / 2 }));
-  key("▶", "Вперёд по времени", () => look({ back: view.back - page() / 2 }));
+  key("‹", "Назад по времени", () => look({ back: view.back + page() / 2 }));
+  key("›", "Вперёд по времени", () => look({ back: view.back - page() / 2 }));
   key("Всё", "Вся история", fit);
   key("Сейчас", "К последней цене", () => look({ back: 0 }));
   key("Линия", "Поставить линию на цене: нажми на график", () => pick("level"), () => tool === "level");
