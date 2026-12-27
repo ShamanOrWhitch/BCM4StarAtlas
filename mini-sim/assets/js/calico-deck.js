@@ -408,6 +408,8 @@
     render();
     if(!network)dialog.show();else dialog.showModal();
     showTab(network ? "fit" : "living");
+    // Owner 27.12: from the cockpit the ship is seen from above, comes near and turns into its section.
+    if(source==="flight")living?.unfold?.();
     if(!network){dialog.dataset.calicoOrigin=source;transition?.enterPanel(dialog,shipForVoyage().name);}
     if (network) connect();
   }
@@ -481,6 +483,8 @@
       event.stopImmediatePropagation();
       return;
     }
+    // K with the small hold over the flight: the hold itself takes it and fills the screen.
+    if (event.code === "KeyK" && !dialog.open && document.getElementById("bcm-hull-dive")) return;
     if (dialog.open || event.code !== "KeyK" || event.repeat ||
         event.altKey || event.ctrlKey || event.metaKey ||
         event.target.closest?.("input, select, textarea, [contenteditable]")) return;

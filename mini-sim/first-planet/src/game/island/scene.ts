@@ -2403,6 +2403,8 @@ export function createIsland(
       moveJahmanToHall();
       pilot.visible = true;
       pilot.position.set(hall.mode === "battle" ? -1.6 : 0, .035, 0);
+      // BUG-130: in a battle the teacher judges from between the dancers, not from behind the first one.
+      if (jahmanPivot && !teacherDemo) jahmanPivot.position.x = hall.mode === "battle" ? 0 : -2.45;
       pilot.rotation.y = 0;
       pilot.scale.setScalar(1);
       if (teacherDemo) {

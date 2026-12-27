@@ -1213,7 +1213,7 @@
     const buildMenu=document.createElement("div");buildMenu.className="calico-build-menu";buildMenu.hidden=true;
     const planPanel=document.createElement("div");planPanel.className="calico-build-plan";planPanel.hidden=true;
     const controlButton=document.createElement("button");controlButton.type="button";controlButton.dataset.calicoDirectToggle="";
-    const holdButton=document.createElement("button");holdButton.type="button";holdButton.dataset.calicoHoldEntry="";holdButton.textContent="Трюм · X";
+    const holdButton=document.createElement("button");holdButton.type="button";holdButton.dataset.calicoHoldEntry="";holdButton.textContent="Разрез · K";
     const touchPad=document.createElement("div");touchPad.className="calico-hero-pad";touchPad.hidden=true;
     panel.replaceChildren(status,viewport,hint,help,evaButton,controlButton,menu,inventory,buildButton,holdButton,touchPad,buildMenu,planPanel);
     let visible=false,held=false,generation=0,raf=0,release=null,debug=null,keyboardInput=null,onHoldResume=null;
@@ -1241,7 +1241,7 @@
 
     // The same hold from the cockpit (owner 24.12.2026: the small window was "отдельная игра" with old characters). It needs
     // the deck's measured cells, cargo and Crew, but no second picture of the deck: the hull is loaded, measured and let go.
-    let cockpitReady=null;
+    let cockpitReady=null,unfoldAt=0;   // unfoldAt: 0 no, -1 waits for the first frame, else the time of the turn
     async function prepareCockpit(){
       if(transport&&grid&&items&&actors)return true;
       const T=window.THREE;if(!T||!cargo||!builds||!live)return false;
@@ -1291,7 +1291,7 @@
         visible=false;dispose();
       }
       if(visible===on)return;visible=on;
-      if(!on){dispose();return;}
+      if(!on){unfoldAt=0;dispose();return;}
       const token=++generation;
       setHelp(false);status.textContent="Загрузка корпуса и экипажа…";
       hint.textContent="WASD / стрелки / левый стик — герой. R3 — герой / колония.";
@@ -1899,22 +1899,23 @@
       let hintPad=null;
       function writeHint(){
         hintPad=window.BCMInputDevice?.kind==="pad";
-        const heroPad="Геймпад: стик / крестовина — ходьба, A — действие, X — трюм, Y — строить, B — отмена и колония, LB / RB — повернуть, LT / RT — зум, R3 — колония, Start — меню, Back — выход.";
-        const colonyPad="Геймпад: стик — курсор, A — приказ, X — трюм, Y — строить, B — отмена, LB / RB — повернуть, LT / RT — зум, правый стик — сдвиг, R3 — герой, Start — меню, Back — выход.";
+        const heroPad="Геймпад: стик / крестовина — ходьба, A — действие, X — разрез корабля, Y — строить, B — отмена и колония, LB / RB — повернуть, LT / RT — зум, R3 — колония, Start — меню, Back — выход.";
+        const colonyPad="Геймпад: стик — курсор, A — приказ, X — разрез корабля, Y — строить, B — отмена, LB / RB — повернуть, LT / RT — зум, правый стик — сдвиг, R3 — герой, Start — меню, Back — выход.";
         hint.textContent=hintPad?(direct?heroPad:colonyPad)
-          :direct?"WASD / стрелки — ходьба. Пробел — грядка, груз или стеллаж перед собой. Q/E — повернуть, колесо — ближе, тяни — сдвиг."
+          :direct?"WASD / стрелки — ходьба. K — разрез корабля и обратно. Пробел — грядка, груз или стеллаж перед собой. Q/E — повернуть, колесо — ближе, тяни — сдвиг."
           :"Клик — выбрать Crew или дать приказ. Q/E — повернуть, колесо — ближе, тяни — сдвиг.";
       }
       setDirect(true);controlButton.onclick=()=>{setDirect(!direct);canvas.focus({preventScroll:true});};
       function keyDown(e){
         if(held||viewTurn)return;
+        if(unfoldAt>0&&!["KeyK","KeyX"].includes(e.code))unfoldAt=0;
         // The flight guard captures keydown on window before it reaches the menu.
         if(valid()&&!buildMenu.hidden&&buildMenu.contains(e.target)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
           const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-2,ArrowDown:2}[e.code];
           if(step){e.preventDefault();e.stopImmediatePropagation();selectBuild(buildIndex+step);return;}
         }
         if(eva&&e.code==="KeyX")return;
-        if(valid()&&e.code==="KeyX"&&!e.repeat&&buildMenu.hidden&&!buildType&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+        if(valid()&&(e.code==="KeyX"||e.code==="KeyK")&&!e.repeat&&buildMenu.hidden&&!buildType&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
           e.preventDefault();e.stopImmediatePropagation();holdButton.click();return;
         }
         if(valid()&&/^(Equal|Minus|NumpadAdd|NumpadSubtract|Home)$/.test(e.code)&&!e.ctrlKey&&!e.metaKey&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||"")){
@@ -2512,7 +2513,7 @@
         const point=transition.point({id:"calico-hatch-"+index,from:returning?"side":"deck",to:returning?"deck":"side",
           label:returning?roomNames[actor.cell.room]||"Палуба":deck.HOLD_SECTIONS[index].ru,crewId:actor.id,
           position:{x:actor.cell.x,y:actor.cell.y},arrival:{room:index,x:cargo.holdCellX(actor.cell)}});
-        const initial=returning?null:{x:camera.position.x-cameraX,y:camera.position.y-deckY,z:camera.position.z-cameraZ,zoom:cameraZoom};
+        const initial=returning?null:{x:camera.position.x-cameraX,y:camera.position.y-deckY,z:camera.position.z-cameraZ,zoom:cameraZoom/CLOSE};
         const center=returning?pos(actor.x,actor.y):{x:cameraX,z:cameraZ};
         viewTurn={actor,index,allowHealthy,returning,center,track:transition.track(point,now,{reduced:reduced(),initial}),padIndex};
         clearKeys();panel.inert=true;viewport.dataset.calicoTransition=returning?"side-to-deck":"deck-to-side";
@@ -2659,7 +2660,7 @@
           const turn=viewTurn,t=transition.sampleRenderedTurn(turn.track,now,turn.progress),target=pos(turn.actor.x,turn.actor.y);
           turn.progress=t.progress;
           const u=t.progress*t.progress*(3-2*t.progress);
-          cameraX=turn.center.x+(target.x-turn.center.x)*u;cameraZ=turn.center.z+(target.z-turn.center.z)*u;cameraZoom=t.zoom;
+          cameraX=turn.center.x+(target.x-turn.center.x)*u;cameraZ=turn.center.z+(target.z-turn.center.z)*u;cameraZoom=t.zoom*CLOSE;   // the closeness of the deck: it comes nearer, it does not fly away
           camera.position.set(cameraX+t.x,deckY+t.y,cameraZ+t.z);camera.lookAt(cameraX,deckY,cameraZ);
           const span=baseSpan/cameraZoom,aspect=w/h;camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
           camera.updateProjectionMatrix();camera.updateMatrixWorld();dressPeople();renderer.render(scene,camera);
@@ -2903,6 +2904,10 @@
           }
         }
         const hero=deck.followedActor(actors,direct,followId);
+        if(unfoldAt){
+          if(unfoldAt<0){unfoldAt=now+(reduced()?1:900);cameraX=originX;cameraZ=originZ;cameraZoom=1;}
+          else if(now>=unfoldAt){unfoldAt=0;if(hero&&!hero.moving&&buildMenu.hidden&&!buildType)requestRepair(deck.compartment(hero.cell),0,true);}
+        }
         {const goal=yawStep*Math.PI/2,k=1-Math.exp(-dt*9);yawNow+=Math.abs(goal-yawNow)<1e-4?goal-yawNow:(goal-yawNow)*k;}
         // While a blueprint is being placed the camera looks at it, not at the hero.
         const follow=eva?evaPosition():buildType&&planCell&&!direct?pos(planCell.x,planCell.y):hero?pos(hero.x,hero.y):{x:originX,z:originZ};
@@ -3091,6 +3096,8 @@
           return site&&!a.moving&&!a.path?.length&&!a.carrying&&!construction.job(a)&&!transport.task(a)&&site.cells.some(c=>c.x===a.cell.x&&c.y===a.cell.y);
         }).map(a=>[a.id,a.cell.room]));
       },
+      /** The deck about to open turns into the section by itself; the player's first own move on it cancels that. */
+      unfold(){unfoldAt=-1;},
       suspendForHold(){held=true;saveItems();deckLife?.save();deckLife=null;},
       resumeFromHold(){held=false;onHoldResume?.();},
       returnFromHold(result){

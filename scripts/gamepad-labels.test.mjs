@@ -122,7 +122,7 @@ test("the Calico deck: the help names every button, for the hero and for the col
     const toggleBuild=say("build"),closeBuild=say("close"),requestPadHold=say("hold"),setDirect=on=>did.push(on?"hero":"colony"),axis=()=>0,panBy=()=>{},clampView=say("zoom");
     const turnView=say("turn"),cancelCrewOrder=say("cancel"),ownsBuild=()=>building,canEva=()=>false,assignPadCrew=()=>crew,requestEva=()=>{},heroAct=say("act"),padPick=say("order");
     (()=>{${poll}})();return did;`)(press(button), direct, building);
-  const common = { "трюм": "hold", "строить": "build", "отмена": "cancel", "повернуть": "turn", "зум": "zoom", "меню": "menu", "выход": "exit" };
+  const common = { "трюм": "hold", "разрез корабля": "hold", "строить": "build", "отмена": "cancel", "повернуть": "turn", "зум": "zoom", "меню": "menu", "выход": "exit" };
   check("Calico hero", labels(write("pad", true)), { ...common, "колония": "colony", "действие": "act" }, run(true));
   assert.deepEqual(run(true)("B"), ["cancel", "colony"]);
   assert.match(write("pad", true), /B — отмена и колония/);

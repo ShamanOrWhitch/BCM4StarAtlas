@@ -377,7 +377,7 @@
       const changed = root.dataset.hullInput !== kind;
       root.dataset.hullInput = kind;
       if (changed) {refreshSize?.();refreshPipes?.();resizeCabinView?.();}
-      const shortcut = kind === "pad" ? " · R3" : (kind === "touch" && window.matchMedia?.("(pointer: coarse)").matches) ? "" : " · U";
+      const shortcut = kind === "pad" ? " · R3" : (kind === "touch" && window.matchMedia?.("(pointer: coarse)").matches) ? "" : fromCalico&&!inset?" · K":" · U";
       const text = prefix + shortcut;
       if (exitButton.textContent !== text) exitButton.textContent = text;
     }
@@ -525,7 +525,7 @@
       sizeButton.setAttribute("aria-pressed",String(root.dataset.hullInset==="full"));
       sizeButton.textContent=sizeLabel();resizeCabinView?.();
     }
-    const sizeLabel=()=>(root.dataset.hullInset==="full"?say("УМЕНЬШИТЬ","SMALLER"):say("НА ВЕСЬ ЭКРАН","FULL SCREEN"))+(root.dataset.hullInput==="pad"?" · BACK":root.dataset.hullInput==="touch"||companion||!inset?"":" · V"); // V stays Warp in the plain hold
+    const sizeLabel=()=>(root.dataset.hullInset==="full"?say("УМЕНЬШИТЬ","SMALLER"):say("НА ВЕСЬ ЭКРАН","FULL SCREEN"))+(root.dataset.hullInput==="pad"?" · BACK":root.dataset.hullInput==="touch"||companion?"":" · K");
     const sizeButton=document.createElement("button");
     if(sizable){
       refreshSize=()=>{sizeButton.textContent=sizeLabel();};
@@ -710,6 +710,8 @@
       const down = event.type === "keydown";
       if(companion&&!handledCodes.has(event.code)&&event.code!=="KeyU")return;
       if(inset&&down&&!event.repeat&&event.code==="KeyV")toggleSize();
+      // K is the ship everywhere: the small window grows to the whole screen, the section of the deck turns back to the view from above.
+      if(!companion&&down&&event.code==="KeyK"&&(sizable||fromCalico)){event.preventDefault();event.stopImmediatePropagation();if(!event.repeat){if(sizable)toggleSize();else finish();}return;}
       if(!companion&&down&&!event.repeat&&event.code==="KeyL")togglePipes();
       if(!companion&&down&&!event.repeat&&event.code==="KeyJ")nextAlarm();
       if(!companion&&down&&!event.repeat&&event.code==="KeyB")goVisit();
