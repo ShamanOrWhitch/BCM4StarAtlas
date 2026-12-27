@@ -13,7 +13,7 @@ import { padKeysHeld, setDancePads } from "./input";
 
 export const padHeld = padKeysHeld;
 
-export type GameForm = "battle" | "island" | "race" | "orbis";
+export type GameForm = "sector" | "battle" | "island" | "race" | "orbis";
 type PadLike = { axes: readonly number[]; buttons: readonly { pressed: boolean; value: number }[] };
 type Rect = { x: number; y: number; w: number; h: number };
 export type Dir = "up" | "down" | "left" | "right";
@@ -37,13 +37,13 @@ function core(): CrewCoreControls | null {
 export function padKeys(pad: PadLike, form: GameForm = "island") {
   const c = core();
   if (!c) return new Set<string>();
-  if (form !== "battle") return c.padKeysFor(form, pad);
-  // Preserve the original battle buttons and add the vertical flight axis.
+  if (form !== "battle" && form !== "sector") return c.padKeysFor(form, pad);
+  // Preserve the original flight buttons and add the vertical flight axis.
   const keys = c.padKeysFor("island", pad);
   const flight = c.padKeysFor("orbis", { axes: pad.axes, buttons: [] });
   if (flight.has("KeyR")) keys.add("KeyR");
   if (flight.has("KeyF")) keys.add("KeyF");
-  if (keys.has("KeyT")) keys.add("KeyG"); // R3, unused by the battle
+  if (form === "battle" && keys.has("KeyT")) keys.add("KeyG"); // R3, unused by the battle
   return keys;
 }
 

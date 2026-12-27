@@ -259,3 +259,12 @@ test("BUG-065 battle keeps the original controls and adds pitch and salvage with
   assert.equal(pad.padKeys(gp({pressed:[6]}),"battle").has("KeyF"),false);
   assert.equal(pad.padKeys(gp(),"battle").size,0);
 });
+
+test("BUG-065 sector keeps lateral controls and both pitch directions without battle salvage",()=>{
+  const keys=pad.padKeys(gp({axes:[-1,-1,0,-1],pressed:[4,5,11]}),"sector");
+  for(const code of ["KeyA","KeyW","KeyR","KeyQ","ShiftLeft"]) assert.ok(keys.has(code),code);
+  assert.equal(keys.has("KeyG"),false);
+  assert.ok(pad.padKeys(gp({axes:[0,0,0,1]}),"sector").has("KeyF"));
+  assert.ok(pad.padKeys(gp({pressed:[2]}),"sector").has("KeyE"));
+  assert.equal(pad.padKeys(gp(),"sector").size,0);
+});
