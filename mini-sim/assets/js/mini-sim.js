@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.825",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.826",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.825",
+      title: "SPACE LABYRINTH — 0.17.826",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -417,7 +417,7 @@
       island: {"ru":{"controlsKeyboard":"Остров: WASD — ходьба, пробел — прыжок, C — настроение, E — взаимодействие, F — сесть в корабль.","controlsGamepad":"Остров: стик — ходьба, A — прыжок, Back — настроение, X — взаимодействие, Y — сесть в корабль.","controlsTouch":"Остров: экранный стик — ходьба, «Прыжок», «Настроение», «Взять», «Сесть»."},"en":{"controlsKeyboard":"Island: WASD walk, Space jump, C mood, E interact, F board.","controlsGamepad":"Island: stick walks, A jumps, Back mood, X interacts, Y boards.","controlsTouch":"Island: onscreen stick walks; Jump, Mood, Take, Board."}},
       bike: {"ru":{"controlsKeyboard":"Байк: WASD — движение, T — полёт/земля, пробел — вверх, Q — вниз, F — спешиться.","controlsGamepad":"Байк: стик — движение, R3 — полёт/земля, A — вверх, LB — вниз, RB — форсаж, Y — спешиться.","controlsTouch":"Байк: экранный стик, «Полёт»/«Земля», «Прыжок» — вверх, «Вниз», «Форсаж», «Сесть» — спешиться."},"en":{"controlsKeyboard":"Bike: WASD drive, T flight/ground, Space rise, Q descend, F dismount.","controlsGamepad":"Bike: stick drives, R3 flight/ground, A rises, LB descends, RB boosts, Y dismounts.","controlsTouch":"Bike: onscreen stick, Flight/Ground, Jump rises, Down, Boost, Board to dismount."}},
       dance: {"ru":{"controlsKeyboard":"Танец: W — топрок, пробел — 99, Q — фриз, E — передать ход, R — выход.","controlsGamepad":"Танец: стик вверх — топрок, A — 99, LB — фриз, X — передать ход, B — выход.","controlsTouch":"Танец: «Топрок», «99», «Фриз», «Ход» — передать ход, «Выход»."},"en":{"controlsKeyboard":"Dance: W toprock, Space 99, Q freeze, E pass turn, R exit.","controlsGamepad":"Dance: stick up toprock, A 99, LB freeze, X pass turn, B exit.","controlsTouch":"Dance: Toprock, 99, Freeze, Turn passes, Exit."}},
-      race: {"ru":{"controlsKeyboard":"Гонка: WASD — газ, тормоз и руль, Shift — дрифт, Z — ручник, E — предмет, V — камера, Esc — пауза.","controlsGamepad":"Гонка: стик — руль, RT — газ, LT — тормоз, A/RB — дрифт, B — ручник, X — предмет, Y — камера, Start — пауза.","controlsTouch":"Гонка: экранный стик — руль, «Газ», «Тормоз», «Дрифт», «Предмет». TILT — наклоны."},"en":{"controlsKeyboard":"Race: WASD throttle, brake and steer; Shift drift, Z handbrake, E item, V camera, Esc pause.","controlsGamepad":"Race: stick steers, RT throttle, LT brake, A/RB drift, B handbrake, X item, Y camera, Start pause.","controlsTouch":"Race: onscreen stick steers; Gas, Brake, Drift, Item. TILT enables tilt steering."}},
+      race: {"ru":{"controlsKeyboard":"Гонка: WASD — газ, тормоз и руль, Shift — дрифт, Z — ручник, E — предмет, V — камера, R — на трассу, Esc — пауза.","controlsGamepad":"Гонка: стик — руль, RT — газ, LT — тормоз, A/RB — дрифт, B — ручник, X — предмет, Y — камера, R3 — на трассу, Start — пауза.","controlsTouch":"Гонка: стик — руль, TILT — наклоны. «Ручник» — резкий поворот, «На трассу» — возврат."},"en":{"controlsKeyboard":"Race: WASD throttle, brake and steer; Shift drift, Z handbrake, E item, V camera, R recover, Esc pause.","controlsGamepad":"Race: stick steers, RT throttle, LT brake, A/RB drift, B handbrake, X item, Y camera, R3 recover, Start pause.","controlsTouch":"Race: steer with the stick or TILT. Use the handbrake for sharp turns. Tap «На трассу» to recover."}},
       ring: {
         ru: {controlsKeyboard:"Ring: A/D — бег; ↑/↓ — вертикаль в астральных полях; Space/W — прыжок; в фиолетовом поле держи — джетпак летит, пока жмёшь, и тратит заряд ранца; E — дверь; R — этаж; Q — лазер; Shift/C — рывок.",controlsTouch:"Ring: ◀ ▶ — бег, ↑ ↓ — вертикаль; ПРЫЖОК — прыжок, держи — джетпак; ЭТАЖ — сменить этаж; ДВЕРЬ — пройти; ЛАЗЕР — выстрел; РЫВОК — ускорение.",controlsGamepad:"Ring: стик — бег/вертикаль; A — прыжок, держи — джетпак; X — дверь; LB — этаж; Y — лазер; RB — перезарядка; RT — удар; B — рывок."},
         en: {controlsKeyboard:"Ring: A/D move; Up/Down steer in astral fields; Space/W jumps and pulses the jetpack in purple fields; E uses the door; R changes floor; Q fires; Shift/C dashes.",controlsTouch:"Ring: ◀ ▶ move, ↑ ↓ steer; JUMP jumps/pulses; FLOOR changes levels; DOOR enters; LASER fires; DASH dodges.",controlsGamepad:"Ring: stick moves/steers; A jumps/pulses; X door; LB floor; Y fire; RB reload; RT melee; B dash."}
@@ -9372,7 +9372,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.825") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.826") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

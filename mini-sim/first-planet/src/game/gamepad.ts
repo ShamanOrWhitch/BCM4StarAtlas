@@ -37,6 +37,11 @@ function core(): CrewCoreControls | null {
 export function padKeys(pad: PadLike, form: GameForm = "island") {
   const c = core();
   if (!c) return new Set<string>();
+  if (form === "race") {
+    const keys = c.padKeysFor(form, pad);
+    if (c.padButtonDown(pad, 11)) keys.add("KeyR"); // R3: return to the track
+    return keys;
+  }
   if (form !== "battle" && form !== "sector") return c.padKeysFor(form, pad);
   // Preserve the original flight buttons and add the vertical flight axis.
   const keys = c.padKeysFor("island", pad);

@@ -16,6 +16,8 @@ const press = (...names) => ({ connected: true, axes: [0, 0, 0, 0], buttons: Arr
 const box = { window: {}, console, Promise, Map, Set, Math, Number, String, Array, Object };
 vm.runInNewContext(read("mini-sim/assets/js/crew-core.js"), box);
 const core = box.window.BCMCrewCore;
+globalThis.BCMCrewCore = core;
+const { padKeys } = await import("../mini-sim/first-planet/src/game/gamepad.ts");
 const copy = (lang) => new Function("window", "interfaceLanguage", cut(mini, "  function phonePrimaryControls(", "  const CONTROL_INTRO_LEVELS") + ";return controlsCopy;")({ BCMInputDevice: { kind: "pad" } }, lang);
 
 /** "X — дверь; LB / RB — крен" -> { X: "дверь", LB: "крен", RB: "крен" } (Russian copy, the first meaning of a button). */
@@ -80,7 +82,11 @@ test("planets: walk, bike, dance, race and Orbis press the keys their help names
   some("dance", "island", { "99": "Space", "фриз": "KeyQ", "передать ход": "KeyE", "выход": "KeyX" });
   const race = line("race"); delete race.Start;
   assert.deepEqual(act("race")("A"), ["Space"]); assert.equal(race.A, "дрифт"); delete race.A; // Space and Shift both drift
-  check("race", race, { "газ": "KeyW", "тормоз": "KeyS", "дрифт": "ShiftLeft", "ручник": "KeyZ", "предмет": "KeyE", "камера": "KeyV" }, act("race"), false);
+  const raceActions = { "газ": "KeyW", "тормоз": "KeyS", "дрифт": "ShiftLeft", "ручник": "KeyZ", "предмет": "KeyE", "камера": "KeyV" };
+  assert.equal(race.R3, "на трассу");
+  check("race adapter", race, { ...raceActions, "на трассу": "KeyR" }, b => [...padKeys(press(b), "race")], false);
+  const { R3, ...coreRace } = race;
+  check("race", coreRace, raceActions, act("race"), false);
   assert.match(copy("ru")("orbis").message, /A или RT — огонь, LT — вниз, B — взлом, RB — форсаж/);
   assert.deepEqual(["A", "RT", "LT", "B", "RB"].map((b) => act("orbis")(b).join()), ["Space", "Space", "KeyF", "KeyX", "ShiftLeft"]);
 });
