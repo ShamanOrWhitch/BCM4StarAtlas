@@ -1,0 +1,10 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ТРОБОТ: ATLAS и POLIS</title><link rel="icon" href="data:,"><link rel="stylesheet" href="site.css"></head><body><main>
+<header><b>ТРОБОТ</b><span>ATLAS и POLIS меняются друг на друга, чтобы монет становилось больше</span><em>УЧЕБНЫЕ МОНЕТЫ</em></header>
+<div id="top"><i></i><div><b id="say">ОТКРЫВАЮ ИСТОРИЮ ЦЕН…</b><p id="now"></p></div></div>
+<form id="set"><label>Мои ATLAS<input id="atlas" inputmode="numeric" autocomplete="off"></label><label>Мои POLIS<input id="polis" inputmode="numeric" autocomplete="off"></label><label>Начать<select id="from"><option value="30">месяц назад</option><option value="180">полгода назад</option><option value="365">год назад</option><option value="730">два года назад</option><option value="0">сейчас</option></select></label><label>Обмен берёт<select id="fee"><option value="0.003">0,3%</option><option value="0.01">1%</option><option value="0.02">2%</option></select></label><button id="go">ПУСТИТЬ ТРОБОТА</button></form>
+<div id="ways" role="group" aria-label="Стратегия"></div><p id="about"></p>
+<div id="tiles"></div><canvas id="chart" role="img" aria-label="Цена POLIS в ATLAS и сделки Тробота"></canvas>
+<section><h2>Все стратегии с того же дня</h2><p class="dim">Сколько монет стало против того, чтобы просто держать. Прошлое не обещает будущего: заметная часть прибавки пришлась на редкие скачки, а поймать их вживую удаётся не всегда. Монет может стать больше, а в долларах всё равно меньше.</p><div id="table"></div></section>
+<section><h2>Что он делал</h2><div id="feed"></div></section>
+<footer>Это учёба на настоящих ценах: настоящих монет страница не просит и не трогает, кошелёк не нужен. Не совет вкладывать деньги. Настоящий Тробот ставится на свой компьютер, ключ остаётся у хозяина: <a href="https://github.com/ShamanOrWhitch/TRoBot" rel="noopener">исходники</a>. Цены: DefiLlama и Jupiter.</footer>
+</main><script type="module" src="site.js"></script></body></html>
