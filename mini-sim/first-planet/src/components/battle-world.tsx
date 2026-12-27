@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { activeKeys, bindKeyboard } from "@/game/input";
+import { TouchPad, useTouchDevice } from "./touch-pad";
 import { useInputKind } from "./use-input-kind";
 import { bindGamepad } from "@/game/gamepad";
 import { FACTIONS, createBattle, type FactionId, type Standing } from "@/game/battle/battle";
@@ -47,6 +48,7 @@ export function BattleWorld({
   onLoadError?: (error: unknown) => void;
 }) {
   const inputKind = useInputKind(live);
+  const touch = useTouchDevice() && inputKind === "touch";
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<ReturnType<typeof createBattle> | null>(null);
   const liveRef = useRef(live);
@@ -158,6 +160,7 @@ export function BattleWorld({
           </button>
           <div className="mt-2 text-xs text-slate-400" data-battle-hint>{inputKind === "pad"
             ? "Левый стик — тяга и поворот · правый вверх/вниз — наклон носа · LB/X — вбок · A — огонь · RB — форсаж · удерживай R3 у обломка"
+            : touch ? "Стик — тяга и поворот · Нос ↑/↓ — наклон · Сдвиг ←/→ — вбок · удерживай «Разбор» у обломка"
             : "W/S — тяга · A/D — поворот · R/F — нос вверх/вниз · Q/E — вбок · Пробел — огонь · Shift — форсаж · G у обломка — разобрать"}</div>
         </div>
       ) : null}
@@ -176,7 +179,13 @@ export function BattleWorld({
           ) : null}
         </div>
       ) : null}
-      {hud && hud.note ? <div className={`${panel} absolute bottom-24 left-1/2 max-w-xl -translate-x-1/2 text-sm`}>{hud.note}</div> : null}
+      {live && touch && hud?.phase === "fly" ? (
+        <TouchPad row stick={{up:"KeyW",down:"KeyS",left:"KeyA",right:"KeyD"}}
+          buttons={[{code:"Space",label:"Огонь",primary:true},{code:"KeyR",label:"Нос ↑"},{code:"KeyF",label:"Нос ↓"}]}
+          extras={[{code:"KeyQ",label:"Сдвиг ←"},{code:"KeyE",label:"Сдвиг →"},
+            {code:"ShiftLeft",label:"Форсаж"},{code:"KeyG",label:"Разбор"}]} />
+      ) : null}
+      {hud && hud.note ? <div className={`${panel} absolute pointer-events-none ${touch ? "top-24 left-4 w-[32%] !px-2 !py-1 text-xs" : "bottom-24 left-1/2 -translate-x-1/2 max-w-xl text-sm"}`}>{hud.note}</div> : null}
     </div>
   );
 }

@@ -40,3 +40,14 @@ test("a finger held still on a touch control is not a long press: no menu, no te
   assert.match(root, /onContextMenu=\{\(event\) => event\.preventDefault\(\)\}/);
   for (const rule of ["userSelect", "WebkitUserSelect", "WebkitTouchCallout"]) assert.ok(root.includes(rule + ': "none"'), rule);
 });
+
+test("BUG-065 faction flight exposes every pilot action on touch only when flying", () => {
+  const view = read("components/battle-world.tsx");
+  const pad = view.match(/live && touch && hud\?\.phase === "fly"[^]*?<TouchPad([^]*?)\/>/);
+  assert.ok(pad);
+  for (const code of ["KeyW","KeyS","KeyA","KeyD","KeyQ","KeyE","KeyR","KeyF","Space","KeyG","ShiftLeft"]) {
+    assert.equal(pad[1].split('"'+code+'"').length,2,code);
+    assert.ok(view.includes('has("'+code+'"'), code+" should drive a flight intent");
+  }
+  assert.match(view,/useTouchDevice\(\) && inputKind === "touch"/);
+});
