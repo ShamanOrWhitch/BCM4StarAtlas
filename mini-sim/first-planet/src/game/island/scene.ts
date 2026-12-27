@@ -2905,7 +2905,11 @@ export function createIsland(
   }
 
   let crewToken = 0;
+  let wornPerson = "";
   async function wearCrew(species: string) {
+    // Another ship, the same person: the figure already walks, no way back through the race model.
+    const same = (crewSelection()?.players || context.players)?.find((person) => person.species);
+    if (wornPerson && crewBody?.userData.bcmCrewSolid && (!same || same.image === wornPerson)) return;
     const token = ++crewToken;
     try {
       const gltf = await loadIslandCrew(species, (crewSelection()?.players || context.players)?.find(person => person.species));
@@ -2945,6 +2949,7 @@ export function createIsland(
     crewBody = body;
     crewRig = bindCrewRig(body, person.species);
     crewSpecies = person.species;
+    wornPerson = person.image || "";
     ownDancer = null;
   }
 
