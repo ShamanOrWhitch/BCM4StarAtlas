@@ -1,3 +1,4 @@
+import { onMap } from "./map-marks";
 import { groundWindow } from "./ground-window";
 import { islandLights } from "./light-volume";
 import { islandBudget } from "./island-budget";
@@ -2817,7 +2818,8 @@ export function createIsland(
     ctx.stroke();
     ctx.fillStyle = "#e4a322";
     for (const house of HOUSES) {
-      ctx.fillRect(toX(house.x) - 3, toY(house.z) - 3, 6, 6);
+      const x = toX(house.x), y = toY(house.z);
+      if (onMap(canvasMap, x, y, 3)) ctx.fillRect(x - 3, y - 3, 6, 6);
     }
     ctx.fillStyle = "#8fd0c8";
     ctx.beginPath();

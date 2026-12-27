@@ -1,3 +1,4 @@
+import { onMap } from "./map-marks";
 /**
  * What the Opus flight loop looks like (IDEA-026 step 1): the spark store by the pad, the sparks,
  * the wardens on the spark nodes and the bolts. Arena GLBs replace only the visual children;
@@ -413,26 +414,33 @@ export function createOpusLook(
     ctx.fill();
     for (const spark of carpet.sparks) {
       if (spark.taken) continue;
+      const x = toX(spark.x), y = toY(spark.z);
+      if (!onMap(ctx.canvas, x, y, 1.5)) continue;
       ctx.fillStyle = spark.guarded === null ? "#ffb347" : "#f4fbff";
-      ctx.fillRect(toX(spark.x) - 1.5, toY(spark.z) - 1.5, 3, 3);
+      ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
     for (const node of carpet.nodes) {
       if (node.owner !== "ship") continue;
+      const x = toX(node.x), y = toY(node.z);
+      if (!onMap(ctx.canvas, x, y, 7)) continue;
       ctx.strokeStyle = "#ffb347";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(toX(node.x), toY(node.z), 6, 0, Math.PI * 2);
+      ctx.arc(x, y, 6, 0, Math.PI * 2);
       ctx.stroke();
     }
     if (carpet.raider) {
       ctx.fillStyle = "#ff2a2a";
-      ctx.fillRect(toX(carpet.raider.x) - 3, toY(carpet.raider.z) - 3, 6, 6);
+      const x = toX(carpet.raider.x), y = toY(carpet.raider.z);
+      if (onMap(ctx.canvas, x, y, 3)) ctx.fillRect(x - 3, y - 3, 6, 6);
     }
     for (const w of carpet.wardens) {
       if (w.gone) continue;
+      const x = toX(w.x), y = toY(w.z);
+      if (!onMap(ctx.canvas, x, y, 3.5)) continue;
       ctx.fillStyle = w.down > 0 ? "#555" : "#ff5a3a";
       ctx.beginPath();
-      ctx.arc(toX(w.x), toY(w.z), 3.5, 0, Math.PI * 2);
+      ctx.arc(x, y, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
   }

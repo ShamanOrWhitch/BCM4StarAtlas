@@ -65,3 +65,29 @@ test("Opus keeps primitive visuals when GLBs fail and ignores late loads after d
   const late=fixture();late.dispose();late.release();await late.look.ready;
   assert.equal(late.scene.getObjectByName("opus-loop"),undefined);assert.equal(late.meshes().length,0);
 });
+
+test("island map keeps partial symbols, outlines and subpixel edges on a rectangular canvas",async()=>{
+  const {onMap}=await import("../mini-sim/first-planet/src/game/island/map-marks.ts");
+  const map={width:180,height:90};
+  for(const r of [1.5,3,3.5,7]){
+    for(const [x,y] of [[-r,1],[180+r,45],[90,-r-.25],[90,90+r],[90,45]]) assert.ok(onMap(map,x,y,r));
+    for(const [x,y] of [[-r-2,1],[182+r,45],[90,-r-2],[90,92+r]]) assert.equal(onMap(map,x,y,r),false);
+  }
+});
+
+test("Opus minimap skips distant sparks, keeps a clipped spark and drops it when collected",()=>{
+  const f=fixture(true);
+  try{
+    const draws=[];
+    const ctx={canvas:{width:180,height:180},fillRect:(...rect)=>draws.push(rect),beginPath(){},arc(){},fill(){},stroke(){}};
+    const spark=f.carpet.sparks[0];
+    f.carpet.sparks.forEach(s=>{s.taken=false;s.x=200;s.z=20;});
+    spark.x=-1;
+    f.look.paint(ctx,x=>x,z=>z);
+    assert.deepEqual(draws.filter(r=>r[2]===3),[[-2.5,18.5,3,3]]);
+    draws.length=0;
+    spark.taken=true;
+    f.look.paint(ctx,x=>x,z=>z);
+    assert.equal(draws.filter(r=>r[2]===3).length,0);
+  }finally{f.release();f.dispose();}
+});
