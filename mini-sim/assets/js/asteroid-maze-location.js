@@ -303,6 +303,26 @@
       });
     }
 
+    // Only opaque wall panels use the cheaper light model. Keep the crystals,
+    // Ring texture copies and unknown drivers on their original paths.
+    function softwareWalls(renderer) {
+      try {
+        const gl = renderer.getContext();
+        const info = gl.getExtension("WEBGL_debug_renderer_info");
+        return !!info && /SwiftShader|llvmpipe|Microsoft Basic Render Driver/i.test(
+          gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+      } catch { return false; }
+    }
+
+    function panelMaterial(THREE, map, software) {
+      const paint = { map, color: 0xffffff, emissive: 0x07121a };
+      if (software) {
+        map.anisotropy = 1;
+        return new THREE.MeshLambertMaterial(paint);
+      }
+      return new THREE.MeshStandardMaterial({ ...paint, roughness: 0.82, metalness: 0.24 });
+    }
+
     function enterAsteroidMaze() {
       // Warp OST owns the whole Warp stage, including the asteroid maze.
       // A committed arrival replaces the previous rock. Opening the map must
@@ -534,6 +554,7 @@
         cell.wallAsset = wallTextures.length > 1 ? Math.floor(wallLookRng() * wallTextures.length) : 0;
       });
 
+      const mattePanels = softwareWalls(runtime.renderer);
       const wallVariantByKey = new Map();
       function wallVariant(cell) {
         const assetIndex = Math.max(0, Math.min(wallTextures.length - 1, Math.floor(Number(cell?.wallAsset) || 0)));
@@ -547,9 +568,7 @@
         variantTexture.center.set(0.5, 0.5);
         variantTexture.rotation = turn * (Math.PI / 2);
         variantTexture.needsUpdate = true;
-        const variantMaterial = new THREE.MeshStandardMaterial({
-          map: variantTexture, color: 0xffffff, roughness: 0.82, metalness: 0.24, emissive: 0x07121a
-        });
+        const variantMaterial = panelMaterial(THREE, variantTexture, mattePanels);
         const entry = { assetIndex, turn, texture: variantTexture, material: variantMaterial };
         wallVariantByKey.set(key, entry);
         wallVariantsByAsset[assetIndex].push(entry);

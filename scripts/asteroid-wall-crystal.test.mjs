@@ -209,3 +209,23 @@ function checkPlugOcclusion(src) {
  return [blocked,hits===1];
 }
 test("Solid maze panels occlude rubble even at nearly coincident ray intersections",()=>{assert.deepEqual(checkPlugOcclusion(warp),[true,true]);});
+
+test("only software asteroid panels use matte lighting and single-sample texture filtering",()=>{
+  const source=warp.slice(warp.indexOf("    function softwareWalls("),warp.indexOf("    function enterAsteroidMaze("));
+  const {softwareWalls,panelMaterial}=Function(source+";return {softwareWalls,panelMaterial}")();
+  const T={MeshLambertMaterial:class Lambert {constructor(p){Object.assign(this,p);}},
+    MeshStandardMaterial:class Standard {constructor(p){Object.assign(this,p);}}};
+  for(const [driver,soft] of [["SwiftShader",true],["llvmpipe",true],["Microsoft Basic Render Driver",true],["Radeon",false],["",false]]){
+    const renderer={getContext:()=>({getExtension:()=>driver?{UNMASKED_RENDERER_WEBGL:1}:null,getParameter:()=>driver})};
+    assert.equal(softwareWalls(renderer),soft);
+    const map={anisotropy:4,rotation:Math.PI/2};
+    const material=panelMaterial(T,map,soft);
+    assert.ok(material instanceof (soft?T.MeshLambertMaterial:T.MeshStandardMaterial));
+    assert.equal(material.map,map);
+    assert.equal(map.anisotropy,soft?1:4);
+    assert.equal(map.rotation,Math.PI/2);
+    assert.equal(material.emissive,0x07121a);
+    if(!soft)assert.equal(material.metalness,.24);
+  }
+  assert.equal(softwareWalls({getContext(){throw Error("lost")}}),false);
+});
