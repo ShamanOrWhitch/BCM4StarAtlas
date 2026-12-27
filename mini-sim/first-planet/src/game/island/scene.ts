@@ -4,6 +4,7 @@ import { islandLights } from "./light-volume";
 import { islandBudget } from "./island-budget";
 import { townBoxes } from "./town-boxes";
 import { parkedDetail } from "./parked-detail";
+import { mattePaint } from "./matte-paint";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { bake, releaseBakedSource, createIslandHullLifetime, loadIslandPropWithFallback, retireRejectedLandmark, settleNose, fitHeight, fitLength, fitCrabHouse, batchCrabShell, islandPropFallback, type CrabHouse } from "./bake";
@@ -687,9 +688,11 @@ export function createIsland(
   groundGeo.computeVertexNormals();
   if (softwareRaster) {
     const submitGround = groundWindow(groundGeo, n);
+    const matte = mattePaint();
     // World matrices are current here, including for alternate QA cameras.
     scene.onBeforeRender = (_renderer, _scene, view) => {
       submitGround(localLights.update(view));
+      matte(scene);
     };
   }
   const groundMaterial = softwareRaster
@@ -1283,7 +1286,12 @@ export function createIsland(
       }
       loaded.forEach((tex,i)=>{
         tex.name=groundFiles[i];tex.colorSpace=THREE.SRGBColorSpace;
-        tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());tex.needsUpdate=true;
+        tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+        // A CPU rasterizer pays for every texel read: four layers, each with
+        // 4x anisotropy and two mip levels, were a third of the whole frame.
+        if (softwareRaster) tex.minFilter = THREE.LinearMipmapNearestFilter;
+        else tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+        tex.needsUpdate=true;
         groundTextures.push(tex);
       });
       groundMaterial.onBeforeCompile = shader => {
