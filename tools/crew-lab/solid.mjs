@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Figures made from the pictures of the NFTs: the picture, every side, the limbs bent, the head close by.
-// HEAD=1 shows the head from six sides in the lower row.
+// HEAD=1 shows the head from six sides in the lower row, HANDS=1 the hands and the hips.
 //   BCM_QA_BROWSER_CHANNEL=brave node tools/crew-lab/solid.mjs <folder of full pictures <number>.png> <label> <number ...>
 // Without a full picture the light cutout of assets/crew-cut is used. Output: .qa-artifacts/crew-solid/<number>-<label>.png
 import { createServer } from "node:http";
@@ -27,7 +27,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 1680, height: 1000 } });
     for (let n; (n = todo.shift());) {
       const row = roster.find((c) => c.image.includes(`/${n}_full`)), image = existsSync(resolve(folder, n + ".png")) ? `/full/${n}.png` : `/mini-sim/assets/crew-cut/${n}.webp`;
-      await page.goto(`http://127.0.0.1:${server.address().port}/tools/crew-lab/solid.html?` + new URLSearchParams({ ...(process.env.HEAD ? { head: "1" } : {}), image, species: row.species, sex: row.sex, suit: (row.traits.find((t) => t.trait === "Suit") || row.traits.find((t) => t.trait === "Body"))?.value ?? "" }));
+      await page.goto(`http://127.0.0.1:${server.address().port}/tools/crew-lab/solid.html?` + new URLSearchParams({ ...(process.env.HEAD ? { head: "1" } : {}), ...(process.env.HANDS ? { hands: "1" } : {}), image, species: row.species, sex: row.sex, suit: (row.traits.find((t) => t.trait === "Suit") || row.traits.find((t) => t.trait === "Body"))?.value ?? "" }));
       await page.waitForFunction(() => window.__ready, null, { timeout: 40000 }); const state = await page.evaluate(() => window.__ready); if (state.error) bad++;
       await page.screenshot({ path: resolve(out, `${n}-${label}.png`) }); console.log(n, JSON.stringify(state));
     }

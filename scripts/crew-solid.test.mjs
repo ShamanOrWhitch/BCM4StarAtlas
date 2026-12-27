@@ -83,3 +83,23 @@ test("a face is the same on both sides, and nothing hangs between the legs of a 
   }
   assert.ok(!build(...card("ustur 2"), "Ustur", "Body 2").parts.some((p) => p.name === "skirt"), "no cloth on the card, no cloth on the figure");
 });
+
+test("a skirt is one cloth round both legs; it goes with them and leaves trousers alone", () => {
+  const [px, w, h] = card("sogmian female"), dressed = px.slice();
+  for (let y = Math.round(h * .5); y < h * .76; y++) for (let x = Math.round(w * .38); x < w * .61; x++) dressed.set([40, 120, 130, 255], (y * w + x) * 4);
+  assert.ok(!build(px, w, h, "Sogmian", "Female").parts.some((p) => p.name === "skirt"), "trousers stay trousers");
+  const made = build(dressed, w, h, "Sogmian", "Female"), skirt = made.parts.find((p) => p.name === "skirt");
+  assert.equal(skirt.parent, "torso");
+  const spot = (i) => [0, 1, 2].map((c) => Math.round(skirt.position[i * 3 + c] * 1e6)).join(), sides = new Map();
+  for (let i = 0; i < skirt.index.length; i += 3) { const q = [0, 1, 2].map((k) => spot(skirt.index[i + k])); if (new Set(q).size < 3) continue; q.forEach((a, k) => { const key = a + ">" + q[(k + 1) % 3]; sides.set(key, (sides.get(key) || 0) + 1); }); }
+  assert.ok([...sides].every(([key, n]) => { const [a, b] = key.split(">"); return sides.get(b + ">" + a) === n; }), "the skirt is closed");
+  const depth = (p) => { let lo = 9, hi = -9; for (let i = 0; i < p.length; i += 3) { lo = Math.min(lo, p[i + 2]); hi = Math.max(hi, p[i + 2]); } return [lo, hi]; };
+  const rest = depth(BCMCrewSolid.drape(skirt, 0, 0)), step = depth(BCMCrewSolid.drape(skirt, .4, -.8)), still = depth(skirt.position);
+  assert.ok(Math.abs(rest[0] - still[0]) < 1e-6 && Math.abs(rest[1] - still[1]) < 1e-6, "at rest it hangs as built");
+  assert.ok(step[1] > still[1] + .1 && step[0] < still[0] - .03, `in a stride it opens both ways: ${step} from ${still}`);
+});
+
+test("a hand is as deep as a palm: the card shows it from its edge", () => {
+  const made = build(...card("human male"), "Human", "Male");
+  for (const s of ["L", "R"]) { const z = made.parts.find((p) => p.name === "hand_" + s).position.filter((_, i) => i % 3 === 2), deep = Math.max(...z) - Math.min(...z); assert.ok(deep > .055 && deep < .13, "hand " + s + " " + deep.toFixed(3)); }
+});
