@@ -174,9 +174,9 @@ export function TrobotDeal({ owner }: { owner: string }) {
       {owner ? (
         <>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            <Tile name="Всего POLIS" value={cells ? count(total.POLIS) : "…"} />
-            <Tile name="Всего ATLAS" value={cells ? count(total.ATLAS) : "…"} />
-            <Tile name="В долларах" value={cells && P ? dollars(total.usd) : "…"} note="по цене этой минуты" />
+            <Tile name="Всего POLIS" value={positions ? count(total.POLIS) : "…"} />
+            <Tile name="Всего ATLAS" value={positions ? count(total.ATLAS) : "…"} />
+            <Tile name="В долларах" value={positions && P ? dollars(total.usd) : "…"} note="по цене этой минуты" />
             <Tile name="SOL на комиссии" value={cells ? count(cells.sol, 4) : "…"} note={cells && pair?.sol ? dollars(cells.sol * pair.sol) : undefined} />
           </div>
           <div className="overflow-x-auto">

@@ -2347,7 +2347,7 @@ Issue #28 остаётся открытым только для полной г�
 - Адрес: https://walkingyog.com/wp-content/plugins/mini-sim/trobot/index.html. Учебный Тробот пары ATLAS/POLIS: считает в браузере гостя, без кошелька и ключей. Открыт на живом сайте, ошибок загрузки нет.
 - Исходник в ShamanOrWhitch/TRoBot, папка `site/`; здесь собранное (`node tools/site.mjs`), руками не править. Что дальше: `docs/HANDOFF.md` там же. Ссылок из меню и Galia Desk пока нет.
 
-## Galia Desk 0.8.28 — 27.12.2026: Тробот в Рынке и Сейфе
+## Galia Desk 0.8.29 — 27.12.2026: Тробот в Рынке и Сейфе
 
 - По слову владельца учёба живёт в Рынке, настоящая сделка и управление в Сейфе. Отдельная страница `mini-sim/trobot/` убрана.
 - Рынок: `src/components/trobot/study.tsx`. Сейф: `src/components/trobot/deal.tsx`, позиции Orca читает `src/lib/trobot/orca.ts`, Троботом управляет `src/lib/trobot/pult.ts` через окно `http://127.0.0.1:8377/pult` на компьютере владельца. Ключ на сайт не попадает.
