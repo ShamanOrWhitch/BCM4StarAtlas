@@ -2358,13 +2358,17 @@
         }
       }
       // A frame moves the pilot by 0.05 s at most. The gates and the balloon of a flight room lose the rest of a slow
-      // frame too: on the wall clock they ran away from a pilot who fell in slow motion.
+      // frame too: on the wall clock they ran away from a pilot who fell in slow motion. So do the traps: the jaws, the
+      // pendulum and the timed spikes read ringTrapTime, a touched plate keeps its moment (BUG-133).
       function holdFlightClocks(path,lostMs) {
         if(!path||!(lostMs>0))return;
-        const flights=new Set([path.flight]);
-        path.panelCache?.forEach(entry=>flights.add(entry.flight));
+        path.trapLostMs=(path.trapLostMs||0)+lostMs;
+        const flights=new Set([path.flight]),plates=new Set(path.crumbles);
+        path.panelCache?.forEach(entry=>{flights.add(entry.flight);entry.crumbles?.forEach(p=>plates.add(p));});
         flights.forEach(fl=>{if(fl)fl.startedAt+=lostMs;});
+        plates.forEach(p=>{if(p.crumbleAt)p.crumbleAt+=lostMs;});
       }
+      function ringTrapTime(path,now) { return (now-(path.trapLostMs||0))/1000; }
       function rememberRingPanel(cache,node,entry,states) {
         cache.delete(node);cache.set(node,entry);
         while(cache.size>RING_PANEL_CACHE_LIMIT){
@@ -5568,6 +5572,7 @@
           }
           // Traps of the panel: plates crumble after a touch, timed spikes rise and sink.
           if (path && !playerInLarge) {
+            const trapTime = ringTrapTime(path, now);
             (path.crumbles || []).forEach((pl) => {
               if (!pl.crumbleAt) return;
               const age = now - pl.crumbleAt;
@@ -5583,9 +5588,9 @@
               }
             });
             (path.slicers || []).forEach((sl) => {
-              const shut = window.BCMRingPanels.slicerClosedAt(sl.trap, now / 1000);
+              const shut = window.BCMRingPanels.slicerClosedAt(sl.trap, trapTime);
               // Jaws: apart (floor and 1.9 m) when open, meeting at 0.95 m when shut.
-              const p = ((now / 1000 + sl.trap.phase) % sl.trap.period);
+              const p = ((trapTime + sl.trap.phase) % sl.trap.period);
               const close = shut ? 1 : Math.max(0, 1 - Math.min(p - sl.trap.closed, sl.trap.period - p) / 0.25);
               sl.low.position.y = 0.06 + close * 0.83;
               sl.high.position.y = 1.9 - close * 0.83;
@@ -5597,7 +5602,7 @@
               }
             });
             (path.pendulums || []).forEach((p) => {
-              p.arm.rotation.z = window.BCMRingPanels.pendulumAt(p.trap, now / 1000).angle;
+              p.arm.rotation.z = window.BCMRingPanels.pendulumAt(p.trap, trapTime).angle;
               p.blade.rotation.z = -now / 160;
             });
             // The gate moves once a frame, for all the pilots in this room.
@@ -5607,8 +5612,8 @@
                 x: mate.worldX - path.homeX, y: mate.worldY, grounded: mate.grounded && !mate.hang,
                 ...(window.BCMCrewCore?.crewBodyDimensions(mate.bodyScale) || { halfWidth: .32, height: 1.7 })
               }));
-              // A room that was left stands still: one long frame at most.
-              const step = gate.updated ? Math.min(0.1, (now - gate.updated) / 1000) : 0;
+              // A room that was left stands still: one frame of the pilot at most.
+              const step = gate.updated ? Math.min(0.05, (now - gate.updated) / 1000) : 0;
               gate.updated = now;
               window.BCMRingPanels.gateStep(gate.trap, gate.state, step, bodies);
               gate.bars.position.y = gate.state.bottom;
@@ -5624,7 +5629,7 @@
               if (!shut && gate.state.bottom <= 0) comicPop(window.BCMDialogue?.language === "en" ? "CLANG!" : "ЛЯЗГ!", path.homeX + gate.trap.x, 2.3);
             }
             (path.timedSpikes || []).forEach((t) => {
-              t.active = ((now / 1000 + t.phase) % 2.4) < 1.2;
+              t.active = ((trapTime + t.phase) % 2.4) < 1.2;
               if (t.group) t.group.position.y = t.active ? 0 : -0.5;
             });
           }
@@ -5766,7 +5771,7 @@
           }
           // The pendulum blade hits after the move, in the air as well, and throws the pilot away from itself.
           if (path && !playerInLarge) (path.pendulums || []).forEach((p) => {
-            const P = window.BCMRingPanels, t = now / 1000;
+            const P = window.BCMRingPanels, t = ringTrapTime(path, now);
             const body = window.BCMCrewCore?.crewBodyDimensions(player.bodyScale) || { halfWidth: .32, height: 1.7 };
             if (!P.pendulumHits(p.trap, t, player.worldX - path.homeX, player.worldY, body)) return;
             const bladeX = path.homeX + P.pendulumAt(p.trap, t).x, hitX = player.worldX;

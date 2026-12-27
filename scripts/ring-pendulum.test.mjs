@@ -74,3 +74,34 @@ test("the Ring draws the pendulum, turns it and lets it hurt", () => {
   assert.match(ring, /pendulumHits\([\s\S]{0,400}damagePlayer\(player, now, bladeX\)/);
   assert.match(ring, /pendulums:entry\.pendulums/, "a panel from the cache loses its pendulum");
 });
+
+test("BUG-133: on a slow computer the blade waits for the pilot: the moment that is safe at 60 frames a second is safe at 5", () => {
+  const ring = read("ring-platformer.js");
+  const code = ring.slice(ring.indexOf("      function holdFlightClocks("), ring.indexOf("      function rememberRingPanel("));
+  const { holdFlightClocks, ringTrapTime } = new Function(code + ";return {holdFlightClocks,ringTrapTime}")();
+  const body = C.crewBodyDimensions(1);
+  // The pilot runs under the blade, a frame moves him by 0.05 s at most; is he hit when he starts at this moment?
+  const hit = (start, fps, hold) => {
+    const plate = { crumbleAt: start * 1000 + 1 }, path = { crumbles: [plate], panelCache: new Map([["here", { crumbles: [plate], flight: null }]]) };
+    const real = 1000 / fps, dt = Math.min(0.05, real / 1000);
+    let now = start * 1000, x = -3.2, lived = 0;
+    while (x < 3.2) {
+      now += real; lived += dt * 1000;
+      if (hold) holdFlightClocks(path, real - dt * 1000);
+      x += 6 * dt;
+      if (P.pendulumHits(trap, ringTrapTime(path, now), x, 0, body)) return true;
+    }
+    if (hold) assert.ok(Math.abs(now - plate.crumbleAt + 1 - lived) < 0.01, "a touched plate ages by the pilot's time, once a frame");
+    return false;
+  };
+  const starts = Array.from({ length: 140 }, (_, i) => i * trap.period / 140), hits = (fps, hold) => starts.map((s) => hit(s, fps, hold));
+  const smooth = hits(60, true), differs = (list) => list.filter((h, i) => h !== smooth[i]).length;
+  assert.ok(smooth.includes(true) && smooth.includes(false), "a moment to wait for, a moment to go");
+  const held = [20, 10, 5, 3].map((fps) => differs(hits(fps, true))), wall = [10, 5, 3].map((fps) => differs(hits(fps, false)));
+  assert.ok(Math.max(...held) <= 14, `held clock: ${held}`);
+  assert.ok(Math.min(...wall) > 28, `wall clock: ${wall}`);
+  // Every trap of the room reads the room's clock.
+  const traps = ring.slice(ring.indexOf("// Traps of the panel: plates crumble"), ring.indexOf("// In the Orbiter pit the fall ends"));
+  assert.equal(/now \/ 1000/.test(traps), false);
+  assert.match(traps, /gate\.updated \? Math\.min\(0\.05,/);
+});
