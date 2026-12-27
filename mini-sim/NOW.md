@@ -923,3 +923,7 @@
 
 - `mini-sim/assets/mesh/warp_tube_rocks/*.glb` (T37, 8 камней) — препятствия в трубе Warp, IDEA-012; в коде не используются.
 - `art/arena-asset-source-recipes-2026-12-17.zip` — генераторы orbis-props, oni-crystal-crabs, tower-platform-materials, tower-textures отсутствуют в `tools/`; распаковать и сверить.
+
+## Не подключено (refs-daily 27.12)
+
+- Репетиционный зал B-boy по картинке владельца `art/refs/dance-rehearsal-hall@1024.jpg` (описание в REFERENCES.md, 27.12). Код: `first-planet/src/game/bboy/room.ts`, темы: `first-planet/mesh/library/bboy_hall/themes/`. Нужно: новая тема (кирпич, доска, серый коврик, тёплый свет; текстуры ≤1024 px), станок у зеркала, диван, растения и вешалка у стен вне коврика 6×6 м. Боковые стены уже заняты ретро-автоматами (`RETRO_ROOM_PROPS`): в этой теме их заменить, а не ставить поверх. Пятна света на кирпиче — в текстуре, без теней. Звук не трогать. После правки пересобрать wp-dist.
