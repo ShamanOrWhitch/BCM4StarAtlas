@@ -190,9 +190,38 @@ function glow(color: string) {
   return tex;
 }
 
+// Observe real render intervals, never the race simulation's clamped step.
+// Keep a full-size HUD and the same aspect ratio at both resolutions.
+export function racePixels() {
+  let last = 0, slow = 0, fast = 0, reduced = false;
+  return {
+    ratio(w: number, h: number, dpr: number) {
+      return Math.min(1, dpr, reduced ? Math.sqrt(640 * 360 / (w * h)) : Infinity);
+    },
+    sample(now: number, racing: boolean) {
+      const ms = now - last;
+      const valid = racing && last > 0 && ms > 0 && ms < 1000;
+      last = racing ? now : 0;
+      slow = valid && ms > 65 ? slow + 1 : 0;
+      fast = valid && ms < 30 ? fast + 1 : 0;
+      if ((!reduced && slow >= 8) || (reduced && fast >= 90)) {
+        reduced = !reduced;
+        slow = fast = 0;
+        return true;
+      }
+      return false;
+    }
+  };
+}
+
 export function createWorld(canvas: HTMLCanvasElement): World {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
   const host = canvas.parentElement ?? canvas;
+  const gl = renderer.getContext();
+  const driver = gl.getExtension("WEBGL_debug_renderer_info");
+  const pixels = driver && /SwiftShader|llvmpipe|Microsoft Basic Render Driver/i.test(
+    gl.getParameter(driver.UNMASKED_RENDERER_WEBGL)
+  ) ? racePixels() : null;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1));
   renderer.setSize(host.clientWidth || 1, host.clientHeight || 1, false);
   renderer.shadowMap.enabled = false;
@@ -1727,7 +1756,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     const h = host.clientHeight || 1;
     camera.aspect = w / Math.max(1, h);
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h, false);
+    if (pixels) renderer.setDrawingBufferSize(w, h, pixels.ratio(w, h, window.devicePixelRatio || 1));
+    else renderer.setSize(w, h, false);
     sized = true;
   }
 
@@ -1878,7 +1908,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     },
     update(race, phase, view, dt, elapsed) {
       if (disposed) return;
-      if (!sized) resize();
+      const adjust = pixels?.sample(performance.now(), phase === "race" && !document.hidden);
+      if (!sized || adjust) resize();
       ensureScenery(race);
       ensureTrack(race.track);
       showMap(race.map);

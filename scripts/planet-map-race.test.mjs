@@ -165,3 +165,23 @@ test("Twinsun expedition generates its own connected desert country, real routes
   short.reset("laps","world");assert.equal(short.map,map);
   assert.notDeepEqual(map.sky,mapMod.createPlanetMap("fable",1).sky);
 });
+
+test("Shoal software resolution ignores pauses and restores detail without upscaling small screens",async()=>{
+  const {racePixels}=await import(SRC+"game/world.ts");
+  const b=racePixels();
+  let now=1000;
+  const step=(ms,play=true)=>b.sample(now+=ms,play);
+  const run=(n,ms)=>Array.from({length:n},()=>step(ms)).filter(Boolean).length;
+  assert.equal(run(8,120),0);
+  assert.equal(step(3000,false),false);
+  assert.equal(run(8,120),0);
+  assert.equal(b.ratio(960,540,2),1);
+  assert.ok(step(120));
+  assert.equal(b.ratio(960,540,1),2/3);
+  assert.equal(b.ratio(320,180,2),1);
+  assert.equal(b.ratio(320,180,.8),.8);
+  assert.equal(run(89,20),0);
+  assert.equal(step(60),false);
+  assert.equal(run(90,20),1);
+  assert.equal(b.ratio(960,540,1),1);
+});
