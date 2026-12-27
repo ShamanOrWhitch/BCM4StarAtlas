@@ -103,6 +103,25 @@ try {
   s = await state();
   report.steps.push({ start: s });
   check("A starts the Warp to the picked sector", s.tube, s);
+  for (const [width,height] of [[1280,720],[812,375],[390,844]]) {
+    await page.setViewportSize({width,height});
+    const layout = await page.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const picker = rect(".bcm-warp-tube-view [data-warp-tier-preview]");
+      const exit = rect("[data-warp-close]");
+      const hud = rect(".bcm-warp-tube-hud");
+      const clear = b => b.width > 0 && b.height > 0 &&
+        (b.right <= picker.left || picker.right <= b.left || b.bottom <= picker.top || picker.bottom <= b.top);
+      return {
+        exit:clear(exit), hud:clear(hud),
+        inside:picker.width > 0 && picker.height > 0 && picker.left >= 0 &&
+          picker.top >= 0 && picker.right <= innerWidth && picker.bottom <= innerHeight,
+        mapHint:!!document.querySelector('[data-controls-level="warp"]')?.getClientRects().length
+      };
+    });
+    check("Warp view picker clears exit and shields, map hint gone at " + width + "x" + height,
+      layout.exit && layout.hud && layout.inside && !layout.mapHint, layout);
+  }
   check("no page errors", report.errors.length === 0, report.errors);
   report.status = "PASS";
 } catch (error) {

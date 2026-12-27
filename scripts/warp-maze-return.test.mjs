@@ -749,3 +749,19 @@ test("Warp More displays just the active layout even when a pad remains connecte
     assert.deepEqual(Object.keys(nodes).filter(key => !nodes[key].hidden), ["[data-warp-" + label + "-hint]"]);
   }
 });
+
+test("Warp tube replaces the map introduction with the current steering controls", () => {
+  const launch = section(warp, "function showTube()", 'state.elapsed = 0;');
+  assert.match(launch, /state\.mode = "tube";\s*window\.BCMDialogue\?\.hideControlsFor\?\.\("warp"\)/);
+  const win = { BCMInputDevice:{kind:"pad"} };
+  const help = {dataset:{}}, controls = {hidden:true}, state = {mode:"tube",touch:{}};
+  const sync = new Function("window","state","tubeHelp","touchControls",
+    section(warp,"function syncWarpTouchControls()", "function updateTube(dt, now)") +
+    ";return syncWarpTouchControls;")(win,state,help,controls);
+  for (const [kind, label] of [["pad",/Стик/],["touch",/пальцем/],["pointer",/A\/D/]]) {
+    win.BCMInputDevice.kind = kind;
+    sync();
+    assert.match(help.textContent,label);
+    assert.equal(controls.hidden,kind !== "touch");
+  }
+});

@@ -2361,3 +2361,21 @@ body:has([data-bcm-touch-pad]) .bcm-comic-dialog-operator[data-controls-level="d
     & .bcm-comic-dialog-copy p { font-size: 12px; }
   }
 }
+
+/* Leave the exit button and the shield readout clear of the tube view picker. */
+.bcm-mini-sim .bcm-warp-tube-view [data-warp-tier-preview] {
+  top: 12px;
+  right: 72px;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .bcm-mini-sim .bcm-warp-tube-view [data-warp-tier-preview] {
+    top: max(4px, env(safe-area-inset-top));
+    right: 48px;
+  }
+}
+@media (max-width: 480px) {
+  .bcm-mini-sim .bcm-warp-tube-view [data-warp-tier-preview] {
+    top: calc(48px + env(safe-area-inset-top));
+    right: 6px;
+  }
+}

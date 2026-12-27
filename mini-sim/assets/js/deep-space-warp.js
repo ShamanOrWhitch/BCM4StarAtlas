@@ -900,8 +900,8 @@
         '</div>' +
       '</section>' +
       '<section class="bcm-warp-view bcm-warp-tube-view" data-warp-view="tube" hidden>' +
-        '<div class="bcm-warp-tube-hud"><div class="bcm-warp-kicker">SUBSPACE TUNNEL</div><h2 data-tube-title>WARP IN PROGRESS</h2><div class="bcm-warp-tube-meta" data-tube-meta></div><div class="bcm-warp-shield"><span data-tube-shield></span></div><div class="bcm-warp-tube-help" data-tube-help>Влево и вправо двигают корабль по кольцу. Препятствие остаётся на своём кольце и не растягивается.</div></div>' +
-        '<div data-warp-tier-preview aria-label="Временно посмотреть визуальный класс Warp" style="position:absolute;top:12px;right:12px;z-index:8;display:flex;align-items:center;gap:3px;padding:4px;border:1px solid rgba(102,190,210,.45);border-radius:9px;background:rgba(2,12,21,.74);pointer-events:auto;max-width:calc(100vw - 24px)">' +
+        '<div class="bcm-warp-tube-hud"><div class="bcm-warp-kicker">SUBSPACE TUNNEL</div><h2 data-tube-title>WARP IN PROGRESS</h2><div class="bcm-warp-tube-meta" data-tube-meta></div><div class="bcm-warp-shield"><span data-tube-shield></span></div><div class="bcm-warp-tube-help" data-tube-help>A/D или ← → — движение по кольцу</div></div>' +
+        '<div data-warp-tier-preview aria-label="Временно посмотреть визуальный класс Warp" style="position:absolute;z-index:8;display:flex;align-items:center;gap:3px;padding:4px;border:1px solid rgba(102,190,210,.45);border-radius:9px;background:rgba(2,12,21,.74);pointer-events:auto;max-width:calc(100vw - 24px)">' +
           '<span style="font:700 9px system-ui,sans-serif;color:#a9cbd7;letter-spacing:.04em;margin-right:2px">ВИД</span>' +
           '<button type="button" data-warp-tier="1" aria-pressed="false" title="Вид 1 — спиральные рельсы (класс II)" style="min-width:25px;height:26px;padding:0 5px;font:700 10px system-ui;border:1px solid #426779;border-radius:6px;background:rgba(16,35,45,.96);color:#e8fbff">I</button>' +
           '<button type="button" data-warp-tier="2" aria-pressed="false" title="Вид 2 — фиолетовые полосы (класс III)" style="min-width:25px;height:26px;padding:0 5px;font:700 10px system-ui;border:1px solid #426779;border-radius:6px;background:rgba(16,35,45,.96);color:#e8fbff">II</button>' +
@@ -1000,6 +1000,7 @@
     ];
     const footnoteElement = overlay.querySelector("[data-warp-footnote]");
     const manualForm = overlay.querySelector("[data-warp-manual]");
+    const tubeHelp = overlay.querySelector("[data-tube-help]");
     const tubeTitle = overlay.querySelector("[data-tube-title]");
     const tubeMeta = overlay.querySelector("[data-tube-meta]");
     const tubeShield = overlay.querySelector("[data-tube-shield]");
@@ -2510,6 +2511,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       state.launchNav = state.nav;
       state.launchSectorProgressed = state.sectorProgressed;
       state.mode = "tube";
+      window.BCMDialogue?.hideControlsFor?.("warp");
       state.elapsed = 0;
       state.tubeTravel = 0;
       state.tubeShimmerTime = 0;
@@ -7027,6 +7029,12 @@ return axialRoll + swayRoll + ahead * 0.12 +
     // Owner 0.17.138: no touch arrows beside the ship during keyboard/pad play.
     function syncWarpTouchControls() {
       const kind = window.BCMInputDevice?.kind ?? (mobileRenderTarget ? "touch" : "pointer");
+      if (tubeHelp && state.mode === "tube" && tubeHelp.dataset.input !== kind) {
+        tubeHelp.dataset.input = kind;
+        tubeHelp.textContent = kind === "pad" ? "Стик или крестовина ← → — движение по кольцу"
+          : kind === "touch" ? "Веди пальцем по кольцу или нажимай ◀ ▶"
+          : "A/D, ← → или перетаскивание мышью — по кольцу";
+      }
       const hidden = state.mode !== "tube" || kind !== "touch";
       if (touchControls.hidden !== hidden) touchControls.hidden = hidden;
       if (hidden) state.touch.left = state.touch.right = false;
