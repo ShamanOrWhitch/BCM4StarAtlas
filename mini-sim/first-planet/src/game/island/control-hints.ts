@@ -5,15 +5,21 @@ export function islandInputKind(value: unknown, _coarse = false): IslandInputKin
 }
 export function islandControlText(kind: IslandInputKind) {
   if (kind === "pad") return "Пешком: стик — движение, A — прыжок, Back — настроение. На байке: R3 — полёт/земля, A — вверх, LB — вниз. X — говорить и взаимодействовать, Y — сесть/спешиться, RB — форсаж. Кассета и посадочная — кнопками на экране.";
-  if (kind === "touch") return "Пешком: экранный стик — движение, «Прыжок», «Настроение». На байке: «Полёт»/«Земля», «Прыжок» — вверх, «Вниз» — вниз. «Взять» — взаимодействовать, «Сесть» — сесть/спешиться. Кассета и посадочная — кнопками на экране.";
+  if (kind === "touch") return "Пешком: экранный стик — движение, «Прыжок», «Настроение». На байке: «Полёт»/«Земля», «Выше», «Ниже». «Взять» — взаимодействовать, «Сесть» и «Выйти» — посадка и выход. Кассета и посадочная — кнопками на экране.";
   return "Пешком: W A S D, пробел — прыжок, C — настроение (обычный, спорт, агрессия, стелс). На байке: T или «Полёт» включает полёт; пробел — вверх, Q — вниз. «Земля» возвращает колёса на поверхность. E — говорить и взаимодействовать, F — сесть/спешиться, V — извлечь кассету, R — на плиту.";
 }
 const PAD: Record<string, string> = {E:"X",F:"Y",G:"Экран",Q:"LB",R:"Посадочная",T:"R3",V:"Кнопка кассеты",X:"B",Space:"A"};
-const TOUCH: Record<string, string> = {E:"Взять",F:"Сесть/Выйти",G:"Экран",Q:"Вниз",R:"Посадочная",T:"Полёт/Земля",V:"Кассета",X:"Огонь",Space:"Прыжок/Выше"};
-export function islandPromptText(text: string, kind: IslandInputKind): string {
+const TOUCH: Record<string, string> = {E:"Взять",F:"Сесть",G:"Экран",Q:"Ниже",R:"Посадочная",T:"Полёт/Земля",V:"Кассета",X:"Огонь",Space:"Выше"};
+export function islandPromptText(text: string, kind: IslandInputKind, riding = false, flight = false, carpet = false): string {
   if (text.startsWith("Тренировочный зал:")) return "Тренировочный зал: выбери соло или баттл";
   if (kind === "pointer") return text;
-  const labels = kind === "pad" ? PAD : TOUCH;
+  if (kind === "touch" && riding && !carpet && text.includes("T —")) {
+    return flight ? "«Выше» и «Ниже» — высота · «Земля» — посадка" : "«Полёт» — взлететь · «Выйти» — спешиться";
+  }
+  const labels: Record<string,string> = kind === "pad" ? PAD : {
+    ...TOUCH, F: riding ? "Выйти" : "Сесть", T: flight ? "Земля" : "Полёт",
+    E: riding && carpet ? "Действие" : "Взять", Space: riding ? "Выше" : "Прыжок"
+  };
   return text.replace(/\b(Space|[EFGQRTVX])(?=\s*(?:—|,))/g, key => labels[key] ?? key);
 }
 export function islandHallLabel(mode: "solo" | "battle", kind: IslandInputKind): string {
@@ -57,4 +63,26 @@ export function raceControlText(kind: IslandInputKind) {
 }
 export function raceItemControlText(kind: IslandInputKind) {
   return kind === "pad" ? "X — использовать" : kind === "touch" ? "«Предмет» — использовать" : "E или Ctrl — использовать";
+}
+
+// Keep actions that have a meaning in the current mode. The carpet climbs
+// immediately, whereas the bike needs flight mode before it can climb.
+export function islandTouchActions(riding: boolean, flight: boolean, carpet: boolean) {
+  const tape = { code: "KeyV", label: "Кассета" };
+  const boost = { code: "ShiftLeft", label: "Форсаж" };
+  const exit = { code: "KeyF", label: "Выйти" };
+  const up = { code: "Space", label: "Выше" };
+  const down = { code: "KeyQ", label: "Ниже" };
+  if (!riding) return {
+    buttons: [{code:"Space",label:"Прыжок",primary:true},{code:"KeyE",label:"Взять"},{code:"KeyF",label:"Сесть"}],
+    extras: [tape,{code:"KeyC",label:"Настроение"}]
+  };
+  if (carpet) return {
+    buttons: [{code:"KeyX",label:"Огонь",primary:true},up,down,exit],
+    extras: [tape,{code:"KeyE",label:"Действие"},boost]
+  };
+  return {
+    buttons: [{...boost,primary:true},...(flight ? [up,down] : []),exit],
+    extras: [tape]
+  };
 }

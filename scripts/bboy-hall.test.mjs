@@ -535,3 +535,23 @@ test("IDEA-156: every charted track has its file, and another recording under th
   assert.equal(file("supaflex").bpm, 122);
   assert.equal(chartName("/audio/some%20song.mp3"), null);
 });
+
+test("BUG-065 island labels and unique actions follow walking, driving and flying", async()=>{
+  const {islandTouchActions: actions,islandPromptText: prompt}=await import("../mini-sim/first-planet/src/game/island/control-hints.ts");
+  for(const [bike,flight,carpet] of [[false,false,false],[true,false,false],[true,true,false],[true,true,true]]) {
+    const {buttons,extras}=actions(bike,flight,carpet);
+    const all=[...buttons,...extras], map=new Map(all.map(b=>[b.code,b.label]));
+    assert.equal(map.size,all.length);
+    assert.equal(map.has("KeyC"),!bike);
+    assert.equal(map.has("ShiftLeft"),bike);
+    assert.equal(map.has("KeyQ"),flight);
+    assert.equal(map.has("KeyX"),carpet);
+    assert.equal(map.get("KeyF"),bike?"Выйти":"Сесть");
+    for(const code of ["Space","KeyF","KeyE","KeyQ"]) if(map.has(code)){
+      const key=code.replace("Key","");
+      assert.equal(prompt(key+" — действие","touch",bike,flight,carpet),map.get(code)+" — действие");
+    }
+  }
+  assert.match(prompt("T — земля","touch",true,true),/«Земля» — посадка/);
+  assert.match(prompt("T — полёт · F — спешиться","touch",true,false),/«Полёт» — взлететь/);
+});

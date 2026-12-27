@@ -10,7 +10,7 @@ import type { IslandHud } from "@/game/island/sim";
 import {analyzeRhythm,type RhythmChart} from "@/game/bboy/rhythm";
 import {captureIslandReturn,restoreIslandReturn,type IslandRaceReturn} from "@/game/island/race-return";
 import { TouchPad, useTouchDevice } from "./touch-pad";
-import { islandControlText, islandPromptText, islandHallLabel, islandCameraText, islandDanceText, requestPandaControls, islandIntroContext, type IslandInputKind } from "@/game/island/control-hints";
+import { islandTouchActions, islandControlText, islandPromptText, islandHallLabel, islandCameraText, islandDanceText, requestPandaControls, islandIntroContext, type IslandInputKind } from "@/game/island/control-hints";
 
 import { useInputKind } from "./use-input-kind";
 
@@ -670,7 +670,7 @@ export function DesertIsland({
             ) : null}
             {hud.prompt && phase === "play" && !talk && !hud.dance ? (
               <p data-island-prompt className="rounded-full bg-surface/90 px-4 py-1 text-sm font-medium text-primary">
-                {islandPromptText(hud.prompt, inputKind)}
+                {islandPromptText(hud.prompt, inputKind, hud.mode === "bike", hud.flightMode, !!hud.carpet)}
               </p>
             ) : null}
           </div>
@@ -714,29 +714,14 @@ export function DesertIsland({
       {phase === "play" && !talk && touchDevice && (!hud.dance || hud.dance.controls === "keyboard") ? (
         <TouchPad
           stick={{ up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD" }}
-          buttons={hud.dance ? [
+          row={!hud.dance}
+          {...(hud.dance ? { buttons: [
             { code: "Space", label: "99", primary: true },
             { code: "KeyW", label: "Топрок" },
             { code: "KeyQ", label: "Фриз" },
             { code: "KeyE", label: hud.dance.over ? "Готово" : "Ход" },
             { code: "KeyR", label: "Выход" },
-          ] : hud.carpet && hud.mode === "bike" ? [
-            { code: "KeyX", label: "Огонь", primary: true },
-            { code: "Space", label: "Выше" },
-            { code: "KeyQ", label: "Ниже" },
-            { code: "KeyF", label: "Выйти" },
-          ] : [
-            { code: "Space", label: "Прыжок", primary: true },
-            { code: "KeyE", label: "Взять" },
-            { code: "KeyF", label: "Сесть" },
-            { code: "ShiftLeft", label: "Форсаж" },
-          ]}
-          extras={hud.dance ? [] : [
-            { code: "KeyV", label: "Кассета" },
-            { code: "KeyC", label: "Настроение" },
-            { code: "KeyQ", label: "Вниз" },
-            ...(hud.carpet && hud.mode === "bike" ? [{ code: "KeyE", label: "Купить" }, { code: "ShiftLeft", label: "Форсаж" }] : []),
-          ]}
+          ] } : islandTouchActions(hud.mode === "bike", hud.flightMode, !!hud.carpet))}
           tilt={tilt}
           onTilt={() => void toggleTilt().then((on) => setTilt(on || tiltEnabled()))}
         />
