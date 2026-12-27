@@ -85,3 +85,23 @@ test("direct asteroid entry cannot replace any of the four required Warp samples
   assert.deepEqual(compare(data,data).map(row=>row.scene),
     ["asteroid-entry","warp-map","warp-tube","asteroid","ring"]);
 });
+
+test("diagnostics retain RAF dispatch delay and only overlapping GL operations",async()=>{
+  const {installDiagnostics,stalls}=await import("./scene-metrics.mjs");
+  let time=85;
+  class GL { compileShader(i){time+=10;return i;} }
+  const w={WebGLRenderingContext:GL};
+  vm.runInNewContext("("+installDiagnostics+")()",{window:w,performance:{now:()=>time}});
+  const gl=new GL();
+  assert.equal(gl.compileShader(1),1);
+  assert.equal(w.sceneOperations.length,0);
+  w.recordOperations=true;
+  assert.equal(gl.compileShader(2),2);
+  time=500;
+  gl.compileShader(3);
+  const slow=stalls([{ms:249,stamp:90,callback:91},{ms:300,stamp:400,callback:418}],w.sceneOperations);
+  assert.equal(slow.length,1);
+  assert.equal(slow[0].dispatchMs,18);
+  assert.equal(slow[0].operations.length,1);
+  assert.equal(slow[0].operations[0].start,95);
+});

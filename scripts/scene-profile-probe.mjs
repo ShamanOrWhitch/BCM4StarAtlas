@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { qaBrowser, openWarpNeighbours } from "../tools/qa-browser.mjs";
-import { checkpoints, isolated, installMeter, summarize } from "./scene-metrics.mjs";
+import { checkpoints, isolated, installDiagnostics, stalls, installMeter, summarize } from "./scene-metrics.mjs";
 import assert from "node:assert/strict";
 const {chromium} = createRequire(new URL("../tools/minisim-qa/package.json",import.meta.url))("playwright");
 const url = new URL(process.argv[process.argv.indexOf("--url")+1]);
@@ -16,6 +16,8 @@ await mkdir(out,{recursive:true});
 const browser = await chromium.launch(qaBrowser());
 const viewport = {width:960,height:540};
 const report = {sha:process.env.SCENE_SHA,config:{viewport,frames,windows,browser:browser.version(),seed:12345},scenes:{},errors:[]};
+const diagnose=process.env.SCENE_DIAGNOSTICS==="1";
+if (diagnose) report.config.diagnostics=true;
 const save = ()=>writeFile(out+"/frames.json",JSON.stringify(report,null,2));
 const routes = {};
 async function flight(page) {
@@ -204,11 +206,16 @@ try {
     page.on("pageerror",e=>report.errors.push(name+": "+e.message));
     try {
       await page.addInitScript(installMeter);
+      if (diagnose) await page.addInitScript(installDiagnostics);
       await page.route("**/*",r=>new URL(r.request().url()).origin===url.origin &&
         r.request().resourceType()!=="media"?r.continue():r.abort());
       await page.goto(url.href,{waitUntil:"domcontentloaded"});
       await routes[name](page,async(scene,webgl=true)=>{
         await page.waitForTimeout(1200);
+        if (diagnose) await page.evaluate(()=>{
+          window.sceneOperations.length=0;
+          window.recordOperations=true;
+        });
         const samples=[];
         for(let i=0;i<windows;i++){
           const rows=await page.evaluate(n=>window.measureScene(n),frames);
@@ -220,6 +227,15 @@ try {
         }
         const rows=samples.flat(), stats=summarize(rows);
         report.scenes[scene]={stats,rows};
+        if (diagnose) {
+          const operations=await page.evaluate(()=>{
+            window.recordOperations=false;
+            return window.sceneOperations;
+          });
+          const slow=stalls(rows,operations);
+          report.scenes[scene].diagnostics={operations,slow};
+          console.log(scene,"frames >=250 ms",slow.length,"GL operations",operations.length);
+        }
         console.log(scene,JSON.stringify(stats));
         await save();
       });

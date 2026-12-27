@@ -52,7 +52,14 @@ export function installMeter() {
     let previous;
     function tick(now) {
       if (document.hidden) { active = false; reject(new Error("background tab")); return; }
-      if (previous !== undefined) rows.push({ms: now - previous, calls, triangles, canvasDraws});
+      if (previous !== undefined) {
+        const row={ms: now - previous, calls, triangles, canvasDraws};
+        if (window.recordOperations) {
+          row.stamp=now;
+          row.callback=performance.now();
+        }
+        rows.push(row);
+      }
       previous = now;
       calls = triangles = canvasDraws = 0;
       active = rows.length < count;
@@ -117,3 +124,30 @@ export const checkpoints = {
 
 // Optional independent entry points. Never replace a checkpoint on the normal path.
 export const isolated = {"asteroid-entry":["asteroid-entry"]};
+// Wall time includes delays between RAF delivery and the actual callback.
+// Keep diagnostic overhead out of ordinary comparisons.
+export function installDiagnostics() {
+  const operations = [];
+  window.sceneOperations = operations;
+  for (const type of [window.WebGLRenderingContext,window.WebGL2RenderingContext]) {
+    const proto=type?.prototype;
+    for (const key of ["texImage2D","texSubImage2D","generateMipmap","compileShader","linkProgram","readPixels","finish"]) {
+      const fn=proto?.[key];
+      if (!fn) continue;
+      proto[key]=function(...args) {
+        if (!window.recordOperations) return fn.apply(this,args);
+        const start=performance.now();
+        try { return fn.apply(this,args); }
+        finally { operations.push({key,start,ms:performance.now()-start}); }
+      };
+    }
+  }
+}
+
+export function stalls(rows,operations) {
+  return rows.flatMap(({ms,stamp,callback},index)=>{
+    if (ms<250) return [];
+    return [{index,ms,dispatchMs:callback-stamp,
+      operations:operations.filter(o=>o.start+o.ms>=stamp-ms && o.start<=callback)}];
+  });
+}
