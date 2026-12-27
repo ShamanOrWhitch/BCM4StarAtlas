@@ -23,13 +23,13 @@ function skip(id, reason) {
   console.log("SKIP", id, reason);
 }
 
-async function newPage({ held = false, hasTouch = false, isMobile = false } = {}) {
+async function newPage({ allowMedia = false, held = false, hasTouch = false, isMobile = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 1024, height: 740 }, hasTouch, isMobile });
   // The plain hold of the other ships, mended by the player alone; Calico has its own window and its own Crew.
   await page.addInitScript(() => Object.defineProperty(window, "BCMCalicoCockpitHold", { get: () => null, set() {} }));
   page.setDefaultTimeout(40000);
   await page.route("**/*", (route) => new URL(route.request().url()).origin !== address.origin ||
-    route.request().resourceType() === "media" ? route.abort() : route.continue());
+    (!allowMedia && route.request().resourceType() === "media") ? route.abort() : route.continue());
   await page.addInitScript((held) => {
     localStorage.setItem("bcm-mini-sim-language", "en");
     const state = { connected: held, button: held ? 16 : -1, axis: 0, reads: 0 };
@@ -186,7 +186,40 @@ async function redCases(page) {
   check("R3", "the same open flight hint changes keyboard → gamepad → keyboard",
     /WASD/.test(first) && /^Gamepad:/.test(second) && /WASD/.test(third),
     { first, second, third });
-  skip("R4", "шаг 4, #170");
+}
+
+async function towerChecks() {
+  const page = await newPage({allowMedia:true});
+  try {
+    await page.waitForFunction(() => !!window.BCMTowerAPI?.enter);
+    await page.evaluate(() => window.BCMTowerAPI.enter());
+    await page.locator('.bcm-tower [data-tower-mode="multi"]').click({timeout:90000});
+    const readHelp = async kind => {
+      const line = page.locator('.bcm-tower[data-tower-hint-kind="' + kind + '"] .bcm-tower-help:visible');
+      await line.waitFor({state:"visible"});
+      return line.evaluate(el => {
+        const crew = window.BCMCrewCore.createCrewControls();
+        crew.gamepad(navigator.getGamepads()[0]);
+        return { text:el.innerText, opacity:Number(getComputedStyle(el).opacity), crew:crew.intent().hintKind };
+      });
+    };
+    await pad(page, {connected:true});
+    await settle();
+    const initial = await readHelp("pointer");
+    await pad(page, {axis:0.65});
+    const stick = await readHelp("pad");
+    await pad(page, {axis:0});
+    await page.keyboard.press("a");
+    const keys = await readHelp("pointer");
+    check("R4", "Tower MULTI shows keyboard → assigned pad → keyboard while still connected",
+      /Right Ctrl/.test(initial.text) && /P2 \(геймпад\)/.test(stick.text) &&
+      /левый стик/.test(stick.text) && /Right Ctrl/.test(keys.text) && /Right Shift/.test(keys.text) &&
+      [initial,stick,keys].every(x => x.opacity > 0), {initial,stick,keys});
+    check("A8 Tower/Crew", "Crew control intent follows the visible Tower layout",
+      initial.crew === "pointer" && stick.crew === "pad" && keys.crew === "pointer", {initial,stick,keys});
+  } finally {
+    await page.close();
+  }
 }
 
 async function desktopChecks(page) {
@@ -312,7 +345,7 @@ async function desktopChecks(page) {
   check("A8", "the live hold changes its Panda hint and exit label back on a real movement key",
     /X takes or leaves a post; A repairs/.test(padText) && /· R3$/.test(padExit) && /A\/D walk, F repairs/.test(keyText) && /· U$/.test(keyExit),
     { padText, padExit, keyText, keyExit });
-  skip("A8 remaining consumers", "First Planet, Orbis, Tower and Crew Core are scoped to steps 3–5");
+  skip("A8 remaining consumers", "First Planet island and Orbis still need live hint checks");
   await pad(page, { axis: 0 });
   await settle();
   const beforeFocus = await signal(page);
@@ -405,6 +438,7 @@ try {
   } finally {
     await page.close();
   }
+  if (hasDevice) await towerChecks();
   if (hasDevice) await startupAndTouchChecks();
 } finally {
   await browser.close();

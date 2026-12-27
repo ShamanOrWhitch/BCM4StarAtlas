@@ -4500,6 +4500,10 @@
       const menuGamepadHelp = root.querySelector(".bcm-tower-menu-help-gamepad");
       const touchHelp = root.querySelector(".bcm-tower-help-touch");
 
+      const multiHelp = root.querySelector(".bcm-tower-help-multi");
+      if (multiHelp && mode === "multi") {
+        multiHelp.textContent = "Управление · P1: A/D + W/S + Space + E · P2: ←/→ + ↑/↓ + Right Ctrl + Right Shift";
+      }
       let gamepadLine;
       if (mode === "multi") {
         if (count === 1) {
