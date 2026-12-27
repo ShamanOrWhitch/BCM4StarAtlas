@@ -9,7 +9,7 @@ export function groundWindow(geo: THREE.BufferGeometry, cells: number) {
   const position = geo.getAttribute("position");
   const patches: Array<{ bounds: THREE.Box3; indices: Uint32Array; visible: boolean }> = [];
   const point = new THREE.Vector3();
-  const size = 8;
+  const size = 4;
   for (let row = 0; row < cells; row += size) {
     for (let col = 0; col < cells; col += size) {
       const bounds = new THREE.Box3();
@@ -44,6 +44,11 @@ export function groundWindow(geo: THREE.BufferGeometry, cells: number) {
       count += patch.indices.length;
     }
     geo.setDrawRange(0, count);
-    index.needsUpdate = true;
+    // Only the prefix referenced by this draw needs to reach WebGL.
+    index.clearUpdateRanges();
+    if (count) {
+      index.addUpdateRange(0, count);
+      index.needsUpdate = true;
+    }
   };
 }

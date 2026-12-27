@@ -75,3 +75,16 @@ test("ground culling retains exact triangles on camera edges and restores the en
   assert.deepEqual(triangles(all),triangles(original));
   assert.equal(geo.attributes.position,positions);
 });
+
+test("a small orthographic view does not submit a whole 8x8 tile and uploads only drawn indices",async()=>{
+  const THREE=await import("../mini-sim/first-planet/node_modules/three/build/three.module.js");
+  const {groundWindow}=await import(ISLAND+"ground-window.ts");
+  const geo=new THREE.PlaneGeometry(16,16,16,16);
+  const submit=groundWindow(geo,16);
+  const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,30);
+  camera.position.set(-6,6,10);
+  camera.updateMatrixWorld();
+  submit(new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)));
+  assert.equal(geo.drawRange.count,4*4*6);
+  assert.deepEqual(geo.index.updateRanges,[{start:0,count:geo.drawRange.count}]);
+});
