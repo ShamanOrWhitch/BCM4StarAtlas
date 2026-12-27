@@ -15,7 +15,7 @@ export function PairChart({ label, className, store, start, ...input }: DeskInpu
       skin: {
         row: "mb-2 flex flex-wrap gap-1",
         key: "h-11 min-w-11 rounded-lg border border-line bg-surface-2 px-3 font-display text-sm text-fg",
-        on: "border-brass text-brass",
+        on: "!border-brass !text-brass",
         canvas: `block w-full cursor-crosshair rounded-lg bg-bg outline-none focus-visible:ring-1 focus-visible:ring-brass ${className}`,
       },
     });
