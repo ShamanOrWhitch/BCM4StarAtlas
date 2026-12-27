@@ -86,6 +86,8 @@
      there, the body wears a skirt. hem: its lower edge from the left of the picture to the right; the back hangs along a
      straight line between its two ends. A second cut is tried when the first one is not on the card. */
   const DRESSES = {
+    // An open coat: the front parts over the leg.
+    "ustur 2": [{ top: 50, gap: [67.6, 70, 69.4, 78], hem: [[28, 80], [32, 83.5], [44, 81.5], [48.6, 82], [49.8, 56], [58.4, 56], [60, 82], [70, 82.5]] }],
     "sogmian female": [{ top: 50, gap: [45, 60, 57, 70], hem: [[35, 66.5], [38, 68], [42, 72], [44, 74.8], [52, 76.6], [58, 78.2], [63, 79.4]] }],
     "high female": [{ top: 61, gap: [65.5, 80, 67.2, 81.8], hem: [[26, 84.5], [34, 86], [43, 87], [58, 87], [62, 85], [71, 84.5]] }],
     "profound female": [{ top: 57, gap: [51.4, 78.2, 53.2, 80.5], hem: [[29, 83], [41, 83.5], [43, 82], [46, 85], [55, 85], [59, 80], [61, 72], [67, 72]] },
@@ -535,7 +537,56 @@
       return out;
     };
 
+    /* A hand: a palm that hangs beside the thigh with the thumb ahead, four fingers and the thumb. The card shows it nearly from
+       its edge, so the shape is the race's own; length, a fist or open fingers and every colour come from the card. */
+    const HANDS = { human: [.0245, 1], ustur: [.027, 1.05], sogmian: [.0235, 1], mierese: [.021, 1], high: [.031, .8], profound: [.029, .8] };
+    const handOf = (b) => {
+      const q = body[b.side], other = body[b.side === "R" ? "L" : "R"], wr = at(q.wr), tip = at(q.tip), far = (p) => Math.hypot(at(p.tip)[0] - at(p.wr)[0], at(p.tip)[1] - at(p.wr)[1]), [wide0, slim] = HANDS[kind.split(" ")[0]], palm0 = tallCells * wide0 * (kind === "ustur 2" ? 1.22 : 1);
+      const seen = far(q), d = [(tip[0] - wr[0]) / seen, (tip[1] - wr[1]) / seen], into = b.side === "R" ? 1 : -1, n = d[1] * into > 0 ? [d[1], -d[0]] : [-d[1], d[0]];
+      // The rows of the card's hand: where its middle is and which colour it has there.
+      // Only the outer part of a row is surely the hand: behind the inner one there may be a holster, a pocket or a skirt.
+      const { m } = masks[b.id], good = []; let broad = 0;
+      for (let t = 0; t <= seen * 1.12; t += 1) {
+        const line = []; for (let e = -b.r * 1.9; e <= b.r * 1.9; e += .7) { const x = Math.round(wr[0] + d[0] * t + n[0] * e), y = Math.round(wr[1] + d[1] * t + n[1] * e), o = y * W + x; if (x >= 0 && y >= 0 && x < W && y < H && m[o] && owner[o] === b.id) line.push([e, o * 3]); }
+        if (line.length < 4) continue; if (t > seen * .2) broad = Math.max(broad, line.length * .35);
+        const part = line.slice(1, Math.max(4, Math.ceil(line.length * .36))), mid = (part[0][0] + part[part.length - 1][0]) / 2;
+        good.push({ t, x: wr[0] + d[0] * t + n[0] * mid, y: wr[1] + d[1] * t + n[1] * mid, n, half: (part[part.length - 1][0] - part[0][0]) / 2, c: [0, 1, 2].map((g) => part.reduce((v, [, o]) => v + rgb[o + g], 0) / part.length) });
+      }
+      if (good.length < 4) return null;
+      const own = good.filter((g) => g.t > seen * .08 && g.t < seen * .62), known = own.length ? own : good, apart = (a, c) => Math.abs(a[0] - c[0]) + Math.abs(a[1] - c[1]) + Math.abs(a[2] - c[2]);
+      // At the finger tips the card often has the trousers behind the hand: those rows do not count.
+      const skin2 = good.filter((g) => g.t <= seen * .62 || known.some((o) => apart(o.c, g.c) < 70)), last = broad, fist = kind === "ustur 1" ? b.side === "L" || broad > seen * .45 : kind === "mierese male";
+      const palm = palm0 * (fist ? 1.16 : 1);
+      const rowAt = (t) => skin2.reduce((a, g) => Math.abs(g.t - t) < Math.abs(a.t - t) ? g : a);
+      const L = Math.max(seen, far(other) * .95, palm0 * 3) * (fist ? 1.05 : 1), deep = Math.max(palm * .4, Math.min(palm * .62, last * .8)) * (fist ? 1.12 : 1);
+      const pos = [], uv = [], idx = [], nor = [], pivot = place(b, b.joint[0], b.joint[1], ahead(b, b.joint[1]));
+      const card2 = (a, t, z) => { const x = wr[0] + d[0] * t + n[0] * a, y = wr[1] + d[1] * t + n[1] * a, p = place(b, x, y, z + ahead(b, y)); return p.map((v, c) => v - pivot[c]); };
+      const sub3 = (a, c) => a.map((v, g) => v - c[g]), unit3 = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); }, cross3 = (a, c) => [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]];
+      /* points: [across, along, ahead, radius across, radius ahead]; skinT: where on the card its colour is; slot: -1…1 over the picture. */
+      const digit = (points, skinT, slot, sides) => {
+        const N = points.length, rings = [], first = pos.length / 3, way = points.map((_, g) => unit3(sub3(points[Math.min(N - 1, g + 1)].slice(0, 3), points[Math.max(0, g - 1)].slice(0, 3))));
+        const cap = (g, sign) => [.92, .55].map((c) => { const p = points[g], h = Math.sqrt(1 - c * c) * Math.min(p[3], p[4]) * sign; return { c: [0, 1, 2].map((e) => p[e] + way[g][e] * h), r: [p[3] * c, p[4] * c], g }; });
+        rings.push(...cap(0, -1).reverse(), ...points.map((p, g) => ({ c: p.slice(0, 3), r: [p[3], p[4]], g })), ...cap(N - 1, 1));
+        const paint = (g, turn) => { const row = rowAt(skinT[g]), off = Math.max(-.62, Math.min(.62, slot * .45 + Math.sin(turn) * .2)) * row.half; uv.push(...uvAt(0, row.x + row.n[0] * off, row.y + row.n[1] * off)); };
+        for (const q2 of rings) { const w3 = way[q2.g], ref = Math.abs(w3[2]) > .85 ? [0, 1, 0] : [0, 0, 1], u = unit3(cross3(w3, ref)), v = cross3(u, w3); for (let e = 0; e < sides; e++) { const an = e / sides * Math.PI * 2, c = [0, 1, 2].map((g) => q2.c[g] + u[g] * Math.cos(an) * q2.r[0] + v[g] * Math.sin(an) * q2.r[1]); pos.push(...card2(...c)); paint(q2.g, an); } }
+        for (const g of [0, rings.length - 1]) { pos.push(...card2(...rings[g].c)); paint(rings[g].g, 0); }
+        const tris = [], a0 = (g, e) => first + g * sides + e % sides, end = first + rings.length * sides; for (let g = 0; g < rings.length - 1; g++) for (let e = 0; e < sides; e++) tris.push([a0(g, e), a0(g + 1, e), a0(g, e + 1)], [a0(g, e + 1), a0(g + 1, e), a0(g + 1, e + 1)]); for (let e = 0; e < sides; e++) tris.push([end, a0(0, e), a0(0, e + 1)], [end + 1, a0(rings.length - 1, e + 1), a0(rings.length - 1, e)]);
+        let volume = 0; const P = (g) => [0, 1, 2].map((c) => pos[g * 3 + c] - pos[first * 3 + c]); for (const t of tris) { const [A, B, C] = t.map(P); volume += A.reduce((v, x, g) => v + x * cross3(B, C)[g], 0); } const sums = Array.from({ length: pos.length / 3 - first }, () => [0, 0, 0]);
+        for (const t of tris) { const o = volume < 0 ? [t[0], t[2], t[1]] : t, [A, B, C] = o.map(P), N3 = cross3(sub3(B, A), sub3(C, A)); idx.push(...o); for (const g of o) for (let c = 0; c < 3; c++) sums[g - first][c] += N3[c]; } for (const g of sums) nor.push(...unit3(g));
+      };
+      digit([[0, -L * .16, 0, deep * .82, palm * .66], [0, L * .06, 0, deep * .86, palm * .72], [0, L * .28, 0, deep, palm * .98], [deep * .08, L * .48, 0, deep * .92, palm * 1], [deep * .14, L * .56, 0, deep * .66, palm * .9]], [0, .1, .28, .45, .5].map((v) => v * L), 0, 14);
+      const claw = tufted ? .42 : .74;
+      [[.72, .43, .235], [.25, .49, .245], [-.23, .46, .235], [-.68, .37, .205]].forEach(([z, long, thick], g) => {
+        const bends = fist ? [.5, 1.9, 3.1] : [.12 + g * .03, .4 + g * .05, .72 + g * .06], rad = thick * palm * slim, bone = long * L * (fist ? .8 : 1), points = [[deep * .1, L * .47, z * palm, rad, rad]], skinT = [L * .47]; let a = deep * .1, t = L * .54, run = .54 * L;
+        points.push([a, t, z * palm, rad * 1.04, rad * 1.04]); skinT.push(run); [.4, .32, .28].forEach((part, e) => { a += Math.sin(bends[e]) * bone * part; t += Math.cos(bends[e]) * bone * part; run += bone * part * (fist ? .4 : 1); const k3 = [.96, .88, claw][e]; points.push([a, t, z * palm * (1 - (e + 1) * .035), rad * k3, rad * k3]); skinT.push(run); });
+        digit(points, skinT, z, 8);
+      });
+      const th = palm * .27 * slim; digit((fist ? [[deep * .1, .1, .5], [deep * .5, .28, .98], [deep * 1.2, .46, 1.05], [deep * 1.7, .56, .62]] : [[0, .08, .5], [deep * .3, .26, 1.02], [deep * .6, .42, 1.28], [deep * .85, .57, 1.3]]).map(([a, t, z], e) => [a, t * L, z * palm, th * [1.2, 1.12, .95, claw + .06][e], th * [1.2, 1.12, .95, claw + .06][e]]), [.1, .25, .4, .5].map((v) => v * L), .9, 8);
+      return { name: b.name, parent: b.parent, pivot, position: pos, uv, index: idx, normal: nor };
+    };
+
     const parts = list.map((b) => {
+      if (b.name.startsWith("hand")) { const made = handOf(b); if (made) return made; }
       if (charts[b.name] && !(b.name === "skirt" && !dress)) { const made = barrel(b); if (made) return made; }
       const head = b.name === "head", { m, box } = head ? headMask : masks[b.id], z1 = head ? zoom : 1, ox = head ? hx0 : 0, oy = head ? hy0 : 0, STEP = head ? HEAD_STEP : b.name.startsWith("hand") ? 3 : BODY_STEP;
       const X = (x) => ox + x / z1, Y = (y) => oy + y / z1; // from the cells of this net to the cells of the card
@@ -586,16 +637,11 @@
         const n = { x, y, g, f, r, edge, front: vertex(x, y, f, fp, sx, sy), back: vertex(x, y, r, bp, sx, sy), ring: null }; nodes.set(key, n); return n;
       };
       // The wall between the two nets.
-      const paw = b.name.startsWith("hand"), SEGMENTS = head || paw ? 6 : 3, ring = (n) => n.ring ||= Array.from({ length: SEGMENTS + 1 }, (_, i) => {
+      const SEGMENTS = head ? 6 : 3, ring = (n) => n.ring ||= Array.from({ length: SEGMENTS + 1 }, (_, i) => {
         const t = i / SEGMENTS, zz = n.f + (n.r - n.f) * t, whole = b.name === "torso" || head;
         // Head and trunk: the skin of the back comes round to the front edge. Limbs: a narrow fold of the picture.
         const along = whole ? Math.min((n.f - n.r) * .8, smooth(body3, n.x, n.y) * .85) * (1 - t) + 1.6 * z1 : Math.min(2.6, (n.f - n.r) * .5, smooth(body3, n.x, n.y) * .5) * (1 - Math.abs(1 - 2 * t)) + 1.6;
         let sx = n.x + n.g[0] * along, sy = n.y + n.g[1] * along;
-        if (paw) {
-          // Four fingers side by side below the knuckles; grooves between them.
-          const q = body[b.side], low = Math.max(0, Math.min(1, ((n.y / k - q.wr[1]) / (q.tip[1] - q.wr[1]) - .42) / .2)), groove = Math.abs(Math.cos(t * 3 * Math.PI)) ** .5, inset = (1 - groove) * low * Math.min(2.2, (n.f - n.r) * .1);
-          return vertex(n.x + n.g[0] * inset, n.y + n.g[1] * inset, zz, fp, sx, sy);
-        }
         return vertex(n.x, n.y, zz, head && !aside(X(n.x)) ? 2 : fp, sx, sy);
       });
       const any = (gx, gy) => { let n = 0; for (let y = 0; y <= STEP; y++) for (let x = 0; x <= STEP; x++) if (inside(gx * STEP + x, gy * STEP + y)) n++; return n > (STEP + 1) ** 2 * .5; };

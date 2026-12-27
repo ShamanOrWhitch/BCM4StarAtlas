@@ -103,3 +103,16 @@ test("a hand is as deep as a palm: the card shows it from its edge", () => {
   const made = build(...card("human male"), "Human", "Male");
   for (const s of ["L", "R"]) { const z = made.parts.find((p) => p.name === "hand_" + s).position.filter((_, i) => i % 3 === 2), deep = Math.max(...z) - Math.min(...z); assert.ok(deep > .055 && deep < .13, "hand " + s + " " + deep.toFixed(3)); }
 });
+
+test("a hand has a palm, four fingers and a thumb, on every body", () => {
+  for (const [kind, species, sex] of [["human female", "Human", "Female"], ["ustur 2", "Ustur", "Body 2"], ["profound male", "Profound Punaab", "Male"], ["mierese male", "Mierese", "Male"]]) {
+    const made = build(...card(kind), species, sex);
+    for (const s of ["L", "R"]) {
+      const p = made.parts.find((q) => q.name === "hand_" + s), up = Array.from({ length: p.position.length / 3 }, (_, i) => i), top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+      for (let i = 0; i < p.index.length; i += 3) { up[top(p.index[i])] = top(p.index[i + 1]); up[top(p.index[i + 1])] = top(p.index[i + 2]); }
+      assert.equal(new Set(up.map((_, i) => top(i))).size, 6, `${kind} hand ${s}`);
+      // The thumb is ahead: more of the hand lies before the wrist than behind it.
+      const z = p.position.filter((_, i) => i % 3 === 2); assert.ok(Math.max(...z) > -Math.min(...z), kind + " the thumb looks forward");
+    }
+  }
+});
