@@ -846,12 +846,50 @@
       m.material.depthWrite = solid;
     });
   }
+  // The Feist rock, wing roots and shields share a subdivided icosphere.
+  // Each four adjacent child faces encode one parent with the original UVs.
+  // Reject any new export with different topology rather than guessing.
+  function parentFaces(index) {
+    if (!index || !index.length || index.length % 12) return null;
+    var out = new Uint16Array(index.length / 4);
+    for (var i=0,j=0; i<index.length; i+=12) {
+      var ab=index[i+1], ca=index[i+2], bc=index[i+5];
+      if (ab!==index[i+3] || ab!==index[i+9] || ca!==index[i+6] || ca!==index[i+11] ||
+          bc!==index[i+7] || bc!==index[i+10]) return null;
+      out[j++]=index[i]; out[j++]=index[i+4]; out[j++]=index[i+8];
+    }
+    return out;
+  }
+
+  function wreckDetail(holder, size, cache) {
+    var parts=[];
+    holder.traverse(function(m){
+      var full=m.geometry;
+      if (!m.isMesh || !full.index || full.index.count!==15360 ||
+          full.attributes.position.count!==2562 || full.groups.length) return;
+      if (!cache.has(full)) {
+        var indices=parentFaces(parentFaces(full.index.array));
+        cache.set(full,indices ? full.clone().setIndex(Array.from(indices)) : null);
+      }
+      var low=cache.get(full);
+      if (low) parts.push({mesh:m,full:full,low:low});
+    });
+    if (!parts.length) return null;
+    var distant=false;
+    return function(distance){
+      if (distant ? distance>=size*6 : distance<=size*8) return;
+      distant=!distant;
+      parts.forEach(function(p){p.mesh.geometry=distant?p.low:p.full;});
+    };
+  }
+
   function addFade(THREE, obj) {
     if (!live) return;
     var box = new THREE.Box3().setFromObject(obj);
     var f = { obj: obj, r: box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length() / 2, age: 0, shown: -1, at: null };
     live.fades.push(f);
     setFade(f, 0);
+    return f;
   }
   function skyTexture(THREE, top, bottom) {
     var cv = root.document.createElement("canvas");
@@ -936,6 +974,7 @@
     var retiring=live;
     live=null;
     var seen=releaseSectorTree(retiring.group,false);
+    if(retiring.wreckLevels)retiring.wreckLevels.forEach(function(low){if(low)low.dispose();});
     (retiring.glbSources||[]).forEach(function(source){releaseSectorTree(source,true,seen);});
     (retiring.debris||[]).forEach(disposeRockBurst);
     releaseOniAtlases(retiring);
@@ -1028,7 +1067,10 @@
           }
           tinted(THREE,o,f.libraryModel===loaded.requested?null:"#3a3634");
           holder.add(o);
-          addFade(THREE,holder);
+          var fade=addFade(THREE,holder);
+          if (loaded.requested===PIRATE_MODEL) {
+            fade.wreckDetail=wreckDetail(holder,f.size,mine.wreckLevels||(mine.wreckLevels=new Map()));
+          }
         });
         mine.rocks.push({ kind:f.kind, x: f.x, y: f.y, z: f.z, r: f.size * 0.35, obj: holder, spin: 0 });
         return;
@@ -2859,7 +2901,9 @@
     live.fades.forEach(function (f) {
       f.age += dt;
       var p = f.obj.getWorldPosition(f.at || (f.at = new THREE.Vector3()));
-      var far = p.distanceTo(eye) + f.r;
+      var distance = p.distanceTo(eye);
+      if(f.wreckDetail)f.wreckDetail(distance);
+      var far = distance + f.r;
       setFade(f, (1 - smooth(live.fadeFrom || FADE_FROM, live.fadeTo || FADE_TO, far)) * smooth(0, BIRTH, f.age));
     });
     // Rotation is cosmetic, but contact and damage remain active even when an object is invisible.

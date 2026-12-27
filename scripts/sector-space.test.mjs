@@ -609,3 +609,30 @@ test("station preserves a deliberately viewed distant hull before peripheral shi
 test("pirate hull follows actual travel, turns smoothly at reversal, and holds heading while stationary",()=>{const S=page().BCMSectorSpace;const origin={x:0,y:0,z:0},right={x:1,y:.5,z:0};let h=S.pirateHeading(origin,right,null,1/60);assert.ok(Math.abs(h.yaw-Math.PI/2)<1e-8);assert.ok(h.pitch<0);assert.equal(S.pirateHeading(origin,origin,h,1/60),h);let before=h;for(let i=0;i<80;i++){h=S.pirateHeading(right,origin,h,1/60);assert.ok(Math.abs(h.yaw-before.yaw)<=3.4/60+1e-8);before=h;}const dx=Math.sin(h.yaw)*Math.cos(h.pitch),dy=-Math.sin(h.pitch),dz=Math.cos(h.yaw)*Math.cos(h.pitch);assert.ok((-dx-.5*dy)/Math.hypot(1,.5)>.99);const src=read("mini-sim/assets/js/sector-space.js");assert.match(src,/p\.heading = pirateHeading\(before, p, p\.heading, dt\)/);assert.doesNotMatch(src,/p\.obj\.lookAt\(attack/);});
 
 test("awakened Tufa keeps its unfolding attitude and turns along its flight path, not its firing target",()=>{const src=read("mini-sim/assets/js/sector-space.js");const block=src.slice(src.indexOf("function updateLurkers("),src.indexOf("function shipInfo("));assert.ok(block.includes('setFromQuaternion(lk.obj.quaternion,"YXZ")'));assert.match(block,/lk\.heading=pirateHeading\(before,lk,lk\.heading,dt\)/);assert.match(block,/lk\.obj\.rotation\.set\(lk\.heading\.pitch,lk\.heading\.yaw,0,"YXZ"\)/);assert.ok(block.indexOf('lk.tmp.lookAt(ship.position)')<block.indexOf('// Awake:'));assert.match(block,/bolt\(THREE, lk\.obj\.position\.clone\(\), ship\.position\.clone\(\)/);const S=page().BCMSectorSpace;const heading=S.pirateHeading({x:0,y:0,z:0},{x:5,y:0,z:0},{yaw:0,pitch:0},1/60);assert.ok(heading.yaw>0&&heading.yaw<.06);});
+
+test("distant Feist wrecks reuse exact parent faces, restore near geometry and leave the GLB untouched",async()=>{
+  const THREE=await import("../mini-sim/first-planet/node_modules/three/build/three.module.js");
+  const src=read("mini-sim/assets/js/sector-space.js");
+  const detail=Function(src.slice(src.indexOf("  function parentFaces("),src.indexOf("  function addFade("))+";return wreckDetail")();
+  const bytes=readFileSync(new URL("mini-sim/assets/mesh/ships/small/feist_darker_gray/feist_gray_flight.glb",ROOT));
+  const end=20+bytes.readUInt32LE(12), doc=JSON.parse(bytes.subarray(20,end));
+  const faces=doc.accessors[0], offset=end+8+(doc.bufferViews[faces.bufferView].byteOffset||0);
+  const indices=Array.from({length:faces.count},(_,i)=>bytes.readUInt32LE(offset+4*i));
+  const full=new THREE.BufferGeometry();
+  full.setAttribute("position",new THREE.Float32BufferAttribute(new Float32Array(2562*3),3));
+  full.setIndex(indices);
+  const cache=new Map(), a=new THREE.Mesh(full), b=new THREE.Mesh(full);
+  const move=detail(a,20,cache), other=detail(b,20,cache);
+  move(165);
+  const low=a.geometry;
+  assert.equal(low.index.count,320*3);
+  assert.equal(new Set(low.index.array).size,162);
+  assert.equal(b.geometry,full);
+  other(200);assert.equal(b.geometry,low);
+  move(140);assert.equal(a.geometry,low);
+  move(119);assert.equal(a.geometry,full);
+  move(140);assert.equal(a.geometry,full);
+  assert.deepEqual([...full.index.array],indices);
+  const damaged=full.clone();damaged.index.setX(1,999);
+  assert.equal(detail(new THREE.Mesh(damaged),20,cache),null);
+});
