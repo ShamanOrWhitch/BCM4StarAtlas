@@ -248,3 +248,14 @@ test("IDEA-064 lesson and music stick-clicks are edge-triggered, scoped to hall"
  assert.match(island,/world\.sim\.dance \|\| world\.sim\.onHallFloor\(\)/);
  assert.match(island,/world\.sim\.dance\?\.mode !== "solo"/);
 });
+
+test("BUG-065 battle keeps the original controls and adds pitch and salvage without changing island",()=>{
+  const up=gp({axes:[1,-1,0,-1],pressed:[0,2,5,11]});
+  const keys=pad.padKeys(up,"battle");
+  for(const code of ["KeyD","KeyW","Space","KeyE","ShiftLeft","KeyR","KeyG"]) assert.ok(keys.has(code),code);
+  assert.equal(pad.padKeys(up,"island").has("KeyG"),false);
+  assert.equal(pad.padKeys(up,"island").has("KeyR"),false);
+  assert.ok(pad.padKeys(gp({axes:[0,0,0,1]}),"battle").has("KeyF"));
+  assert.equal(pad.padKeys(gp({pressed:[6]}),"battle").has("KeyF"),false);
+  assert.equal(pad.padKeys(gp(),"battle").size,0);
+});

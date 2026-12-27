@@ -13,7 +13,7 @@ import { padKeysHeld, setDancePads } from "./input";
 
 export const padHeld = padKeysHeld;
 
-export type GameForm = "island" | "race" | "orbis";
+export type GameForm = "battle" | "island" | "race" | "orbis";
 type PadLike = { axes: readonly number[]; buttons: readonly { pressed: boolean; value: number }[] };
 type Rect = { x: number; y: number; w: number; h: number };
 export type Dir = "up" | "down" | "left" | "right";
@@ -36,7 +36,15 @@ function core(): CrewCoreControls | null {
 /** The keys this pad state presses in a game form (crew-core's scheme). Empty without crew-core. */
 export function padKeys(pad: PadLike, form: GameForm = "island") {
   const c = core();
-  return c ? c.padKeysFor(form, pad) : new Set<string>();
+  if (!c) return new Set<string>();
+  if (form !== "battle") return c.padKeysFor(form, pad);
+  // Preserve the original battle buttons and add the vertical flight axis.
+  const keys = c.padKeysFor("island", pad);
+  const flight = c.padKeysFor("orbis", { axes: pad.axes, buttons: [] });
+  if (flight.has("KeyR")) keys.add("KeyR");
+  if (flight.has("KeyF")) keys.add("KeyF");
+  if (keys.has("KeyT")) keys.add("KeyG"); // R3, unused by the battle
+  return keys;
 }
 
 /** The flight sticks with their strength; null when this crew-core has none. */
@@ -94,12 +102,14 @@ export function bindGamepad(win: Window, form: GameForm | (() => GameForm) = "is
   let prevStart = false;
   let navHold = 0;
   let focused: HTMLElement | null = null;
+  let launchHeld = false;
   const loop = (now: number) => {
     frame = win.requestAnimationFrame(loop);
     const c = core();
     const pads = Array.from(navigator.getGamepads()).filter(Boolean);
     const p = pads[0] as PadLike | undefined;
     if (!p || !c) {
+      launchHeld = false;
       padHeld.clear();
       setDancePads(false, null);
       prev.clear();
@@ -108,12 +118,16 @@ export function bindGamepad(win: Window, form: GameForm | (() => GameForm) = "is
     }
     const p2 = pads[1] as PadLike | undefined;
     const currentForm = typeof form === "function" ? form() : form;
-    const keys = c.padKeysFor(currentForm, p);
+    const keys = padKeys(p, currentForm);
     const start = c.padButtonDown(p, 9);
     const startEdge = start && !prevStart;
     const pressedA = c.padButtonDown(p, 0) && !prev.has("pad:A");
     const pressedB = c.padButtonDown(p, 1) && !prev.has("pad:B");
     const menu = visibleMenu();
+    // A confirms entry. A held across the menu transition must not start a war.
+    if (currentForm !== "battle" || !c.padButtonDown(p, 0)) launchHeld = false;
+    else if (menu) launchHeld = true;
+    if (launchHeld) keys.delete("Space");
     if (menu) {
       ensureStyle();
       padHeld.clear();

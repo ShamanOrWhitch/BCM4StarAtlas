@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { activeKeys, bindKeyboard } from "@/game/input";
+import { useInputKind } from "./use-input-kind";
 import { bindGamepad } from "@/game/gamepad";
 import { FACTIONS, createBattle, type FactionId, type Standing } from "@/game/battle/battle";
 import { createBattleScene } from "@/game/battle/battle-scene";
@@ -45,6 +46,7 @@ export function BattleWorld({
   onReady?: () => void;
   onLoadError?: (error: unknown) => void;
 }) {
+  const inputKind = useInputKind(live);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<ReturnType<typeof createBattle> | null>(null);
   const liveRef = useRef(live);
@@ -67,7 +69,7 @@ export function BattleWorld({
     }
     (window as unknown as { __BCM_BATTLE_QA__?: unknown }).__BCM_BATTLE_QA__ = { game };
     const unbindKeys = bindKeyboard(window);
-    const unbindPad = bindGamepad(window, "island");
+    const unbindPad = bindGamepad(window, "battle");
     let frame = 0;
     let last = performance.now();
     let lastHud = 0;
@@ -124,7 +126,7 @@ export function BattleWorld({
   const ids = Object.keys(FACTIONS) as FactionId[];
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-black" data-bcm-planet="battle">
+    <div className="relative h-full w-full overflow-hidden bg-black" data-bcm-planet="battle" data-battle-input={inputKind}>
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       {error ? <div className={`${panel} absolute left-4 top-4`}>{error}</div> : null}
       {hud ? (
@@ -143,7 +145,7 @@ export function BattleWorld({
         </div>
       ) : null}
       {hud && hud.phase === "watch" ? (
-        <div className={`${panel} absolute bottom-6 left-1/2 w-[min(92vw,560px)] -translate-x-1/2`} data-battle-watch>
+        <div className={`${panel} absolute bottom-6 left-1/2 w-[min(92vw,560px)] -translate-x-1/2`} data-battle-watch data-gamepad-menu>
           <div className="text-lg font-bold">Бой фракций у астероидной сборки</div>
           <p className="mt-1 text-sm leading-snug">
             MUD, ONI и Ustur дерутся друг с другом. Тебя не трогают, пока ты не стреляешь. Первый выстрел в фракцию — вызов: её корабли возьмут
@@ -152,9 +154,11 @@ export function BattleWorld({
           <button type="button" data-battle-launch
             className="mt-3 rounded-xl border border-amber-300/60 bg-slate-800 px-4 py-2 font-semibold hover:bg-slate-700 focus:outline focus:outline-2 focus:outline-amber-300"
             onClick={() => gameRef.current?.launch()}>
-            Влететь
+            {inputKind === "pad" ? "A · Влететь" : "Влететь"}
           </button>
-          <div className="mt-2 text-xs text-slate-400">W/S — тяга · A/D — поворот · R/F — нос вверх/вниз · Q/E — вбок · Пробел — огонь · Shift — форсаж · G у обломка — разобрать</div>
+          <div className="mt-2 text-xs text-slate-400" data-battle-hint>{inputKind === "pad"
+            ? "Левый стик — тяга и поворот · правый вверх/вниз — наклон носа · LB/X — вбок · A — огонь · RB — форсаж · удерживай R3 у обломка"
+            : "W/S — тяга · A/D — поворот · R/F — нос вверх/вниз · Q/E — вбок · Пробел — огонь · Shift — форсаж · G у обломка — разобрать"}</div>
         </div>
       ) : null}
       {hud && hud.phase === "fly" ? (
