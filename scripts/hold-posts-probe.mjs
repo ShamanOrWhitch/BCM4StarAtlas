@@ -39,7 +39,7 @@ const look = () => page.evaluate(() => {
   };
 });
 /** Presses the trigger; the angle of the bolt to the nose, read as the shot leaves the ship: a slow machine may draw no frame of its 1.5 s. */
-async function shoot(name) {
+async function shoot(name, press = () => page.keyboard.press("Space")) {
   await page.evaluate((bolt) => {
     window.__qaBolt = null;
     const seen = () => {
@@ -52,7 +52,7 @@ async function shoot(name) {
     };
     window.addEventListener("bcm:ship-shot", seen);
   }, name);
-  await page.keyboard.press("Space");
+  await press();
   return page.waitForFunction(() => window.__qaBolt, null, { timeout: 10000 }).then(async (h) => (await h.jsonValue()).angle).catch(() => null);
 }
 /** Walks the first crew member step by step into the post's floor zone, then presses X once. */
@@ -136,7 +136,12 @@ try {
   report.tookHelm = await takePost("a", "helm");
   await page.waitForTimeout(500);
   const pilotBolt = await shoot("ship-pilot-bolt");
-  report.pilot = { ...await look(), pilotBolt };
+  // A tap shorter than a frame of a slow machine: the key is up again before the hold draws. It is still a shot.
+  await page.evaluate(() => new Promise((done) => { let n = 20; const next = () => (n -= 1) ? requestAnimationFrame(next) : done(); next(); }));
+  const tapBolt = await shoot("ship-pilot-bolt", () => page.evaluate(() => {
+    for (const type of ["keydown", "keyup"]) window.dispatchEvent(new KeyboardEvent(type, { code: "Space", key: " ", bubbles: true, cancelable: true }));
+  }));
+  report.pilot = { ...await look(), pilotBolt, tapBolt };
   report.checks = {
     helmAtStart: report.start.posts.helm === 0,
     helmFliesTheShip: report.helmFlies.thrust > 0.5 && report.helmFlies.speed > 0,
@@ -152,6 +157,7 @@ try {
     gunBoltTurned: report.atGun.gunBolt != null && report.atGun.gunBolt >= 15,
     helmTaken: report.tookHelm,
     pilotStraight: report.pilot.pilotBolt != null && report.pilot.pilotBolt <= 2,
+    shortTapFires: report.pilot.tapBolt != null && report.pilot.tapBolt <= 2,
   };
   report.status = Object.values(report.checks).every(Boolean) && !report.errors.length ? "PASS" : "FAIL";
 } catch (e) {

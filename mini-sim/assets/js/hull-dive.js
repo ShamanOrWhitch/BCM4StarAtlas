@@ -675,7 +675,10 @@
     if(companion){handledCodes.clear();for(const code of ["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Period","Slash","Comma","ShiftRight","Enter"])handledCodes.add(code);}
     let helmTogglePending = false;
     let helmToggleRequestedBy = -1;
+    // A tap on fire may begin and end between two frames of a slow machine: it counts until the next frame reads it.
+    const fireTaps = [false, false];
     function clearHeldKeys() {
+      fireTaps.fill(false);
       stopPumping();pumpDown=false;
       Object.keys(keys).forEach((key) => { keys[key] = false; });
       helmToggleWasDown = [false, false];
@@ -705,6 +708,8 @@
       })[event.code] || String(event.key || "").toLowerCase();
       keys[physicalKey] = down;
       if (event.code === "Space") keys.space = down;
+      if (down && !event.repeat && event.code === "Space") fireTaps[0] = true;
+      if (down && !event.repeat && event.code === "Enter") fireTaps[1] = true;
       if (event.code === "Period") keys.period = down;
       if (event.code === "Slash") keys.slash = down;
       if(companion&&down&&!event.repeat){
@@ -751,6 +756,7 @@
         event.preventDefault();
         event.stopPropagation();
         keys[key] = true;
+        if (key === "space") fireTaps[0] = true;
         if(button.dataset.hullControl==="cargo")cargoPending=true;
         if (button.dataset.hullControl === "helm") {
           helmTogglePending = true;
@@ -2510,6 +2516,8 @@
       if (!r3Down) padExitArmed = true;
       else if (padExitArmed) { padClosedAt = performance.now(); finish(); return; }
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));
+      fireTaps.forEach((tap, index) => { if (tap && inputs[index]) inputs[index].shoot = true; });
+      fireTaps.fill(false);
       const cyclePad=!!assignedPads[0]?.buttons[4]?.pressed;
       if(sharedCargo&&cyclePad&&!cargoCyclePadHeld)cycleCargoTarget();
       cargoCyclePadHeld=cyclePad;

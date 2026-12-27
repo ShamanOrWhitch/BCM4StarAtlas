@@ -91,13 +91,13 @@ const aimAt = (page, at, away, fire = true) => page.evaluate(([to, far, pull]) =
   }, 350));
 }, [at, away, fire]);
 const tufaAt = async (page, i) => { const { x, y, z } = (await look(page)).tufa[i]; return [x, y, z]; };
+// One shot, then its answer: a slow machine draws the hit late, and a second shot in the air broke the rock meant for the friend.
 async function shootUntil(page, read, away, want) {
   await page.bringToFront();
   let seen;
   for (let n = 0; n < 10; n += 1) {
     await aimAt(page, await read(), away);
-    await page.waitForTimeout(700);
-    seen = await look(page);
+    seen = await eventually(page, look, want, 5000);
     if (want(seen)) break;
   }
   return seen;
