@@ -1417,6 +1417,11 @@
     var over = -(v.x * site.nx + v.y * site.ny + v.z * site.nz) - limit;
     if (over > 0) { v.x += site.nx * over; v.y += site.ny * over; v.z += site.nz * over; }
   }
+  // Matte ground, cheaper on a software renderer (sector-look.js, groundMaterial).
+  function groundMaterial(THREE, options) {
+    var look = root.BCMSectorLook;
+    return look && look.groundMaterial && live && live.runtime ? look.groundMaterial(live.runtime, options) : new THREE.MeshStandardMaterial(options);
+  }
   function buildSite(THREE, site, group) {
     var pad = new THREE.Group();
     pad.name = "sector-landing-site";
@@ -1430,7 +1435,7 @@
       return m;
     }
     // Dark on purpose: two suns and two sky lights fall on it, a pale stone was plain white on the CI frame.
-    var stone = new THREE.MeshStandardMaterial({ color: "#5a5278", roughness: 0.9, fog: false });
+    var stone = groundMaterial(THREE, { color: "#5a5278", roughness: 0.9, fog: false });
     var lamp = new THREE.MeshBasicMaterial({ color: "#ffe08a", fog: false });
     // Sunk into the round ground, so its rim does not hang in the air.
     part(new THREE.CylinderGeometry(site.r, site.r * 1.06, 2.4, 36), stone, 0, -0.95, 0);
@@ -1583,7 +1588,7 @@
       var geo = new THREE.BufferGeometry();
       Object.keys(out).forEach(function (name) { geo.setAttribute(name, new THREE.Float32BufferAttribute(out[name], 3)); });
       geo.computeBoundingSphere();
-      var yard = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, fog: false }));
+      var yard = new THREE.Mesh(geo, groundMaterial(THREE, { vertexColors: true, roughness: 0.75, fog: false }));
       yard.name = name;
       yard.userData.own = true;
       group.add(yard);

@@ -555,6 +555,24 @@
     attachOrbisColony(THREE, state.planet, lookFor("orbis").planet.radius);
   }
 
+  /* The ground of a sector fills the whole screen once the ship is down. A software renderer (IDEA-153, B2) works out
+     the light of every pixel on the processor, so there the same matte ground is lit at its corners: the colours stay,
+     only the faint gloss goes. A real video card keeps the material it had. */
+  function softwareRenderer(renderer) {
+    try {
+      var gl = renderer.getContext(), info = gl.getExtension("WEBGL_debug_renderer_info");
+      return !!info && /SwiftShader|llvmpipe|Microsoft Basic Render Driver/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    } catch (e) { return false; }
+  }
+  function groundMaterial(runtime, options) {
+    var THREE = runtime.THREE;
+    if (!runtime.renderer || !softwareRenderer(runtime.renderer)) return new THREE.MeshStandardMaterial(options);
+    var plain = Object.assign({}, options);
+    delete plain.roughness;
+    delete plain.metalness;
+    return new THREE.MeshLambertMaterial(plain);
+  }
+
   function apply(runtime, id) {
     if (state.id === id && state.group) return state.group;
     clear();
@@ -571,7 +589,7 @@
     var map = doc ? new THREE.CanvasTexture(paintSurface(doc, look)) : null;
     var planet = new THREE.Mesh(
       new THREE.SphereGeometry(p.radius, 48, 32),
-      new THREE.MeshStandardMaterial({ map: map, color: map ? 0xffffff : look.surface.base, roughness: 0.9, metalness: 0,
+      groundMaterial(runtime, { map: map, color: map ? 0xffffff : look.surface.base, roughness: 0.9, metalness: 0,
         emissive: new THREE.Color(look.surface.base), emissiveIntensity: 0.18, fog: false })
     );
     // Town lights (Opus): a second picture that glows, so the lights read on the dark side.
@@ -992,6 +1010,7 @@
     apply: apply,
     clear: clear,
     update: update,
+    groundMaterial: groundMaterial,
     current: function () { return state.id; },
     // Positions of actual sector geometry, excluding the camera-relative neighbouring sky.
     tacticalObjects: function () {

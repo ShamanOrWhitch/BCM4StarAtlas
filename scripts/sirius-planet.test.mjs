@@ -999,3 +999,23 @@ test("a damaged save of the children's lights breaks nothing, and a chased light
     last = light.position.clone();
   }
 });
+
+test("only a software renderer lights the ground of Sirius at its corners; a video card keeps its material", () => {
+  const dress = (name) => {
+    const w = page();
+    if (name) w.runtime.renderer = { getContext: () => ({ getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 1 }), getParameter: () => name }) };
+    w.enter({ x: -39, y: 34 });
+    const stone = [];
+    w.runtime.scene.getObjectByName("sector-landing-site").traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) stone.push(o.material); });
+    assert.ok(stone.length > 0);
+    return { planet: w.runtime.scene.getObjectByName("sector-planet-sirius").material, stone };
+  };
+  const slow = dress("ANGLE (Google, Vulkan (SwiftShader Device))"), card = dress("ANGLE (NVIDIA GeForce GTX 1050)"), unknown = dress("");
+  for (const m of [slow.planet, ...slow.stone]) assert.ok(m.isMeshLambertMaterial, "a software renderer still counts every pixel");
+  for (const m of [card.planet, ...card.stone, unknown.planet, ...unknown.stone]) assert.ok(m.isMeshStandardMaterial, "a video card lost its material");
+  assert.equal(slow.planet.color.getHex(), card.planet.color.getHex());
+  assert.equal(slow.planet.emissive.getHex(), card.planet.emissive.getHex());
+  assert.equal(slow.planet.emissiveIntensity, card.planet.emissiveIntensity);
+  assert.equal(slow.stone[0].color.getHex(), card.stone[0].color.getHex());
+  assert.equal(slow.stone[0].fog, false);
+});
