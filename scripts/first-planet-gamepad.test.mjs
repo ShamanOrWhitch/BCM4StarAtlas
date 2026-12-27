@@ -268,3 +268,17 @@ test("BUG-065 sector keeps lateral controls and both pitch directions without ba
   assert.ok(pad.padKeys(gp({pressed:[2]}),"sector").has("KeyE"));
   assert.equal(pad.padKeys(gp(),"sector").size,0);
 });
+
+test("BUG-065 race handbrake releases independently of touch throttle; R3 only recovers in race",()=>{
+  const finger={}, brake={};
+  try {
+    input.pressTouch("KeyW",finger);
+    input.pressTouch("KeyZ",brake);
+    assert.equal(input.readDrive().handbrake,true);
+    input.releaseTouch("KeyZ",brake);
+    assert.equal(input.readDrive().handbrake,false);
+    assert.ok(input.readDrive().throttle>0);
+  } finally { input.clearTouchInput(); }
+  assert.deepEqual([...pad.padKeys(gp({pressed:[11]}),"race")],["KeyR"]);
+  assert.deepEqual([...pad.padKeys(gp({pressed:[11]}),"island")],["KeyT"]);
+});

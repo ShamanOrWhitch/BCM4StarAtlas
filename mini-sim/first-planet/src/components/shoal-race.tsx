@@ -117,6 +117,7 @@ export function ShoalRace({
   // Touch controls are shown by the device, not by a CSS class (owner 23.11.2026).
   const touchDevice = useTouchDevice();
   const inputKind = useInputKind(true);
+  const touchRace = touchDevice && inputKind === "touch" && phase === "race";
   const mutedRef = useRef(false);
 
   useEffect(() => {
@@ -150,6 +151,7 @@ export function ShoalRace({
     let firstFleetFrame: FleetFrame | null = null;
     const probe = {
       getYaw: () => race.cars[0].yaw,
+      getCamera: () => viewRef.current,
       getSpeed: () => race.cars[0].speed,
       setKeys: (codes: string[]) => setForced(codes),
       // QA (derby, 29.11.2026): the race itself, to stage a ram in Planet Lab.
@@ -484,7 +486,7 @@ export function ShoalRace({
             </div>
           </div>
 
-          <div className="flex flex-col items-center gap-2">
+          <div className={touchRace ? "absolute inset-x-0 top-1/2 flex flex-col items-center gap-2" : "flex flex-col items-center gap-2"}>
             {hud.wrong ? (
               <p className="rounded-full bg-accent px-4 py-1 text-sm font-medium text-fg">
                 Не туда
@@ -510,6 +512,15 @@ export function ShoalRace({
             ) : null}
           </div>
 
+          {touchRace ? (
+            <div data-race-touch-stats className="absolute top-28 left-4 rounded-xl bg-surface/90 px-2 py-1 text-xs">
+              <p>Скорость {Math.round(hud.speed * 3.2)} · {formatTime(hud.lapTime)}</p>
+              <p>Корпус {Math.round(hud.hull)} · Двигатель {Math.round(hud.engine)}</p>
+              <p>{hud.boosting ? "Турбо" : "Дрифт " + Math.round(hud.drift * 100) + "%"}
+                {hud.item && " · " + ([...ITEM_CARD, ...DERBY_CARD].find(card => card.id === hud.item)?.name ?? hud.item)}</p>
+              {hud.ghostDelta != null && <p>{hud.ghostDelta > 0 ? "+" : ""}{hud.ghostDelta.toFixed(2)} с</p>}
+            </div>
+          ) : (
           <div className="flex items-end justify-between gap-3">
             <div className="pointer-events-auto rounded-2xl border border-line bg-surface/88 px-3 py-2 backdrop-blur-md">
               <p className="flex items-center gap-1 text-xs text-muted">
@@ -574,10 +585,11 @@ export function ShoalRace({
               </p>
             </div>
           </div>
+          )}
         </div>
       ) : null}
 
-      {phase === "race" && touchDevice ? (
+      {touchRace && !hud.pitting ? (
         <TouchPad
           stick={{ left: "KeyA", right: "KeyD" }}
           buttons={[
@@ -588,7 +600,11 @@ export function ShoalRace({
           ]}
           tilt={tilt}
           onTilt={() => void toggleTilt().then((on) => setTilt(on || tiltEnabled()))}
-          lift={96}
+          extras={[
+            { code: "KeyZ", label: "Ручник" },
+            { code: "KeyV", label: "Камера", onTap: () => { viewRef.current = (viewRef.current + 1) % 3; } },
+            { code: "KeyR", label: "На трассу", onTap: () => raceRef.current?.respawnYou() },
+          ]}
           row
         />
       ) : null}
@@ -615,7 +631,9 @@ export function ShoalRace({
       {phase === "pause" ? (
         <Overlay
           title="Пауза"
-          text="Экипаж ждёт на берегу. Esc или кнопка возвращает в заезд."
+          text={inputKind === "pad" ? "A — выбрать · Start — продолжить заезд" :
+            inputKind === "touch" ? "Нажми «Дальше», чтобы продолжить заезд." :
+            "Экипаж ждёт на берегу. Esc или кнопка возвращает в заезд."}
           primary="Дальше"
           onPrimary={resume}
           secondary={onLeave ? "На остров" : "К башне"}

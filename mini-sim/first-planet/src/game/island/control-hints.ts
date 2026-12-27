@@ -51,9 +51,9 @@ export function islandIntroContext(live: boolean, playing: boolean, ready: boole
   return { level: mode === "bike" ? "bike" as const : "island" as const, assignedKind: undefined };
 }
 export function raceControlText(kind: IslandInputKind) {
-  if (kind === "pad") return "Гонка: стик — руль, RT — газ, LT — тормоз, A/RB — дрифт, B — ручник, X — предмет, Y — камера, Start — пауза.";
-  if (kind === "touch") return "Гонка: экранный стик — руль, «Газ», «Тормоз», «Дрифт», «Предмет». TILT — наклоны.";
-  return "Гонка: WASD — газ, тормоз и руль, Shift — дрифт, Z — ручник, E — предмет, V — камера, Esc — пауза.";
+  if (kind === "pad") return "Гонка: стик — руль, RT — газ, LT — тормоз, A/RB — дрифт, B — ручник, X — предмет, Y — камера, R3 — на трассу, Start — пауза.";
+  if (kind === "touch") return "Гонка: стик — руль, TILT — наклоны. «Ручник» — резкий поворот, «На трассу» — возврат.";
+  return "Гонка: WASD — газ, тормоз и руль, Shift — дрифт, Z — ручник, E — предмет, V — камера, R — на трассу, Esc — пауза.";
 }
 export function raceItemControlText(kind: IslandInputKind) {
   return kind === "pad" ? "X — использовать" : kind === "touch" ? "«Предмет» — использовать" : "E или Ctrl — использовать";

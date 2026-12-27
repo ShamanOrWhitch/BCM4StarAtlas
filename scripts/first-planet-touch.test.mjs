@@ -63,3 +63,12 @@ test("BUG-065 sector touch sends eight flight directions and boost through activ
   assert.match(view,/data-sector-hint=\{kind\}/);
   assert.match(view,/bindGamepad\(window, "sector"\)/);
 });
+
+test("BUG-065 Shoal has touch camera, recovery and handbrake and device-specific pause",()=>{
+  const view=read("components/shoal-race.tsx");
+  assert.match(view,/touchRace && !hud.pitting/);
+  assert.match(view,/code: "KeyZ", label: "Ручник"/);
+  assert.match(view,/code: "KeyV", label: "Камера", onTap: .*viewRef.current/);
+  assert.match(view,/code: "KeyR", label: "На трассу", onTap: .*respawnYou/);
+  assert.match(view,/inputKind === "touch" \? "Нажми «Дальше»/);
+});
