@@ -2277,6 +2277,9 @@ body:has(#bcm-hull-dive) .bcm-comic-dialog-operator{top:8px;bottom:auto;left:8px
   .bcm-net-lobby:has(.bcm-net-code){grid-template-columns:1fr 1fr}
   .bcm-net-lobby :is(.bcm-net-code,.bcm-mini-sim-network-status){grid-column:1/-1}
   .bcm-net-lobby:has(.bcm-net-code) button{padding:4px 6px;font-size:11px;letter-spacing:0}
+  .bcm-net-lobby:has([data-net-back]){grid-template-columns:1fr 1fr}
+  .bcm-net-lobby:has([data-net-back]) form{grid-column:1/-1}
+  .bcm-net-lobby:has([data-net-back])>button{padding:4px 6px;font-size:11px;letter-spacing:0}
 }
 /* The small hold window on an upright phone: two signs instead of long captions, so the way out stays inside the window.
    The pipes are read on the whole screen; here the cabin is a strip. */

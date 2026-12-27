@@ -4,13 +4,25 @@
 
   const roomCode = /^[A-HJ-NP-Z2-9]{6}$/.test(flag.toUpperCase()) ? flag.toUpperCase() : null;
 
+  // N6: a random sign of this browser. After a cut the server knows by it whose silent double to take away.
+  function pilotKey() {
+    const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => (n & 31).toString(32)).join("");
+    try {
+      let key = localStorage.getItem("bcm-net-pilot");
+      if (!/^[a-v0-9]{16}$/.test(key || "")) localStorage.setItem("bcm-net-pilot", key = fresh());
+      return key;
+    } catch {
+      return fresh();
+    }
+  }
+
   // A link may name only the room. The server address comes from the site's own settings.
   function roomEndpoint() {
     try {
       const url = new URL(window.BCMMiniSimConfig?.netServer || "");
       const local = url.protocol === "ws:" && url.hostname === "127.0.0.1";
       if ((url.protocol !== "wss:" && !local) || url.username || url.password) return null;
-      return `${url.origin.replace(/^http/, "ws")}/ws?mode=flight&room=${roomCode}`;
+      return `${url.origin.replace(/^http/, "ws")}/ws?mode=flight&room=${roomCode}&pilot=${pilotKey()}`;
     } catch {
       return null;
     }
@@ -42,7 +54,7 @@
   const hulls = new Map();
   let guardSent = "";
   let shipSent = "", warpSent = "", call = null, callNode = null, lastFrame = 0;
-  let retryAt = 0, retryDelay = 500, everConnected = false, suspended = false, pilotsInRoom = 0;
+  let retryAt = 0, retryDelay = 500, everConnected = false, suspended = false, pilotsInRoom = 0, lost = false;
 
   function updateBadge() {
     if (roomCode) window.BCMNetLobby?.room({ status, pilots: pilotsInRoom });
@@ -415,6 +427,8 @@
         pilotId = message.pilotId;
         everConnected = true;
         status = "connected";
+        if (lost) notice(`Связь вернулась, ты снова в комнате ${roomCode}`, `Back online, you are in room ${roomCode} again`);
+        lost = false;
         retryDelay = 500;
         nextPing = 0;
         lastPong = performance.now();
@@ -443,24 +457,37 @@
       }
     };
 
-    opened.onclose = ({ code }) => {
-      if (opened !== socket) return;
-      socket = pilotId = requestedRoom = undefined;
-      if (!host) guests.clear();
-      closeVisit("Связь с кораблём друга пропала, ты снова на своём", "The link to your friend's ship is lost, you are back on yours");
-      rtt = pingSent = null;
-      pilotsInRoom = 0;
-      shipSent = warpSent = guardSent = "";
-      hulls.clear();
-      ships.clear();
-      clearPeers();
-      const full = code === 4001 || code === 4002;
-      status = full ? "full" : navigator.onLine && everConnected && !suspended ? "reconnecting" : "offline";
-      if (full) retryDelay = 10000;
-      retryAt = performance.now() + retryDelay;
-      if (!full) retryDelay = Math.min(retryDelay * 2, 4000);
-      updateBadge();
-    };
+    opened.onclose = ({ code }) => { if (opened === socket) disconnected(code); };
+  }
+
+  function disconnected(code) {
+    if (roomCode && status === "connected" && !suspended) {
+      lost = true;
+      notice(`Связь пропала. Вернёмся в комнату ${roomCode} сами`, `The link is lost. We will return to room ${roomCode} by ourselves`);
+    }
+    socket = pilotId = requestedRoom = undefined;
+    if (!host) guests.clear();
+    closeVisit("Связь с кораблём друга пропала, ты снова на своём", "The link to your friend's ship is lost, you are back on yours");
+    rtt = pingSent = null;
+    pilotsInRoom = 0;
+    shipSent = warpSent = guardSent = "";
+    hulls.clear();
+    ships.clear();
+    clearPeers();
+    const full = code === 4001 || code === 4002;
+    status = full ? "full" : navigator.onLine && everConnected && !suspended ? "reconnecting" : "offline";
+    if (full) retryDelay = 10000;
+    retryAt = performance.now() + retryDelay;
+    if (!full) retryDelay = Math.min(retryDelay * 2, 4000);
+    updateBadge();
+  }
+
+  // Without a network the browser waits for an answer to its goodbye; the game does not.
+  function hangUp() {
+    const dead = socket;
+    if (!dead) return;
+    disconnected();
+    dead.close();
   }
 
   function tick() {
@@ -498,7 +525,7 @@
       return;
     }
     if (now - lastPong > 15000) {
-      socket.close();
+      hangUp();
       return;
     }
     if (!pilotId) return;
@@ -516,13 +543,11 @@
   }
 
   window.addEventListener("offline", () => {
+    hangUp();
     status = "offline";
-    rtt = null;
-    clearPeers();
-    socket?.close();
     updateBadge();
   });
-  window.addEventListener("online", () => { retryAt = 0; });
+  window.addEventListener("online", () => { retryAt = 0; retryDelay = 500; });
   window.addEventListener("pagehide", () => {
     suspended = true;
     clearPeers();

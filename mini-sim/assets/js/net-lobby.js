@@ -4,15 +4,27 @@
   "use strict";
   const SIGNS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const CODE = /^[A-HJ-NP-Z2-9]{6}$/;
+  // N6: the last room of this browser. The light goes out, the game is opened anew, and the menu offers the way back.
+  const LAST = "bcm-net-last", LAST_MS = 24 * 3600 * 1000;
+  const last = {
+    read() {
+      try {
+        const { code, at } = JSON.parse(localStorage.getItem(LAST)) || {};
+        return CODE.test(code) && Math.abs(Date.now() - at) < LAST_MS ? code : null;
+      } catch { return null; }
+    },
+    write(code) { try { localStorage.setItem(LAST, JSON.stringify({ code, at: Date.now() })); } catch {} },
+    forget() { try { localStorage.removeItem(LAST); } catch {} }
+  };
   const words = {
-    ru: { create: "СОЗДАТЬ КОМНАТУ", join: "ВОЙТИ", field: "КОД ДРУГА", copy: "СКОПИРОВАТЬ ССЫЛКУ", leave: "ВЫЙТИ ИЗ КОМНАТЫ",
+    ru: { back: (code) => "ВЕРНУТЬСЯ В " + code, lastRoom: (code) => `Ты играл в комнате ${code}. Можно вернуться к друзьям.`, create: "СОЗДАТЬ КОМНАТУ", join: "ВОЙТИ", field: "КОД ДРУГА", copy: "СКОПИРОВАТЬ ССЫЛКУ", leave: "ВЫЙТИ ИЗ КОМНАТЫ",
       fly: "ЛЕТЕТЬ ВМЕСТЕ", ask: "Создай комнату и передай код другу или введи его код.",
       wrong: "В коде 6 знаков: латинские буквы и цифры 2–9. Букв I и O нет.",
       copied: "Ссылка скопирована. Отправь её другу.", notCopied: "Ссылка не скопировалась. Передай другу код.",
       wait: "Соединяемся. Если сервер спал, это займёт до минуты.", offline: "Нет связи. Пробуем снова.",
       alone: "Комната открыта. Ждём друга.", friends: (n) => `В комнате игроков: ${n}. Можно лететь.`,
       full: "Мест нет: в комнате уже четверо или сервер занят.", unavailable: "Сервер для игры вдвоём ещё не включён." },
-    en: { create: "CREATE A ROOM", join: "JOIN", field: "FRIEND'S CODE", copy: "COPY LINK", leave: "LEAVE THE ROOM",
+    en: { back: (code) => "RETURN TO " + code, lastRoom: (code) => `You played in room ${code}. You can go back to your friends.`, create: "CREATE A ROOM", join: "JOIN", field: "FRIEND'S CODE", copy: "COPY LINK", leave: "LEAVE THE ROOM",
       fly: "FLY TOGETHER", ask: "Create a room and pass its code to a friend, or type theirs.",
       wrong: "A code has 6 signs: letters and digits 2–9. There is no I and no O.",
       copied: "Link copied. Send it to your friend.", notCopied: "The link was not copied. Pass the code instead.",
@@ -20,7 +32,7 @@
       alone: "The room is open. Waiting for your friend.", friends: (n) => `Pilots in the room: ${n}. Ready to fly.`,
       full: "No places left: four pilots are in the room or the server is busy.", unavailable: "The server for playing together is not on yet." }
   };
-  let language = "ru", details, panel, line, note = "", room = null;
+  let language = "ru", details, panel, line, note = "", room = null, before = null, savedAt = -Infinity;
 
   const clean = (value) => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
   const current = () => {
@@ -47,21 +59,23 @@
     panel = document.createElement("div");
     panel.className = "bcm-net-lobby";
     const code = current();
+    before = code ? null : last.read();
     panel.innerHTML = code
       ? `<output class="bcm-net-code">${code}</output><button type="button" data-net-copy></button><button type="button" data-net-leave></button>`
-      : '<button type="button" data-net-create></button><form><input data-net-code maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="submit" data-net-join></button></form>';
+      : (before ? '<button type="button" data-net-back></button>' : "") + '<button type="button" data-net-create></button><form><input data-net-code maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="submit" data-net-join></button></form>';
     line.setAttribute("aria-live", "polite");
     line.replaceWith(panel);
     panel.prepend(line);
     // The pad walks every control that is not inside [hidden]; a closed panel must not catch it.
     const sync = () => { panel.hidden = !details.open; };
     details.addEventListener("toggle", sync);
-    if (code) details.open = true;
+    if (code || before) details.open = true;
     sync();
     // Flight keys (Enter, C, V…) must not fire while a code is typed.
     for (const type of ["keydown", "keyup"]) panel.addEventListener(type, (event) => event.stopPropagation());
     panel.querySelector("[data-net-create]")?.addEventListener("click", () => location.assign(address(newCode())));
-    panel.querySelector("[data-net-leave]")?.addEventListener("click", () => location.assign(address(null)));
+    panel.querySelector("[data-net-back]")?.addEventListener("click", () => location.assign(address(before)));
+    panel.querySelector("[data-net-leave]")?.addEventListener("click", () => { last.forget(); location.assign(address(null)); });
     panel.querySelector("[data-net-copy]")?.addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(address(code)); note = "copied"; }
       catch { note = "notCopied"; }
@@ -80,7 +94,7 @@
 
   function message(text) {
     if (note) return text[note];
-    if (!current()) return text.ask;
+    if (!current()) return before ? text.lastRoom(before) : text.ask;
     if (room?.status === "connected") return room.pilots > 1 ? text.friends(room.pilots) : text.alone;
     if (room?.status === "full" || room?.status === "unavailable") return text[room.status];
     return room?.status === "reconnecting" || !navigator.onLine ? text.offline : text.wait;
@@ -90,6 +104,7 @@
     if (!panel) return;
     const text = words[language];
     const say = (selector, value) => { const node = panel.querySelector(selector); if (node) node.textContent = value; };
+    say("[data-net-back]", text.back(before));
     say("[data-net-create]", text.create);
     say("[data-net-join]", text.join);
     say("[data-net-copy]", text.copy);
@@ -112,7 +127,14 @@
       paint();
     },
     // Called by net-adapter.js: { status, pilots }.
-    room(state) { room = state; paint(); },
+    room(state) {
+      room = state;
+      if (state.status === "connected" && performance.now() - savedAt > 60000) {
+        savedAt = performance.now();
+        last.write(current());
+      }
+      paint();
+    },
     // The code from a gamepad: left / right turn the last sign, A adds one, B takes one back.
     // true: handled here; "next": the code is whole, the focus may go on; false: the menu's own business.
     pad(input, held, previous, now) {

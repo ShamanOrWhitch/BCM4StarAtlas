@@ -32,6 +32,9 @@ const PUBLIC_MAX_CODES = 24;
 const BATTLE_MEMORY_MS = 5 * 60 * 1000;
 const MAX_BATTLES = 256;
 const HEARTBEAT_MS = 20000;
+// N6: a living game speaks at least every two seconds. A double silent for this long gives its place to the pilot who came back.
+const SILENT_MS = 5000;
+const PILOT_KEY = /^[a-v0-9]{16}$/;
 const ROOM_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
 const CLOSE_ROOM_FULL = 4001;
 const CLOSE_SERVER_FULL = 4002;
@@ -153,12 +156,13 @@ async function serveFile(request, response) {
 }
 
 function roomCodeFrom(requestUrl) {
-  const match = /^\/ws\?mode=flight&room=([^&]*)$/.exec(requestUrl || "");
-  return match && ROOM_CODE.test(match[1]) ? match[1] : null;
+  const match = /^\/ws\?mode=flight&room=([^&]*)(?:&pilot=([^&]*))?$/.exec(requestUrl || "");
+  if (!match || !ROOM_CODE.test(match[1]) || (match[2] !== undefined && !PILOT_KEY.test(match[2]))) return null;
+  return { code: match[1], key: match[2] ?? null };
 }
 
 export function createNetworkLabServer({
-  requestListener, enableDeck = false, allowedOrigins = [], publicRooms = false, heartbeatMs = HEARTBEAT_MS
+  requestListener, enableDeck = false, allowedOrigins = [], publicRooms = false, heartbeatMs = HEARTBEAT_MS, silentMs = SILENT_MS
 } = {}) {
   if (publicRooms && !allowedOrigins.length) throw new TypeError("Public rooms need the site origin");
   const maxPilots = publicRooms ? PUBLIC_MAX_PILOTS : MAX_PILOTS;
@@ -225,6 +229,26 @@ export function createNetworkLabServer({
 
   function pilotsWithCode(code) {
     return [...pilots.values()].filter((pilot) => pilot.code === code).length;
+  }
+
+  // The key stays between the browser and the server: friends never see it.
+  function dropDoubles({ code, key }, except, now) {
+    if (!key) return;
+    for (const pilot of [...pilots.values()]) {
+      if (pilot === except || pilot.code !== code || pilot.key !== key || now - pilot.heardAt < silentMs) continue;
+      forget(pilot);
+      pilot.socket.terminate();
+    }
+  }
+
+  function forget(pilot) {
+    if (!pilots.has(pilot.id)) return;
+    (pilot.flight ? flightRegistry : registry).leave({ roomId: pilot.roomId, clientId: pilot.id });
+    endVisits(pilot);
+    pilots.delete(pilot.id);
+    broadcastCode(pilot.code);
+    (pilot.flight ? broadcastFlight : broadcastRoom)(pilot.roomId);
+    if (pilot.deckSubscribed) broadcastDeck(pilot.roomId);
   }
 
   // Friends learn how many of them are in the room before anyone flies.
@@ -446,7 +470,9 @@ export function createNetworkLabServer({
   }
 
   function processMessage(pilot, data, isBinary) {
+    if (!pilots.has(pilot.id)) return;
     const now = performance.now();
+    pilot.heardAt = now;
     if (now - pilot.rateWindow >= 1000) {
       pilot.rateWindow = now;
       pilot.messagesInWindow = 0;
@@ -550,11 +576,12 @@ export function createNetworkLabServer({
   }
 
   function upgradePublic(request, socket, head) {
-    const code = roomCodeFrom(request.url);
+    const ticket = roomCodeFrom(request.url), code = ticket?.code;
     if (!code || !flightOrigins.has(request.headers.origin || "")) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       return;
     }
+    dropDoubles(ticket, null, performance.now());
     const inRoom = pilotsWithCode(code);
     if (inRoom >= PUBLIC_MAX_PER_CODE) {
       refuse(request, socket, head, CLOSE_ROOM_FULL, "Room full");
@@ -566,7 +593,7 @@ export function createNetworkLabServer({
       return;
     }
     websocket.handleUpgrade(request, socket, head, (client) => {
-      websocket.emit("connection", client, true, code);
+      websocket.emit("connection", client, true, code, ticket.key);
     });
   }
 
@@ -592,7 +619,7 @@ export function createNetworkLabServer({
     });
   });
 
-  websocket.on("connection", (socket, flight, code = null) => {
+  websocket.on("connection", (socket, flight, code = null, key = null) => {
     const id = randomUUID();
     const usedSlots = new Set([...pilots.values()].map(({ slot }) => slot));
     const slot = Array.from({ length: maxPilots }, (_, index) => index)
@@ -609,8 +636,10 @@ export function createNetworkLabServer({
       socket,
       slot,
       code,
+      key,
       sessionId,
       alive: true,
+      heardAt: performance.now(),
       roomId: room.roomId,
       locationId: room.locationId,
       flight,
@@ -632,14 +661,7 @@ export function createNetworkLabServer({
     socket.on("error", () => socket.terminate());
     socket.on("pong", () => { pilot.alive = true; });
     socket.on("message", (data, isBinary) => processMessage(pilot, data, isBinary));
-    socket.on("close", () => {
-      rooms.leave({ roomId: pilot.roomId, clientId: id });
-      endVisits(pilot);
-      pilots.delete(id);
-      broadcastCode(code);
-      broadcast(pilot.roomId);
-      if (pilot.deckSubscribed) broadcastDeck(pilot.roomId);
-    });
+    socket.on("close", () => forget(pilot));
     send(socket, { type: "welcome", pilotId: id, locations: LOCATIONS });
     broadcastCode(code);
     if (flight) broadcastShips(pilot);
@@ -659,6 +681,7 @@ export function createNetworkLabServer({
       }
       stepBattles(now, emitSnapshots);
       if (emitSnapshots) {
+        for (const pilot of [...pilots.values()]) if (pilot.key && now - pilot.heardAt < silentMs) dropDoubles(pilot, pilot, now);
         const flightRooms = new Set([...pilots.values()].filter((pilot) => pilot.flight).map(({ roomId }) => roomId));
         for (const roomId of flightRooms) broadcastFlight(roomId);
         flightRegistry.sweep();

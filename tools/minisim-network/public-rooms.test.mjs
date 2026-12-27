@@ -87,7 +87,8 @@ test("a public server refuses other sites, missing codes and the lab", () =>
   withRooms(async ({ host, join, room }) => {
     assert.equal(await refusal(room("ABC234", { origin: "https://other.example" })), 403);
     assert.equal(await refusal(room("ABC234", { origin: "http://127.0.0.1:5000" })), 403);
-    for (const path of ["/ws", "/ws?mode=flight", "/ws?mode=flight&room=abc", "/ws?mode=flight&room=ABC10O"]) {
+    for (const path of ["/ws", "/ws?mode=flight", "/ws?mode=flight&room=abc", "/ws?mode=flight&room=ABC10O",
+      "/ws?mode=flight&room=ABC234&pilot=", "/ws?mode=flight&room=ABC234&pilot=not-a-key"]) {
       assert.equal(await refusal(join(path)), 403, path);
     }
     assert.equal((await fetch(`http://${host}/`)).status, 404);
@@ -223,3 +224,40 @@ test("a guest in a friend's hold: the owner's picture goes to the guest, the gue
     assert.equal(a.inbox.some(({ type }) => type === "hold:act"), false);
     assert.equal(stranger.inbox.some(({ type }) => type === "hold:state" || type === "hold:act"), false);
   }));
+
+const KEY = "&pilot=" + "a1".repeat(8);
+// A living game speaks every two seconds; here faster, to the shorter limit of the test.
+function keepTalking(socket) {
+  const timer = setInterval(() => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify({ type: "ping", nonce: 1 })), 50);
+  socket.on("close", () => clearInterval(timer));
+}
+
+test("a pilot who comes back after a cut takes the place of the silent double, even in a full room (IDEA-159, N6)", () =>
+  withRooms(async ({ room }) => {
+    const cut = room("ABC234" + KEY);
+    const friends = [room("ABC234"), room("ABC234"), room("ABC234")];
+    await Promise.all([cut, ...friends].map(welcome));
+    friends.forEach(keepTalking);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const back = room("ABC234" + KEY);
+    await welcome(back);
+    keepTalking(back);
+    await until(() => cut.readyState === WebSocket.CLOSED);
+    await until(() => back.inbox.findLast(({ type }) => type === "room")?.count === 4);
+    assert.ok(friends.every(({ readyState }) => readyState === WebSocket.OPEN));
+    assert.equal(JSON.stringify([...friends, back].map(({ inbox }) => inbox)).includes("a1a1"), false, "the key stays with the server");
+  }, { silentMs: 300 }));
+
+test("a quick return waits for the double to fall silent; two living tabs and another room stay (IDEA-159, N6)", () =>
+  withRooms(async ({ room }) => {
+    const cut = room("ABC234" + KEY), tab = room("ABC234" + KEY), other = room("XYZ789" + KEY);
+    await Promise.all([cut, tab, other].map(welcome));
+    keepTalking(tab);
+    await until(() => tab.inbox.findLast(({ type }) => type === "room")?.count === 2);
+    await until(() => cut.readyState === WebSocket.CLOSED);
+    const second = room("ABC234" + KEY);
+    await welcome(second);
+    keepTalking(second);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    for (const socket of [tab, second, other]) assert.equal(socket.readyState, WebSocket.OPEN);
+  }, { silentMs: 300 }));

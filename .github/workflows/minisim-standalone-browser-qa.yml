@@ -406,6 +406,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/net-hold-probe.mjs
+      - name: Come back to the same room after the link or the light is lost (IDEA-159 N6)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/net-return-probe.mjs
       - name: On a phone no button of the flight lies on another (BUG-124)
         run: node scripts/minisim-standalone-qa.mjs
         env:
@@ -470,6 +474,7 @@ jobs:
             .qa-artifacts/net-ship/
             .qa-artifacts/net-tufa/
             .qa-artifacts/net-hold/
+            .qa-artifacts/net-return/
             .qa-artifacts/wallet-stock/
             .qa-artifacts/hold-alarms/
           include-hidden-files: true
