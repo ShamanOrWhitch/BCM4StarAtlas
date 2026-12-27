@@ -88,7 +88,7 @@ function Stick({ keys, analog }: { keys: TouchStick; analog: boolean }) {
   );
 }
 
-function RoundButton({ button, size }: { button: TouchButton; size: number }) {
+function RoundButton({ button, size }: { button: TouchButton; size: number | string }) {
   const { press, release } = useHeldCodes();
   return (
     <button
@@ -116,6 +116,7 @@ export function TouchPad({
   onTilt,
   lift = 0,
   row = false,
+  spacedActions = false,
   inline = false,
   analog = false,
 }: {
@@ -131,12 +132,16 @@ export function TouchPad({
   lift?: number;
   /** Side buttons in a row left of the big one (lower pad, for the race HUD). */
   row?: boolean;
+  /** Extra separation in the racing action row. Keep compact phone widths usable. */
+  spacedActions?: boolean;
   /** In-flow control dock (SupaFlex), not an overlay on the board. */
   inline?: boolean;
   /** The stick gives its strength (input.ts readTouchStick) instead of pressing its keys. */
   analog?: boolean;
 }) {
   const [main, ...rest] = buttons;
+  const gap = row && spacedActions ? "clamp(8px, calc(4vw - 10px), 18px)" : undefined;
+  const diameter = gap ? "clamp(54px, 8vw, 66px)" : 54;
   return (
     <div
       data-bcm-touch-pad=""
@@ -168,10 +173,10 @@ export function TouchPad({
             ) : null}
           </div>
         ) : null}
-        <div className="flex items-end gap-2">
-          <div className={row ? "flex flex-row items-end gap-2" : "flex flex-col gap-2"}>
+        <div className="flex items-end gap-2" style={{ gap }}>
+          <div className={row ? "flex flex-row items-end gap-2" : "flex flex-col gap-2"} style={{ gap }}>
             {rest.map((b) => (
-              <RoundButton key={b.code} button={b} size={54} />
+              <RoundButton key={b.code} button={b} size={diameter} />
             ))}
           </div>
           {main ? <RoundButton button={main} size={78} /> : null}

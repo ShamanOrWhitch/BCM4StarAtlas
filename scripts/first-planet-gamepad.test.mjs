@@ -282,3 +282,17 @@ test("BUG-065 race handbrake releases independently of touch throttle; R3 only r
   assert.deepEqual([...pad.padKeys(gp({pressed:[11]}),"race")],["KeyR"]);
   assert.deepEqual([...pad.padKeys(gp({pressed:[11]}),"island")],["KeyT"]);
 });
+
+test("BUG-065 Shoal touch brake, drift and item each trigger only their own drive action",()=>{
+  const race=read("mini-sim/first-planet/src/components/shoal-race.tsx");
+  assert.match(race,/<TouchPad\b[^]*?spacedActions/);
+  const finger={};
+  for (const [i,label] of ["Тормоз","Дрифт","Предмет"].entries()) {
+    const code=race.match(new RegExp('code: "([^"]+)", label: "'+label+'"'))[1];
+    try {
+      input.pressTouch(code,finger);
+      const d=input.readDrive();
+      assert.deepEqual([!!d.brake,d.drift,d.use],[0,1,2].map(j=>i===j),label);
+    } finally { input.releaseTouch(code,finger); }
+  }
+});
