@@ -22,6 +22,7 @@ async function gate() {
     "simPlace",
     "openSector",
     "rockSector = null",
+    "race = { active: false }",
     `return (${m[1]});`
   );
 }
@@ -267,4 +268,16 @@ test("the new asteroid field activates the dense grid on arrival, including from
   const warp = await read("mini-sim/assets/js/deep-space-warp.js");
   assert.match(warp, /state\.warpGridExterior = planetId === "open-asteroid-field"/);
   assert.match(warp, /runtime && !state\.warpGridExterior \? space\.build\(runtime, /);
+});
+
+test("BUG-127: the same exterior field stops for the Room 0 race and returns at finish", async () => {
+  const active = await gate();
+  const race = { active: false };
+  const ship = { position: { z: -120 } };
+  const field = () => active(true, true, ship, getSpaceZone, station, null, false, null, race);
+  assert.equal(field(), true);
+  race.active = true;
+  assert.equal(field(), false);
+  race.active = false;
+  assert.equal(field(), true);
 });
