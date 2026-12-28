@@ -129,3 +129,14 @@ export function oasisFlowerPlan(id:string) {
 export function twinsunDecorCrystal(id:string,seed=0) {
   return id==="first" && ((Number(seed)>>>0)&1)===1 ? "twinsun_pack01/twinsun_pack01/assembled/crystal_rock_green.glb" : undefined;
 }
+
+// Reuse native silhouettes at the old mesa and ruin anchors, without
+// duplicating the fork sign or the cottage in their two authored slots.
+export function fableGrove(slot: number) {
+  const spec: Record<number,[string,number]> = {
+    0:["tall",10], 3:["rock",2.2], 4:["tall",6.4],
+    5:["shrub",3], 6:["rock",3.1], 7:["tall",8.5],
+  };
+  const entry=spec[slot];
+  return entry ? {file:"planet_fable/"+entry[0]+".glb",height:entry[1]} : null;
+}

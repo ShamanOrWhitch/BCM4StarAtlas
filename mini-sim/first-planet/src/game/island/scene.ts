@@ -16,8 +16,9 @@ import { bowFlex, teacherLessonPose, type TeacherMove } from "../bboy/battle";
 import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
 // The owner's 99, from DeepMotion, as the compact clip of bboy/mocap.ts (56 KB, made by tools/breakdance-lab).
 import CLIP_99 from "../../../../assets/breakdance/moves/99.clip.json";
+import { fableGrove } from "./planet-props";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { basaltBeacon, pearceSolarSample, islandSolarSample, ISLAND_SKY_CLOCK, islandNightAmount, islandNightPalette, islandSkyFiles, islandLandingPadFile, islandGroundFiles, islandGroundWeights, planetLook } from "./planet";
+import { islandGrassMix, basaltBeacon, pearceSolarSample, islandSolarSample, ISLAND_SKY_CLOCK, islandNightAmount, islandNightPalette, islandSkyFiles, islandLandingPadFile, islandGroundFiles, islandGroundWeights, planetLook } from "./planet";
 import { createSeededRandom } from "../seed";
 import { buildHullProxy, proxyGeometries, syncHullProxy } from "./hull-proxy";
 import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose, showcaseShip, islandBerthShip } from "@/game/ships";
@@ -662,8 +663,7 @@ export function createIsland(
       const wetMix = y < -.15 ? Math.min(1,(-.15-y)/1.2) : 0;
       const rockMix = slope > .45 ? Math.min(1,(slope-.45)/.8) : 0;
       const pondMix = Math.hypot(x-2.4,z+17)<8 && y>-.2 && y<.9 ? .55 : 0;
-      const greenMix = planet.ground.greenery>0 && y>.35 && slope<.6
-        ? planet.ground.greenery*Math.min(1,(y-.35)/.9)*(1-slope/.6) : 0;
+      const greenMix = islandGrassMix(planet, y, slope);
       c.lerp(wet,wetMix).lerp(rock,rockMix).lerp(grass,pondMix).lerp(grass,greenMix);
       gWeights.set(islandGroundWeights(wetMix,rockMix,1-(1-pondMix)*(1-greenMix)), (iz*(n+1)+ix)*4);
       // Luminous veins wander across the moss; they stop at the waterline.
@@ -1647,7 +1647,9 @@ export function createIsland(
       ["desert_next_stage/models/ruined_wall.glb", 3.3, -32, -22, 0.45],
       ["desert_next_stage/models/ruined_watchtower.glb", 8.2, 40, -30, 0.9],
     ];
-    for (const [index,[propPath, originalHeight, wantX, wantZ, yaw]] of landmarks.entries()) {
+    for (const [index,[originalFile, originalHeight, wantX, wantZ, yaw]] of landmarks.entries()) {
+      const grove=planet.id==="fable" ? fableGrove(index) : null;
+      const propPath=grove?.file ?? originalFile;
       const stock=planetStock?.landmarks.find(p=>p.slot===index) ?? desertStock.find(p=>p.slot===index);
       if (!alive || (!stock && !fits(wantX, wantZ, 3.2))) continue;
       try {
@@ -1656,7 +1658,13 @@ export function createIsland(
           try {mesh=stock.file==="desert_settle/glow_obelisk.glb"?await loadGlowingObelisk(stock.file,stock.height):await loadStockMesh(stock.file,stock.height);height=stock.height;usedStock=true;}
           catch(err){if(!alive)return;console.warn("BCM stock landmark fallback",stock.file,err);}
         }
+        if (grove) {
+          height=grove.height;
+          mesh=await loadStockMesh(grove.file,height);
+          mesh.name=grove.file;
+        }
         if(!mesh){
+          if (planet.id==="fable") continue;
           height=originalHeight;
           mesh=await loadIslandPropWithFallback(propPath,height,"y",
             ()=>loadMesh(libraryUrl(propPath),height,"y"),()=>alive,track,
@@ -1732,7 +1740,7 @@ export function createIsland(
           try { mesh=await loadStockMesh(stockFile,height);usedStock=true; }
           catch (err) {if(!alive)return;console.warn("BCM stock scatter fallback",stockFile,err);}
         }
-        if(!mesh) {if(!url)continue;mesh=await loadMesh(url,height,"y");}
+        if(!mesh) {if(!url || planet.id==="fable")continue;mesh=await loadMesh(url,height,"y");}
         if (!alive) return;
         const triangles=mesh.geometry.getAttribute("position").count/3;
         const limit=usedStock?Math.max(1,Math.floor(4500/Math.max(1,triangles))):spots.length;
