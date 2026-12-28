@@ -22,10 +22,12 @@ const until = (code, s) => page.waitForFunction((c) => { const t = window.BCMTal
 // The face is turned by the probe, the legs go by the key: round the kiosk by way of a side step.
 async function go(where, done, s = 40) {
   await page.evaluate(([w, d]) => {
-    const t = window.BCMTales.ticket.live(), aim = new Function("t", "return " + w), end = new Function("t", "return " + d); let from = null, left = 0; clearInterval(window.__steer);
+    const t = window.BCMTales.ticket.live(), aim = new Function("t", "return " + w), end = new Function("t", "return " + d); let from = null, left = 0, was = 0; clearInterval(window.__steer);
     window.__walkEnd = false; window.__steer = setInterval(() => {
       const f = t.site.feet; if (!f || end(t)) { clearInterval(window.__steer); window.__walkEnd = true; return; } const n = aim(t); if (!n) return;
-      const to = n.clone().addScaledVector(f.n, -f.n.dot(n)).normalize(); if (from && f.n.distanceTo(from) * 74 < 0.05 && !t.watched()) left = 14; from = f.n.clone(); if ((left -= 1) > 0) to.applyAxisAngle(f.n, 1.5); f.face.copy(to);
+      const to = n.clone().addScaledVector(f.n, -f.n.dot(n)).normalize(); 
+      // A slow browser draws two frames a second: only a whole second without a step means a wall.
+      const now = performance.now(); if (!from || f.n.distanceTo(from) * 74 > 0.3) { from = f.n.clone(); was = now; } else if (now - was > 1200 && !t.watched()) { left = 45; was = now + 2700; } if ((left -= 1) > 0) to.applyAxisAngle(f.n, 1.5); f.face.copy(to);
     }, 60);
   }, [where, done]);
   await page.keyboard.down("KeyW");

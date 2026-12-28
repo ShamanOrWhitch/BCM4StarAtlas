@@ -1100,10 +1100,7 @@ body:has(#bcm-ring-transition) :is([data-ship-panel-toggle],[data-ship-panel],.b
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
-  max-height: min(46vh, 420px);
-  overflow: auto;
   padding: 1px 2px 1px 1px;
-  overscroll-behavior: contain;
 }
 .bcm-mini-sim .bcm-warp-sector {
   display: grid;
@@ -1335,7 +1332,7 @@ body:has(#bcm-ring-transition) :is([data-ship-panel-toggle],[data-ship-panel],.b
   .bcm-mini-sim .bcm-warp-view { inset: 50px 7px 7px; }
   .bcm-mini-sim .bcm-warp-card { padding: 12px 11px 10px; }
   .bcm-mini-sim .bcm-warp-card h2 { font-size: 19px; }
-  .bcm-mini-sim .bcm-warp-sector-list { gap: 5px; max-height: min(40vh, 320px); }
+  .bcm-mini-sim .bcm-warp-sector-list { gap: 5px; }
   .bcm-mini-sim .bcm-warp-sector { padding: 7px 5px; grid-template-columns: 7px minmax(0,1fr) 8px; gap: 5px; }
   .bcm-mini-sim .bcm-warp-sector-copy strong { font-size: 11px; }
   .bcm-mini-sim .bcm-warp-sector-copy small { font-size: 8px; }
@@ -2165,6 +2162,10 @@ body:has(#bcm-ring-transition) :is([data-ship-panel-toggle],[data-ship-panel],.b
   .bcm-mini-sim .bcm-warp-command [data-warp-start]{flex:1 1 100%;min-height:50px}
   .bcm-mini-sim .bcm-warp-command .bcm-warp-actions{width:100%;flex-wrap:wrap}
   .bcm-mini-sim .bcm-warp-command .bcm-warp-actions button:not([data-warp-start]){flex:1 1 0}
+  /* One scroller for the whole screen (owner 28.12.2026: no scrollers one inside another); START stays on top. */
+  .bcm-mini-sim .bcm-warp-map-view:not([hidden]){overflow-y:auto;overscroll-behavior:contain}
+  .bcm-mini-sim .bcm-warp-map-view>.bcm-warp-card{flex:0 0 auto;overflow:visible}
+  .bcm-mini-sim .bcm-warp-map-view>.bcm-warp-command{position:sticky;top:0;z-index:4}
 }
 
 /* Hull Dive: reclaim the physical cabin view. #409 */
