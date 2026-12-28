@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.859",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.860",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.859",
+      title: "SPACE LABYRINTH — 0.17.860",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -7268,7 +7268,7 @@
     localAcc.multiplyScalar(thrustLeft);
     // IDEA-160, D4: a pilot with the Flight ability speeds up quicker, the top speed is the ship's. A race and the strategy give nobody an edge.
     if(wantsThrust&&!tactics.active&&!race.active){
-      const flier=hullHelm?.skill ?? window.BCMHoldLife?.postSkill?.(window.BCMMiniCrewSelection?.players?.find?.(p=>p?.shipSeat===0),"helm") ?? 0;
+      const flier=hullHelm?.skill ?? window.BCMCalicoVoyageHost?.helmSkill?.(chosenFlight.id) ?? 0;
       localAcc.multiplyScalar(1+.15*flier);
     }
     calicoHelmNote="";
@@ -9433,7 +9433,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.859") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.860") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

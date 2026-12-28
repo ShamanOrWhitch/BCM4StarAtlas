@@ -111,3 +111,24 @@ test("hold assets resolve from the plugin URL, not from an Autoptimize cache cop
   assert.equal(new URL("../mesh/ships/medium/calico_evac_v1/calico_evac.glb", base).href,
     "https://walkingyog.com/wp-content/plugins/mini-sim/assets/mesh/ships/medium/calico_evac_v1/calico_evac.glb");
 });
+
+test("IDEA-160, D4: the speed of the ship answers to whoever sits at its helm, chosen or default Crew", () => {
+  const posts = ["pilot", "navigator", "pilot"], flier = (level, shipSeat) => ({ shipSeat, aptitudes: { Flight: level } });
+  let aboard = null, helm = "pilot-2";
+  const window = {
+    BCMMiniSimConfig: { shipCatalog: [{ id: "two-pilots", crewPosts: posts }, { id: "one-pilot", crewPosts: ["pilot"] }] },
+    BCMCrewCore: { crewAboard: (id) => aboard && { shipId: id, players: aboard } }
+  };
+  for (const name of ["hold-life", "calico-voyage-core"]) runInNewContext(readFileSync(new URL("../mini-sim/assets/js/" + name + ".js", import.meta.url), "utf8"), { window });
+  runInNewContext(script, { window });
+  const H = window.BCMCalicoVoyageHost;
+  assert.equal(H.helmSkill("one-pilot"), 0, "the default list is still on its way");
+  aboard = [flier("minor", 0), flier("major", 2)];
+  assert.equal(H.helmSkill("one-pilot"), 1);
+  H.bindSession({ shipId: "two-pilots", helmCrewId: () => helm });
+  assert.equal(H.helmSkill("two-pilots"), 2, "the second pilot is at the helm");
+  helm = "pilot-1"; assert.equal(H.helmSkill("two-pilots"), 1);
+  aboard = [flier("major", 2)]; assert.equal(H.helmSkill("two-pilots"), 0, "a seat left empty helps nobody");
+  // The flight asks this one door, not the raw choice, which may belong to another ship.
+  assert.match(readFileSync(new URL("../mini-sim/assets/js/mini-sim.js", import.meta.url), "utf8"), /const flier=hullHelm\?\.skill \?\? window\.BCMCalicoVoyageHost\?\.helmSkill\?\.\(chosenFlight\.id\)/);
+});

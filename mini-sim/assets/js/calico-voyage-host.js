@@ -103,6 +103,14 @@
     const pilot=root.BCMCalicoVoyageCore?.rosterFor(shipId)?.find(p=>p.post==="pilot"||p.id==="pilot");
     return !!pilot&&!D.crewSurvival?.(pilot.id)?.incapacitated&&!D.isCrewSurvivalClaimed?.(pilot.id)&&(D.systemPower?.("helm")??1)>0;
   }
+  // IDEA-160, D4: the Flight ability of whoever flies the ship: on the Calico the one who sits at the helm now, elsewhere the
+  // pilot's seat. The default Crew counts like a chosen one. → 0, 1 (minor) or 2 (major).
+  function helmSkill(shipId=selectedShip()?.id){
+    const roster=root.BCMCalicoVoyageCore?.rosterFor?.(shipId)||[],id=sessions.get(shipId)?.helmCrewId?.();
+    const seat=Math.max(0,roster.findIndex(m=>id?m.id===id:m.post==="pilot"));
+    const people=root.BCMCrewCore?.crewAboard?.(shipId)?.players;
+    return root.BCMHoldLife?.postSkill?.(people?.find(p=>p?.shipSeat===seat),"helm")||0;
+  }
   // BUG-089 (owner 24.12.2026): the pilot sent to a repair left the helm empty for good, and the ship stood still without
   // a word. Asked for thrust with nobody at the helm, the pilot walks back by himself; anything else is said aloud.
   const PILOT_WALK_MS=4000,recalls=new Map();
@@ -149,5 +157,5 @@
     return rt?.damageClockActive === false && (rt.running || preflightActive === true);
   }
   callParty();
-  root.BCMCalicoVoyageHost = Object.freeze({ holdCrew, setHoldPlayers, sector, openWarp, takeHelm, damage, bindDamage, damageIdle, selectedShip, postLabel, bindSession, helmThrustAllowed, helmStatus, refit, aidPilot, setLedCrew, running:()=>!!runtime()?.running });
+  root.BCMCalicoVoyageHost = Object.freeze({ holdCrew, setHoldPlayers, sector, openWarp, takeHelm, damage, bindDamage, damageIdle, selectedShip, postLabel, bindSession, helmThrustAllowed, helmStatus, helmSkill, refit, aidPilot, setLedCrew, running:()=>!!runtime()?.running });
 })(typeof window !== "undefined" ? window : globalThis);
