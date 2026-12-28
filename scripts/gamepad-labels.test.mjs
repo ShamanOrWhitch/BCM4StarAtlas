@@ -113,7 +113,7 @@ test("the Calico deck: the help names every button, for the hero and for the col
   const poll = cut(deck, "      const heldButtons=new Map();", "      let evaFocusSlot=") +
     cut(deck, "        for(const index of heldButtons.keys()", "        const buildPad=") +
     cut(deck, "        if(buildMenu.hidden&&!buildType){\n          if(hit(2))", "        if(direct&&buildMenu.hidden){") +
-    cut(deck, "          if(hit(9)&&!eva){", "        }else{navPressed=false;cursor.visible=false;");
+    cut(deck, "          if(hit(9)&&!eva){", "        }else{if(!partnerPad)navPressed=false;cursor.visible=false;");
   const run = (direct, building = false) => (button) => new Function("pad", "direct", "building", `
     const did=[],say=x=>()=>{did.push(x);return true;},crew={id:"a"},dt=.1,rect={left:0,top:0,width:1,height:1};
     let userZoom=1;

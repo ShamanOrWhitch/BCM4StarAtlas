@@ -2389,7 +2389,7 @@
       canvas.addEventListener("contextmenu",e=>e.preventDefault());
       canvas.addEventListener("click",e=>{if(dragged){dragged=false;e.stopImmediatePropagation();}},true);
       canvas.addEventListener("click",e=>{if(eva)return;if(direct)setDirect(false);pick(e.clientX,e.clientY,0);});
-      let cx=.5,cy=.5,cameraX=originX,cameraZ=originZ,cameraZoom=1,baseSpan=10,navPressed=false,padEntryArmed=false,last=0,sw=0,sh=0;
+      let cx=.5,cy=.5,cameraX=originX,cameraZ=originZ,cameraZoom=1,baseSpan=10,navPressed=false,entryWait=null,last=0,sw=0,sh=0;
       let partnerX=.5,partnerY=.5,cursorSlot=0;
       const cursorStep=(position,axis,dt)=>Math.max(.02,Math.min(.98,position+deck.cursorAxis(axis)*dt*.65));
       function drawCursor(mesh,pad,x,y){
@@ -2556,7 +2556,7 @@
           cargoEntry:allowHealthy&&!deck.compartmentDamage(damage,index)?.damaged,world:holdWorld(actor)});
       }
       onHoldResume=()=>{
-        last=0;clearKeys();panel.inert=false;padEntryArmed=false;
+        last=0;clearKeys();panel.inert=false;entryWait=null;
         const actor=actors.find(a=>a.id===returningHero)||actors.find(a=>a.id===selected[0]);returningHero=null;
         if(actor){
           if(!selected.includes(actor.id))selected[0]=actor.id;
@@ -2804,10 +2804,16 @@
         const [rawPad,secondPad]=connectedPads;
         // X boarded from Warp; Y boarded from strategy. Do not replay that
         // held edge as an immediate Hold entry or build order on the deck.
-        if(!padEntryArmed&&[rawPad,secondPad].every(p=>window.BCMSceneTransition?.neutralPad(p)!==false))padEntryArmed=true;
-        const pad=padEntryArmed?rawPad:null;
-        const partnerPad=multi&&pad?secondPad:null;
-        const primarySlot=!multi||(pairedPadIndexes&&pad?.index===pairedPadIndexes[0])?0:1;
+        // Only the controller carrying a press through the transition waits for
+        // release. Keep slot assignment based on connected pads, even while muted.
+        if(entryWait===null)entryWait=new Set(connectedPads.map(p=>p.index));
+        for(const index of entryWait){
+          const current=connectedPads.find(p=>p.index===index);
+          if(!current||window.BCMSceneTransition?.neutralPad(current)!==false)entryWait.delete(index);
+        }
+        const pad=entryWait.has(rawPad?.index)?null:rawPad;
+        const partnerPad=multi&&!entryWait.has(secondPad?.index)?secondPad:null;
+        const primarySlot=!multi||(pairedPadIndexes&&rawPad?.index===pairedPadIndexes[0])?0:1;
         // The first connected controller can belong to P2. Keep each aim with its
         // crew slot before reading X (hold repair) or A (colony order).
         if(pad&&cursorSlot!==primarySlot){
@@ -3095,7 +3101,7 @@
             else if(document.activeElement===buildButton){toggleBuild(primarySlot);}
             else if(!direct)padPick(rect.left+cx*rect.width,rect.top+cy*rect.height,primarySlot,pad.index);
           }
-        }else{navPressed=false;cursor.visible=false;}
+        }else{if(!partnerPad)navPressed=false;cursor.visible=false;}
         // A neutral, still dark tint lets the authored plate pattern read
         // instead of multiplying it by the near-black procedural fallback.
         const floorTint=floorMat.map?0x50575c:finish.floor;
@@ -3114,7 +3120,7 @@
         parked={ship,damage:window.BCMShipDamage?.ship?.(),resume(){
           if(!canvas.isConnected||renderer.getContext().isContextLost())return false;
           if(session.shipId==="calico-evac")seatPilot();
-          last=0;padEntryArmed=false;staticQA=lastSnapshot=null;projectedFrames.clear();
+          last=0;entryWait=null;staticQA=lastSnapshot=null;projectedFrames.clear();
           canvas.focus({preventScroll:true});raf=requestAnimationFrame(frame);return true;
         }};
         window.BCMCalicoVoyageHost?.setLedCrew?.([]);
