@@ -131,6 +131,39 @@ try{
     },beforeWalk.x,{timeout:12000});
   }finally{await page.keyboard.up("KeyD");}
   await shot("walk");
+  // Test hot-plug through the game loop and the real split-screen ammo HUD.
+  await page.evaluate(()=>{
+    const pads=[0,1].map(index=>({index,id:"QA pad "+index,connected:true,mapping:"standard",
+      axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))}));
+    Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>window.__pads});
+    window.__pads=[];
+    window.__fire=(count,index)=>{
+      window.__pads=pads.slice(0,count);
+      pads[index].buttons[3]={pressed:true,value:1};
+    };
+    window.__ammo=()=>Array.from(document.querySelector("#bcm-ring-platformer [data-ring-ammo]").textContent
+      .matchAll(/P[12] (?:AMMO )?(\d+)\//g),m=>Number(m[1]));
+  });
+  for(const [count,index,pilot] of [[1,0,1],[2,0,0],[2,1,1],[1,0,1]]){
+    const before=await page.evaluate(([count,index])=>{
+      const ammo=window.__ammo();
+      window.__fire(count,index);
+      return ammo;
+    },[count,index]);
+    assert.equal(before.length,2);
+    await page.waitForFunction(before=>window.__ammo().some((n,i)=>n<before[i]),before,{timeout:12000});
+    const after=await page.evaluate(async index=>{
+      window.__pads[index].buttons[3]={pressed:false,value:0};
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+      return window.__ammo();
+    },index);
+    console.log("pads",count,"Y",index,"ammo",before,after);
+    assert.ok(after[pilot]<before[pilot]);
+    assert.equal(after[1-pilot],before[1-pilot]);
+    assert.deepEqual((await inspect()).map(p=>p.number),initial.map(p=>p.number));
+    assert.ok(await page.evaluate(()=>window.__BCM_RING_BOSS_QA__.splitSnapshot().separateRooms));
+  }
+  await page.evaluate(()=>{delete navigator.getGamepads;});
   // Supply a known ledge contact to the real model independently of random room geometry.
   await page.evaluate(()=>{
     const core=window.BCMCrewCore;
