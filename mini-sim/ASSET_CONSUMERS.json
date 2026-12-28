@@ -2264,7 +2264,7 @@
       "consumer": {
         "source": "mini-sim/first-planet/src/game/world.ts",
         "anchors": [
-          "loadInOrder(RACE_SHIP_FORMS, async (form) =>",
+          "loadInOrder(RACE_SHIP_FORMS.slice(next, end), loadForm,",
           "shape(form.wreckFile, form.nose, form.length)",
           "vehicleLoader.loadAsync(shipUrl(ship.wreckFile))"
         ]
