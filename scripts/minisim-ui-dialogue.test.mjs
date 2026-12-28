@@ -486,3 +486,10 @@ test("BUG-065 hall intro follows solo and battle on all inputs", async () => {
   solo = false;
   assert.match(copy("dance","touch").message,/«Ход»/);
 });
+
+test("ONI limb and both docking bands leave with the home sphere", () => {
+  const block = mini.slice(mini.indexOf('companion.name = "onicss-companion-sphere"'), mini.indexOf("spacePlanet.mesh = companion"));
+  assert.match(block, /companion\.add\(limb\)/);
+  assert.match(block, /for \(const sign of \[-1, 1\]\)[\s\S]*companion\.add\(band\)/);
+  assert.match(mini, /spacePlanet\.mesh\.visible = visible/);
+});

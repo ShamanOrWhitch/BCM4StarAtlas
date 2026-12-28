@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.880",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.881",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.880",
+      title: "SPACE LABYRINTH — 0.17.881",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -3726,6 +3726,35 @@
         );
         companion.name = "onicss-companion-sphere";
         companion.position.set((zone.x || 0) + 5.6, (zone.y || 0) + 1.4, (Number(zone.z) || -260) + 8);
+        // Cold limb light keeps the dark station texture legible against space.
+        // Both the shell and docking bands travel and hide with the ONI sphere.
+        const limb = new THREE.Mesh(companion.geometry, new THREE.ShaderMaterial({
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+          vertexShader: `
+            varying float rim;
+            void main() {
+              vec4 eye = modelViewMatrix * vec4(position, 1.0);
+              rim = 1.0 - clamp(dot(normalize(normalMatrix * normal), normalize(-eye.xyz)), 0.0, 1.0);
+              gl_Position = projectionMatrix * eye;
+            }`,
+          fragmentShader: `
+            varying float rim;
+            void main() {
+              gl_FragColor = vec4(mix(vec3(0.16,0.24,0.68), vec3(0.2,1.,1.), rim), 0.20 + rim * rim);
+            }`
+        }));
+        limb.name = "onicss-limb";
+        companion.add(limb);
+        companion.rotation.z = -0.38;
+        for (const sign of [-1, 1]) {
+          const band = new THREE.Mesh(
+            new THREE.TorusGeometry(3.15, 0.085, 6, 48),
+            new THREE.MeshBasicMaterial({ color: sign > 0 ? 0x79fff7 : 0x9586ff, fog: false })
+          );
+          band.rotation.x = Math.PI / 2;
+          band.position.y = sign * 0.72;
+          companion.add(band);
+        }
         scene.add(companion);
         spacePlanet.mesh = companion;
         spacePlanet.visible = true;
@@ -9445,7 +9474,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.880") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.881") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
