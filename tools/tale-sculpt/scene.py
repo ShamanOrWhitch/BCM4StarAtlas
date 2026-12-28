@@ -2,7 +2,7 @@ import bpy,sys,math,random
 src=open("D:/claude-temp/tale/look.py").read().split("if __name__")[0]; exec(compile(src,"look.py","exec"))
 random.seed(4); R=random.random; pi=math.pi
 T="D:/claude-temp/tale/"
-def add(name,verts,faces,m,smooth=False,uv=None,bev=0,seg=2):
+def add(name,verts,faces,m,smooth=False,uv=None,bev=0,seg=1):
     d=bpy.data.meshes.new(name); d.from_pydata(verts,[],faces); d.update(calc_edges=True)
     if uv:
         t=d.uv_textures.new('uv'); u=d.uv_layers[0].data
@@ -15,7 +15,7 @@ def add(name,verts,faces,m,smooth=False,uv=None,bev=0,seg=2):
     return o
 def box(c,s,m,rz=0,bev=.006,rx=0,ry=0):
     x,y,z=[q/2 for q in s]; v=[(a*x,b*y,g*z) for g in(-1,1) for a,b in((-1,-1),(1,-1),(1,1),(-1,1))]; o=add('box',v,[(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],m,bev=bev); o.location=c; o.rotation_euler=(rx,ry,rz); return o
-def lathe(c,prof,m,n=48,smooth=True,fl=None,sy=1):
+def lathe(c,prof,m,n=28,smooth=True,fl=None,sy=1):
     v=[];f=[]
     for i,(r,z) in enumerate(prof):
         for k in range(n):
@@ -113,9 +113,9 @@ def kiosk():
     lathe((KX,KY,3.36),[(.27,0),(.29,.03),(.24,.05)],BRASS,24); lathe((KX,KY,3.41),[(.19,0),(.21,.17),(.19,.32)],LAMP2,24); lathe((KX,KY,3.73),[(.27,0),(.24,.05),(.13,.15),(.05,.21),(.03,.27),(.05,.31),(.0,.36)],COPPER,24)
     for t in range(6): aa=t*pi/3; box((KX+.215*math.cos(aa),KY+.215*math.sin(aa),3.57),(.016,.016,.33),BRASS,aa,0)
     from mathutils import noise as N
-    lathe((KX,KY,2.40),[(1.38,-.02),(1.385,.03),(1.33,.085),(1.12,.185),(.80,.345),(.55,.54),(.40,.72),(.33,.80),(.30,.78)],SNOW,96,True,lambda t,z:.045*N.noise(Vector((math.cos(t)*3,math.sin(t)*3,z*4)))+(.02*N.noise(Vector((math.cos(t)*11,math.sin(t)*11,z*9)))))
+    lathe((KX,KY,2.40),[(1.38,-.02),(1.385,.03),(1.33,.085),(1.12,.185),(.80,.345),(.55,.54),(.40,.72),(.33,.80),(.30,.78)],SNOW,56,True,lambda t,z:.045*N.noise(Vector((math.cos(t)*3,math.sin(t)*3,z*4)))+(.02*N.noise(Vector((math.cos(t)*11,math.sin(t)*11,z*9)))))
     lathe((KX,KY,3.745),[(.275,0),(.27,.04),(.19,.13),(.09,.20)],SNOW,32,True)
-    lathe((KX,KY,0),[(1.62,-.03),(1.56,.004),(1.38,.03),(1.24,.075),(1.13,.13),(1.02,.17)],SNOW,96,True,lambda t,z:.10*N.noise(Vector((math.cos(t)*2.2,math.sin(t)*2.2,z*3)))+.02*N.noise(Vector((math.cos(t)*9,math.sin(t)*9,z*9))))
+    lathe((KX,KY,0),[(1.62,-.03),(1.56,.004),(1.38,.03),(1.24,.075),(1.13,.13),(1.02,.17)],SNOW,56,True,lambda t,z:.10*N.noise(Vector((math.cos(t)*2.2,math.sin(t)*2.2,z*3)))+.02*N.noise(Vector((math.cos(t)*9,math.sin(t)*9,z*9))))
     # icicles
     for i in range(70):
         t=R()*2*pi; h=.04+.13*R()**2; lathe((KX+1.35*math.cos(t),KY+1.35*math.sin(t),2.40-h),[(.0,0),(.004,h*.4),(.009,h)],ICE,6)

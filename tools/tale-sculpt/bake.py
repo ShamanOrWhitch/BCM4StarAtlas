@@ -7,7 +7,7 @@ sys.argv=sys.argv[:sys.argv.index("--")+1]+["x.png","1","64","64","0,1.2,3/0,1,0
 FLAKES=False; code=open("D:/claude-temp/tale/scene.py").read().split("exec(compile(open(\"D:/claude-temp/tale/look.py\").read().split(\"# CAMERA\")")[0]; exec(compile(code,"scene.py","exec"))
 sc.cycles.samples=spp; sc.cycles.progressive='BRANCHED_PATH'; sc.cycles.aa_samples=spp; sc.cycles.diffuse_samples=2; sc.cycles.glossy_samples=1; sc.cycles.transmission_samples=1; sc.cycles.mesh_light_samples=1; sc.cycles.sample_all_lights_direct=True; sc.cycles.sample_all_lights_indirect=False; sc.cycles.caustics_reflective=False; sc.cycles.caustics_refractive=False;
 for q in bpy.data.lamps: q.cycles.samples=1
-sc.cycles.max_bounces=5; sc.cycles.sample_clamp_indirect=1.5; sc.cycles.blur_glossy=1; sc.render.bake.margin=6
+sc.cycles.max_bounces=5; sc.cycles.sample_clamp_indirect=.3; sc.cycles.blur_glossy=1; sc.render.bake.margin=6
 sc.update()
 act=lambda o:setattr(sc.objects,'active',o)
 def only(l):
@@ -21,7 +21,7 @@ def join(l,name):
     only(l); bpy.ops.object.join(); o=sc.objects.active; o.name=name; return o
 def thin(o,faces):
     print('thin',o.name,int(time.time()-T0)); sys.stdout.flush()
-    r=faces/float(max(1,len(o.data.polygons)*2))
+    faces*=(1. if stage=='head' else .44); r=faces/float(max(1,len(o.data.polygons)*2))
     if r<1:
         m=o.modifiers.new('d','DECIMATE'); m.ratio=r; me=o.to_mesh(sc,True,'RENDER'); o.modifiers.clear(); o.data=me
 def unwrap(o,weights=None,pad=5,size=1024.,rounds=14,keep=False,small=40):
@@ -130,10 +130,10 @@ if stage in('head','body'):
     if stage=='head':
         hi=named(*HEADP); hair=named('hair')[0]
         lows=[]
-        for o in hi: n=applied(o); thin(n,{'skin':7000,'brow':700,'hat':5200,'pom':2600}[o.name.split('_')[0].split('.')[0]]); lows.append(n)
+        for o in hi: n=applied(o); thin(n,{'skin':16000,'brow':1400,'hat':5200,'pom':2600}[o.name.split('_')[0].split('.')[0]]); lows.append(n)
         # the fringe goes with the head, the braids stay on the coat
         n=applied(hair); import bmesh; b=bmesh.new(); b.from_mesh(n.data); bmesh.ops.delete(b,geom=[v for v in b.verts if v.co.z<1.005 or abs(v.co.x)>.158],context=1); b.to_mesh(n.data); b.free(); thin(n,5200); lows.append(n)
-        for e in eyes: n=applied(e); thin(n,700); lows.append(n)
+        for e in eyes: n=applied(e); thin(n,2600); lows.append(n)
         low=join(lows,'head'); unwrap(low,lambda c:1.7 if c[1]<-.03 and c[2]<1.17 else 1.); bake_from(hi+[hair]+eyes,low,'head',1024,.010)
     else:
         hi=named('coat','fur','button','scarf','mitt','legs','boot','sole','bow'); hair=named('hair')[0]; lows=[]

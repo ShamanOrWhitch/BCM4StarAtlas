@@ -13,7 +13,7 @@ const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"
 const url = process.argv[process.argv.indexOf("--url") + 1], out = resolve(root, ".qa-artifacts/tale-ticket");
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ ...qaBrowser(), args: ["--autoplay-policy=no-user-gesture-required"] });
-const page = await browser.newPage({ viewport: phone ? { width: 844, height: 390 } : { width: 1280, height: 720 } }), report = { part, errors: [], seen: [], frames: {}, status: "FAIL" };
+const view = phone ? { width: 844, height: 390 } : { width: 1280, height: 720 }, page = await browser.newPage({ viewport: view }), report = { part, errors: [], seen: [], frames: {}, status: "FAIL" };
 page.on("pageerror", (e) => report.errors.push(e.message));
 let shot = 0;
 const picture = async (name) => { await page.screenshot({ path: resolve(out, `${part}${phone ? "-phone" : ""}-${String(shot += 1).padStart(2, "0")}-${name}.png`) }); report.seen.push(name); };
@@ -34,6 +34,8 @@ async function go(where, done, s = 40) {
   if (/tumble/.test(done)) for (let i = 0; i < 2000 && !(await page.evaluate(() => window.__walkEnd)); i += 1) { await (await tale("t.watched()") ? page.keyboard.up("KeyW") : page.keyboard.down("KeyW")); await page.waitForTimeout(40); }
   await page.waitForFunction(() => window.__walkEnd, null, { timeout: s * 5000 }).finally(() => page.keyboard.up("KeyW"));
 }
+// To the ray by way of a ring round the kiosk, as one walks: never through the corner between the girl and the counter.
+const round = `(() => { const ring = Array.from({ length: 16 }, (_, i) => t.quay(1.35 + Math.cos(i * Math.PI / 8) * 2.4, -1.05 + Math.sin(i * Math.PI / 8) * 2.4)), near = (n) => ring.reduce((b, x, i) => x.dot(n) > ring[b].dot(n) ? i : b, 0), a = near(t.site.feet.n), b = near(t.ray()), d = (b - a + 24) % 16 - 8; return d ? ring[(a + Math.sign(d) + 16) % 16] : t.ray(); })()`;
 const look = (where) => page.evaluate((w) => { const t = window.BCMTales.ticket.live(), f = t.site.feet, n = new Function("t", "return " + w)(t); f.face.copy(n).addScaledVector(f.n, -f.n.dot(n)).normalize(); f.pitch = 0; }, where);
 const cost = async (name) => { report.frames[name] = await page.evaluate(() => new Promise((ok) => { let n = 0, a = performance.now(); const r = window.BCMiniSimAPI.getRuntime(), step = () => { n += 1; const d = performance.now() - a; if (d > 1500) ok({ fps: Math.round(n / d * 1000), calls: r.renderer?.info.render.calls, triangles: r.renderer?.info.render.triangles }); else requestAnimationFrame(step); }; requestAnimationFrame(step); })); };
 try {
@@ -59,7 +61,7 @@ try {
   if (part === "begin" || part === "stand") {
     await page.waitForFunction(() => window.BCMTales.ticket.live().stand.ready(), null, { timeout: 40000 }); await until("t.state.shot&&t.state.shot.t>5", 20); await picture("wide"); await until("!t.state.shot", 20); await page.waitForTimeout(700); await picture("way"); await cost("way");
     await go("t.girl()", "t.state.met"); await until("t.state.shot&&t.state.shot.t>3.4", 20); await picture("close"); await until("!t.state.shot", 20); await page.waitForTimeout(900); await look("t.quay(0,0)"); await page.waitForTimeout(500); await picture("newspaper"); await cost("stand");
-    await go("t.ray()", "t.save.step===1", 90); await until("t.state.shot&&t.state.shot.t>2.6", 20); await picture("ticket"); await until("!t.state.shot", 20);
+    await page.setViewportSize({ width: 640, height: 360 }); await go(round, "t.save.step===1", 90); await page.setViewportSize(view); await until("t.state.shot&&t.state.shot.t>2.6", 20); await picture("ticket"); await until("!t.state.shot", 20);
   }
   if (part === "begin" || part === "snow") {
     await until("t.state.act==='stands'", 25); await go("t.goal()", "Math.acos(Math.min(1,t.site.feet.n.dot(t.door())))*74<9||t.state.act==='papers'"); await picture("platform"); await go("t.goal()", "t.state.act==='papers'"); await page.waitForTimeout(900); await picture("carriage"); await cost("carriage");
