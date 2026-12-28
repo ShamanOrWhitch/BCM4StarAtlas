@@ -201,7 +201,7 @@
       wide: [7.5, [-6.4, 3.4, 8.4], [-3.1, 1.05, 3.4], [1.2, 2.2, -2.0], [0.62, 1.42, -0.5], 40, 36],
       close: [6.4, [-1.25, 1.34, 2.05], [-0.80, 1.24, 1.62], [0.22, 1.06, 0.0], [0.24, 1.04, 0.0], 33, 30],
       // The great one: the pages turn, the ticket is torn out and shown. The camera comes near in the first third and then only breathes.
-      found: [15.4, [-0.80, 1.27, 1.55], [-0.35, 1.12, 1.10], [0.10, 1.02, 0.10], [-0.03, 0.96, 0.22], 31, 30, 3]
+      found: [15.4, [-0.80, 1.27, 1.55], [-0.42, 1.15, 1.30], [0.10, 1.02, 0.10], [-0.06, 0.985, 0.20], 31, 30, 3]
     };
     function reached(feet, metres) { return !!aim && Math.acos(Math.min(1, feet.n.dot(aim))) * R <= (metres || NEAR); }
 
