@@ -131,6 +131,26 @@ try{
     },beforeWalk.x,{timeout:12000});
   }finally{await page.keyboard.up("KeyD");}
   await shot("walk");
+  // Supply a known ledge contact to the real model independently of random room geometry.
+  await page.evaluate(()=>{
+    const core=window.BCMCrewCore;
+    window.BCMCrewCore={...core,crewLedgeStep(a,...rest){
+      if(a.bodyScale!==1)return core.crewLedgeStep(a,...rest);
+      const d=core.crewBodyDimensions(a.bodyScale);
+      const hang=window.__testLip={edgeX:a.x+d.hangOffset,top:2+d.hangDrop,dir:1};
+      return {hang,x:a.x,y:2,vy:0,grounded:false};
+    }};
+  });
+  await page.waitForFunction(()=>window.__testLip);
+  const distances=await page.evaluate(()=>{
+    const m=window.BCMiniSimAPI.getRuntime().scene.getObjectByName("ring-crew-solid-1");
+    return ["L","R"].map(side=>{
+      const wrist=m.getObjectByName("hand_"+side).getWorldPosition(m.position.clone());
+      return Math.hypot(wrist.x-window.__testLip.edgeX,wrist.y-window.__testLip.top);
+    });
+  });
+  console.log("Grip distances",distances);
+  assert.ok(distances.every(d=>d<.03),"Both hands touch the supplied lip");
   assert.deepEqual(errors,[]);
   console.log("PASS two 3D pilots and moving knees");
 } catch(error){console.error(errors);await shot("failure").catch(()=>{});throw error}

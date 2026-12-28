@@ -3266,7 +3266,7 @@
         body.phase=rig.stepPhase(body.phase,dt,profile,body.stride);
         const pose=rig.walkPose(body.phase,profile,body.stride);
         model.position.set(player.worldX,player.worldY+(air?0:pose.bob),.45);
-        model.rotation.y=dir*(armed?1.49:1.12);
+        model.rotation.y=dir*(hang?Math.PI/2:armed?1.49:1.12);
         for(const side of ["R","L"]){
           const lead=side===(dir>0?"R":"L");
           const turn=(part,x)=>{const bone=joints[part+"_"+side];if(bone)bone.rotation.x=x;};
@@ -3276,6 +3276,23 @@
           turn("foot",air?.24*bend:pose["foot"+side]);
           turn("upper_arm",hang?-2.85:armed?(lead?-1:-1.27):attack&&lead?-1.48:air?(lead?.6:-.8):-pose["arm"+side]);
           turn("forearm",hang?-.22:armed?(lead?-.94:-.47):-.18-.24*body.stride);
+        }
+        // With the pilot side-on the local YZ plane is the room's vertical plane.
+        // Solve the two arm links from the actual card pivots. During the pull
+        // the hands release naturally once the lip goes out of reach.
+        if(hang)for(const side of ["R","L"]){
+          const shoulder=joints["upper_arm_"+side],elbow=joints["forearm_"+side],hand=joints["hand_"+side];
+          if(!shoulder||!elbow||!hand)continue;
+          const y=(player.hang.top-model.position.y)/model.scale.y-shoulder.position.y;
+          const z=dir*(player.hang.edgeX-model.position.x)/model.scale.z-shoulder.position.z;
+          const a=elbow.position,b=hand.position;
+          const upper=Math.hypot(a.y,a.z),lower=Math.hypot(b.y,b.z);
+          if(!Number.isFinite(y+z)||upper*lower<1e-6)continue;
+          const cosine=(y*y+z*z-upper*upper-lower*lower)/(2*upper*lower);
+          const flex=-Math.acos(Math.max(-1,Math.min(1,cosine)));
+          const angle=Math.atan2(z,y)-Math.atan2(lower*Math.sin(flex),upper+lower*Math.cos(flex));
+          shoulder.rotation.x=angle-Math.atan2(a.z,a.y);
+          elbow.rotation.x=flex+Math.atan2(a.z,a.y)-Math.atan2(b.z,b.y);
         }
         // Measure the real wrist displacement so recoil never shifts the next shot's origin.
         body.recoilX=0;

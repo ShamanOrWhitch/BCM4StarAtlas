@@ -36,3 +36,27 @@ test("the 3D firing arm recoils and returns for both facings",()=>{
     assert.equal(sample(0),idle);
   }
 });
+
+test("Ring 3D wrists meet the lip for both facings and body scales",()=>{
+  const scope={};runInNewContext(readFileSync(new URL("../mini-sim/assets/js/three.min.js",import.meta.url),"utf8"),scope);
+  const THREE=scope.THREE;
+  for(const facing of [-1,1])for(const scale of [1,.48]){
+    const model=new THREE.Group(),joints={};
+    model.scale.setScalar(scale);
+    for(const side of ["L","R"]){
+      let parent=model;
+      for(const [part,y] of [["upper_arm",1.38],["forearm",-.29],["hand",-.245]]){
+        const bone=joints[part+"_"+side]=new THREE.Group();
+        parent.add(bone);bone.position.y=y;parent=bone;
+      }
+    }
+    const hang={edgeX:4+facing*.34*scale,top:2+1.24*scale,dir:facing};
+    const p={body3D:{model,joints,phase:0,stride:0},hang,facing,worldX:4,worldY:2,sprite:{visible:true},rims:[]};
+    animate(p,1/60,0);
+    for(const side of ["L","R"]){
+      const v=joints["hand_"+side].getWorldPosition(new THREE.Vector3());
+      assert.ok(Math.hypot(v.x-hang.edgeX,v.y-hang.top)<.001,"wrist must touch ledge");
+    }
+  }
+});
+import {runInNewContext} from "node:vm";
