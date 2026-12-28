@@ -60,3 +60,27 @@ test("the pit hint shows only when the pit is ahead, not for the half lap after 
   assert.equal(at(race.pit.s1 + 200), false, "the hint still shows 200 m past the pit");
   assert.equal(at(race.pit.s0 - L / 3), false, "the hint shows a third of a lap away");
 });
+
+test("Opus keeps reverse bends on each mountain layout without introducing hairpins", () => {
+  const signatures = new Set();
+  for (let level=1; level<=3; level++) {
+    for (let seed=0; seed<100; seed++) {
+      const {samples}=track.buildTrack(seed,"opus",level);
+      const reverse=samples.filter((p,i)=>{
+        const next=samples[(i+1)%samples.length];
+        return p.tx*next.tz-p.tz*next.tx < -0.005;
+      });
+      assert.ok(reverse.length>5, "lost the switchback on "+seed+"/"+level);
+      assert.ok(samples.every(p=>p.curvature<1/15));
+      if(seed===11){
+        const top=samples[Math.round(samples.length/4)].z;
+        const bottom=samples[Math.round(3*samples.length/4)].z;
+        const centre=(top+bottom)/2;
+        // Distinguish the asymmetric bow, narrow waist and S by geometry.
+        signatures.add(Math.abs(centre-samples[0].z)>10 ? "bow" : top-bottom<70 ? "waist" : "S");
+        assert.deepEqual(track.buildTrack(seed,"opus",level).samples,samples);
+      }
+    }
+  }
+  assert.equal(signatures.size,3);
+});
