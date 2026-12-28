@@ -92,6 +92,25 @@ try{
   }else await tapPad(1);
   s=await menuState();
   assert.equal(s.open,false,"B closes the menu");assert.equal(s.buildType,null,"B chooses nothing");
+  if(pair){
+    // Aim P2 away from P1 in colony mode, then drop the first controller.
+    if(await page.evaluate(()=>window.BCMCalicoLivingQA().direct))await page.locator("[data-calico-direct-toggle]").click();
+    const cursors=()=>page.evaluate(()=>{
+      const {cursor,partnerCursor}=window.BCMCalicoLivingQA();
+      return [cursor,partnerCursor];
+    });
+    await page.evaluate(()=>{navigator.getGamepads()[1].axes=[1,-1,0,0];});
+    await page.waitForFunction(()=>{
+      const {cursor,partnerCursor}=window.BCMCalicoLivingQA();
+      return partnerCursor?.x>cursor.x+20&&partnerCursor.y<cursor.y-20;
+    });
+    await page.evaluate(()=>{navigator.getGamepads()[1].axes=[0,0,0,0];});await frames(3);
+    const [pilot,builder]=await cursors();
+    await page.evaluate(()=>window.__firstConnected(false));await frames(4);
+    assert.deepEqual(await cursors(),[builder,null],"P2 keeps the build target when P1 disconnects");
+    await page.evaluate(()=>window.__firstConnected(true));await frames(4);
+    assert.deepEqual(await cursors(),[pilot,builder],"Each player recovers their own aim");
+  }
   // Re-open, move up from the first row wraps to the last row, A chooses it.
   await tapPad(3);await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildMenuOpen);
   await tapPad(12);s=await menuState();

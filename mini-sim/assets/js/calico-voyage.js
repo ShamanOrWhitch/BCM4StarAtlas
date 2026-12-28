@@ -2390,7 +2390,7 @@
       canvas.addEventListener("click",e=>{if(dragged){dragged=false;e.stopImmediatePropagation();}},true);
       canvas.addEventListener("click",e=>{if(eva)return;if(direct)setDirect(false);pick(e.clientX,e.clientY,0);});
       let cx=.5,cy=.5,cameraX=originX,cameraZ=originZ,cameraZoom=1,baseSpan=10,navPressed=false,padEntryArmed=false,last=0,sw=0,sh=0;
-      let partnerX=.5,partnerY=.5;
+      let partnerX=.5,partnerY=.5,cursorSlot=0;
       const cursorStep=(position,axis,dt)=>Math.max(.02,Math.min(.98,position+deck.cursorAxis(axis)*dt*.65));
       function drawCursor(mesh,pad,x,y){
         mesh.visible=false;
@@ -2808,6 +2808,13 @@
         const pad=padEntryArmed?rawPad:null;
         const partnerPad=multi&&pad?secondPad:null;
         const primarySlot=!multi||(pairedPadIndexes&&pad?.index===pairedPadIndexes[0])?0:1;
+        // The first connected controller can belong to P2. Keep each aim with its
+        // crew slot before reading X (hold repair) or A (colony order).
+        if(pad&&cursorSlot!==primarySlot){
+          [cx,partnerX]=[partnerX,cx];
+          [cy,partnerY]=[partnerY,cy];
+          cursorSlot=primarySlot;
+        }
         if(ownsBuild(1)&&!partnerPad&&(!pad||primarySlot!==1))closeBuild();
         if((window.BCMInputDevice?.now?.().kind==="pad")!==hintPad)writeHint();
         for(const index of heldButtons.keys()){
@@ -3051,7 +3058,7 @@
         if(pad){
           const axis=n=>Math.abs(Number(pad.axes[n])||0)>.18?Number(pad.axes[n]):0;
           if(!direct){cx=cursorStep(cx,pad.axes[0],dt);cy=cursorStep(cy,pad.axes[1],dt);}
-          cursor.material.color.setHex(partnerPad?0xffe0a1:0x80ddff);
+          cursor.material.color.setHex(multi&&primarySlot===0?0xffe0a1:0x80ddff);
           drawCursor(cursor,pad,cx,cy);
           if(hit(9)&&!eva){
             if(document.activeElement===menu&&canEva(assignPadCrew(primarySlot,canEva))){
