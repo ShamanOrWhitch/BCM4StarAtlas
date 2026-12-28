@@ -824,6 +824,10 @@
         return "first";
       }
     }
+    // The planet of a tale has its own ground in the space scene (planet-landing.js): no First Planet below this Tower.
+    function landingGround() {
+      try { return window.BCMPlanetLanding?.ground?.() || null; } catch (e) { return null; }
+    }
     /** The planet's own departure film (Tower -> space), or "". Owner 19.11.2026: Opus. */
     function departureClip() {
       const id = landingPlanet();
@@ -854,7 +858,7 @@
       const bottomY = -((tower.levels - 1) * tower.stepY);
       if (!(p.y < bottomY * 0.55)) return;
       planetWarmSent = true;
-      root.dispatchEvent(new CustomEvent("bcm:tower:planet-preload", { detail: currentPlanetDetail(true) }));
+      if (!landingGround()) root.dispatchEvent(new CustomEvent("bcm:tower:planet-preload", { detail: currentPlanetDetail(true) }));
     }
     let ascentMode = false;
     let frameHandle = 0;
@@ -3628,7 +3632,7 @@
     }
 
     function queuePlanetPreload() {
-      if (planetPreloadQueued || ascentMode) return;
+      if (planetPreloadQueued || ascentMode || landingGround()) return;
       planetPreloadQueued = true;
       const generation = planetPreloadGeneration;
       // Fetch the code during play. Create the surface renderer at the landing cover.
@@ -3661,6 +3665,16 @@
       if (transitionClose) transitionClose.hidden = true;
       stopTowerAudio();
 
+      const ground = landingGround();
+      if (ground) {
+        if (transition) { transition.hidden = false; transition.style.backgroundImage = ""; }
+        const words = root.querySelector(".bcm-tower-transition-label");
+        if (words) words.textContent = "СПУСК НА ПОВЕРХНОСТЬ · " + String(ground.title).toUpperCase();
+        // The space scene comes back from the saved session, with the pilot on foot below (mini-sim.js, surface).
+        if (window.BCMMiniSimSession) window.BCMMiniSimSession.surface = ground.id;
+        window.setTimeout(() => root.dispatchEvent(new CustomEvent("bcm:tower:space-return", { detail: { from: "tower", surface: ground.id } })), 350);
+        return;
+      }
       landedPlanet = landingPlanet();
       const detail = currentPlanetDetail(false);
 

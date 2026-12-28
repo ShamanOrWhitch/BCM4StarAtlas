@@ -146,8 +146,9 @@
       planet: { radius: 46, at: [-40, -20, -340], tilt: 0.2, spin: 0.01 }, moons: [],
       light: "#a8d0ff", nebula: "#1a3a6a", suns: 1, sunSize: 26 },
     "free-harbors": { surface: { kind: "craters", base: "#4a5058", band: "#7a8088", accent: "#2a2e34", bands: 4 },
-      planet: { radius: 30, at: [-80, 30, -360], tilt: 0.4, spin: 0.008 }, moons: [{ radius: 3, orbit: 52, speed: 0.06, color: "#9aa0a8" }],
-      light: "#dfe8f0", nebula: "#1a2028", suns: 1, bases: 2 },
+      // Owner 27.12.2026: one lands here. The harbour of the tale of the golden ticket (tale-ticket.js, TALE-003): a pad, a railway round the planet.
+      planet: { radius: 74, at: [-50, 6, -430], tilt: 0.2, spin: 0, site: 13, tale: "ticket" }, moons: [{ radius: 5, orbit: 118, speed: 0.03, color: "#9aa0a8" }],
+      light: "#dfe8f0", nebula: "#1a2028", suns: 1, bases: 2, solid: true },
     "everstorm": { surface: { kind: "storm", base: "#2a2f3a", band: "#5a6a8a", accent: "#e8f0ff", bands: 12 },
       planet: { radius: 52, at: [50, 10, -350], tilt: 0.3, spin: 0.02 }, moons: [],
       light: "#c8d8ff", nebula: "#1a2030", suns: 1, lightning: true }
@@ -182,7 +183,8 @@
       key.title = lore.name;
       key.ring = null;
       key.keepStation = false;
-      key.landing = false; // no landing planet of its own yet: no gate (it would land on Fable)
+      // No landing planet of its own: no gate (it would land on Fable). The planet of a tale has one: down through Tower, and the tale begins (owner 27.12.2026).
+      key.landing = !!(key.planet && key.planet.tale);
       key.base = { faction: lore.faction, x: lore.x, y: lore.y };
     }
     return key;

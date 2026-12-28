@@ -66,6 +66,14 @@
     return "akenat"; // the start: ONI CSS, landing on Akenat (owner 30.11.2026)
   }
 
+  // Owner 27.12.2026: "через Тауэр пройти и спуститься, и там начнётся". Below Tower lies the open ground of a tale's planet
+  // (Free Harbors, tale-ticket.js), not a First Planet island: { id, title }, or null.
+  function ground(inputs) {
+    var s = (inputs || pageInputs()).sector, lore = s && root.BCMGaliaLore && root.BCMGaliaLore.at ? root.BCMGaliaLore.at(Number(s.x), Number(s.y)) : null;
+    var look = lore && root.BCMSectorLook && root.BCMSectorLook.lookFor ? root.BCMSectorLook.lookFor(lore.id) : null;
+    return look && look.landing && look.planet && look.planet.tale ? { id: lore.id, title: lore.name } : null;
+  }
+
   function clipFor(config, id) {
     var c = config || {};
     var own = c.planetTransitions && id ? c.planetTransitions[id] : "";
@@ -77,5 +85,5 @@
     return idFrom(id) === "orbis" ? "atmosphere" : "tower";
   }
 
-  root.BCMPlanetLanding = { planetId: planetId, clipFor: clipFor, idFrom: idFrom, entryMode: entryMode };
+  root.BCMPlanetLanding = { planetId: planetId, ground: ground, clipFor: clipFor, idFrom: idFrom, entryMode: entryMode };
 })(typeof window !== "undefined" ? window : globalThis);

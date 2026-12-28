@@ -965,6 +965,7 @@
     if (!live) return;
     var scene = live.runtime && live.runtime.scene;
     if (live.site) dropGear(live.site);
+    if (live.site && live.site.tale) live.site.tale.dispose();
     if (scene) {
       scene.remove(live.group);
       if (live.prev) { scene.background = live.prev.background; scene.fog = live.prev.fog; }
@@ -1016,7 +1017,11 @@
     var mine = live;
     // The planet itself is drawn by sector-look.js; here it is solid (BUG-085).
     if (info.planet) mine.rocks.push({ kind: "planet", name: info.planet.name, x: info.planet.x, y: info.planet.y, z: info.planet.z, r: info.planet.r, obj: null, spin: 0 });
-    if (site) { mine.site = site; buildSite(THREE, site, group); buildSchoolYard(THREE, site, info.planet, group, mine, SCHOOL_YARD, "sector-school-yard"); buildRings(THREE, site, info.planet, group, mine); buildPlates(THREE, site, info.planet, group, mine); buildHerd(THREE, site, info.planet, group, mine); buildHall(THREE, site, info.planet, group, mine); }
+    if (site) { mine.site = site; buildSite(THREE, site, group); }
+    // The ground of a tale (tale-ticket.js) or the yard of the School of magicians on Sirius.
+    var told = site && info.planet.tale && root.BCMTales && root.BCMTales[info.planet.tale];
+    if (told) site.tale = told.build(taleKit(THREE, site, info.planet, group, mine));
+    else if (site) { buildSchoolYard(THREE, site, info.planet, group, mine, SCHOOL_YARD, "sector-school-yard"); buildRings(THREE, site, info.planet, group, mine); buildPlates(THREE, site, info.planet, group, mine); buildHerd(THREE, site, info.planet, group, mine); buildHall(THREE, site, info.planet, group, mine); }
     plan.rocks.forEach(function (r) {
       var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin, size: r.size, tint: r.tint,
         breakable: rockBreaks(r), hits: 0, index: r.index };
@@ -1771,6 +1776,18 @@
       root.BCMDialogue.transit(en ? "CHILDREN OF SIRIUS" : "ДЕТИ СИРИУСА", en ? "You are quick! We hung lanterns over the playground for you." : "Вот это скорость! Мы повесили для тебя фонари над площадкой.");
     }
   }
+  // What a tale needs of this place: the round ground, solid things, the pilot's feet, words of the status line, a gift.
+  function taleKit(THREE, site, planet, group, mine) {
+    var calm = false;
+    try { calm = !!(root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (_) {}
+    return { THREE: THREE, site: site, planet: planet, group: group, calm: calm, random: Math.random, say: say,
+      en: function () { return !!(root.BCMDialogue && root.BCMDialogue.language === "en"); },
+      matrix: function (item) { return yardMatrix(THREE, site, planet, item); },
+      material: function (options) { return groundMaterial(THREE, options); },
+      body: function (b, place) { b.place = place.clone(); b.back = place.clone().invert(); mine.bodies.push(b); },
+      feet: function (way, look) { putFeet(site, planet, way, look); },
+      reward: function () { var D = root.BCMShipDamage; if (D && D.addToolkits) D.addToolkits(2, "tale"); say(root.BCMDialogue && root.BCMDialogue.language === "en" ? "THE TALE IS TOLD · +2 TOOLKITS" : "СКАЗКА РАССКАЗАНА · +2 TOOLKITS"); } };
+  }
   /* TALE-008, the phase "help the children": their little lights ran away round the yard and are shy of steps. A light
      flies straight away from the pilot, so he goes round behind it and drives it home, into the violet circle by the chest.
      Only walking is needed and nothing can be lost: a light is slower than the pilot, keeps between the pad and the edge of
@@ -2472,7 +2489,7 @@
     var site = live && live.site;
     return site && site.legs ? { x: site.nx, y: site.ny, z: site.nz, hull: site.legs.hull.value, eye: site.legs.head.value } : null;
   }
-  function touchSite(THREE, site, ship) {
+  function touchSite(THREE, site, ship, quiet) {
     var v = ship.velocity, speed = v ? -(v.x * site.nx + v.y * site.ny + v.z * site.nz) : 0;
     if (v) v.set(0, 0, 0);
     if (site.landed) return;
@@ -2484,8 +2501,8 @@
     if (ship.quaternion) { site.pose = levelPose(THREE, site, ship.quaternion); site.turn = SITE.level; }
     var en = root.BCMDialogue && root.BCMDialogue.language === "en", name = live.info.planet.name;
     say(en ? "LANDED · " + name.toUpperCase() + " · THRUST TO LIFT OFF" : "ПОСАДКА · " + name.toUpperCase() + " · ТЯГА — ВЗЛЁТ");
-    if (root.BCMDialogue && root.BCMDialogue.transit) {
-      root.BCMDialogue.transit(en ? "RADIO" : "РАДИО", name + " · " + (en ? "The ship is down. The school is being built ahead. The children ask you to play: lift off and fly through the rings of light in turn."
+    if (!quiet && root.BCMDialogue && root.BCMDialogue.transit) {
+      root.BCMDialogue.transit(en ? "RADIO" : "РАДИО", name + " · " + (site.tale ? (en ? "The ship is down. Step out: a girl waits at the newspaper stand." : "Корабль стоит на площадке. Выходите: у газетного киоска ждёт девочка.") : en ? "The ship is down. The school is being built ahead. The children ask you to play: lift off and fly through the rings of light in turn."
         : "Корабль стоит на площадке. Впереди строят Школу магов. Дети зовут играть: взлетите и пройдите кольца света по порядку."));
     }
   }
@@ -2502,6 +2519,20 @@
     var site = live && live.site;
     return !!(site && site.landed && !site.feet && !(site.turn > 0) && !site.lift && !site.legs);
   }
+  // Down through Tower: the ship already stands on the pad, nose to the yard, and the pilot is out of it.
+  function touchDown() {
+    var site = live && live.site, ship = live && live.runtime.ship;
+    if (!site || site.landed || !ship || !ship.position) return false;
+    var THREE = live.runtime.THREE, up = new THREE.Vector3(site.nx, site.ny, site.nz), ahead = new THREE.Vector3(0, 1, 0).addScaledVector(up, -site.ny).normalize();
+    measureStand(THREE, site, ship);
+    ship.position.set(site.x, site.y, site.z).addScaledVector(up, standOf(site));
+    ship.velocity.set(0, 0, 0);
+    ship.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), ahead);
+    touchSite(THREE, site, ship, true);
+    ship.quaternion.copy(levelPose(THREE, site, ship.quaternion));
+    site.turn = 0; site.lift = site.legs = null;
+    return stepOut();
+  }
   function onFoot() { return !!(live && live.site && live.site.feet); }
   function shipDirection(THREE, ship, planet) {
     return new THREE.Vector3(ship.position.x - planet.x, ship.position.y - planet.y, ship.position.z - planet.z).normalize();
@@ -2517,17 +2548,20 @@
     placeBeam(THREE, site, ship);
     if (site.plates) startPlates(site.plates);
     if (site.hall) site.hall.armed = true;
+    if (site.tale) { site.tale.stepOut(); return true; }
     var en = root.BCMDialogue && root.BCMDialogue.language === "en";
     say(en ? "ON FOOT · SHINING CIRCLE: A GAME · PINK LIGHTS: HELP THE CHILDREN · VIOLET ARCH: THE SCHOOL · TALL LIGHT: THE SHIP" : "ПЕШКОМ · СВЕТЛЫЙ КРУГ — ИГРА · РОЗОВЫЕ ОГОНЬКИ — ПОМОЧЬ ДЕТЯМ · ЛИЛОВАЯ АРКА — ШКОЛА · ВЫСОКИЙ СТОЛБ — КОРАБЛЬ");
     return true;
   }
   function canBoard() {
     if (!onFoot()) return false;
+    if (live.site.tale && live.site.tale.far()) return false;
     var planet = live.info.planet, d = shipDirection(live.runtime.THREE, live.runtime.ship, planet);
     return Math.acos(Math.min(1, d.dot(live.site.feet.n))) * planet.r <= WALK.board;
   }
   function board(anywhere) {
     if (!onFoot() || (!anywhere && !canBoard())) return false;
+    if (live.site.tale) live.site.tale.leave();
     live.site.feet = null;
     live.site.beam.visible = !live.site.landed;
     placeBeam(live.runtime.THREE, live.site, null);
@@ -2567,6 +2601,7 @@
   function walk(dt, want, turn, tilt) {
     if (!onFoot()) return;
     var THREE = live.runtime.THREE, site = live.site, feet = site.feet, planet = live.info.planet;
+    if (site.tale && site.tale.hold(dt, turn, tilt)) return;
     feet.face.applyAxisAngle(feet.n, (turn || 0) * dt);
     feet.pitch = Math.max(-WALK.look, Math.min(WALK.look, feet.pitch + (tilt || 0) * dt));
     var right = new THREE.Vector3().crossVectors(feet.face, feet.n);
@@ -2581,7 +2616,7 @@
     var stand = meetBodies(THREE, feet, planet);
     // The school grounds end here; the light must stay in sight. In the school the walls end the way.
     var pad = feet.hall ? site.hall.n.clone() : new THREE.Vector3(site.nx, site.ny, site.nz), c = Math.min(1, feet.n.dot(pad)), edge = (feet.hall ? HALL.reach : WALK.reach) / planet.r;
-    if (Math.acos(c) > edge) {
+    if (!site.tale && Math.acos(c) > edge) {
       var out = feet.n.clone().addScaledVector(pad, -c).normalize();
       feet.n.copy(pad).multiplyScalar(Math.cos(edge)).addScaledVector(out, Math.sin(edge));
     }
@@ -2593,6 +2628,7 @@
     feet.high = Math.max(stand, feet.high + feet.fall * dt);
     feet.fall = feet.high > stand ? feet.fall - WALK.gravity * dt : 0;
     feet.ground += (groundAt(site, planet, feet.n) - feet.ground) * (1 - Math.exp(-14 * dt));
+    if (site.tale) { site.tale.walk(dt); if (site.feet) { flatten(feet.face, feet.n); keepLevel(feet.v, feet.n); } return; }
     if (!feet.hall) { updatePlates(site, planet, dt); updateHerd(THREE, site, planet, dt); }
     updateHall(site, planet);
   }
@@ -2606,6 +2642,7 @@
     camera.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, feet.n, feet.face.clone().negate()))
       .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), feet.pitch));
     camera.position.set(planet.x, planet.y, planet.z).addScaledVector(feet.n, feet.ground + feet.high + WALK.eye);
+    if (live.site.tale) { live.site.tale.view(camera); return true; }
     var hall = live.site.hall;
     if (hall && hall.key.visible) {
       // In the pilot's right hand, in every picture shape.
@@ -2615,6 +2652,7 @@
     return true;
   }
   function updateSite(site, ship, dt) {
+    if (site.tale) site.tale.step(dt);
     stepLegs(site, dt);
     stepHall(site, dt);
     stepGear(live.runtime.THREE, site, ship, dt);
@@ -2626,12 +2664,13 @@
     var off = siteOffset(site, ship.position);
     if (off.up > standOf(site) + (site.lift ? Math.max(0, -site.lift.left) : 0) + SITE.leave || off.out > site.r * 1.5) {
       site.landed = false;
+      if (site.tale) site.tale.leave();
       site.feet = null;
       placeBeam(live.runtime.THREE, site, null);
       site.turn = 0;
       site.lift = null;
       site.beam.visible = true;
-      say(root.BCMDialogue && root.BCMDialogue.language === "en" ? "LIFT-OFF · FLY THROUGH THE BRIGHT RING" : "ВЗЛЁТ · ЛЕТИТЕ В ЯРКОЕ КОЛЬЦО");
+      say(root.BCMDialogue && root.BCMDialogue.language === "en" ? (site.tale ? "LIFT-OFF" : "LIFT-OFF · FLY THROUGH THE BRIGHT RING") : site.tale ? "ВЗЛЁТ" : "ВЗЛЁТ · ЛЕТИТЕ В ЯРКОЕ КОЛЬЦО");
       return;
     }
     if (site.lift) {
@@ -3216,7 +3255,7 @@
     board: board,
     walk: walk,
     footBodies: function () { return live ? live.bodies.slice() : []; },
-    footView: footView,
+    footView: footView, touchDown: touchDown,
     current: function () {
       if (!live) return null;
       var alive = live.pirates.filter(function (p) { return p.hp > 0; });

@@ -1,0 +1,76 @@
+#!/usr/bin/env node
+// TALE-003/004: the tale of the golden ticket in the real game, on foot with the key W, a picture of every scene.
+// BCM_QA_TALE=begin|snow|train  a third of the way each, so three can run side by side:
+//   BCM_QA_TALE=begin BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/tale-ticket-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { qaBrowser } from "../tools/qa-browser.mjs";
+import { createRequire } from "node:module";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), ".."), part = process.env.BCM_QA_TALE || "begin", phone = process.env.BCM_QA_TALE_PHONE === "1";
+const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"))("playwright");
+const url = process.argv[process.argv.indexOf("--url") + 1], out = resolve(root, ".qa-artifacts/tale-ticket");
+await mkdir(out, { recursive: true });
+const browser = await chromium.launch({ ...qaBrowser(), args: ["--autoplay-policy=no-user-gesture-required"] });
+const page = await browser.newPage({ viewport: phone ? { width: 844, height: 390 } : { width: 1280, height: 720 } }), report = { part, errors: [], seen: [], frames: {}, status: "FAIL" };
+page.on("pageerror", (e) => report.errors.push(e.message));
+let shot = 0;
+const picture = async (name) => { await page.screenshot({ path: resolve(out, `${part}${phone ? "-phone" : ""}-${String(shot += 1).padStart(2, "0")}-${name}.png`) }); report.seen.push(name); };
+const tale = (code, arg) => page.evaluate(([c, a]) => { const t = window.BCMTales.ticket.live(); return new Function("t", "a", "return " + c)(t, a); }, [code, arg]);
+const until = (code, s) => page.waitForFunction((c) => { const t = window.BCMTales.ticket.live(); return !!new Function("t", "return " + c)(t); }, code, { timeout: s * 2500, polling: 60 });
+// The face is turned by the probe, the legs go by the key: round the kiosk by way of a side step.
+async function go(where, done, s = 40) {
+  await page.evaluate(([w, d]) => {
+    const t = window.BCMTales.ticket.live(), aim = new Function("t", "return " + w), end = new Function("t", "return " + d); let from = null, left = 0; clearInterval(window.__steer);
+    window.__walkEnd = false; window.__steer = setInterval(() => {
+      const f = t.site.feet; if (!f || end(t)) { clearInterval(window.__steer); window.__walkEnd = true; return; } const n = aim(t); if (!n) return;
+      const to = n.clone().addScaledVector(f.n, -f.n.dot(n)).normalize(); if (from && f.n.distanceTo(from) * 74 < 0.05 && !t.watched()) left = 14; from = f.n.clone(); if ((left -= 1) > 0) to.applyAxisAngle(f.n, 1.5); f.face.copy(to);
+    }, 60);
+  }, [where, done]);
+  await page.keyboard.down("KeyW");
+  if (/tumble/.test(done)) for (let i = 0; i < 2000 && !(await page.evaluate(() => window.__walkEnd)); i += 1) { await (await tale("t.watched()") ? page.keyboard.up("KeyW") : page.keyboard.down("KeyW")); await page.waitForTimeout(40); }
+  await page.waitForFunction(() => window.__walkEnd, null, { timeout: s * 2500 }).finally(() => page.keyboard.up("KeyW"));
+}
+const look = (where) => page.evaluate((w) => { const t = window.BCMTales.ticket.live(), f = t.site.feet, n = new Function("t", "return " + w)(t); f.face.copy(n).addScaledVector(f.n, -f.n.dot(n)).normalize(); f.pitch = 0; }, where);
+const cost = async (name) => { report.frames[name] = await page.evaluate(() => new Promise((ok) => { let n = 0, a = performance.now(); const r = window.BCMiniSimAPI.getRuntime(), step = () => { n += 1; const d = performance.now() - a; if (d > 1500) ok({ fps: Math.round(n / d * 1000), calls: r.renderer?.info.render.calls, triangles: r.renderer?.info.render.triangles }); else requestAnimationFrame(step); }; requestAnimationFrame(step); })); };
+try {
+  const step = { begin: 0, snow: 2, train: 5 }[part];
+  await page.addInitScript((s) => { if (s) localStorage.setItem("bcm_ticket_tale_v1", JSON.stringify({ step: s, told: 0 })); }, step);
+  await page.goto(url + (url.includes("?") ? "&" : "?") + "bcm_qa_warp_nodamage=1&bcm_qa_tower_final_drop=1", { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.locator(".bcm-mini-sim-start").first().click({ timeout: 20000 });
+  await page.waitForFunction(() => { const b = document.querySelector("[data-crew-start]"); return b && !b.disabled && b.getBoundingClientRect().width > 0; }, null, { timeout: 30000 }); await page.locator("[data-crew-start]").first().click({ timeout: 30000, force: true });
+  await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMiniSimAPI, null, { timeout: 40000 });
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.BCMDeepSpaceWarpForceArrival({ x: -9, y: 24 }));
+  await page.waitForTimeout(2500); if (part === "begin") await picture("arrival");
+  if (part === "begin") {
+    // The way the owner named: into the planet's air, down through Tower, and there it begins. The last metres of Tower are staged.
+    await page.evaluate(() => { const r = window.BCMiniSimAPI.getRuntime(), T = r.THREE, pad = r.scene.getObjectByName("sector-landing-site"), up = new T.Vector3(0, 1, 0).applyQuaternion(pad.quaternion), eye = pad.position.clone().addScaledVector(up, 40);
+      window.BCMiniSimAPI.teleport({ x: eye.x, y: eye.y, z: eye.z }, new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, -1), up.clone().negate())); });
+    await page.keyboard.down("KeyW"); await page.waitForFunction(() => window.BCMMiniSimSession?.currentLocation === "tower", null, { timeout: 30000 }).finally(() => page.keyboard.up("KeyW"));
+    await page.locator('.bcm-tower-menu [data-tower-mode="single"]').click({ timeout: 60000 }); await page.waitForTimeout(2500); await picture("tower");
+    await page.waitForFunction(() => window.BCMTowerAPI?.stageFinalDrop?.() === true, null, { timeout: 30000, polling: 300 });
+    await page.waitForFunction(() => window.BCMSectorSpace?.onFoot?.(), null, { timeout: 60000, polling: 200 });
+  } else await page.waitForFunction(() => window.BCMSectorSpace.touchDown(), null, { timeout: 15000, polling: 300 });
+  await page.waitForTimeout(700); await picture("harbour"); await cost("harbour");
+  if (part === "begin") {
+    await go("t.girl()", "t.state.met"); await page.waitForTimeout(900); await picture("newspaper"); await go("t.ray()", "t.save.step===1", 90); await page.waitForTimeout(500); await picture("ticket");
+  }
+  if (part !== "train") {
+    await until("t.state.act==='stands'", 25); await go("t.goal()", "Math.acos(Math.min(1,t.site.feet.n.dot(t.door())))*74<9||t.state.act==='papers'"); await picture("platform"); await go("t.goal()", "t.state.act==='papers'"); await page.waitForTimeout(900); await picture("carriage"); await cost("carriage");
+  }
+  if (part === "snow") {
+    await until("t.state.act==='question'", 25); await page.waitForTimeout(500); await picture("question"); await until("t.state.act==='beasts'", 25); await page.waitForTimeout(1700); await until("t.watched()", 6); await page.waitForTimeout(900); await picture("beasts");
+    await go("t.goal()", "t.state.act==='tumble'"); await page.waitForTimeout(3000); await picture("tumble"); await until("t.state.act==='song'", 20); await page.waitForTimeout(600); await picture("snowmen"); await cost("snow");
+    for (let k = 0; k < 3; k += 1) { await until(`t.state.song.at===0&&t.state.song.round===${k}`, 25); if (!k) await picture("hum"); for (let i = 0, n = await tale("t.state.song.way.length"); i < n; i += 1) { await go(`t.man(t.state.song.way[${i}])`, `t.state.act!=='song'||t.state.song.at!==${i}`, 15); await go("t.middle()", "t.state.act!=='song'||t.state.song.at<0||Math.acos(Math.min(1,t.site.feet.n.dot(t.middle())))*74<1.5", 10); } }
+    await until("t.save.step===5", 5); await picture("crystal");
+  }
+  if (part === "train") {
+    await go("t.goal()", "t.state.act==='tumble'"); await until("t.state.act==='path'", 20); await look("t.goal()"); await page.waitForTimeout(400); await picture("path"); await go("t.goal()", "t.state.act==='golden'", 60); await look("t.goal()"); await page.waitForTimeout(500); await picture("golden"); await go("t.goal()", "t.state.act==='ride'");
+    await page.waitForTimeout(6000); await picture("ride-snow"); await page.waitForTimeout(8000); await picture("ride"); await cost("ride"); await until("t.state.act!=='ride'", 45); await page.waitForTimeout(1500); await picture("told"); await go("t.girl()", "Math.acos(Math.min(1,t.site.feet.n.dot(t.girl())))*74<7"); await look("t.door()"); await page.waitForTimeout(600); await picture("station");
+  }
+  report.save = await tale("t.save"); report.status = report.errors.length ? "FAIL" : "PASS";
+} catch (error) { report.failure = String(error?.message || error).split("\n")[0]; report.state = await tale("({act:t.state.act,save:t.save,met:t.state.met})").catch(() => null); await picture("failure").catch(() => {}); }
+finally { await writeFile(resolve(out, `report-${part}${phone ? "-phone" : ""}.json`), JSON.stringify(report, null, 2)); await browser.close(); }
+console.log(JSON.stringify(report)); process.exitCode = report.status === "PASS" ? 0 : 1;

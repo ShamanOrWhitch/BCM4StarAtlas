@@ -62,6 +62,8 @@ test("outside ONI CSS the ONI landing screen is gone: own beacon on planet secto
   assert.equal(S.lookFor("akenat").landing, undefined, "ONI CSS keeps its own screen");
   assert.equal(S.lookFor("fable").landing, true, "Fable has no landing of its own");
   assert.equal(S.lookFor("segal").landing, false, "a lore sector without a planet lands on Fable");
+  // 27.12.2026 (owner): Free Harbors is entered through Tower; below it lies the ground of the tale, not a First Planet island.
+  assert.equal(S.lookFor("free-harbors").landing, true); assert.equal(S.lookFor("free-harbors").planet.tale, "ticket");
   const src = read("mini-sim/assets/js/sector-look.js");
   assert.match(src, /userData\.facePlayer/, "the ONI landing screen is not found");
   // 29.11.2026 (owner: "вместо кольца для планеты сделать нормальный вход"): no beacon ring; the landing gate

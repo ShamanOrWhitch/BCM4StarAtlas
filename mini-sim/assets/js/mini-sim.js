@@ -4667,6 +4667,8 @@
         // the ship (sector-look update); place it there now, then push again from the gate this sector really has.
         try { window.BCMSectorLook?.update?.(0); } catch (error) {}
         pushShipOffTowerGate();
+        // Down through Tower to a planet with its own ground (Free Harbors): the ship stands on its pad, the pilot on foot.
+        if (restoredLocalSession.surface) { try { window.BCMSectorSpace?.touchDown?.(); } catch (error) { console.warn("BCM touch down", error); } }
       }
       if (running) {
         try { sessionStorage.removeItem(LOCAL_RETURN_STORAGE_KEY); } catch (error) {}
@@ -7407,6 +7409,8 @@
       }
     }
 
+    // The ship of a pilot on foot stands below the gate: it opens again only after the ship has flown away.
+    if (window.BCMSectorSpace?.onFoot?.()) returnGateNeedsExit = true;
     if (returnGateNeedsExit && gate && gateDistance > 30) returnGateNeedsExit = false;
     if (gate && gateDistance <= 14 && !returnGateNeedsExit && performance.now() > returnGateGraceUntil) beginTowerLanding();
     updateGoalMark(gate, gateDistance, !!(steps || race.active || cinema.focus || tactics.active || externalHud || hullHelm ||

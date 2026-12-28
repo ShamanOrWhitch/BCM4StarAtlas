@@ -1,0 +1,147 @@
+// TALE-003/004 (owner 27.12.2026): the tale of the golden ticket is really in the game. The real arrival code, the real ground and
+// the real tale run here over three.js r128 without a browser: Free Harbors is landed on, and the whole tale is walked by the
+// same call the keyboard, the gamepad and the finger make (BCMSectorSpace.walk).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const read = (f) => readFileSync(new URL("../mini-sim/assets/js/" + f, import.meta.url), "utf8");
+const warp = read("deep-space-warp.js");
+const cut = (from, to) => { const a = warp.indexOf(from), b = warp.indexOf(to, a); assert.ok(a > 0 && b > a, from); return warp.slice(a, b); };
+const KEY = "bcm_ticket_tale_v1", HARBOUR = { x: -9, y: 24 };
+
+function page(saved = {}) {
+  const g2d = new Proxy({}, { get: (t, k) => k === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) })
+    : /Gradient/.test(String(k)) ? () => ({ addColorStop() {} }) : t[k] ?? (() => {}), set: (t, k, v) => (t[k] = v, true) });
+  const status = { textContent: "" }, radio = [];
+  const w = vm.createContext({ console, setTimeout, performance, status, radio, kits: 0,
+    document: { createElementNS: () => ({ addEventListener() {}, removeEventListener() {} }), createElement: () => ({ width: 0, height: 0, getContext() { return this.width === 640 ? null : g2d; } }), querySelector: (q) => q === ".bcm-mini-sim-status" ? status : null },
+    localStorage: { getItem: (k) => saved[k] ?? null, setItem(k, v) { saved[k] = v; } }, addEventListener() {}, dispatchEvent() {}, CustomEvent: class {} });
+  w.window = w; w.self = w;
+  // The same tale every time: the ray and the song of the snowmen come from this row (TALE_SEED for another one).
+  let seed = Number(process.env.TALE_SEED) || 7; w.nextRandom = () => (seed = seed * 16807 % 2147483647) / 2147483647; vm.runInContext("Math.random = nextRandom", w);
+  for (const f of ["three.min.js", "spring-core.js", "galia-lore.js", "sage-map-core.js", "sector-kinds.js", "star-base.js", "sector-look.js", "tale-ticket.js", "sector-space.js"]) vm.runInContext(read(f), w, { filename: f });
+  const T = w.THREE;
+  w.BCMShipDamage = { hit() {}, effects: () => ({ hull: 100 }), addToolkits(n) { w.kits += n; } };
+  w.ship = { position: new T.Vector3(), velocity: new T.Vector3(), quaternion: new T.Quaternion(), maxSpeed: 22 };
+  w.runtime = { THREE: T, scene: new T.Scene(), camera: new T.PerspectiveCamera(60, 16 / 9, 0.1, 400), ship: w.ship };
+  vm.runInContext(`
+    const state = { nav: null }; const root = { classList: { remove() {} }, querySelector: () => status };
+    const api = () => ({ teleport: (p) => ship.position.set(p.x, p.y, p.z), getRuntime: () => runtime });
+    const disposeMaze = () => {}, rememberPlace = () => {}, closeOverlay = () => {};
+    const navigationAfterArrival = (s) => ({ current: { ...s } }), arrivalRadio = (kind) => radio.push(kind);
+    const planetLandmarkFor = () => null, storyLookFor = () => null, loreSectorFor = (s) => window.BCMGaliaLore.at ? window.BCMGaliaLore.at(s.x, s.y) : null;
+    ${cut("    function restoreSectorDress(", "    // Small public bridge")}
+    ${cut("    // A named planet one can land on", "    function returnToOniCss(")}
+    ${cut("    function dressSector(", "    // An asteroid sector is not ONI CSS")}
+    window.arrive = arriveAtLoreSector; window.restore = restoreSectorDress;`, w);
+  return w;
+}
+// Down the column of light, out of the ship.
+function land(saved) {
+  const w = page(saved); w.arrive(HARBOUR);
+  const pad = w.runtime.scene.getObjectByName("sector-landing-site"), s = w.ship, S = w.BCMSectorSpace; assert.ok(pad, "no landing ground");
+  s.quaternion.setFromUnitVectors(new w.THREE.Vector3(0, 0, -1), pad.position.clone().sub(s.position).normalize());
+  for (let i = 0; i < 3000 && !S.current().landed; i += 1) {
+    const before = s.position.clone();
+    s.velocity.addScaledVector(pad.position.clone().sub(s.position).normalize(), 0.6).clampLength(0, 31); s.position.addScaledVector(s.velocity, 1 / 30); S.update(1 / 30, before);
+  }
+  assert.ok(S.current().landed, "the ship never lands"); for (let i = 0; i < 240; i += 1) S.update(1 / 30, s.position.clone());
+  assert.ok(S.stepOut(), "nobody can step out"); return walker(w);
+}
+function walker(w) {
+  const S = w.BCMSectorSpace, tale = w.BCMTales.ticket.live(), site = tale.site, D = 1 / 30, said = new Set();
+  const tick = (want = {}, turn = 0) => { const p = w.ship.position.clone(); S.walk(D, want, turn, 0); S.update(D, p); S.footView(w.runtime.camera); if (tale.words.now) said.add(tale.words.now); assert.ok(Number.isFinite(w.runtime.camera.position.x), "the eye is lost"); };
+  const run = (s, until = () => false) => { for (let i = 0; i < s * 30; i += 1) { if (until()) return true; tick(); } return until(); };
+  // Straight to a place, as a person walks: turn to it, then ahead, round a thing in the way; hold: legs rest while this is true.
+  const go = (target, near, s = 40, until = () => false, hold = () => false) => {
+    let from = site.feet?.n.clone(), aside = 0, way = 1, tries = 0;
+    for (let i = 1; i < s * 30; i += 1) {
+      if (i % 15 === 0 && site.feet) { if (i > 15 && !hold() && aside <= 0 && site.feet.n.distanceTo(from) * 74 < 0.5) { aside = 18 * (tries += 1); way = -way; } from = site.feet.n.clone(); }
+      const f = site.feet, n = typeof target === "function" ? target() : target; if (!f || until()) return true;
+      const c = Math.min(1, f.n.dot(n)); if (Math.acos(c) * 74 < near) return true;
+      const to = n.clone().addScaledVector(f.n, -c).normalize(), a = Math.atan2(new w.THREE.Vector3().crossVectors(f.face, to).dot(f.n), f.face.dot(to));
+      if ((aside -= 1) > 0) { tick({ side: way }); continue; }
+      tick({ ahead: !hold() && Math.abs(a) < 0.6 ? 1 : 0 }, Math.max(-6, Math.min(6, a * 10)));
+    }
+    return false;
+  };
+  return { w, S, tale, site, tick, run, go, said, state: tale.state, save: tale.save };
+}
+// The whole way. stopAt: the step of the tale to stop at.
+function play(g, stopAt = 7) {
+  const { tale, state, save, run, go } = g, W = g.w.BCMTales.ticket.WORDS, steps = [];
+  assert.ok(go(() => tale.goal(), 1, 40, () => state.met), "the girl is out of reach");
+  assert.ok(state.met, "the girl says nothing");
+  const caught = () => save.step >= 1 && state.act !== "";
+  assert.ok(go(() => tale.ray(), 0.2, 60, caught), "the ray cannot be caught"); assert.equal(save.step, 1); steps.push(1); if (stopAt === 1) return steps;
+  assert.ok(run(20, () => state.act === "stands"), "the train never comes");
+  go(() => tale.goal(), 1, 60, () => save.step === 2); assert.equal(save.step, 2, "nobody gets into the carriage"); if (stopAt === 2) return steps;
+  assert.ok(g.S.canBoard() === false, "the ship can be boarded from the carriage");
+  assert.ok(run(40, () => state.act === "beasts"), "the inspectors never come back as beasts");
+  assert.ok(g.said.has(W.question) && g.said.has(W.smile), "the inspectors asked nothing");
+  go(() => tale.goal(), 1, 60, () => state.act === "tumble", () => tale.watched()); assert.equal(state.act, "tumble", "the hare is out of reach"); assert.equal(state.seen, 0, "standing still is not enough");
+  assert.equal(save.step, 4); assert.ok(run(12, () => state.act === "song"), "the sack does not open"); if (stopAt === 4) return steps;
+  for (let round = 0; round < 3; round += 1) {
+    assert.ok(run(20, () => state.song.at === 0 && state.song.round === round), "the snowmen do not hum round " + round);
+    for (const i of [...state.song.way]) { const before = state.song.at; assert.ok(go(() => tale.man(i), 0.1, 14, () => state.act !== "song" || state.song.at !== before), "a snowman is out of reach"); go(() => tale.middle(), 1, 8, () => state.act !== "song" || state.song.at < 0); }
+  }
+  assert.equal(save.step, 5); if (stopAt === 5) return steps;
+  assert.ok(go(() => tale.goal(), 0.5, 120, () => state.act === "golden"), "the path of lights cannot be walked"); assert.equal(save.step, 6);
+  assert.ok(go(() => tale.goal(), 0.5, 40, () => state.act === "ride"), "the golden train is out of reach");
+  assert.ok(run(45, () => state.act !== "ride"), "the ride has no end"); assert.equal(save.step, 7);
+  return steps;
+}
+
+test("Free Harbors can be landed on, its star base stays clear of the planet, and it comes back after a reload", () => {
+  const w = page(); w.arrive(HARBOUR);
+  const scene = w.runtime.scene, planet = scene.getObjectByName("sector-planet-free-harbors"), base = scene.getObjectByName("star-base"); assert.ok(planet && base);
+  assert.match(w.status.textContent, /FREE HARBORS.*TOWER/); assert.deepEqual([...w.radio], ["planet"]);
+  assert.ok(base.position.distanceTo(planet.position) > 74 + 60, "the star base stands in the planet: " + base.position.distanceTo(planet.position));
+  assert.ok(planet.position.distanceTo(w.ship.position) - 74 > 100, "the ship arrives on top of the planet");
+  assert.ok(scene.getObjectByName("tale-ticket")); assert.equal(scene.getObjectByName("sector-school-yard"), undefined, "the school of Sirius stands here");
+  const again = page(); assert.equal(again.restore(HARBOUR), "lore"); assert.ok(again.runtime.scene.getObjectByName("sector-landing-site"), "after a reload there is nowhere to land");
+});
+
+test("the whole tale is walked from the newspaper to the golden train and round the planet; the gift comes once", () => {
+  const saved = {}, g = land(saved); play(g);
+  const W = g.w.BCMTales.ticket.WORDS; for (const k of ["begin", "paper", "ticket", "papers", "question", "beasts", "sack", "cold", "warm", "song", "crystal", "golden", "ride1", "ride2", "ride3"]) assert.ok(g.said.has(W[k]), "never said: " + k);
+  assert.equal(g.w.kits, 2); assert.equal(JSON.parse(saved[KEY]).told, 1); assert.ok(g.w.BCMTales.ticket.live(), "the tale is gone");
+  // The golden train stays: step away and into it once more, a round, no second gift.
+  assert.ok(g.run(3, () => false) === false); g.go(() => g.tale.girl(), 6, 20); g.go(() => g.tale.door(), 0.5, 30, () => g.state.act === "ride"); assert.equal(g.state.act, "ride", "the golden train is only a picture");
+  assert.ok(g.run(40, () => g.state.act !== "ride")); assert.equal(g.w.kits, 2, "gifts without end");
+  assert.ok(g.go(() => g.tale.ship(), 12, 40)); assert.equal(g.S.canBoard(), true, "one cannot go back to the ship"); assert.ok(g.S.board());
+});
+
+test("moving under the eyes only sends one back to the door; a wrong snowman only makes them hum again", () => {
+  const g = land({ [KEY]: JSON.stringify({ step: 2, told: 0 }) }), { state } = g;
+  assert.ok(g.run(20, () => state.act === "stands")); g.go(() => g.tale.goal(), 1, 60, () => state.act === "papers"); assert.ok(g.run(40, () => state.act === "beasts"));
+  for (let i = 0; i < 600 && !state.seen; i += 1) g.tick({ side: i % 40 < 20 ? 1 : -1 }); assert.equal(state.seen, 1); assert.equal(state.act, "beasts");
+  g.go(() => g.tale.goal(), 1, 60, () => state.act === "tumble", () => g.tale.watched()); g.run(12, () => state.act === "song"); g.run(20, () => state.song.at === 0);
+  const wrong = [0, 1, 2, 3].find((i) => i !== state.song.way[0]); g.go(() => g.tale.man(wrong), 0.1, 14, () => state.song.at < 0); assert.ok(g.said.has(g.w.BCMTales.ticket.WORDS.again) || g.run(1, () => g.said.has(g.w.BCMTales.ticket.WORDS.again))); assert.equal(state.act, "song"); assert.equal(state.song.round, 0);
+});
+
+test("whoever left at the snowmen goes back to them through the sack by the platform", () => {
+  const g = land({ [KEY]: JSON.stringify({ step: 5, told: 0 }) });
+  g.go(() => g.tale.goal(), 0.5, 60, () => g.state.act === "tumble"); assert.equal(g.state.act, "tumble"); assert.ok(g.run(12, () => g.state.act === "path"), "the path is forgotten");
+});
+
+// Owner 27.12.2026: "через Тауэр пройти и спуститься, и там начнётся".
+test("Tower knows that the ground of the tale lies below it, and only there; the pilot comes out of it on foot by the newspaper stand", () => {
+  const w = page(); vm.runInContext(read("planet-ids.js"), w); vm.runInContext(read("planet-landing.js"), w); const P = w.BCMPlanetLanding;
+  assert.equal(P.ground({ sector: HARBOUR }).id, "free-harbors"); for (const s of [{ x: -40, y: 30 }, { x: -39, y: 34 }, null]) assert.equal(P.ground({ sector: s }), null);
+  const tower = readFileSync(new URL("../mini-sim/tower/assets/js/tower.js", import.meta.url), "utf8"), sim = read("mini-sim.js");
+  assert.match(tower, /BCMMiniSimSession\.surface = ground\.id/); assert.match(tower, /space-return", \{ detail: \{ from: "tower", surface: ground\.id \} \}/);
+  assert.match(sim, /restoredLocalSession\.surface[\s\S]{0,80}touchDown/);
+  assert.equal(w.restore(HARBOUR), "lore"); assert.equal(w.BCMSectorSpace.touchDown(), true); assert.equal(w.BCMSectorSpace.current().landed, true); assert.equal(w.BCMSectorSpace.touchDown(), false);
+  const g = walker(w); g.run(1); assert.ok(w.BCMSectorSpace.onFoot() && w.BCMSectorSpace.current().landed, "the ship takes off by itself"); assert.equal(g.save.step, 0);
+  assert.ok(g.go(() => g.tale.goal(), 1, 20, () => g.state.met), "the girl is out of reach");
+});
+
+test("the page loads the tale before the ground that carries it; every line has both languages", () => {
+  const php = readFileSync(new URL("../mini-sim/bcm-mini-sim.php", import.meta.url), "utf8"), shell = readFileSync(new URL("../tools/minisim-qa/standalone-shell.html", import.meta.url), "utf8");
+  for (const page of [php, shell]) assert.ok(page.indexOf("tale-ticket.js") > 0 && page.indexOf("tale-ticket.js") < page.indexOf("sector-space.js"));
+  for (const [k, v] of Object.entries(page0())) { assert.equal(v.length, 4, k); assert.ok(v.every((s) => s && !/—/.test(s)), k); }
+  function page0() { const w = {}; w.window = w; vm.runInContext(read("tale-ticket.js"), vm.createContext(w)); return w.BCMTales.ticket.WORDS; }
+});

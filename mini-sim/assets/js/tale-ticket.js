@@ -1,0 +1,449 @@
+/* TALE-003 and TALE-004 as the owner told them aloud on 27.12.2026: the girl, the golden ticket, the train, the hare, the snowmen.
+ * It is lived on foot on the planet of Free Harbors, by walking alone, so it plays on a keyboard, a gamepad and a phone:
+ *   0 paper    a ray jumps over the sheets of the morning newspaper; caught three times it is the golden ticket
+ *   1 perron   the train comes, one steps into the carriage
+ *   2 carriage people change papers for papers; the inspectors ask one question; they come back as beasts: when they look, stand still
+ *   3 sack     the hare nods, the sack closes, a somersault
+ *   4 song     the snowmen glow one after another; walk to them in the same order
+ *   5 path     the crystal shows the way, light by light
+ *   6 train    the golden train goes round the planet and brings one back
+ *   7 told     the golden train stays at the station; the newspaper begins the tale anew
+ * Nothing can be lost. The words are the owner's, shortened. sector-space.js gives the ground under it (kit) and calls
+ * step (every frame), walk (on foot) and view (the eye). root.BCMTales.ticket.build(kit) → the tale of this visit. */
+(function (root) {
+  "use strict";
+  var KEY = "bcm_ticket_tale_v1", BETA = 47, NEAR = 2.1, SHEETS = [-10, -6, -2, 2, 6, 10], CATCH = 3;
+  var CAR = { x: 1.55, z: 12, start: 10.6, sack: -10.4 }, SNOW = { reach: 34, ring: 7 }, SONG = [2, 3, 4];
+  var PATH = [[9, 3], [13, 8], [18, 5], [21, -2], [26, -6], [32, 0]];
+  var WORDS = {
+    begin: ["СКАЗКА", "Жила девочка, верившая в свет, что Джа однажды даст ей золотой билет. Она у газетного киоска, иди на светлый столб.", "TALE", "There was a girl who believed that Jah would give her a golden ticket one day. She is at the newspaper stand: go to the light."],
+    paper: ["ДЕВОЧКА", "Каждое утро я смотрю газету. Сегодня в ней что-то блеснуло! Лучик прыгает по листам. Встань у листа, где он светит.", "GIRL", "I look through the newspaper every morning. Something flashed in it today! A ray jumps over the sheets. Stand by the sheet where it shines."],
+    ray1: ["ДЕВОЧКА", "Лучик отскочил прямо в глаз! Он где-то среди новостей о важных пустяках.", "GIRL", "The ray jumped right into my eye! It is among the news of important trifles."],
+    ray2: ["ДЕВОЧКА", "Смотри, это он! Ещё разок, и вырежем.", "GIRL", "Look, that is it! Once more, and we cut it out."],
+    ticket: ["ДЕВОЧКА", "Золотой билет! А на обороте конкурс красоты. Тёплый, как ладонь.", "GIRL", "The golden ticket! And a beauty contest on the back. Warm as a palm."],
+    ticket2: ["СКАЗКА", "Она вырезала билет из вчерашних новостей, чтобы однажды уехать в завтрашний день. Иди на перрон.", "TALE", "She cut a ticket out of yesterday's news to leave one day for tomorrow. Go to the platform."],
+    perron: ["СКАЗКА", "Поезд шёл не откуда-то, а куда-то. В сторону, которую ещё только предстояло придумать. Входи в вагон.", "TALE", "The train went not from somewhere, but to somewhere. To a side that was still to be thought of. Step into the carriage."],
+    papers: ["СКАЗКА", "В вагоне сидели люди. Они меняли бумажки на другие бумажки и очень старались выглядеть занятыми.", "TALE", "People sat in the carriage. They changed papers for other papers and tried hard to look busy."],
+    question: ["ПРОВЕРЯЮЩИЙ", "Ты едешь туда, куда хочешь?", "INSPECTOR", "Are you going where you want to go?"],
+    smile: ["СКАЗКА", "Она молча показала билет. Проверяющий улыбнулся не широко, а по-настоящему. И пошёл дальше.", "TALE", "She showed the ticket without a word. The inspector smiled, not widely, but truly. And went on."],
+    beasts: ["СКАЗКА", "Они вернулись, но теперь виделись не людьми, а большими сторожевыми зверями. Глаза горят: замри. Погасли: иди к зайчику.", "TALE", "They came back, but now they seemed not people but great guard beasts. Eyes lit: stand still. Eyes out: go to the hare."],
+    seen: ["ЗАЙЧИК", "Тише. Начни от двери и замирай, когда они смотрят. Ничего не потеряно.", "HARE", "Quietly. Begin at the door and stand still while they look. Nothing is lost."],
+    sack: ["СКАЗКА", "Девочка юркнула в мешок, пахнущий дорогой и зерном. А потом кувырок: верх стал низом, а низ вдруг засмеялся.", "TALE", "The girl slipped into the sack that smelled of road and grain. Then a somersault: up became down, and down began to laugh."],
+    carries: ["СКАЗКА", "Поезд уже не едет. Он несёт.", "TALE", "The train goes no more. It carries."],
+    cold: ["СНЕГОВИК С ФОНАРЁМ", "Тебе холодно?", "SNOWMAN WITH THE LANTERN", "Are you cold?"],
+    warm: ["ДЕВОЧКА", "Нет. У меня тепло.", "GIRL", "No. I am warm."],
+    song: ["СНЕГОВИКИ", "Тепло… держи… Мы напеваем по кругу. Посмотри, кто за кем светится, и подойди к нам в том же порядке.", "SNOWMEN", "Warm… hold… We hum in a ring. See who glows after whom, and walk to us in the same order."],
+    again: ["СНЕГОВИКИ", "Ничего. Здесь можно присесть и не бояться. Споём ещё раз.", "SNOWMEN", "Never mind. Here one may sit down and not be afraid. We hum it again."],
+    crystal: ["МАЛЕНЬКИЙ СНЕГОВИК", "Вот снежный кристалл. Если потеряешь дорогу, посмотри в него. Видишь тропу? Там блеснуло что-то золотое.", "LITTLE SNOWMAN", "Here is a snow crystal. If you lose the way, look into it. Do you see the path? Something golden flashed there."],
+    golden: ["СКАЗКА", "Там, где рельсы ещё не знали своего имени, ждал золотой поезд. Не как цель, а как напоминание. Входи.", "TALE", "Where the rails did not know their name yet, the golden train was waiting. Not as an aim, but as a reminder. Step in."],
+    ride1: ["СКАЗКА", "Если у тебя есть билет сердца, дорога всегда открыта.", "TALE", "If you have the ticket of the heart, the road is always open."],
+    ride2: ["СНЕГОВИКИ", "Летом мы не исчезаем. Мы просто делаем круг. Держать не значит любить.", "SNOWMEN", "In summer we do not vanish. We only go round. To hold is not to love."],
+    ride3: ["СКАЗКА", "И когда-нибудь, не сейчас, потом, всё найдёт своё, как реки океан.", "TALE", "And one day, not now, later, all will find its own, as rivers find the ocean."],
+    told: ["ДЕВОЧКА", "Мы сделали круг! Теперь золотой поезд ходит через нашу гавань. Захочешь снова, поймай лучик в газете.", "GIRL", "We have gone round! Now the golden train calls at our harbour. If you want it again, catch the ray in the newspaper."],
+    back: ["ЗАЙЧИК", "Ты уже бывал у снеговиков. Прыгай в мешок у перрона, вернёмся туда.", "HARE", "You have been to the snowmen. Jump into the sack by the platform, we go back there."]
+  };
+
+  // ── The words at the foot of the picture: one after another, each as long as it is read ──────────────────────────────────────
+  function captions() {
+    var box = null, queue = [], left = 0, doc = root.document;
+    function host() { return doc && (doc.fullscreenElement || (doc.querySelector && doc.querySelector(".bcm-mini-sim")) || doc.body); }
+    function show(item) {
+      if (!doc || !doc.createElement || !host() || !host().appendChild) return;
+      if (!box) {
+        box = doc.createElement("div"); box.id = "bcm-tale-words"; box.setAttribute && box.setAttribute("aria-live", "polite");
+        if (box.style) box.style.cssText = "position:absolute;left:50%;bottom:max(3%,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(680px,86%);box-sizing:border-box;padding:12px 18px;border:1px solid #c4a35a;border-radius:12px;background:rgba(10,12,22,.86);color:#fff4d6;font:500 clamp(15px,2.1vmin + 6px,20px)/1.4 system-ui,sans-serif;text-align:center;z-index:60;pointer-events:none";
+      }
+      if (!box.isConnected) host().appendChild(box);
+      var en = root.BCMDialogue && root.BCMDialogue.language === "en", who = doc.createElement("div"), text = doc.createElement("div");
+      who.textContent = item[en ? 2 : 0]; text.textContent = item[en ? 3 : 1];
+      if (who.style) who.style.cssText = "color:#ffd76a;font-size:.72em;letter-spacing:.12em;margin-bottom:3px";
+      box.replaceChildren ? box.replaceChildren(who, text) : (box.textContent = text.textContent);
+      if (box.style) box.style.display = "";
+    }
+    function hide() { if (box && box.style) box.style.display = "none"; }
+    return {
+      now: null,
+      tell: function () { for (var i = 0; i < arguments.length; i += 1) queue.push(WORDS[arguments[i]]); },
+      // What is said now matters more than what was to be said.
+      cut: function () { queue.length = 0; left = 0; this.now = null; hide(); this.tell.apply(this, arguments); },
+      step: function (dt) {
+        if (left > 0) { left -= dt; if (left > 0) return; this.now = null; if (!queue.length) hide(); }
+        if (!queue.length) return;
+        this.now = queue.shift(); left = Math.max(2.6, 1.4 + this.now[1].length * 0.055); show(this.now);
+      },
+      busy: function () { return left > 0 || queue.length > 0; },
+      dispose: function () { queue.length = 0; left = 0; if (box && box.remove) box.remove(); box = null; }
+    };
+  }
+  // A curtain over the picture: white snow or the dark of the sack.
+  function curtain() {
+    var el = null, doc = root.document;
+    return {
+      set: function (color, opacity) {
+        if (!doc || !doc.createElement) return;
+        if (!el) { if (!(opacity > 0)) return; el = doc.createElement("div"); el.id = "bcm-tale-curtain"; if (el.style) el.style.cssText = "position:absolute;inset:0;z-index:55;pointer-events:none"; var h = doc.fullscreenElement || (doc.querySelector && doc.querySelector(".bcm-mini-sim")) || doc.body; if (h && h.appendChild) h.appendChild(el); }
+        if (el.style) { el.style.background = color; el.style.opacity = String(opacity); el.style.display = opacity > 0 ? "" : "none"; }
+      },
+      dispose: function () { if (el && el.remove) el.remove(); el = null; }
+    };
+  }
+
+  var live = null;
+  function build(kit) {
+    var T = kit.THREE, R = kit.planet.r, site = kit.site, mid = new T.Vector3(kit.planet.x, kit.planet.y, kit.planet.z), words = captions(), veil = curtain();
+    var save = { step: 0, told: 0 }, UP = new T.Vector3(0, 1, 0);
+    try { var kept = JSON.parse(root.localStorage.getItem(KEY)) || {}; if (kept.step >= 0 && kept.step <= 7) save.step = Math.floor(kept.step); if (kept.told > 0) save.told = Math.floor(kept.told); } catch (_) {}
+    function keep() { try { root.localStorage.setItem(KEY, JSON.stringify(save)); } catch (_) {} }
+    var soft = { fog: false }, group = new T.Group(); group.name = "tale-ticket"; kit.group.add(group);
+
+    // ── Places on the round ground ─────────────────────────────────────────────────────────────────────────────────────────────
+    // A zone is a flat piece of thinking: x to the right, z back, in metres from its middle. q turns it to the planet.
+    function zone(bearing, metres) {
+      var q = new T.Quaternion(), p = new T.Vector3(), s = new T.Vector3();
+      kit.matrix([null, bearing, metres, 0, 0, 0]).decompose(p, q, s); return { q: q, back: q.clone().invert(), n: UP.clone().applyQuaternion(q) };
+    }
+    var yard = zone(0, 0), quarter = R * Math.PI / 2, car = zone(90, quarter), snow = zone(-90, quarter);
+    function toN(z, x, y) { return new T.Vector3(Math.tan(x / R), 1, Math.tan(y / R)).normalize().applyQuaternion(z.q); }
+    function local(z, n) { var v = n.clone().applyQuaternion(z.back); return v.y > 0.05 ? { x: Math.atan(v.x / v.y) * R, z: Math.atan(v.z / v.y) * R } : { x: 1e6, z: 1e6 }; }
+    function put(o, z, x, y, high, turn) {
+      var n = toN(z, x, y); o.position.copy(mid).addScaledVector(n, R + (high || 0));
+      o.quaternion.setFromUnitVectors(z.n, n).multiply(z.q).multiply(new T.Quaternion().setFromAxisAngle(UP, (turn || 0) * Math.PI / 180)); return o;
+    }
+    // The railway goes round the whole planet: a is the angle along it (0 the harbour, 90° the open way, -90° the snow), side metres nearer to the harbour.
+    var beta = BETA / R, axis = new T.Vector3(0, 0, 1).applyQuaternion(yard.q);
+    function rail(o, a, side, high, turn) {
+      var b = beta - (side || 0) / R, n = new T.Vector3(Math.sin(a) * Math.cos(b), Math.cos(a) * Math.cos(b), -Math.sin(b)).applyQuaternion(yard.q);
+      var along = new T.Vector3(Math.cos(a), -Math.sin(a), 0).applyQuaternion(yard.q), back = new T.Vector3().crossVectors(along, n).normalize();
+      o.position.copy(mid).addScaledVector(n, R + (high || 0));
+      o.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(along, n, back)).multiply(new T.Quaternion().setFromAxisAngle(UP, (turn || 0) * Math.PI / 180)); return o;
+    }
+
+    // ── Things: simple solids with their colours in the corners, one mesh a thing ──────────────────────────────────────────────
+    var cloth = kit.material({ vertexColors: true, roughness: 0.85, fog: false });
+    if (cloth.emissive) { cloth.emissive.set("#ffffff"); cloth.emissiveIntensity = 0; }
+    var gold = kit.material({ vertexColors: true, roughness: 0.6, fog: false }); if (gold.emissive) { gold.emissive.set("#a86a08"); gold.emissiveIntensity = 0.55; }
+    var lit = new T.MeshBasicMaterial({ vertexColors: true, fog: false });
+    // part: [geometry, colour, x, y, z, turn x, turn y, turn z, stretch x, y, z]
+    function thing(parts, name, material) {
+      var pos = [], nor = [], col = [], c = new T.Color(), e = new T.Euler(), q = new T.Quaternion();
+      parts.forEach(function (p) {
+        var g = p[0].index ? p[0].toNonIndexed() : p[0].clone();
+        g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(p[2] || 0, p[3] || 0, p[4] || 0), q.setFromEuler(e.set(p[5] || 0, p[6] || 0, p[7] || 0)), new T.Vector3(p[8] || 1, p[9] || p[8] || 1, p[10] || p[8] || 1)));
+        var a = g.attributes.position.array, b = g.attributes.normal.array; c.set(p[1]);
+        for (var i = 0; i < a.length; i += 3) { pos.push(a[i], a[i + 1], a[i + 2]); nor.push(b[i], b[i + 1], b[i + 2]); col.push(c.r, c.g, c.b); }
+        g.dispose();
+      });
+      var geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); geo.setAttribute("normal", new T.Float32BufferAttribute(nor, 3)); geo.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+      var m = new T.Mesh(geo, material || cloth); m.name = name || "tale-thing"; m.userData.own = true; return m;
+    }
+    // Whatever never moves is poured into one mesh for each set and material: a weak computer draws a few things, not a hundred.
+    var sets = {};
+    function still(set, o) {
+      o.updateMatrixWorld(true);
+      o.traverse(function (m) {
+        if (!m.isMesh) return; if (m.material !== cloth && m.material !== lit) throw new Error("tale: a still thing of another cloth");
+        var key = m.material === lit ? "lit" : "cloth", to = (sets[set] = sets[set] || {})[key] = sets[set][key] || { p: [], n: [], c: [] }, g = m.geometry, v = new T.Vector3(), turn = new T.Matrix3().getNormalMatrix(m.matrixWorld), a = g.attributes;
+        for (var i = 0; i < a.position.count; i += 1) { v.fromBufferAttribute(a.position, i).applyMatrix4(m.matrixWorld).sub(mid); to.p.push(v.x, v.y, v.z); v.fromBufferAttribute(a.normal, i).applyMatrix3(turn).normalize(); to.n.push(v.x, v.y, v.z); to.c.push(a.color.getX(i), a.color.getY(i), a.color.getZ(i)); }
+        g.dispose();
+      });
+      return o;
+    }
+    function pour(set) {
+      var o = new T.Group(); o.name = "tale-" + set; o.position.copy(mid); group.add(o);
+      Object.keys(sets[set]).forEach(function (key) { var b = sets[set][key], g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(b.p, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(b.n, 3)); g.setAttribute("color", new T.Float32BufferAttribute(b.c, 3)); o.add(own(new T.Mesh(g, key === "lit" ? lit : cloth), "tale-" + set + "-" + key)); });
+      return o;
+    }
+    var box = new T.BoxGeometry(1, 1, 1), ball = new T.SphereGeometry(0.5, 14, 10), tube = new T.CylinderGeometry(0.5, 0.5, 1, 14), cone = new T.ConeGeometry(0.5, 1, 12), ring = new T.TorusGeometry(0.5, 0.12, 6, 18), flat = new T.PlaneGeometry(1, 1);
+    function own(m, name) { m.userData.own = true; if (name) m.name = name; return m; }
+    function glow(color, opacity) { return new T.MeshBasicMaterial({ color: color, transparent: opacity < 1, opacity: opacity, depthWrite: !(opacity < 1), side: T.DoubleSide, fog: false }); }
+    function cap(z, radius, color, high) {
+      // A round piece of ground over the grey of the planet.
+      var g = new T.RingGeometry(0.01, radius, 56, 12), p = g.attributes.position, i, v;
+      for (i = 0; i < p.count; i += 1) { var x = p.getX(i), y = p.getY(i); v = toN(z, x, -y).multiplyScalar(R + high - (Math.hypot(x, y) > radius - 0.1 ? 0.6 : 0)); p.setXYZ(i, v.x, v.y, v.z); }
+      g.computeVertexNormals(); var m = own(new T.Mesh(g, kit.material({ color: color, roughness: 1, fog: false })), "tale-ground"); m.position.copy(mid); group.add(m); return m;
+    }
+    function solid(o, x0, x1, z0, z1, top, side) { o.updateMatrixWorld(true); kit.body({ x0: x0, x1: x1, z0: z0, z1: z1, top: top === undefined ? Infinity : top, side: side }, o.matrix.clone().compose(o.position, o.quaternion, o.scale)); }
+
+    function figure(coat, hat, size, extra) {
+      var m = thing([[cone, coat, 0, 0.62, 0, 0, 0, 0, 0.62, 1.24, 0.62], [ball, "#e8b890", 0, 1.38, 0, 0, 0, 0, 0.36], [tube, hat, 0, 1.55, 0, 0, 0, 0, 0.38, 0.1, 0.38], [tube, hat, 0, 1.64, 0, 0, 0, 0, 0.27, 0.16, 0.27],
+        [tube, coat, -0.24, 0.94, -0.14, 0.8, 0, -0.35, 0.13, 0.52, 0.13], [tube, coat, 0.24, 0.94, -0.14, 0.8, 0, 0.35, 0.13, 0.52, 0.13], [ball, "#e8b890", -0.34, 0.76, -0.33, 0, 0, 0, 0.13], [ball, "#e8b890", 0.34, 0.76, -0.33, 0, 0, 0, 0.13], [ball, "#20161a", -0.07, 1.41, -0.165, 0, 0, 0, 0.05], [ball, "#20161a", 0.07, 1.41, -0.165, 0, 0, 0, 0.05]].concat(extra || []), "tale-person");
+      m.scale.setScalar(size || 1); return m;
+    }
+    function girlFigure() {
+      return figure("#c8322e", "#c8322e", 0.78, [[ring, "#fff2df", 0, 1.17, 0, Math.PI / 2, 0, 0, 0.42], [ball, "#fff2df", 0, 1.78, 0, 0, 0, 0, 0.15], [ball, "#5a3320", 0, 1.36, 0.06, 0, 0, 0, 0.4, 0.42, 0.34], [tube, "#5a3320", -0.17, 1.12, 0.12, 0, 0, 0, 0.09, 0.42, 0.09], [tube, "#5a3320", 0.17, 1.12, 0.12, 0, 0, 0, 0.09, 0.42, 0.09]]);
+    }
+    function trainCar(golden, engine) {
+      var body = golden ? "#e0a92e" : "#3c5468", trim = golden ? "#fff0b8" : "#8fa6b4", roof = golden ? "#b87a18" : "#26343f", dark = "#191c22", w, parts = [[box, dark, 0, 0.55, 0, 0, 0, 0, engine ? 7 : 8, 0.3, 2], [box, trim, 0, 1.05, 0, 0, 0, 0, engine ? 7.1 : 8.1, 0.1, 2.5]];
+      for (w = -1; w <= 1; w += 2) [-2.8, -1.8, 1.8, 2.8].forEach(function (x) { parts.push([tube, dark, x, 0.42, w * 0.95, Math.PI / 2, 0, 0, 0.8, 0.14, 0.8], [tube, trim, x, 0.42, w * 1.04, Math.PI / 2, 0, 0, 0.3, 0.06, 0.3]); });
+      if (engine) {
+        parts.push([tube, body, 1.1, 1.95, 0, 0, 0, Math.PI / 2, 1.7, 4.6, 1.7], [tube, trim, 3.42, 1.95, 0, 0, 0, Math.PI / 2, 1.5, 0.12, 1.5], [tube, dark, 2.5, 3.1, 0, 0, 0, 0, 0.5, 1, 0.5], [cone, trim, 2.5, 3.7, 0, Math.PI, 0, 0, 0.9, 0.5, 0.9], [ball, trim, 0.9, 2.9, 0, 0, 0, 0, 0.7],
+          [box, body, -2.2, 2.2, 0, 0, 0, 0, 2.4, 2.2, 2.4], [box, roof, -2.2, 3.4, 0, 0, 0, 0, 2.8, 0.2, 2.8], [cone, trim, 3.9, 0.7, 0, 0, 0, -Math.PI / 2, 1.2, 0.9, 1.8]);
+      } else parts.push([box, body, 0, 1.55, 0, 0, 0, 0, 7.8, 0.95, 2.4], [box, body, 0, 2.95, 0, 0, 0, 0, 7.8, 0.35, 2.4], [box, roof, 0, 3.24, 0, 0, 0, 0, 8.1, 0.24, 2.7], [box, trim, -3.75, 2.3, 0, 0, 0, 0, 0.25, 1.3, 2.42], [box, trim, 3.75, 2.3, 0, 0, 0, 0, 0.25, 1.3, 2.42]);
+      var o = new T.Group(), light = []; o.add(thing(parts, "tale-train-body", golden ? gold : cloth));
+      if (engine) light.push([ball, golden ? "#fffbe0" : "#ffe9a8", 3.6, 2.9, 0, 0, 0, 0, 0.5], [box, "#ffd98a", -2.2, 2.6, 1.22, 0, 0, 0, 1.2, 0.8, 0.04], [box, "#ffd98a", -2.2, 2.6, -1.22, 0, 0, 0, 1.2, 0.8, 0.04]);
+      else [-2.7, -1.35, 0, 1.35, 2.7].forEach(function (x) { for (var s = -1; s <= 1; s += 2) light.push([box, golden ? "#fff2b0" : "#ffcf7a", x, 2.35, s * 1.1, 0, 0, 0, 0.95, 0.75, 0.04]); });
+      o.add(thing(light, "tale-train-light", lit)); return o;
+    }
+    function train(bright) {
+      var o = { cars: [trainCar(bright, true), trainCar(bright), trainCar(bright), trainCar(bright)], angle: 0, shown: true };
+      o.cars.forEach(function (c) { c.name = bright ? "tale-golden-train" : "tale-train"; group.add(c); });
+      // a: where the middle carriage stands on the round of the rails.
+      o.at = function (a) { o.angle = a; o.cars.forEach(function (c, i) { rail(c, a + (12.6 - i * 8.6 + (i ? 0 : -0.3)) / (R * Math.cos(beta)), 0, 0.12, 0); }); };
+      o.show = function (on) { o.shown = on; o.cars.forEach(function (c) { c.visible = on; }); };
+      return o;
+    }
+    // The goal of the moment: a hoop on the ground and a tall light, seen over the round of the planet.
+    var goal = new T.Group(), hoop = own(new T.Mesh(new T.TorusGeometry(NEAR - 0.5, 0.1, 6, 32), glow("#ffe08a", 1))), column = own(new T.Mesh(new T.CylinderGeometry(0.35, 0.35, 26, 12, 1, true), glow("#ffe08a", 0.34)));
+    hoop.rotation.x = Math.PI / 2; column.position.y = 13; goal.add(hoop, column); goal.name = "tale-goal"; group.add(goal);
+    var aim = null;
+    function setGoal(z, x, y, high) { aim = z ? toN(z, x, y) : null; goal.visible = !!z; if (z) put(goal, z, x, y, (high || 0) + 0.3); }
+    function reached(feet, metres) { return !!aim && Math.acos(Math.min(1, feet.n.dot(aim))) * R <= (metres || NEAR); }
+
+    // ── The harbour ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    cap(yard, 36, "#3b4048", 0.04);
+    var kiosk = put(thing([[box, "#2f5d50", 0, 1.3, 0, 0, 0, 0, 4.2, 2.6, 2.4], [box, "#e8c15a", 0, 2.75, 0, 0, 0, 0, 5, 0.3, 3.2], [cone, "#a8332c", 0, 3.7, 0, 0, Math.PI / 4, 0, 5.4, 1.7, 3.6], [box, "#ffe2a0", 0, 1.75, 1.22, 0, 0, 0, 2.8, 1, 0.05], [box, "#d9d2c0", 0, 1.12, 1.4, 0, 0, 0, 3.6, 0.12, 0.6]], "tale-kiosk"), yard, 0, -28, 0, 0);
+    still("harbour", kiosk); solid(kiosk, -2.1, 2.1, -1.2, 1.5);
+    var sheets = SHEETS.map(function (x, i) {
+      var o = new T.Group(), z = -23.5 + Math.abs(x) * 0.28, face = own(new T.Mesh(new T.PlaneGeometry(1.7, 2.1), new T.MeshBasicMaterial({ color: "#ffffff", map: newspaper(i), fog: false })));
+      face.position.set(0, 1.55, 0.08); still("harbour", put(thing([[box, "#4a3626", 0, 1.5, 0, 0, 0, 0, 1.9, 2.3, 0.1], [box, "#4a3626", -0.8, 0.4, 0, 0, 0, 0, 0.12, 0.9, 0.12], [box, "#4a3626", 0.8, 0.4, 0, 0, 0, 0, 0.12, 0.9, 0.12]], "tale-stand"), yard, x, z, 0, 0)); o.add(face);
+      var ray = own(new T.Mesh(new T.PlaneGeometry(1.9, 2.3), glow("#ffd23a", 0.75)), "tale-ray"); ray.position.set(0, 1.55, 0.1); ray.visible = false; o.add(ray);
+      o.name = "tale-sheet"; put(o, yard, x, z, 0, 0); group.add(o); solid(o, -0.95, 0.95, -0.1, 0.12, undefined, 0.35); return { o: o, ray: ray, x: x, z: z + 1.9 };
+    });
+    function newspaper(i) {
+      var c = root.document && root.document.createElement ? root.document.createElement("canvas") : null, g; if (!c) return null; c.width = 256; c.height = 316; g = c.getContext && c.getContext("2d"); if (!g) return null;
+      g.fillStyle = "#e9e0c8"; g.fillRect(0, 0, 256, 316); g.fillStyle = "#2a2620"; g.textAlign = "center"; g.font = "700 27px Georgia,serif"; g.fillText("УТРО ГАВАНИ", 128, 34); g.fillRect(14, 44, 228, 3);
+      g.font = "700 17px Georgia,serif"; g.fillText(["ВАЖНЫЕ ПУСТЯКИ", "КУРС БУМАЖЕК", "КОНКУРС КРАСОТЫ", "ПЛАНЕТЫ КАЧАЮТСЯ", "ПОЕЗД ОПАЗДЫВАЕТ", "ЗАЙЧИК НАЙДЕН"][i], 128, 70);
+      g.fillStyle = "#7d7563"; for (var k = 0; k < 3; k += 1) for (var y = 84; y < 300; y += 9) if (!(k === 1 && y > 120 && y < 210)) g.fillRect(16 + k * 78, y, 62 + (y * 7 + k * 13 + i * 5) % 9, 3);
+      g.fillStyle = ["#9a8f78", "#8b957c", "#d9a441", "#7c8f9a", "#8f7c9a", "#a08a70"][i]; g.fillRect(94, 124, 70, 82); if (i === 2) { g.fillStyle = "#fff3bf"; g.font = "700 13px Georgia,serif"; g.fillText("БИЛЕТ", 129, 170); }
+      var t = new T.CanvasTexture(c); t.minFilter = T.LinearFilter; t.generateMipmaps = false; return t;
+    }
+    function ticketFace() {
+      var c = root.document && root.document.createElement ? root.document.createElement("canvas") : null, g; if (!c) return null; c.width = 256; c.height = 128; g = c.getContext && c.getContext("2d"); if (!g) return null;
+      g.fillStyle = "#f0b92a"; g.fillRect(0, 0, 256, 128); g.fillStyle = "#ffe58a"; g.fillRect(8, 8, 240, 112); g.fillStyle = "#e9ad1f"; g.fillRect(13, 13, 230, 102); g.fillStyle = "#5a2c08"; g.textAlign = "center"; g.font = "700 30px Georgia,serif"; g.fillText("ЗОЛОТОЙ", 128, 52); g.fillText("БИЛЕТ", 128, 84); g.font = "italic 14px Georgia,serif"; g.fillText("в завтрашний день", 128, 105);
+      var t = new T.CanvasTexture(c); t.minFilter = T.LinearFilter; t.generateMipmaps = false; return t;
+    }
+    // The port round the pad: crates and cranes, so that a harbour is seen from every side.
+    [[-20, 6, 20, "#b8573a"], [-23, 0, 75, "#3a6f8f"], [-21, 13, -10, "#c79a3a"], [20, 8, -25, "#4a7d5a"], [24, 1, 80, "#a8433a"], [19, 16, 10, "#5a6a8f"], [-6, 25, 85, "#8f5a3a"], [5, 27, 100, "#3a6f8f"]].forEach(function (c, i) {
+      var parts = [[box, c[3], 0, 1.2, 0, 0, 0, 0, 2.4, 2.4, 6], [box, "#20262c", 0, 1.2, 3.02, 0, 0, 0, 2.1, 2.1, 0.06], [box, "#20262c", 0, 2.42, 0, 0, 0, 0, 0.2, 0.06, 6]]; for (var k = -5; k <= 5; k += 1) parts.push([box, c[3], 0, 1.2, k * 0.52, 0, 0, 0, 2.54, 2.2, 0.16]);
+      if (i % 3 === 0) parts.push([box, "#6f7a84", 0.4, 3.6, 0.3, 0, 0.3, 0, 2.4, 2.35, 6]); var o = put(thing(parts, "tale-container"), yard, c[0], c[1], 0, c[2]); still("harbour", o); solid(o, -1.2, 1.2, -3, 3);
+    });
+    [[-27, 9, 60], [27, 12, -60]].forEach(function (c) { var o = put(thing([[box, "#d9a02a", 0, 6, 0, 0, 0, 0, 0.8, 12, 0.8], [box, "#d9a02a", 0, 12, -3, 0, 0, 0, 0.7, 0.7, 13], [box, "#33383f", 0, 11.6, 3, 0, 0, 0, 1.4, 1.4, 1.6], [tube, "#20262c", 0, 9.4, -8.6, 0, 0, 0, 0.08, 5, 0.08], [box, "#a8433a", 0, 6.4, -8.6, 0, 0, 0, 1.6, 1.4, 1.6], [box, "#33383f", 0, 0.3, 0, 0, 0, 0, 2.6, 0.6, 2.6]], "tale-crane"), yard, c[0], c[1], 0, c[2]); still("harbour", o); solid(o, -1.3, 1.3, -1.3, 1.3); });
+    var girl = girlFigure(); group.add(girl); put(girl, yard, -3.4, -19.6, 0, 200);
+    var lamp = [[tube, "#20262c", 0, 2.2, 0, 0, 0, 0, 0.14, 4.4, 0.14], [box, "#20262c", 0, 4.6, 0, 0, 0, 0, 0.6, 0.1, 0.6]], lampLight = [[ball, "#ffe6a6", 0, 4.3, 0, 0, 0, 0, 0.5]];
+    [[-7, -13], [7, -13], [-14, -22], [14, -22]].forEach(function (p) { var o = new T.Group(); o.add(thing(lamp, "tale-lamp"), thing(lampLight, "tale-lamp-light", lit)); still("harbour", put(o, yard, p[0], p[1], 0)); solid(o, -0.1, 0.1, -0.1, 0.1); });
+
+    // ── The railway round the planet and the platform ──────────────────────────────────────────────────────────────────────────
+    (function () {
+      var pos = [], n = 160, a, i, k, o = new T.Object3D(), v = new T.Vector3(), parts = [], c = Math.cos(beta) * R;
+      // Two rails as ribbons and a sleeper every four metres.
+      [-0.72, 0.72].forEach(function (s) { for (i = 0; i < n; i += 1) { var q = []; for (k = 0; k < 2; k += 1) { a = (i + k) / n * Math.PI * 2; rail(o, a, s - 0.07, 0.24); q.push(o.position.clone().sub(mid)); rail(o, a, s + 0.07, 0.24); q.push(o.position.clone().sub(mid)); } [0, 1, 2, 2, 1, 3].forEach(function (j) { pos.push(q[j].x, q[j].y, q[j].z); }); } });
+      var g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); var rails = own(new T.Mesh(g, glow("#b9c4cc", 1)), "tale-rails"); rails.position.copy(mid); group.add(rails);
+      var count = Math.floor(c * Math.PI * 2 / 2.2), sleepers = own(new T.InstancedMesh(new T.BoxGeometry(0.4, 0.2, 2.3), kit.material({ color: "#4a3a2c", roughness: 1, fog: false }), count), "tale-sleepers");
+      for (i = 0; i < count; i += 1) { rail(o, i / count * Math.PI * 2, 0, 0.08); o.updateMatrix(); v.copy(o.position); sleepers.setMatrixAt(i, o.matrix); } sleepers.frustumCulled = false; group.add(sleepers);
+      for (i = -4; i <= 4; i += 1) { var slab = thing([[box, "#565a62", 0, 0.05, 0, 0, 0, 0, 3.7, 0.55, 4], [box, "#ffd76a", 0, 0.335, -1.85, 0, 0, 0, 3.7, 0.02, 0.16]], "tale-platform"); rail(slab, i * 3.55 / c, 3.6, 0); still("harbour", slab); solid(slab, -1.8, 1.8, -2, 2, 0.325, 0.05); }
+      var hall = thing([[box, "#6b4436", 0, 1.9, 0, 0, 0, 0, 7, 3.8, 3], [cone, "#38444e", 0, 4.9, 0, 0, Math.PI / 4, 0, 9.4, 2.4, 4.6], [box, "#ffdf9a", -2, 1.8, -1.52, 0, 0, 0, 1.3, 1.7, 0.05], [box, "#ffdf9a", 2, 1.8, -1.52, 0, 0, 0, 1.3, 1.7, 0.05], [box, "#6b4436", 0, 6, 0, 0, 0, 0, 1.6, 3.4, 1.6], [cone, "#38444e", 0, 8.5, 0, 0, Math.PI / 4, 0, 2.6, 1.8, 2.6], [tube, "#fff3cf", 0, 6.7, 0.84, Math.PI / 2, 0, 0, 1.2, 0.06, 1.2], [tube, "#fff3cf", 0, 6.7, -0.84, Math.PI / 2, 0, 0, 1.2, 0.06, 1.2]], "tale-station");
+      rail(hall, 11 / c, 8.2, 0); still("harbour", hall); solid(hall, -3.5, 3.5, -1.5, 1.5);
+    })();
+    var plain = train(false), golden = train(true); plain.at(-1.1); plain.show(false); golden.at(0); golden.show(save.step === 7);
+    var door = rail(new T.Object3D(), 0, 2.4, 0), doorN = door.position.clone().sub(mid).normalize(), doorAt = local(yard, doorN);
+
+    // ── The carriage: a long room on the open way ──────────────────────────────────────────────────────────────────────────────
+    var inside = new T.Group(); inside.name = "tale-carriage"; group.add(inside);
+    for (var s = -6; s <= 6; s += 1) {
+      var parts = [[box, s % 2 ? "#6a4a32" : "#7a583c", 0, -0.02, 0, 0, 0, 0, 4.4, 0.12, 2.06], [box, "#8a6a4a", -2.15, 0.6, 0, 0, 0, 0, 0.14, 1.2, 2.06], [box, "#8a6a4a", 2.15, 0.6, 0, 0, 0, 0, 0.14, 1.2, 2.06], [box, "#a8865e", -2.15, 2.5, 0, 0, 0, 0, 0.14, 0.7, 2.06], [box, "#a8865e", 2.15, 2.5, 0, 0, 0, 0, 0.14, 0.7, 2.06], [box, "#8a6a4a", -2.15, 1.7, 1, 0, 0, 0, 0.16, 1.2, 0.2], [box, "#8a6a4a", 2.15, 1.7, 1, 0, 0, 0, 0.16, 1.2, 0.2], [box, "#c9ad82", 0, 2.92, 0, 0, 0, 0, 4.4, 0.12, 2.06]];
+      if (Math.abs(s) === 6) parts.push([box, "#8a6a4a", 0, 1.45, s > 0 ? 1 : -1, 0, 0, 0, 4.4, 2.9, 0.14]);
+      still("carriage", put(thing(parts, "tale-carriage-part"), car, 0, s * 2, 0));
+      still("carriage", put(thing([[box, "#ffdf9a", 0, 2.84, 0, 0, 0, 0, 0.9, 0.05, 0.3]], "tale-carriage-lamp", lit), car, 0, s * 2, 0));
+    }
+    // Benches with people and their papers on both sides; the way between them is free.
+    var papers = [], coats = ["#5a5f68", "#6a5a50", "#4e5a52", "#66606e", "#58504a", "#4a5562", "#6e6658", "#505058"];
+    coats.forEach(function (coat, i) {
+      var side = i % 2 ? 1 : -1, z = 7.4 - Math.floor(i / 2) * 4.2 - (i % 2) * 0.7, bench = put(thing([[box, "#7a2e2a", 0, 0.42, 0, 0, 0, 0, 0.7, 0.16, 1.5], [box, "#7a2e2a", side * 0.34, 0.8, 0, 0, 0, 0, 0.12, 0.8, 1.5]], "tale-bench"), car, side * 1.72, z, 0); still("carriage", bench);
+      var man = figure(coat, "#33363c", 0.92); put(man, car, side * 1.62, z, -0.14, side > 0 ? 90 : -90); still("carriage", man);
+      var sheet = own(new T.Mesh(flat, glow("#f2ead2", 1)), "tale-paper"); sheet.scale.set(0.24, 0.32, 1); inside.add(sheet); papers.push({ m: sheet, side: side, z: z, t: i * 0.37 });
+    });
+    function inspector() {
+      var o = new T.Group(); o.add(figure("#d8e62a", "#2b3038", 1.12, [[box, "#ff7a1a", 0, 0.98, -0.2, 0, 0, 0, 0.36, 0.5, 0.06]]), thing([[tube, "#ffffff", 0, 0.34, 0, 0, 0, 0, 0.56, 0.07, 0.56], [tube, "#ffffff", 0, 0.6, 0, 0, 0, 0, 0.42, 0.07, 0.42], [box, "#ffffff", 0, 0.98, -0.235, 0, 0, 0, 0.36, 0.07, 0.02]], "tale-stripes", lit)); o.name = "tale-inspector"; return o;
+    }
+    function beast() {
+      var o = new T.Group(), fur = "#262a3a"; o.add(thing([[ball, fur, 0, 1.15, 0.1, 0, 0, 0, 1.1, 1.1, 2.1], [ball, fur, 0, 1.75, -0.95, 0, 0, 0, 0.8, 0.8, 0.9], [cone, fur, 0, 1.62, -1.5, -Math.PI / 2, 0, 0, 0.5, 0.7, 0.45], [cone, fur, -0.26, 2.25, -0.85, 0, 0, 0.2, 0.3, 0.6, 0.22], [cone, fur, 0.26, 2.25, -0.85, 0, 0, -0.2, 0.3, 0.6, 0.22], [tube, fur, -0.36, 0.45, -0.6, 0, 0, 0, 0.26, 0.95, 0.26], [tube, fur, 0.36, 0.45, -0.6, 0, 0, 0, 0.26, 0.95, 0.26], [tube, fur, -0.36, 0.45, 0.75, 0, 0, 0, 0.26, 0.95, 0.26], [tube, fur, 0.36, 0.45, 0.75, 0, 0, 0, 0.26, 0.95, 0.26], [tube, fur, 0, 1.7, 1.25, 0.9, 0, 0, 0.16, 1, 0.16]], "tale-beast"),
+        thing([[ring, "#d8ff5a", 0, 1.15, -0.25, 0, 0, 0, 1.12, 1.12, 0.7], [ring, "#d8ff5a", 0, 1.15, 0.5, 0, 0, 0, 1.08, 1.08, 0.7]], "tale-stripes", lit));
+      var eyes = thing([[ball, "#ffb02e", -0.2, 1.86, -1.34, 0, 0, 0, 0.17], [ball, "#ffb02e", 0.2, 1.86, -1.34, 0, 0, 0, 0.17]], "tale-eyes", lit), look = own(new T.Mesh(new T.ConeGeometry(1.5, 9, 18, 1, true), glow("#ffb02e", 0.16)), "tale-look"); look.rotation.x = Math.PI / 2 - 0.1; look.position.set(0, 1.35, -5.6); o.add(eyes, look); o.eyes = eyes; o.look = look; return o;
+    }
+    var guards = [inspector(), inspector()], beasts = [beast(), beast()]; guards.concat(beasts).forEach(function (g) { g.visible = false; inside.add(g); });
+    function hareFigure() { return thing([[ball, "#f1ede6", 0, 0.28, 0.05, 0, 0, 0, 0.42, 0.5, 0.5], [ball, "#f1ede6", 0, 0.64, -0.12, 0, 0, 0, 0.34], [ball, "#f1ede6", -0.08, 0.98, -0.08, 0.1, 0, 0.12, 0.1, 0.5, 0.08], [ball, "#f1ede6", 0.08, 0.98, -0.08, 0.1, 0, -0.12, 0.1, 0.5, 0.08], [ball, "#ffb7b7", 0, 0.62, -0.29, 0, 0, 0, 0.05], [ball, "#20161a", -0.09, 0.69, -0.26, 0, 0, 0, 0.05], [ball, "#20161a", 0.09, 0.69, -0.26, 0, 0, 0, 0.05], [ball, "#ffffff", 0, 0.24, 0.32, 0, 0, 0, 0.17]], "tale-hare"); }
+    function sackThing() { return thing([[ball, "#a88454", 0, 0.55, 0, 0, 0, 0, 1.25, 1.2, 1.25], [cone, "#a88454", 0, 1.2, 0, 0, 0, 0, 0.8, 0.7, 0.8], [ring, "#6e4f2c", 0, 1.22, 0, Math.PI / 2, 0, 0, 0.5], [cone, "#c09a66", 0, 1.55, 0, Math.PI, 0, 0, 0.7, 0.45, 0.7]], "tale-sack"); }
+    var hare = hareFigure(), sack = sackThing(); inside.add(put(hare, car, 0.95, CAR.sack + 0.3, 0.04, 180), put(sack, car, -0.1, CAR.sack - 0.5, 0.04));
+    // The same two wait by the platform for whoever has been to the snow before.
+    var hare2 = hareFigure(), sack2 = sackThing(), waits = { x: doorAt.x - 9, z: doorAt.z + 3.4 }; group.add(put(hare2, yard, waits.x + 1.3, waits.z, 0, 200), put(sack2, yard, waits.x, waits.z - 1, 0));
+
+    // ── The wood of the snowmen ────────────────────────────────────────────────────────────────────────────────────────────────
+    cap(snow, 44, "#e9f1ff", 0.05);
+    (function () { for (var i = 0; i < 26; i += 1) { var a = i * 2.399, d = 15 + (i * 7) % 22, x = Math.sin(a) * d, z = Math.cos(a) * d; if (x > 4 && z > -11 && z < 13) continue; var h = 3 + (i * 5) % 4, t = thing([[tube, "#4a3524", 0, 0.5, 0, 0, 0, 0, 0.35, 1, 0.35], [cone, "#2f5a48", 0, h * 0.42, 0, 0, 0, 0, h * 0.62, h * 0.62, h * 0.62], [cone, "#dfeaf6", 0, h * 0.62, 0, 0, 0, 0, h * 0.5, h * 0.5, h * 0.5], [cone, "#3a6a54", 0, h * 0.78, 0, 0, 0, 0, h * 0.36, h * 0.42, h * 0.36]], "tale-fir"); still("snow", put(t, snow, x, z, 0, i * 40)); solid(t, -0.2, 0.2, -0.2, 0.2); } })();
+    function snowman(size, extra, crooked) {
+      var white = "#f7fbff", coal = "#1c1c22", list = [[ball, white, 0, 0.5, 0, 0, 0, 0, 1.2, 1.1, 1.2], [ball, white, 0, 1.3, 0, 0, 0, 0, 0.9], [ball, white, 0, 1.95, 0, 0, 0, 0, 0.64], [cone, "#ff8a2a", 0, 1.95, -0.45, -Math.PI / 2, 0, 0, 0.12, 0.4, 0.12], [ball, coal, -0.12, 2.06, -0.28, 0, 0, 0, 0.08], [ball, coal, 0.12, 2.06, -0.28, 0, 0, 0, 0.08], [ball, coal, 0, 1.4, -0.44, 0, 0, 0, 0.09], [ball, coal, 0, 1.18, -0.43, 0, 0, 0, 0.09], [tube, "#5a4030", -0.62, 1.45, 0, 0, 0, 1, 0.06, 0.8, 0.06], [tube, "#5a4030", 0.62, 1.45, 0, 0, 0, -1, 0.06, 0.8, 0.06]];
+      for (var i = -2; i <= 2; i += 1) list.push([ball, coal, i * 0.06, 1.83 + i * i * 0.012 + (crooked ? i * 0.02 : 0), -0.3, 0, 0, 0, 0.045]);
+      var o = new T.Group(); o.add(thing(list.concat(extra || []), "tale-snowman-body")); var halo = own(new T.Mesh(new T.SphereGeometry(1.25, 18, 12), glow("#ffcf6a", 0.3)), "tale-warmth"); halo.position.y = 1.2; halo.visible = false; o.add(halo); o.halo = halo; o.scale.setScalar(size); o.name = "tale-snowman"; return o;
+    }
+    var men = [snowman(1.05, [[box, "#9fe8ff", 1, 1.35, -0.1, 0, 0, 0, 0.3, 0.42, 0.3], [cone, "#c8f4ff", 1, 1.66, -0.1, 0, 0, 0, 0.36, 0.22, 0.36], [tube, "#2b3038", 0, 2.28, 0, 0, 0, 0, 0.7, 0.05, 0.7], [tube, "#2b3038", 0, 2.45, 0, 0, 0, 0, 0.44, 0.34, 0.44]]),
+      snowman(1, [[tube, "#5a4030", -1, 1.9, -0.1, 0, 0, 0, 0.05, 0.9, 0.05], [ball, "#2f6a48", -1, 2.4, -0.1, 0, 0, 0, 0.4, 0.55, 0.4], [ring, "#2f6a48", 0, 2.2, 0, Math.PI / 2, 0, 0, 0.7]]), snowman(1.12, [[ring, "#c8322e", 0, 1.68, 0, Math.PI / 2, 0, 0, 0.72], [box, "#c8322e", 0.2, 1.4, -0.42, 0, 0, 0.1, 0.16, 0.5, 0.06]], true), snowman(0.6, [[cone, "#3a7ac8", 0, 2.4, 0, 0, 0, 0, 0.6, 0.6, 0.6], [ball, "#ffffff", 0, 2.72, 0, 0, 0, 0, 0.16]])];
+    var ways = men.map(function (m, i) { var a = (-135 + i * 90) * Math.PI / 180, x = Math.sin(a) * SNOW.ring, z = -Math.cos(a) * SNOW.ring, turn = Math.atan2(x, z) * 180 / Math.PI; put(m, snow, x, z, 0, turn); group.add(m); solid(m, -0.35, 0.35, -0.35, 0.35); return { x: x, z: z }; });
+    var girl2 = girlFigure(); group.add(put(girl2, snow, -3.2, -1.4, 0, 200));
+    var steps = PATH.map(function (p) { var o = new T.Group(); o.add(own(new T.Mesh(new T.IcosahedronGeometry(0.26, 1), glow("#fff0b0", 1))), own(new T.Mesh(new T.IcosahedronGeometry(0.6, 1), glow("#ffcf6a", 0.35)))); o.name = "tale-step"; o.visible = false; group.add(put(o, snow, p[0], p[1], 1.1)); return o; });
+    var crystal = (function () {
+      var g = new T.OctahedronGeometry(0.05, 0), c = new T.Color(), col = []; if (g.index) g = g.toNonIndexed();
+      for (var i = 0; i < g.attributes.position.count; i += 1) { c.set(["#f4fdff", "#9fe0f7", "#cdf3ff", "#6fbfe6", "#b7ebfb", "#7fd0ee", "#e3fbff", "#5aaedb"][Math.floor(i / 3) % 8]); col.push(c.r, c.g, c.b); }
+      g.setAttribute("color", new T.Float32BufferAttribute(col, 3)); return own(new T.Mesh(g, lit), "tale-crystal");
+    })(); crystal.scale.set(1, 1.7, 1); crystal.visible = false; group.add(crystal);
+    var ticket = own(new T.Mesh(new T.PlaneGeometry(0.2, 0.1), new T.MeshBasicMaterial({ color: "#ffffff", map: ticketFace(), side: T.DoubleSide, fog: false })), "tale-golden-ticket"); ticket.visible = false; group.add(ticket);
+    // Snow in the air: round the eye, wherever the eye is.
+    var FLAKES = 420, flakes = new T.BufferGeometry(), fp = new Float32Array(FLAKES * 3); for (var f = 0; f < fp.length; f += 1) { var chance = Math.sin(f * 127.1 + 311.7) * 43758.5453; fp[f] = (chance - Math.floor(chance)) * 26 - 13; } flakes.setAttribute("position", new T.BufferAttribute(fp, 3));
+    var fall = own(new T.Points(flakes, new T.PointsMaterial({ color: "#ffffff", size: 0.09, transparent: true, opacity: 0.9, depthWrite: false, fog: false })), "tale-snowfall"); fall.frustumCulled = false; fall.visible = false; group.add(fall);
+
+    // ── The course of the tale ─────────────────────────────────────────────────────────────────────────────────────────────────
+    var harbour = pour("harbour"), wood = pour("snow"), room = pour("carriage");
+    // Only what can be seen from here is drawn; from the golden train everything can.
+    function scenery() { var all = S.act === "ride"; harbour.visible = all || S.place === yard; wood.visible = all || S.place === snow; inside.visible = room.visible = S.place === car; men.forEach(function (m) { m.visible = wood.visible; }); girl2.visible = wood.visible; girl.visible = harbour.visible; sheets.forEach(function (q) { q.o.visible = harbour.visible; }); }
+    var S = { place: yard, time: 0, ray: 0, rayLeft: 0, caught: 0, met: false, act: "", wait: 0, still: 0, look: 0, goZ: undefined, away: false, song: null, light: 0, ride: null, roll: 0, seen: 0 }, last = new T.Vector3();
+    function go(z, x, y, tx, ty) { S.place = z; kit.feet(toN(z, x, y), toN(z, tx, ty)); last.copy(site.feet.n); }
+    function next(step) { save.step = step; keep(); }
+    function aimYard() {
+      hare2.visible = sack2.visible = save.step >= 4 && save.step < 7;
+      if (save.step === 0 || save.step === 7) { if (S.met) setGoal(null); else setGoal(yard, -1.5, -19.5); } else if (save.step >= 4) setGoal(yard, waits.x, waits.z); else setGoal(yard, doorAt.x, doorAt.z, 0.33);
+    }
+    function start() {
+      S.place = yard; S.met = false; S.act = ""; S.caught = 0; S.wait = 0; last.copy(site.feet.n);
+      sheets.forEach(function (q) { q.ray.visible = false; }); golden.at(0); golden.show(save.step === 7); ticket.visible = save.step > 0 && save.step < 7; S.away = true; aimYard();
+      // Out of the ship, eyes on where the light is, whichever way the ship stands.
+      if (aim) kit.feet(site.feet.n.clone(), aim);
+      if (save.step === 0) words.cut("begin"); else if (save.step === 7) words.cut("told"); else if (save.step >= 4) words.cut("back"); else callTrain();
+    }
+    function callTrain() { plain.show(true); plain.at(-1.1); S.act = "coming"; words.tell("perron"); setGoal(yard, doorAt.x, doorAt.z, 0.33); }
+    // Which sheet the ray is on; never twice the same.
+    function jumpRay() { var n = (S.ray + 1 + Math.floor(kit.random() * (sheets.length - 1))) % sheets.length; sheets[S.ray].ray.visible = false; S.ray = n; sheets[n].ray.visible = true; S.rayLeft = 3.4; }
+    function inYard(dt) {
+      var feet = site.feet, at = local(yard, feet.n), door = Math.hypot(at.x - doorAt.x, at.z - doorAt.z);
+      // Told once, the golden train takes one round the planet whenever one steps into it.
+      if (save.step === 7 && golden.shown) { if (door > 6) S.away = true; if (S.away && door < NEAR) { ride(0, 1); return; } }
+      if (save.step === 0 || save.step === 7) {
+        if (!S.met) { if (!reached(feet, 4)) return; S.met = true; setGoal(null); words.cut("paper"); jumpRay(); return; }
+        S.rayLeft -= dt; if (S.rayLeft <= 0) jumpRay();
+        var q = sheets[S.ray]; if (Math.hypot(at.x - q.x, at.z - q.z) > 1.7) return;
+        S.caught += 1;
+        if (S.caught < CATCH) { words.cut(S.caught === 1 ? "ray1" : "ray2"); kit.say(S.caught + "/" + CATCH); jumpRay(); return; }
+        q.ray.visible = false; ticket.visible = true; golden.show(false); next(1); words.cut("ticket", "ticket2"); callTrain(); return;
+      }
+      if (save.step >= 4) { if (reached(feet)) tumble(); return; }
+      if (S.act === "stands" && reached(feet)) enterCar();
+    }
+    function enterCar() {
+      S.act = "papers"; S.wait = 0; S.still = 0; ticket.visible = true; next(2); setGoal(null); guards.forEach(function (g) { g.visible = false; }); beasts.forEach(function (g) { g.visible = false; });
+      go(car, 0, CAR.start, 0, 0); words.cut("papers"); hare.visible = false; put(sack, car, -0.1, CAR.sack - 0.5, 0.04);
+    }
+    function inCar(dt) {
+      var feet = site.feet, at = local(car, feet.n), moved = feet.n.distanceTo(last) * R / Math.max(dt, 1e-3); S.wait += dt;
+      if (S.act === "papers") {
+        // The inspectors come through the far door and up to the one who has no papers.
+        if (S.wait < 5) return; guards[0].visible = guards[1].visible = true; var k = Math.min(1, (S.wait - 5) / 5), z = CAR.sack + (at.z - 2.2 - CAR.sack) * k;
+        put(guards[0], car, 0.35, z, 0.04 + Math.abs(Math.sin(S.wait * 6)) * 0.05 * (k < 1), 180); put(guards[1], car, -0.55, z - 1.9, 0.04 + Math.abs(Math.cos(S.wait * 6)) * 0.05 * (k < 1), 180);
+        if (k >= 1) { S.act = "question"; S.wait = 0; words.cut("question", "smile"); } return;
+      }
+      if (S.act === "question") {
+        if (S.wait < 4.5) return; var gone = (S.wait - 4.5) * 2.4; put(guards[0], car, 0.95, Math.min(CAR.z, S.goZ === undefined ? (S.goZ = at.z - 2.2) : S.goZ + gone), 0.04, 180); put(guards[1], car, -0.95, Math.min(CAR.z, S.goZ - 1.9 + gone), 0.04, 180);
+        if (S.wait > 9.5) { S.goZ = undefined; guards.forEach(function (g) { g.visible = false; }); S.act = "beasts"; S.wait = 0; S.look = -1; S.still = 0; go(car, 0, CAR.start, 0, 0); hare.visible = true; beasts.forEach(function (b, i) { b.visible = true; put(b, car, i ? -1.15 : 1.15, i ? -5.2 : 1.2, 0.04, 180); }); words.cut("beasts"); setGoal(car, 0, CAR.sack + 0.9); last.copy(feet.n); }
+        return;
+      }
+      if (S.act !== "beasts") return;
+      // The lamps go out for a moment and it is another carriage. They look and look away; the eyes light up a moment before.
+      veil.set("#05060c", Math.max(0, 1 - S.wait / 1.4));
+      S.look += dt; var turn = S.look % 3.6, open = S.look > 0 && turn > 1.3, harsh = open && turn > 1.9;
+      beasts.forEach(function (b) { b.eyes.visible = open; b.look.visible = harsh; });
+      S.still = harsh && moved > 0.9 ? S.still + dt : 0;
+      if (harsh && S.still > 0.28) { S.seen += 1; S.still = 0; S.look = -1; go(car, 0, CAR.start, 0, 0); words.cut("seen"); return; }
+      put(hare, car, 0.95, CAR.sack + 0.3, 0.04 + Math.abs(Math.sin(S.wait * 5)) * 0.12, 180);
+      if (reached(feet)) tumble();
+    }
+    function tumble() { S.act = "tumble"; S.wait = 0; S.roll = 0; setGoal(null); if (save.step < 4) next(4); words.cut("sack", "carries"); site.feet.v.set(0, 0, 0); }
+    function inTumble(dt) {
+      S.wait += dt; var t = S.wait, calm = kit.calm; S.roll = calm ? 0 : Math.PI * 4 * Math.min(1, Math.max(0, (t - 1) / 4)); veil.set("#1a120a", Math.min(1, t / 0.9) * (t < 6.4 ? 1 : 0) * (calm ? 1 : 0.86));
+      if (t < 6.4) return; if (S.place !== snow) { S.roll = 0; go(snow, 0, 3.4, 0, -4); fall.visible = true; }
+      veil.set("#ffffff", Math.max(0, 1 - (t - 6.4) / 1.6)); if (t > 8) { veil.set("#ffffff", 0); toSnow(); }
+    }
+    function toSnow() {
+      S.wait = 0; steps.forEach(function (o) { o.visible = false; });
+      if (save.step <= 4) { S.act = "song"; S.song = { round: 0, way: [], time: -8, at: -1 }; compose(); words.cut("cold", "warm", "song"); return; }
+      if (save.step === 5) return path(); meetTrain();
+    }
+    function compose() { var g = S.song, n = SONG[g.round]; g.way = []; while (g.way.length < n) { var i = Math.floor(kit.random() * men.length) % men.length; if (i !== g.way[g.way.length - 1]) g.way.push(i); } }
+    function warm(i) { men.forEach(function (m, k) { m.halo.visible = k === i; }); }
+    function inSong(dt) {
+      var g = S.song, at = local(snow, site.feet.n), near = -1; g.time += dt;
+      ways.forEach(function (w, i) { if (Math.hypot(at.x - w.x, at.z - w.z) < 2.5) near = i; });
+      if (g.at < 0) { var k = Math.floor(g.time / 1.1); if (g.time < 0) return; if (k < g.way.length) { warm(g.time % 1.1 < 0.8 ? g.way[k] : -1); return; } warm(-1); g.at = 0; g.on = near === g.way[0] ? -1 : near; kit.say(kit.en() ? "NOW YOU, IN THE SAME ORDER" : "ТЕПЕРЬ ТЫ, В ТОМ ЖЕ ПОРЯДКЕ"); return; }
+      if (near === g.on) return; g.on = near; if (near < 0) { warm(-1); return; }
+      warm(near); if (near !== g.way[g.at]) { g.at = -1; g.time = -3; words.cut("again"); return; }
+      g.at += 1; kit.say(g.at + "/" + g.way.length); if (g.at < g.way.length) return; g.round += 1; g.at = -1; g.time = -1.6;
+      if (g.round < SONG.length) { compose(); return; } men.forEach(function (m) { m.halo.visible = true; }); next(5); words.cut("crystal"); path();
+    }
+    function path() { S.act = "path"; S.light = 0; crystal.visible = true; golden.show(true); golden.at(-Math.PI / 2); steps.forEach(function (o, i) { o.visible = i === 0; }); setGoal(snow, PATH[0][0], PATH[0][1]); }
+    function inPath() {
+      if (!reached(site.feet, 2.4)) return; steps[S.light].visible = false; S.light += 1; kit.say(S.light + "/" + PATH.length);
+      if (S.light < PATH.length) { steps[S.light].visible = true; setGoal(snow, PATH[S.light][0], PATH[S.light][1]); return; } next(6); meetTrain();
+    }
+    function meetTrain() { S.act = "golden"; golden.show(true); golden.at(-Math.PI / 2); crystal.visible = true; words.cut("golden"); var d = rail(new T.Object3D(), -Math.PI / 2, 2.4, 0).position.sub(mid).normalize(), at = local(snow, d); setGoal(snow, at.x, at.z); }
+    function inGolden() { if (reached(site.feet, 2.6)) { fall.visible = true; ride(-0.25, 1.25); } }
+    // Rounds of the planet, engine ahead: from the snow past the harbour and once more round, or from the harbour to the harbour. Slowly out, slowly in.
+    function ride(from, turns) { S.act = "ride"; S.ride = { t: 0, yaw: 0, pitch: 0, from: from, turns: turns, time: 26 * turns }; setGoal(null); words.cut("ride1", "ride2", "ride3"); }
+    function inRide(dt) {
+      var r = S.ride; r.t += dt; var k = Math.min(1, r.t / r.time), e = k * k * (3 - 2 * k); golden.at((r.from + r.turns * e) * Math.PI * 2); if (k > 0.3) fall.visible = false; if (k < 1) return;
+      S.ride = null; S.act = ""; crystal.visible = false; ticket.visible = false; warm(-1); golden.at(0); golden.show(true); plain.show(false); S.away = false; save.told += save.step === 7 ? 0 : 1; var first = save.step !== 7 && save.told === 1; next(7); S.met = false; S.caught = 0; go(yard, doorAt.x, doorAt.z + 3, -1.5, -19.5); aimYard(); words.tell("told");
+      if (first) kit.reward();
+    }
+    var seat = new T.Vector3(), turnQ = new T.Quaternion();
+    live = {
+      state: S, save: save, words: words, site: site,
+      // Where things are, as directions from the middle of the planet: for the tests and the probe.
+      goal: function () { return aim; }, ray: function () { return toN(yard, sheets[S.ray].x, sheets[S.ray].z); }, man: function (i) { return toN(snow, ways[i].x, ways[i].z); }, middle: function () { return toN(snow, 0, 0); },
+      girl: function () { return toN(yard, -3.4, -19.6); }, door: function () { return toN(yard, doorAt.x, doorAt.z); }, ship: function () { return yard.n; },
+      watched: function () { return S.act === "beasts" && S.look > 0 && S.look % 3.6 > 1.2; },
+      stepOut: function () { start(); },
+      // Every frame, on foot or not.
+      step: function (dt) {
+        dt = Math.min(0.1, Math.max(0, dt || 0)); S.time += dt; words.step(site.feet ? dt : 0); hoop.scale.setScalar(1 + 0.06 * Math.sin(S.time * 4));
+        if (S.act === "coming" && plain.shown) { var a = plain.angle * Math.exp(-dt * 0.75); if (a > -0.004) { a = 0; S.act = "stands"; } plain.at(a); }
+        scenery(); if (!site.feet) return;
+        put(girl, yard, -3.4, -19.6, Math.abs(Math.sin(S.time * 2)) * 0.05, 200);
+        if (inside.visible) papers.forEach(function (p) { p.t += dt * 0.55; var k = p.t % 2, w = k < 1 ? k : 2 - k; w = w * w * (3 - 2 * w); put(p.m, car, p.side * (1.15 - w * 0.55), p.z - 0.35 + w * 0.7, 1.1 + Math.sin(w * Math.PI) * 0.35, p.side * 70); });
+      },
+      leave: function () { S.act = ""; S.ride = null; S.roll = 0; S.place = yard; veil.set("#000", 0); fall.visible = crystal.visible = ticket.visible = false; setGoal(null); words.cut(); sheets.forEach(function (q) { q.ray.visible = false; }); plain.show(false); },
+      // turn, tilt: what the hands ask for, radians per second. Returns true when the legs are held.
+      hold: function (dt, turn, tilt) {
+        if (S.act === "ride") { S.ride.yaw += (turn || 0) * dt; S.ride.pitch = Math.max(-0.9, Math.min(0.9, S.ride.pitch + (tilt || 0) * dt)); inRide(dt); return true; }
+        if (S.act === "tumble") { inTumble(dt); return true; } return false;
+      },
+      // After the legs have gone: the walls of this place and what happens here.
+      walk: function (dt) {
+        var feet = site.feet, z = S.place, at = local(z, feet.n), x = at.x, y = at.z;
+        if (z === car) { x = Math.max(-CAR.x, Math.min(CAR.x, x)); y = Math.max(-CAR.z + 1, Math.min(CAR.z - 1, y)); if (S.act === "beasts") beasts.forEach(function (b, i) { var bz = i ? -5.2 : 1.2, side = i ? -1 : 1; if (Math.abs(y - bz) < 1.7 && x * side > 0.25) x = side * 0.25; }); }
+        else { var far = Math.hypot(x, y), most = z === snow ? SNOW.reach + 14 : 70; if (far > most) { x *= most / far; y *= most / far; } }
+        if (x !== at.x || y !== at.z) feet.n.copy(toN(z, x, y));
+        if (z === yard) inYard(dt); else if (z === car) inCar(dt); else if (S.act === "song") inSong(dt); else if (S.act === "path") inPath(); else if (S.act === "golden") inGolden();
+        if (site.feet) last.copy(site.feet.n);
+      },
+      // The eye. After the common view of the walker; the ride has an eye of its own.
+      view: function (camera) {
+        if (S.act === "ride") {
+          var c = golden.cars[2]; seat.set(-3, 5.4, 6.5).applyQuaternion(c.quaternion).add(c.position); camera.position.copy(seat);
+          camera.quaternion.copy(c.quaternion).multiply(turnQ.setFromAxisAngle(UP, -Math.PI / 2 + 0.3 + S.ride.yaw)).multiply(turnQ.setFromAxisAngle(new T.Vector3(1, 0, 0), S.ride.pitch - 0.3));
+        } else if (S.roll) camera.quaternion.multiply(turnQ.setFromAxisAngle(new T.Vector3(1, 0, 0), -S.roll));
+        [[ticket, 0.26, -0.24], [crystal, -0.28, -0.22]].forEach(function (h) { if (!h[0].visible) return; h[0].quaternion.copy(camera.quaternion).multiply(turnQ.setFromAxisAngle(UP, 0.35 + 0.15 * Math.sin(S.time * 2))); h[0].position.set(h[1], h[2], -0.8).applyQuaternion(camera.quaternion).add(camera.position); });
+        if (fall.visible) { fall.position.copy(camera.position); fall.quaternion.setFromUnitVectors(UP, seat.copy(camera.position).sub(mid).normalize()); var p = flakes.attributes.position, d = Math.min(0.05, S.time - (S.snowed || 0)); S.snowed = S.time; for (var i = 0; i < FLAKES; i += 1) { var y = p.getY(i) - d * (1 + (i % 5) * 0.25); p.setY(i, y < -5 ? y + 14 : y); } p.needsUpdate = true; }
+      },
+      far: function () { return S.place !== yard; },
+      dispose: function () { words.dispose(); veil.dispose(); if (live && live.site === site) live = null; }
+    };
+    return live;
+  }
+  root.BCMTales = root.BCMTales || {};
+  root.BCMTales.ticket = { build: build, live: function () { return live; }, KEY: KEY, WORDS: WORDS };
+})(typeof window !== "undefined" ? window : globalThis);

@@ -459,10 +459,10 @@
         const mark = planetLandmarkFor(sector);
         if (mark) { dressSector(mark.planet, sector); return "planet"; }
         const lore = loreSectorFor(sector);
-        if (lore) { dressSector(lore.id, sector); return "lore"; }
+        if (lore) { dressSector(lore.id, sector); buildLoreGround(lore, sector); return "lore"; }
         const info = window.BCMSectorKinds && window.BCMSectorKinds.at ? window.BCMSectorKinds.at(x, y) : null;
         const story = storyLookFor(sector);
-        if (story) { dressSector(story.id, sector); return "story"; }
+        if (story) { dressSector(story.id, sector); const runtime = api()?.getRuntime?.(); if (runtime && info && window.BCMSectorSpace) window.BCMSectorSpace.build(runtime, storyGround(story, Object.assign({}, info, { pirates: 0 }))); return "story"; }
         if (info && !info.maze) { dressSector("open-" + info.kind, sector); return "open"; }
       } catch (error) { try { console.warn("BCM restore sector dress", error); } catch (e) {} }
       return false;
@@ -2812,17 +2812,28 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       if (storyLook) dressSector(storyLook.id, sector);
       else dressSector("open-" + info.kind, sector);
       const runtime = engine && typeof engine.getRuntime === "function" ? engine.getRuntime() : null;
-      const built = runtime && !state.warpGridExterior ? space.build(runtime, storyLook ? Object.assign({}, info, { planet: {
-        name: storyLook.title, x: storyLook.planet.at[0], y: storyLook.planet.at[1], z: storyLook.planet.at[2], r: storyLook.planet.radius, site: storyLook.planet.site } }) : info) : null;
+      const built = runtime && !state.warpGridExterior ? space.build(runtime, storyLook ? storyGround(storyLook, info) : info) : null;
       const status = root.querySelector(".bcm-mini-sim-status");
       if(storyMark)window.BCMSageMapCore.discoverStory(sector.x,sector.y);
       arrivalRadio(built && built.pirates ? "danger" : storyLook ? "story" : "open", storyMark?.name || info.title);
       if (status) status.textContent = storyMark?"ARRIVED · "+storyMark.name.toUpperCase()+(storyLook?" · ПЛАНЕТА ПО КУРСУ · САДИТЕСЬ НА СВЕТ":" · ШКОЛА В РАЗРАБОТКЕ"):"ARRIVED · " + String(info.title).toUpperCase() + (built && built.pirates ? " · ЖАНЖАК РЯДОМ" : "");
     }
 
+    function storyGround(look, info) {
+      const p = look.planet;
+      return Object.assign({}, info, { planet: { name: look.title, x: p.at[0], y: p.at[1], z: p.at[2], r: p.radius, site: p.site } });
+    }
+
     /* Owner 24.11.2026: "сектора со звёздными базами… прорабатывай сектора" (lore). A named lore
      * sector is open space with its own sky and its own star base (sector-look.js + star-base.js),
      * not the asteroid maze. Unnamed stars keep the maze. */
+    // A named planet one can land on (Free Harbors, the tale of the golden ticket): the same ground and light column as on Sirius.
+    function buildLoreGround(lore, sector) {
+      const ground = window.BCMSectorLook?.lookFor?.(lore.id)?.planet, space = window.BCMSectorSpace, runtime = api()?.getRuntime?.();
+      if (!ground?.site || !space || !runtime || state.warpGridExterior) return false;
+      return !!space.build(runtime, Object.assign({}, window.BCMSectorKinds?.at?.(Number(sector.x), Number(sector.y)), { maze: false, pirates: 0, rocks: [], features: {}, palette: {},
+        planet: { name: lore.name, x: ground.at[0], y: ground.at[1], z: ground.at[2], r: ground.radius, site: ground.site, tale: ground.tale } }));
+    }
     function arriveAtLoreSector(sector) {
       const engine = api();
       const lore = loreSectorFor(sector);
@@ -2840,9 +2851,10 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         engine.teleport({ x: 0, y: 0, z: -140, yaw: 0 }, null);
       }
       dressSector(lore.id, sector);
-      arrivalRadio("lore", lore.name);
+      const landing = buildLoreGround(lore, sector);
+      arrivalRadio(landing ? "planet" : "lore", lore.name);
       const status = root.querySelector(".bcm-mini-sim-status");
-      if (status) status.textContent = "ARRIVED · " + String(lore.name).toUpperCase() + " · " + lore.code + " · " + (lore.faction || "MRZ");
+      if (status) status.textContent = "ARRIVED · " + String(lore.name).toUpperCase() + " · " + lore.code + " · " + (landing ? "СКАЗКА · ВХОД ЧЕРЕЗ TOWER" : lore.faction || "MRZ");
     }
 
     function returnToOniCss() {
