@@ -16,6 +16,8 @@ import { meshUrl, propUrl } from "@/game/mesh-url";
 import { pilotShip, shipUrl } from "@/game/ships";
 import { aimNose, settleNose, releaseBakedSource } from "@/game/island/bake";
 import { createOrbisModelLifetime } from "./model-lifetime";
+import { freePerson, personBody } from "@/game/island/crew-person";
+import { captainPerson } from "./captain";
 import {
   CAPTAIN_MODEL,
   CASTLE_TIERS,
@@ -35,6 +37,8 @@ import {
 
 type V = { x: number; y: number; z: number };
 const Y = new THREE.Vector3(0, 1, 0);
+/** She looks at the camera of the briefing, her back to the ships. */
+const CAPTAIN_TURN = Math.PI - 0.17;
 
 export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
@@ -169,8 +173,22 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   const captain = new THREE.Group();
   captain.add(part(cyl, mat(0x2d4a7a), 0, 0.9, 0, 0.7, 1.8, 0.7), part(ball, mat(0xe7c7a5), 0, 2.1, 0, 0.6, 0.6, 0.6));
   captain.position.set(4, 0.3, 6);
+  captain.rotation.y = CAPTAIN_TURN;
   dressWith(captain, propUrl(CAPTAIN_MODEL), { height: 1.85 });
   home.add(captain);
+  // The same door as the deck, the islands and the Ring (IDEA-160, D5): a figure made of a Crew NFT card.
+  // Until it is built, or without Crew Core, the model of the race stands there.
+  let captainBody: THREE.Group | null = null;
+  void captainPerson().then((person) => personBody(THREE, person, () => alive)).then((body) => {
+    if (!body) return;
+    if (!alive) { freePerson(body); return; }
+    lifetime.retire(captain);
+    captain.clear();
+    const tall = new THREE.Box3().setFromObject(body).getSize(new THREE.Vector3()).y;
+    body.scale.setScalar(1.85 / Math.max(0.01, tall));
+    captain.add(body);
+    captainBody = body;
+  });
   const fleetColors: Record<string, number> = { skiff: 0x3fb4ff, barge: 0xc7903a, lancer: 0xd84a4a };
   const fallbackHullMat = mat(0x9aa4b2);
   const fallbackWingMat = mat(0x2a2f38);
@@ -594,12 +612,17 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
         camera.lookAt(aim);
       }
     } else {
-      // Before the captain's word: look at the home base from above.
+      // The captain's word: face to face with her, the ships behind. The panel takes the right side of a wide
+      // screen and the bottom of a tall one, so she is moved out of its way.
       shipMesh.visible = false;
-      const top = ground(HOME, 0);
-      camera.position.set(top.x + 26, top.y + 22, top.z + 30);
+      const tall = camera.aspect < 0.9, halfV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
       camera.up.set(0, 1, 0);
-      camera.lookAt(top.x, top.y, top.z);
+      home.updateMatrixWorld();
+      camera.position.copy(home.localToWorld(new THREE.Vector3(4.6, 1.95, tall ? 1.7 : 2.4)));
+      camera.lookAt(home.localToWorld(new THREE.Vector3(4, tall ? 1.7 : 1.45, 6)));
+      if (tall) camera.rotateX(-Math.atan(0.7 * halfV));
+      else camera.rotateY(-Math.atan(0.6 * halfV * camera.aspect));
+      if (captainBody) captainBody.rotation.y = 0.05 * Math.sin(time * 0.0006);
     }
     // Horizon rejection applies to whole object groups before Three traverses their children.
     const eye=camera.position;
@@ -625,6 +648,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     if (!alive) return;
     alive = false;
     lifetime.close();
+    freePerson(captainBody);
     scene.clear();
     geos.forEach((g) => g.dispose());
     mats.forEach((m) => m.dispose());
@@ -637,6 +661,12 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     return t ? t : null;
   }
 
+  /** Where the captain's face is on the screen, and whether she is the figure from the card (for the probe). */
+  function captainSeen() {
+    const at = home.localToWorld(new THREE.Vector3(4, 1.9, 6)).project(camera);
+    return { solid: !!captainBody, face: { x: at.x, y: at.y } };
+  }
+
   /** The renderer, for the SupaFlex board to draw with while a tower is hacked (one WebGL context). */
-  return { frame, dispose, nextTier, renderer, pickOrbit, orbitStats, netScene: scene, netShip: shipMesh };
+  return { frame, dispose, captainSeen, nextTier, renderer, pickOrbit, orbitStats, netScene: scene, netShip: shipMesh };
 }

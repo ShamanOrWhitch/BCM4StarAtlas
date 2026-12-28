@@ -139,7 +139,7 @@ export function SphereWorld({
       return { position: view.netShip.position.toArray(), quaternion: view.netShip.quaternion.toArray() };
     });
     orbitViewRef.current=view;
-    (window as unknown as { __BCM_ORBIS_QA__?: unknown }).__BCM_ORBIS_QA__ = { game, orbitStats:view.orbitStats };
+    (window as unknown as { __BCM_ORBIS_QA__?: unknown }).__BCM_ORBIS_QA__ = { game, orbitStats:view.orbitStats, captain:view.captainSeen };
     const unbindKeys = bindKeyboard(window);
     const mouse = createFlightMouse(canvas, () => liveRef.current && !document.hidden && game.state.phase === "fly" && !!game.state.ship && !game.state.orbit && !game.state.hack);
     const unbindPad = bindGamepad(window, () => game.state.phase === "fly" && !game.state.orbit && !game.state.hack ? "orbis" : "island");
@@ -392,7 +392,7 @@ export function SphereWorld({
       <canvas ref={canvasRef} className={hud?.hack?"absolute left-0 top-0 h-[60%] w-full sm:h-full sm:w-[64%]":"absolute inset-0 h-full w-full"} style={hud?.orbit?.stage==="select"?{touchAction:"none",cursor:"crosshair"}:undefined} onPointerDown={e=>{if(hud?.orbit?.stage==="select")orbitViewRef.current?.pickOrbit(e.clientX,e.clientY);}} />
       {error ? <div className={`${panel} absolute left-4 top-4`}>{error}</div> : null}
       {hud && hud.phase === "briefing" && !hud.orbit ? (
-        <div className={`${panel} absolute left-1/2 top-1/2 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2`} data-orbis-briefing data-gamepad-menu>
+        <div className={`${panel} absolute bottom-2 left-2 right-2 max-h-[72%] overflow-y-auto sm:left-auto sm:right-4 sm:bottom-auto sm:top-1/2 sm:max-h-[96%] sm:w-[min(58vw,520px)] sm:-translate-y-1/2`} data-orbis-briefing data-gamepad-menu>
           <div className="text-xs uppercase tracking-widest text-amber-300">Орбис · база на северном полюсе</div>
           <div className="mt-1 text-lg font-bold">{CAPTAIN.name}</div>
           {CAPTAIN.lines.map((line) => <p key={line} className="mt-2 text-sm leading-snug">{line}</p>)}

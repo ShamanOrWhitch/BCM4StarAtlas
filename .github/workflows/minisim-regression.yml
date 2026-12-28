@@ -317,6 +317,7 @@ jobs:
               scripts/ring-boss-ground.test.mjs
               scripts/ring-gravity-jump.test.mjs
               scripts/orbis-spells.test.mjs
+              scripts/orbis-captain.test.mjs
               scripts/supaflex-orbis.test.mjs
               scripts/supaflex-idle-pace.test.mjs
               scripts/punaab-height.test.mjs

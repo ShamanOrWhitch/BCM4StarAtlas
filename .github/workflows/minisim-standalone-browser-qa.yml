@@ -7,6 +7,7 @@ on:
     paths:
       - "mini-sim/**"
       - "scripts/orbis-orbit-probe.mjs"
+      - "scripts/orbis-captain-probe.mjs"
       - "scripts/race-hazard-glb-probe.mjs"
       - "scripts/race-gate-glb-probe.mjs"
       - "scripts/race-landmark-glb-probe.mjs"
@@ -78,6 +79,7 @@ on:
     paths:
       - "mini-sim/**"
       - "scripts/orbis-orbit-probe.mjs"
+      - "scripts/orbis-captain-probe.mjs"
       - "scripts/race-hazard-glb-probe.mjs"
       - "scripts/race-gate-glb-probe.mjs"
       - "scripts/race-landmark-glb-probe.mjs"
@@ -705,6 +707,12 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/orbis-orbit-probe.mjs
+      - name: The captain of Orbis is a figure from her card, in sight beside the briefing
+        if: always()
+        timeout-minutes: 5
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/orbis-captain-probe.mjs
       - name: Upload orbit evidence
         if: always()
         uses: actions/upload-artifact@v4
