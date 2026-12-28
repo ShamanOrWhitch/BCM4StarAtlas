@@ -1244,6 +1244,7 @@
     // The same hold from the cockpit (owner 24.12.2026: the small window was "отдельная игра" with old characters). It needs
     // the deck's measured cells, cargo and Crew, but no second picture of the deck: the hull is loaded, measured and let go.
     let cockpitReady=null,unfoldAt=0;   // unfoldAt: 0 no, -1 waits for the first frame, else the time of the turn
+    for(const move of ["pointerdown","wheel"])panel.addEventListener(move,()=>{if(unfoldAt>0)unfoldAt=0;},{capture:true,passive:true});
     async function prepareCockpit(){
       await window.BCMCrewCore?.defaultCrew?.();
       if(transport&&grid&&items&&actors)return true;
@@ -1658,9 +1659,14 @@
             for(let i=0;i<p.count;i+=1){point.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);if(ofTail){tail.worldToLocal(point);if(!end||point.lengthSq()>end.lengthSq())end=point.clone();}else back.expandByPoint(point.applyMatrix4(inverse));}
           });
           model.back=Math.max(0,-back.min.z);
-          if(tail)model.tail={node:tail,rest:tail.rotation.x,lying:end?Math.atan2(-end.z,-end.y):0};
+          if(tail){
+            // Turned to the legs, and curled up to end at the feet, so that it stays on the bed.
+            const root=body.worldToLocal(tail.getWorldPosition(new T.Vector3())).y;
+            model.tail={node:tail,rest:tail.rotation.x,lying:end?Math.atan2(end.z,-end.y):0,curl:end?Math.min(1,root/end.length()):1};
+          }
         }catch(error){model.solidError=String(error?.message||error);}
       }
+      const layTail=(m,down)=>{const t=m.tail;if(t){t.node.rotation.x=t.rest+(down?t.lying:0);t.node.scale.setScalar(down?t.curl:1);}};
       const dressPeople=()=>{for(const m of models.values())if(m.solid)crewCore.poseCrewSolid(m.solid);};
       const WATCH_POSTS={pilot:{system:"helm",to:"к штурвалу"},navigator:{system:"radar",to:"к радару"},
         medical:{system:"pump",to:"в лазарет",roomy:true},rig:{system:"engine",to:"к реактору",roomy:true},weapons:{system:"gun",to:"к турели",roomy:true}};
@@ -1773,7 +1779,7 @@
             let mat=lifeMats.get(p.id);
             if(!mat){mat=new T.Group();const cloth=new T.Mesh(new T.BoxGeometry(.7,.06,1.75),new T.MeshBasicMaterial({color:0x3f6f9a})),pillow=new T.Mesh(new T.BoxGeometry(.5,.12,.3),new T.MeshBasicMaterial({color:0xd8dde0}));pillow.position.set(0,.05,-.72);mat.add(cloth,pillow);scene.add(mat);lifeMats.set(p.id,mat);}
             mat.visible=true;mat.position.copy(m.pivot.position);mat.position.y+=.03;mat.position.z+=m.bodyHeight/2;
-            m.pivot.rotation.y=0;m.mesh.rotation.x=-Math.PI/2;if(m.tail)m.tail.node.rotation.x=m.tail.rest+m.tail.lying;m.pivot.position.y+=m.solid?.06+m.back*m.mesh.scale.x:.16;m.pivot.position.z+=m.bodyHeight;
+            m.pivot.rotation.y=0;m.mesh.rotation.x=-Math.PI/2;layTail(m,true);m.pivot.position.y+=m.solid?.06+m.back*m.mesh.scale.x:.16;m.pivot.position.z+=m.bodyHeight;
           }else if(p.look){
             m.pivot.rotation.y=Math.atan2((p.look.x-a.x)*cellX,(p.look.y-a.y)*cellZ);
             if(["unclog","cook","help",...Object.keys(window.BCMHoldLife.DUTIES)].includes(p.doing))for(const j of m.joints)if(j.kind==="upper_arm"||j.kind==="forearm")j.node.rotation.x=j.rest-.6+Math.sin(now*.012)*.28;
@@ -2616,7 +2622,10 @@
       function sleeperFit(actor,model){
         const bed=siteViews.get(actor.restingBunk)?.solid;
         if(!bed)return null;
-        const frame=new T.Box3().setFromObject(bed),body=new T.Box3().setFromObject(model.mesh);
+        const frame=new T.Box3().setFromObject(bed),body=new T.Box3(),point=new T.Vector3();
+        // Corner by corner: setFromObject turns the box of each part, and a turned box is larger than the part (a tail most of all).
+        model.mesh.updateWorldMatrix(true,true);
+        model.mesh.traverse(o=>{const p=o.isMesh&&o.geometry.attributes.position;if(p)for(let i=0;i<p.count;i+=1)body.expandByPoint(point.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld));});
         return {length:(body.max.z-body.min.z)/(frame.max.z-frame.min.z),
           offset:Math.abs(body.max.z+body.min.z-frame.max.z-frame.min.z)/(2*(frame.max.z-frame.min.z)),
           base:(body.min.y-frame.min.y)/(frame.max.y-frame.min.y)};
@@ -2910,7 +2919,7 @@
           if(actor.moving||construction.job(actor)||transport.task(actor))actor.restingBunk=null;
           const bunk=actor.restingBunk&&grid.sites.find(s=>s.id===actor.restingBunk&&s.status==="built");
           m.mesh.rotation.x=bunk?-Math.PI/2:0;
-          if(m.tail)m.tail.node.rotation.x=m.tail.rest+(bunk?m.tail.lying:0);
+          layTail(m,!!bunk);
           m.mesh.position.set(0,0,0);
           m.pivot.scale.setScalar(1);
           if(bunk){

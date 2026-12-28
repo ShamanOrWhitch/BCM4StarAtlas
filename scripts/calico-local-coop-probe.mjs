@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { qaBrowser } from "../tools/qa-browser.mjs";
+import { qaBrowser, openDeckFromFlight } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
@@ -38,7 +38,7 @@ try {
   await action("helm").click();
   await page.locator("[data-crew-start]").first().click();
   await page.waitForFunction(() => window.BCMiniSimAPI?.getRuntime().running === true);
-  await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();
+  await openDeckFromFlight(page);await page.locator("[data-calico-living-menu]").click();
   await deck.locator("[data-voyage-sector]").filter({ hasText: /ONI CSS/ }).waitFor();
   await page.evaluate(() => { window.__calicoQaShip = window.BCMiniSimAPI.getRuntime().ship; });
   const select = id => deck.locator('[data-voyage-select="' + id + '"]');
