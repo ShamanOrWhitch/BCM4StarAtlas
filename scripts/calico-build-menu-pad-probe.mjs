@@ -79,7 +79,18 @@ try{
   assert.deepEqual(s.shown,[s.types[right]],"right selects the neighbour: "+JSON.stringify(s));
   await page.screenshot({path:out+"/01-selected.png"});
   // B closes without choosing anything.
-  await tapPad(1);s=await menuState();
+  if(pair){
+    const state=()=>page.evaluate(()=>{const {direct,selected}=window.BCMCalicoLivingQA();return {direct,selected};});
+    const roles=await state();
+    await page.evaluate(()=>window.__deckPad(1,true));await frames(4);
+    assert.equal((await menuState()).open,false);
+    for(const connected of [false,true]){
+      await page.evaluate(on=>window.__firstConnected(on),connected);await frames(4);
+      assert.deepEqual(await state(),roles,"Held P2 B must not change deck mode or drop crew after P1 hot-plug");
+    }
+    await page.evaluate(()=>window.__deckPad(1,false));await frames(4);
+  }else await tapPad(1);
+  s=await menuState();
   assert.equal(s.open,false,"B closes the menu");assert.equal(s.buildType,null,"B chooses nothing");
   // Re-open, move up from the first row wraps to the last row, A chooses it.
   await tapPad(3);await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildMenuOpen);

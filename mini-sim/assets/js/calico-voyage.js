@@ -1886,10 +1886,20 @@
       }
       evaButton.onclick=()=>{if(eva)evaAct();else requestEva(actors.find(a=>a.id===selected[0]));};
 
-      let turnPressed=false,heroAct=()=>false,buildType=null,buildSlot=0,planCell=null,planRefresh=0,buildIndex=0,direct=true,followId=null,modePressed=false,repairPressed=false,repairOrder=null;
+      let heroAct=()=>false,buildType=null,buildSlot=0,planCell=null,planRefresh=0,buildIndex=0,direct=true,followId=null,repairOrder=null;
       const manualActors=[null,null];
-      const buildHeld=new Set();
-      let partnerActionPressed=false,partnerBackPressed=false,partnerRepairPressed=false,partnerStartPressed=false,evaFocusSlot=0;
+      // A surviving controller can move between primary and partner in one frame.
+      // Snapshot both before dispatch, including buttons ignored in the current role.
+      const heldButtons=new Map();
+      function sampleDeckButtons(controller){
+        if(!controller)return 0;
+        let mask=0;
+        for(let i=0;i<=11;i++)if(controller.buttons[i]?.pressed)mask|=1<<i;
+        const prior=heldButtons.get(controller.index)||0;
+        heldButtons.set(controller.index,mask);
+        return mask&~prior;
+      }
+      let evaFocusSlot=0;
       let touchAxis=[0,0],touchPointer=null,viewTurn=null,doorTrack=null,doorRoom=null;
       const transition=window.BCMSceneTransition,reduced=()=>!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       const keys=new Set(),motionKeys=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight"]);
@@ -2379,7 +2389,7 @@
       canvas.addEventListener("contextmenu",e=>e.preventDefault());
       canvas.addEventListener("click",e=>{if(dragged){dragged=false;e.stopImmediatePropagation();}},true);
       canvas.addEventListener("click",e=>{if(eva)return;if(direct)setDirect(false);pick(e.clientX,e.clientY,0);});
-      let cx=.5,cy=.5,cameraX=originX,cameraZ=originZ,cameraZoom=1,baseSpan=10,pressed=false,backPressed=false,viewPressed=false,startPressed=false,navPressed=false,padEntryArmed=false,last=0,sw=0,sh=0;
+      let cx=.5,cy=.5,cameraX=originX,cameraZ=originZ,cameraZoom=1,baseSpan=10,navPressed=false,padEntryArmed=false,last=0,sw=0,sh=0;
       let partnerX=.5,partnerY=.5;
       const cursorStep=(position,axis,dt)=>Math.max(.02,Math.min(.98,position+deck.cursorAxis(axis)*dt*.65));
       function drawCursor(mesh,pad,x,y){
@@ -2800,13 +2810,13 @@
         const primarySlot=!multi||(pairedPadIndexes&&pad?.index===pairedPadIndexes[0])?0:1;
         if(ownsBuild(1)&&!partnerPad&&(!pad||primarySlot!==1))closeBuild();
         if((window.BCMInputDevice?.now?.().kind==="pad")!==hintPad)writeHint();
-        const buildDown=!!pad?.buttons[3]?.pressed,partnerBuildDown=!!partnerPad?.buttons[3]?.pressed;
-        // P2 moves between partnerPad and pad when P1 disconnects. A held Y is still one press.
-        if(buildDown&&!buildHeld.has(pad.index))toggleBuild(primarySlot);
-        else if(partnerBuildDown&&!buildHeld.has(partnerPad.index))toggleBuild(1);
-        buildHeld.clear();
-        if(buildDown)buildHeld.add(pad.index);
-        if(partnerBuildDown)buildHeld.add(partnerPad.index);
+        for(const index of heldButtons.keys()){
+          if(index!==pad?.index&&index!==partnerPad?.index)heldButtons.delete(index);
+        }
+        const primaryEdges=sampleDeckButtons(pad),partnerEdges=sampleDeckButtons(partnerPad);
+        const hit=i=>!!(primaryEdges&(1<<i)),partnerHit=i=>!!(partnerEdges&(1<<i));
+        if(hit(3))toggleBuild(primarySlot);
+        else if(partnerHit(3))toggleBuild(1);
         const buildPad=buildSlot===primarySlot?pad:partnerPad;
         // The menu is a 2-column grid: up/down jump a row, left/right step.
         const navY=buildPad?(buildPad.buttons[13]?.pressed||buildPad.axes[1]>.5?1:buildPad.buttons[12]?.pressed||buildPad.axes[1]<-.5?-1:0):0;
@@ -2814,14 +2824,11 @@
         const nav=navY*2||navX;
         if(!buildMenu.hidden&&nav&&!navPressed)selectBuild(buildIndex+nav);
         navPressed=!!nav;
-        const repair=!!pad?.buttons[2]?.pressed;
-        const partnerRepair=!!partnerPad?.buttons[2]?.pressed;
         if(buildMenu.hidden&&!buildType){
-          if(repair&&!repairPressed)requestPadHold(primarySlot,pad,cx,cy);
-          else if(partnerRepair&&!partnerRepairPressed)requestPadHold(1,partnerPad,partnerX,partnerY);
+          if(hit(2))requestPadHold(primarySlot,pad,cx,cy);
+          else if(partnerHit(2))requestPadHold(1,partnerPad,partnerX,partnerY);
         }
-        repairPressed=repair;partnerRepairPressed=partnerRepair;
-        const mode=!!pad?.buttons[11]?.pressed;if(mode&&!modePressed)setDirect(!direct);modePressed=mode;
+        if(hit(11))setDirect(!direct);
         if(direct&&buildMenu.hidden){
           const k=keyboardAxis(),keyboard=deck.manualDirection(...k);
           const local=keyboard?k:touchPointer!==null?touchAxis:null;
@@ -2830,21 +2837,17 @@
           steer(0,...(local||walkAxes(playerOne)));
           steer(1,...walkAxes(playerTwo));
         }
-        const partnerAction=!!partnerPad?.buttons[0]?.pressed;
-        const partnerStart=!!partnerPad?.buttons[9]?.pressed;
-        if(partnerStart&&!partnerStartPressed&&!eva&&buildMenu.hidden&&!buildType&&canEva(assignPadCrew(1,canEva))){
+        if(partnerHit(9)&&!eva&&buildMenu.hidden&&!buildType&&canEva(assignPadCrew(1,canEva))){
           evaFocusSlot=1;evaButton.hidden=false;evaButton.focus({preventScroll:true});
         }
-        partnerStartPressed=partnerStart;
+
         const partnerBack=!!partnerPad?.buttons[1]?.pressed;
-        if(partnerBack&&!partnerBackPressed){
+        if(partnerHit(1)){
           const actor=actors.find(a=>a.id===selected[1]);
           if(ownsBuild(1))closeBuild();
           else if(actor){cancelCrewOrder(actor);status.textContent="P2 · приказ отменён";}
         }
-        partnerBackPressed=partnerBack;
-        const partnerActionEdge=partnerAction&&!partnerActionPressed&&!partnerBack;
-        partnerActionPressed=partnerAction;
+        const partnerActionEdge=partnerHit(0)&&!partnerBack;
         const partnerMenuConfirmed=partnerActionEdge&&!buildMenu.hidden&&ownsBuild(1);
         const partnerAirlockConfirmed=partnerActionEdge&&!eva&&evaFocusSlot===1&&document.activeElement===evaButton;
         if(partnerActionEdge){
@@ -3050,24 +3053,23 @@
           if(!direct){cx=cursorStep(cx,pad.axes[0],dt);cy=cursorStep(cy,pad.axes[1],dt);}
           cursor.material.color.setHex(partnerPad?0xffe0a1:0x80ddff);
           drawCursor(cursor,pad,cx,cy);
-          const start=!!pad.buttons[9]?.pressed;
-          if(start&&!startPressed&&!eva){
+          if(hit(9)&&!eva){
             if(document.activeElement===menu&&canEva(assignPadCrew(primarySlot,canEva))){
               evaFocusSlot=primarySlot;evaButton.hidden=false;evaButton.focus({preventScroll:true});
             }
             else menu.focus({preventScroll:true});
-          }startPressed=start;
+          }
           if(!eva&&!evaButton.hidden&&evaButton.textContent!=="Шлюз · Start×2, A")evaButton.textContent="Шлюз · Start×2, A";
           {const lt=Number(pad.buttons[6]?.value)||0,rt=Number(pad.buttons[7]?.value)||0;if(lt>.1||rt>.1){userZoom*=Math.exp((rt-lt)*dt*1.6);clampView();}
            const px=axis(2),py=axis(3);if(px||py)panBy(-px*dt*700,-py*dt*700);}
-          const lb=!!pad.buttons[4]?.pressed,rb=!!pad.buttons[5]?.pressed;if(lb&&!turnPressed)turnView(-1);if(rb&&!turnPressed)turnView(1);turnPressed=lb||rb;
-          const view=!!pad.buttons[8]?.pressed;if(!eva&&view&&!viewPressed){viewPressed=view;hooks.close?.();return;}viewPressed=view;
-          const back=!!pad.buttons[1]?.pressed;if(!eva&&back&&!backPressed){
+          if(hit(4))turnView(-1);else if(hit(5))turnView(1);
+          if(!eva&&hit(8)){hooks.close?.();return;}
+          if(!eva&&hit(1)){
             if(ownsBuild(primarySlot))closeBuild();
             else {const a=actors.find(a=>a.id===selected[primarySlot]);if(!a&&!direct){hooks.close?.();return;}if(a)cancelCrewOrder(a);if(direct)setDirect(false);else selected[primarySlot]=null;menu.blur();}
             status.textContent="Приказ отменён";
-          }backPressed=back;
-          const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){
+          }
+          if(hit(0)){
             if(eva){heroAct(primarySlot);}
             else if(primarySlot===evaFocusSlot&&!evaButton.hidden&&document.activeElement===evaButton){canvas.focus({preventScroll:true});requestEva(actors.find(a=>a.id===selected[primarySlot]));}
             else if(document.activeElement===menu){menu.click();return;}
@@ -3076,8 +3078,8 @@
             else if(planCell&&ownsBuild(primarySlot)){confirmPlan.click();}
             else if(document.activeElement===buildButton){toggleBuild(primarySlot);}
             else if(!direct)padPick(rect.left+cx*rect.width,rect.top+cy*rect.height,primarySlot,pad.index);
-          }pressed=down;
-        }else{pressed=false;backPressed=false;viewPressed=false;startPressed=false;navPressed=false;cursor.visible=false;}
+          }
+        }else{navPressed=false;cursor.visible=false;}
         // A neutral, still dark tint lets the authored plate pattern read
         // instead of multiplying it by the near-black procedural fallback.
         const floorTint=floorMat.map?0x50575c:finish.floor;

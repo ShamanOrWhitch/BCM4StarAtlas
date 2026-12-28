@@ -110,12 +110,13 @@ test("flight: the settings line and the poll agree", () => {
 test("the Calico deck: the help names every button, for the hero and for the colony", () => {
   const deck = read("mini-sim/assets/js/calico-voyage.js");
   const write = (kind, direct) => new Function("window", "direct", "const hint={};" + cut(deck, "      let hintPad=null;", "      setDirect(true);") + ";writeHint();return hint.textContent;")({ BCMInputDevice: { kind } }, direct);
-  const poll = cut(deck, "        const buildDown=!!pad?.buttons[3]?.pressed", "        const buildPad=") +
-    cut(deck, "        const repair=!!pad?.buttons[2]?.pressed;", "        if(direct&&buildMenu.hidden){") +
-    cut(deck, "          const start=!!pad.buttons[9]?.pressed;", "        }else{pressed=false;backPressed=false;");
+  const poll = cut(deck, "      const heldButtons=new Map();", "      let evaFocusSlot=") +
+    cut(deck, "        for(const index of heldButtons.keys()", "        const buildPad=") +
+    cut(deck, "        if(buildMenu.hidden&&!buildType){\n          if(hit(2))", "        if(direct&&buildMenu.hidden){") +
+    cut(deck, "          if(hit(9)&&!eva){", "        }else{navPressed=false;cursor.visible=false;");
   const run = (direct, building = false) => (button) => new Function("pad", "direct", "building", `
     const did=[],say=x=>()=>{did.push(x);return true;},crew={id:"a"},dt=.1,rect={left:0,top:0,width:1,height:1};
-    let yPressed,partnerBuildPressed,repairPressed,partnerRepairPressed,modePressed,startPressed,turnPressed,viewPressed,backPressed,pressed,userZoom=1;
+    let userZoom=1;
     let buildType=null,planCell=null,evaFocusSlot=0,cx=.5,cy=.5;const partnerPad=null,partnerX=0,partnerY=0,primarySlot=0,eva=false,selected=["a"],actors=[crew],buildIndex=0;
     const document={activeElement:null},buildMenu={hidden:!building},buildOptions=[{click:say("pick")}],buildButton={},evaButton={hidden:true},status={},canvas={};
     const menu={focus:say("menu"),blur(){},click(){}},hooks={close:say("exit")},confirmPlan={click:say("plan")};
