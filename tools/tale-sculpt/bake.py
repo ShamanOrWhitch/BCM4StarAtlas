@@ -5,9 +5,10 @@ stage=sys.argv[sys.argv.index("--")+1]; spp=int(sys.argv[sys.argv.index("--")+2]
 if not os.path.isdir(OUT): os.makedirs(OUT)
 sys.argv=sys.argv[:sys.argv.index("--")+1]+["x.png","1","64","64","0,1.2,3/0,1,0/40"]
 FLAKES=False; code=open("D:/claude-temp/tale/scene.py").read().split("exec(compile(open(\"D:/claude-temp/tale/look.py\").read().split(\"# CAMERA\")")[0]; exec(compile(code,"scene.py","exec"))
-sc.cycles.samples=spp; sc.cycles.progressive='BRANCHED_PATH'; sc.cycles.aa_samples=spp; sc.cycles.diffuse_samples=2; sc.cycles.glossy_samples=1; sc.cycles.transmission_samples=1; sc.cycles.mesh_light_samples=1; sc.cycles.sample_all_lights_direct=True; sc.cycles.sample_all_lights_indirect=False;
+sc.cycles.samples=spp; sc.cycles.progressive='BRANCHED_PATH'; sc.cycles.aa_samples=spp; sc.cycles.diffuse_samples=2; sc.cycles.glossy_samples=1; sc.cycles.transmission_samples=1; sc.cycles.mesh_light_samples=1; sc.cycles.sample_all_lights_direct=True; sc.cycles.sample_all_lights_indirect=False; sc.cycles.caustics_reflective=False; sc.cycles.caustics_refractive=False;
 for q in bpy.data.lamps: q.cycles.samples=1
 sc.cycles.max_bounces=5; sc.cycles.sample_clamp_indirect=1.5; sc.cycles.blur_glossy=1; sc.render.bake.margin=6
+sc.update()
 act=lambda o:setattr(sc.objects,'active',o)
 def only(l):
     for o in sc.objects: o.select=False
@@ -23,12 +24,13 @@ def thin(o,faces):
     r=faces/float(max(1,len(o.data.polygons)*2))
     if r<1:
         m=o.modifiers.new('d','DECIMATE'); m.ratio=r; me=o.to_mesh(sc,True,'RENDER'); o.modifiers.clear(); o.data=me
-def unwrap(o,weights=None,pad=5,size=1024.,rounds=14):
+def unwrap(o,weights=None,pad=5,size=1024.,rounds=14,keep=False,small=40):
     "charts by the smoothed direction of the surface, so that ribs and folds do not tear it; packed on shelves"
     import numpy as np
     me=o.data
-    while me.uv_textures: me.uv_textures.remove(me.uv_textures[0])
-    me.uv_textures.new('bake'); L=me.uv_layers[0].data; nv=len(me.vertices); co=np.array([v.co[:] for v in me.vertices]); nr=np.array([v.normal[:] for v in me.vertices]); E=np.array([e.vertices[:] for e in me.edges])
+    if not keep:
+        while me.uv_textures: me.uv_textures.remove(me.uv_textures[0])
+    t=me.uv_textures.new('bake'); me.uv_textures.active=t; L=me.uv_layers['bake'].data; nv=len(me.vertices); co=np.array([v.co[:] for v in me.vertices]); nr=np.array([v.normal[:] for v in me.vertices]); E=np.array([e.vertices[:] for e in me.edges])
     for _ in range(rounds):
         a=nr.copy(); np.add.at(a,E[:,0],nr[E[:,1]]); np.add.at(a,E[:,1],nr[E[:,0]]); nr=a/np.maximum(1e-9,np.linalg.norm(a,axis=1))[:,None]
     F=[p.vertices[:] for p in me.polygons]; loops=[list(p.loop_indices) for p in me.polygons]; fn=np.array([nr[list(f)].sum(0) for f in F]); ax=np.argmax(np.concatenate([fn,-fn],1),1)
@@ -52,7 +54,7 @@ def unwrap(o,weights=None,pad=5,size=1024.,rounds=14):
     for _ in range(6):
         c,out=charts(); moved=0
         for g in out:
-            if len(g)<40:
+            if len(g)<small:
                 votes={}
                 for q in g:
                     for w in near[q]:
@@ -141,9 +143,16 @@ if stage in('head','body'):
 if stage=='sheet':
     o=named('sheet')[0]; W,H=27,17
     for side in('in','out'):
-        n=applied(o)
         if side=='out':
-            import bmesh; b=bmesh.new(); b.from_mesh(n.data); bmesh.ops.reverse_faces(b,faces=b.faces[:]); b.to_mesh(n.data); b.free()
+            # a ray does not see a page from behind: the outside is a leaf of its own, turned over
+            import bmesh; k=applied(o); b=bmesh.new(); b.from_mesh(k.data); bmesh.ops.reverse_faces(b,faces=b.faces[:]); b.normal_update(); b.to_mesh(k.data); b.free(); k.data.calc_normals(); o.hide_render=True
+            for q in k.data.uv_layers[0].data: u,v=q.uv; q.uv=(1-u,v)
+            k.data.materials.clear(); k.data.materials.append(pic('of','front.png',tr=.22)); k.data.materials.append(pic('ob','inner2.png',tr=.22)); half=[p.material_index for p in o.data.polygons]
+            for p,i in zip(k.data.polygons,half): p.material_index=i
+            o=k; n=applied(o); W,H=27,17
+        else: n=applied(o)
+        if False and side=='out':
+            import bmesh; b=bmesh.new(); b.from_mesh(n.data); bmesh.ops.reverse_faces(b,faces=b.faces[:]); b.normal_update(); b.to_mesh(n.data); b.free(); n.data.calc_normals()
         while n.data.uv_textures: n.data.uv_textures.remove(n.data.uv_textures[0])
         n.data.uv_textures.new('flat'); L=n.data.uv_layers[0].data
         for l,x in zip(n.data.loops,L): v=l.vertex_index; u=(v%W)/26.; x.uv=(u if side=='in' else 1-u,(v//W)/16.)
@@ -152,7 +161,7 @@ def light(l,name,size,colour=True):
     "things that light themselves: one mesh, its own materials"
     only_gold(False); low=join([applied(o) for o in l],name)
     for o in l: o.hide_render=True
-    unwrap(low); mats=[x.material for x in low.material_slots]
+    unwrap(low,size=float(size),pad=4,keep=True,rounds=0,small=0); mats=[x.material for x in low.material_slots]
     for kind,end in(('COMBINED',''),('DIFFUSE_COLOR','_c')):
         img=bpy.data.images.new(name+end,size,size); target(mats,img); k=sc.cycles.aa_samples
         if end: sc.cycles.aa_samples=2
@@ -173,14 +182,14 @@ if stage=='papers':
         for q in n.data.uv_layers[0].data: u,v=q.uv; q.uv=(x+(.004+.992*u)*w,y+(.004+.992*v)*h)
         n.data.uv_textures[0].name='page'; l.append(n); o.hide_render=True
     only_gold(False); low=join(l,'papers'); import numpy as np; page=[tuple(q.uv) for q in low.data.uv_layers[0].data]; faces=[(p.loop_start,p.loop_total) for p in low.data.polygons]
-    unwrap(low,pad=3,size=1024.); mats=[x.material for x in low.material_slots]
+    unwrap(low,pad=3,size=1024.,keep=True); mats=[x.material for x in low.material_slots]
     for kind,end in(('COMBINED',''),('DIFFUSE_COLOR','_c')):
         img=bpy.data.images.new('papers'+end,1024,1024); target(mats,img); k=sc.cycles.aa_samples
         if end: sc.cycles.aa_samples=2
         only([low]); bpy.ops.object.bake(type=kind,margin=3,use_clear=True); sc.cycles.aa_samples=k
         if end: img.filepath_raw=OUT+'papers'+end+'.png'; img.file_format='PNG'; img.save()
         else: save(low,img,'papers')
-    for q,u in zip(low.data.uv_layers[0].data,page): q.uv=u
+    low.data.uv_textures.active=low.data.uv_textures['page']
     only([low]); bpy.ops.export_scene.obj(filepath=OUT+'papers_page.obj',use_selection=True,use_materials=False,use_normals=False,use_triangles=True,axis_forward='-Z',axis_up='Y')
 if stage=='ground':
     for o in PAVED: o.hide_render=True
@@ -227,3 +236,19 @@ if stage=='tile':
     m=bpy.data.materials.new('nrm'); m.use_nodes=True; q=m.node_tree.nodes; l=m.node_tree.links; q.clear(); o=q.new('ShaderNodeOutputMaterial'); e=q.new('ShaderNodeEmission'); g=q.new('ShaderNodeNewGeometry'); a=q.new('ShaderNodeVectorMath'); a.operation='ADD'; a.inputs[1].default_value=(1,1,1); z=q.new('ShaderNodeMixRGB'); z.blend_type='MULTIPLY'; z.inputs[0].default_value=1; z.inputs[2].default_value=(.5,.5,.5,1); t=q.new('ShaderNodeTexNoise'); t.inputs['Scale'].default_value=36; t.inputs['Detail'].default_value=4; tc=q.new('ShaderNodeTexCoord'); l.new(tc.outputs['Object'],t.inputs[0]); b=q.new('ShaderNodeBump'); b.inputs['Strength'].default_value=.8; b.inputs['Distance'].default_value=.003; l.new(t.outputs['Fac'],b.inputs['Height']); l.new(b.outputs[0],a.inputs[0]); l.new(a.outputs[0],z.inputs[1]); l.new(z.outputs[0],e.inputs[0]); l.new(e.outputs[0],o.inputs[0])
     for o in(st,sn): o.data.materials[0]=m
     sc.view_settings.view_transform='Raw'; bg.inputs[1].default_value=0; sc.cycles.samples=16; sc.render.filepath=OUT+'tile_n.png'; bpy.ops.render.render(write_still=True); print('BAKED tile')
+if stage=='far':
+    # what stands on the water and beyond it: plain shapes with their colour, the night and the haze are put on in the game
+    import json; out=[]
+    def colour_of(m):
+        for n in m.node_tree.nodes:
+            if n.type=='EMISSION': return list(n.inputs[0].default_value)[:3],1
+        for n in m.node_tree.nodes:
+            if n.type=='BSDF_DIFFUSE': return list(n.inputs[0].default_value)[:3],0
+        return [.1,.1,.1],0
+    for o in HARB:
+        if o.type!='MESH' or o.name.startswith(('water','lathe')) and o.matrix_world.translation.y<6 or o.location.y>50: continue
+        if abs(o.location.y+.0-4.45)<.1: continue
+        me=o.to_mesh(sc,False,'RENDER'); me.transform(o.matrix_world); me.calc_tessface(); c,e=colour_of(o.data.materials[0]); f=[]
+        for t in me.tessfaces: q=t.vertices[:]; f.append([q[0],q[1],q[2]]); (f.append([q[0],q[2],q[3]]) if len(q)>3 else None)
+        out.append(dict(g=o.name.split('.')[0],v=[[round(k,3) for k in (v.co.x,v.co.z,-v.co.y)] for v in me.vertices],f=f,c=c,e=e))
+    json.dump(out,open(OUT+'far.json','w')); print('BAKED far',len(out))

@@ -18,7 +18,7 @@ page.on("pageerror", (e) => report.errors.push(e.message));
 let shot = 0;
 const picture = async (name) => { await page.screenshot({ path: resolve(out, `${part}${phone ? "-phone" : ""}-${String(shot += 1).padStart(2, "0")}-${name}.png`) }); report.seen.push(name); };
 const tale = (code, arg) => page.evaluate(([c, a]) => { const t = window.BCMTales.ticket.live(); return new Function("t", "a", "return " + c)(t, a); }, [code, arg]);
-const until = (code, s) => page.waitForFunction((c) => { const t = window.BCMTales.ticket.live(); return !!new Function("t", "return " + c)(t); }, code, { timeout: s * 2500, polling: 60 });
+const until = (code, s) => page.waitForFunction((c) => { const t = window.BCMTales.ticket.live(); return !!new Function("t", "return " + c)(t); }, code, { timeout: s * 5000, polling: 60 });
 // The face is turned by the probe, the legs go by the key: round the kiosk by way of a side step.
 async function go(where, done, s = 40) {
   await page.evaluate(([w, d]) => {
@@ -30,12 +30,12 @@ async function go(where, done, s = 40) {
   }, [where, done]);
   await page.keyboard.down("KeyW");
   if (/tumble/.test(done)) for (let i = 0; i < 2000 && !(await page.evaluate(() => window.__walkEnd)); i += 1) { await (await tale("t.watched()") ? page.keyboard.up("KeyW") : page.keyboard.down("KeyW")); await page.waitForTimeout(40); }
-  await page.waitForFunction(() => window.__walkEnd, null, { timeout: s * 2500 }).finally(() => page.keyboard.up("KeyW"));
+  await page.waitForFunction(() => window.__walkEnd, null, { timeout: s * 5000 }).finally(() => page.keyboard.up("KeyW"));
 }
 const look = (where) => page.evaluate((w) => { const t = window.BCMTales.ticket.live(), f = t.site.feet, n = new Function("t", "return " + w)(t); f.face.copy(n).addScaledVector(f.n, -f.n.dot(n)).normalize(); f.pitch = 0; }, where);
 const cost = async (name) => { report.frames[name] = await page.evaluate(() => new Promise((ok) => { let n = 0, a = performance.now(); const r = window.BCMiniSimAPI.getRuntime(), step = () => { n += 1; const d = performance.now() - a; if (d > 1500) ok({ fps: Math.round(n / d * 1000), calls: r.renderer?.info.render.calls, triangles: r.renderer?.info.render.triangles }); else requestAnimationFrame(step); }; requestAnimationFrame(step); })); };
 try {
-  const step = { begin: 0, snow: 2, train: 5 }[part];
+  const step = { begin: 0, stand: 0, snow: 2, train: 5 }[part];
   await page.addInitScript((s) => { if (s) localStorage.setItem("bcm_ticket_tale_v1", JSON.stringify({ step: s, told: 0 })); }, step);
   await page.goto(url + (url.includes("?") ? "&" : "?") + "bcm_qa_warp_nodamage=1&bcm_qa_tower_final_drop=1", { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.locator(".bcm-mini-sim-start").first().click({ timeout: 20000 });
@@ -54,10 +54,12 @@ try {
     await page.waitForFunction(() => window.BCMSectorSpace?.onFoot?.(), null, { timeout: 60000, polling: 200 });
   } else await page.waitForFunction(() => window.BCMSectorSpace.touchDown(), null, { timeout: 15000, polling: 300 });
   await page.waitForTimeout(700); await picture("harbour"); await cost("harbour");
-  if (part === "begin") {
-    await go("t.girl()", "t.state.met"); await page.waitForTimeout(900); await picture("newspaper"); await go("t.ray()", "t.save.step===1", 90); await page.waitForTimeout(500); await picture("ticket");
+  if (part === "begin" || part === "stand") {
+    await page.waitForFunction(() => window.BCMTales.ticket.live().stand.ready(), null, { timeout: 40000 }); await until("t.state.shot&&t.state.shot.t>5", 20); await picture("wide"); await until("!t.state.shot", 20); await page.waitForTimeout(700); await picture("way"); await cost("way");
+    await go("t.girl()", "t.state.met"); await until("t.state.shot&&t.state.shot.t>3.4", 20); await picture("close"); await until("!t.state.shot", 20); await page.waitForTimeout(900); await look("t.quay(0,0)"); await page.waitForTimeout(500); await picture("newspaper"); await cost("stand");
+    await go("t.ray()", "t.save.step===1", 90); await until("t.state.shot&&t.state.shot.t>2.6", 20); await picture("ticket"); await until("!t.state.shot", 20);
   }
-  if (part !== "train") {
+  if (part === "begin" || part === "snow") {
     await until("t.state.act==='stands'", 25); await go("t.goal()", "Math.acos(Math.min(1,t.site.feet.n.dot(t.door())))*74<9||t.state.act==='papers'"); await picture("platform"); await go("t.goal()", "t.state.act==='papers'"); await page.waitForTimeout(900); await picture("carriage"); await cost("carriage");
   }
   if (part === "snow") {

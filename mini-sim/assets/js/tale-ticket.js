@@ -316,8 +316,8 @@
     }
     // While the story looks, the buttons of the ship are out of the picture.
     function screen(on) {
-      var d = root.document, host = d && d.querySelector && d.querySelector(".bcm-mini-sim"); if (!host || !host.classList) return; host.classList.toggle("bcm-tale-scene", on);
-      if (d.getElementById && !d.getElementById("bcm-tale-style")) { var st = d.createElement("style"); st.id = "bcm-tale-style"; st.textContent = ".bcm-tale-scene::before,.bcm-tale-scene::after{content:'';position:absolute;left:0;right:0;height:0;background:#000;z-index:50;pointer-events:none;transition:height .9s ease}.bcm-tale-scene::before{top:0;height:9%}.bcm-tale-scene::after{bottom:0;height:9%}.bcm-tale-scene button,.bcm-tale-scene .bcm-mini-sim-status,.bcm-tale-scene [data-bcm-dialogue],.bcm-tale-scene .bcm-dialogue{opacity:0!important;pointer-events:none!important}"; if (d.head) d.head.appendChild(st); }
+      var d = root.document, host = d && d.querySelector && d.querySelector(".bcm-mini-sim"); if (!host || !host.classList) return; host.classList.toggle("bcm-tale-scene", on); if (d.body && d.body.classList) d.body.classList.toggle("bcm-tale-look", on);
+      if (d.getElementById && !d.getElementById("bcm-tale-style")) { var st = d.createElement("style"); st.id = "bcm-tale-style"; st.textContent = ".bcm-tale-scene::before,.bcm-tale-scene::after{content:'';position:absolute;left:0;right:0;height:0;background:#000;z-index:50;pointer-events:none;transition:height .9s ease}.bcm-tale-scene::before{top:0;height:9%}.bcm-tale-scene::after{bottom:0;height:9%}body.bcm-tale-look button,body.bcm-tale-look .bcm-mini-sim-status,body.bcm-tale-look .bcm-comic-dialogs{opacity:0!important;visibility:hidden!important;pointer-events:none!important}"; if (d.head) d.head.appendChild(st); }
     }
     // The ray flies ahead, never further than a few steps, and comes back when one stands still.
     function lead(feet) {

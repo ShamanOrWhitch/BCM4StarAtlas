@@ -46,7 +46,7 @@
     // ── The water behind the quay: the lamps lie on it in long broken streaks ─────────────────────────────────────────────────
     function water(ground) {
       var g = new T.PlaneGeometry(76, 34, 38, 24), p = g.attributes.position, flat = new Float32Array(p.count * 2), i; for (i = 0; i < p.count; i += 1) { var x = p.getX(i), z = p.getY(i) - 17 - 4.62; flat[i * 2] = x; flat[i * 2 + 1] = z; v.copy(place.bend(x, 0.075, z)); p.setXYZ(i, v.x, v.y, v.z); } g.setAttribute("flat2", new T.BufferAttribute(flat, 2)); g.computeBoundingSphere();
-      var eye = { value: new T.Vector3() }, lamps = LIGHTS.map(function (l) { return new T.Vector4(l[0], l[1], l[2], l[3]); }).concat([new T.Vector4(-7.4, 1.9, -11.9, 0.9), new T.Vector4(-5.4, 2.5, -12, 0.6)]);
+      var eye = { value: new T.Vector3() }, lamps = LIGHTS.map(function (l) { return new T.Vector4(l[0], l[1], l[2], l[3]); }).concat([new T.Vector4(-8.6, 1.6, -10.6, 0.9), new T.Vector4(10, 5, -20, 0.7)]);
       var m = add(g, shader({ eye: eye, lamps: { value: lamps } }, "attribute vec2 flat2;varying vec2 vP;varying float vD;void main(){vP=flat2;vec4 p=modelViewMatrix*vec4(position,1.);vD=length(p.xyz);gl_Position=projectionMatrix*p;}",
         "uniform vec3 eye;uniform vec4 lamps[6];uniform float time;varying vec2 vP;varying float vD;float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}" +
         "void main(){vec2 p=vP;float e=.06;vec2 a=vec2(time*.18,time*.25),b=vec2(-time*.13,time*.2);\nfloat o=n(p*vec2(1.6,3.4)+a)+.5*n(p*vec2(4.1,8.3)+b),x=n((p+vec2(e,0))*vec2(1.6,3.4)+a)+.5*n((p+vec2(e,0))*vec2(4.1,8.3)+b),y=n((p+vec2(0,e))*vec2(1.6,3.4)+a)+.5*n((p+vec2(0,e))*vec2(4.1,8.3)+b);vec3 N=normalize(vec3((o-x)*.9,1.,(o-y)*1.5));" +
@@ -62,10 +62,34 @@
       var I = g.index.array; for (i = 0; i < I.length; i += 3) { var s = I[i]; I[i] = I[i + 1]; I[i + 1] = s; } g.setAttribute("flat2", new T.BufferAttribute(flat, 2)); g.computeBoundingSphere();
       var eye = { value: new T.Vector3() }, m = add(g, shader({ tile: { value: tile }, normal: { value: normal }, light: { value: light }, eye: eye, gold: gold, lamps: { value: LIGHTS.map(function (l) { return new T.Vector4(l[0], l[1], l[2], l[3]); }) } }, "attribute vec2 flat2;varying vec2 vP;varying float vD;void main(){vP=flat2;vec4 p=modelViewMatrix*vec4(position,1.);vD=length(p.xyz);gl_Position=projectionMatrix*p;}",
         "uniform sampler2D tile;uniform sampler2D normal;uniform sampler2D light;uniform vec3 eye;uniform float gold;uniform vec4 lamps[4];varying vec2 vP;varying float vD;float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}" +
-        "void main(){vec2 uv=vec2(vP.x,-vP.y)*.5;vec3 s=lin(texture2D(tile,uv).rgb),N=texture2D(normal,uv).xyz*2.-1.;N=normalize(vec3(N.x,N.z,-N.y));float drift=smoothstep(.42,.72,n(vP*.34+7.)*.65+n(vP*1.3)*.35);s=mix(s,vec3(.60,.64,.72),drift*.8);" +
-        "vec2 u=vec2((vP.x+7.)/14.,(-vP.y+5.5)/9.9);float in_=smoothstep(0.,.05,u.x)*smoothstep(1.,.95,u.x)*smoothstep(0.,.06,u.y)*smoothstep(1.02,.93,u.y);vec3 sky=vec3(.038,.052,.092);vec3 E=mix(sky,lin(texture2D(light,clamp(u,.002,.998)).rgb),in_);\nvec3 P=vec3(vP.x,0.,vP.y),V=normalize(eye-P),spec=vec3(0.);for(int i=0;i<4;i++){vec3 L=lamps[i].xyz-P;float d=length(L);L/=d;E+=vec3(1.,.48,.17)*lamps[i].w*max(0.,dot(N,L))*(i==3?.10:.62)/(1.+d*d*.55);vec3 H=normalize(L+V);spec+=vec3(1.,.55,.22)*lamps[i].w*pow(max(0.,dot(N,H)),70.)*(1.-drift)*1.1/(1.+d*d*.10);}" +
+        "void main(){vec2 uv=vP*.5;vec3 s=lin(texture2D(tile,uv).rgb),N=texture2D(normal,uv).xyz*2.-1.;N=normalize(vec3(N.x,N.z,-N.y));float drift=smoothstep(.42,.72,n(vP*.34+7.)*.65+n(vP*1.3)*.35);s=mix(s,vec3(.60,.64,.72),drift*.8);" +
+        "vec2 u=vec2((vP.x+7.)/14.,(-vP.y+5.5)/9.9);float in_=smoothstep(0.,.05,u.x)*smoothstep(1.,.95,u.x)*smoothstep(0.,.06,u.y)*smoothstep(1.02,.93,u.y);vec3 sky=vec3(.038,.052,.092);vec3 E=mix(sky,lin(texture2D(light,vec2(clamp(u.x,.002,.998),1.-clamp(u.y,.002,.998))).rgb),in_);\nvec3 P=vec3(vP.x,0.,vP.y),V=normalize(eye-P),spec=vec3(0.);for(int i=0;i<4;i++){vec3 L=lamps[i].xyz-P;float d=length(L);L/=d;E+=vec3(1.,.48,.17)*lamps[i].w*max(0.,dot(N,L))*(i==3?.10:.62)/(1.+d*d*.55);vec3 H=normalize(L+V);spec+=vec3(1.,.55,.22)*lamps[i].w*pow(max(0.,dot(N,H)),70.)*(1.-drift)*1.1/(1.+d*d*.10);}" +
         "vec3 G=vec3(.55,1.42,.45)-P;float gd=length(G);spec+=vec3(1.,.56,.24)*pow(max(0.,dot(N,normalize(G/gd+V))),46.)*(1.-drift)*.9/(1.+gd*gd*.16);vec3 c=s*E*2.*(.72+.28*N.y)+spec*.5;gl_FragColor=vec4(enc(far(c,vD)),1.);}"), "paving");
       m.onBeforeRender = function (r, s, camera) { var e = place.flat(camera.position); eye.value.set(e.x, e.y, e.z); }; return m;
+    }
+
+    // ── Ships of this harbour, not steamers: one lies at the quay, one hangs over the water, one goes by in the sky ───────────
+    // [file, length in metres, x, height, z, turn, lamps]. The hulls are the light copies of the fleet, the night and the windows are put on here.
+    var fleet = [["ships/lod/calico_evac_lod1.glb", 11, -9.2, 1.55, -11.5, 0.42], ["ships/lod/fimbul_mamba_lod1.glb", 13, 10.5, 5.2, -21, -0.5], ["ships/lod/pearce_f4_lod1.glb", 5, 0, 15, -26, 1.5]], hulls = [];
+    function hull(spec, i) {
+      return Promise.resolve(place.load(spec[0])).then(function (scene) {
+        if (!scene || !group.parent) return; var P = [], N = [], m3 = new T.Matrix3(), a = new T.Vector3(); scene.updateMatrixWorld(true);
+        scene.traverse(function (o) { if (!o.isMesh) return; var g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; if (!g.attributes.normal) g.computeVertexNormals(); m3.getNormalMatrix(o.matrixWorld); for (var j = 0; j < g.attributes.position.count; j += 1) { a.fromBufferAttribute(g.attributes.position, j).applyMatrix4(o.matrixWorld); P.push(a.x, a.y, a.z); a.fromBufferAttribute(g.attributes.normal, j).applyMatrix3(m3).normalize(); N.push(a.x, a.y, a.z); } });
+        var g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(N, 3)); g.computeBoundingBox(); var b = g.boundingBox, d = b.getSize(new T.Vector3()), k = spec[1] / Math.max(d.x, d.y, d.z); b.getCenter(a); g.translate(-a.x, -a.y, -a.z); g.scale(k, k, k); if (d.z > d.x) g.rotateY(Math.PI / 2);
+        var o = new T.Group(), body = add(g, shader({ seed: { value: i * 7.3 }, tall: { value: d.y * k } }, "varying vec3 vP;varying vec3 vN;varying float vD;void main(){vP=position;vN=normal;vec4 p=modelViewMatrix*vec4(position,1.);vD=length(p.xyz);gl_Position=projectionMatrix*p;}",
+          "uniform float seed;uniform float tall;uniform float time;varying vec3 vP;varying vec3 vN;varying float vD;float h(vec2 p){return fract(sin(dot(p+seed,vec2(41.3,289.1)))*43758.5);}void main(){vec3 n=normalize(vN);float plate=.75+.5*h(floor(vP.xz*vec2(2.2,3.1))+floor(vP.y*4.));vec3 c=vec3(.11,.125,.15)*plate*(vec3(.16,.22,.36)*(1.+1.6*max(0.,n.y))+vec3(1.,.52,.22)*.42*max(0.,n.z*.8-n.y*.35));" +
+          "vec2 w=vec2(vP.x*3.4,vP.y*7./max(.6,tall)*1.2);vec2 f=fract(w),q=floor(w);float on=step(.62,h(q))*step(abs(n.y),.55)*step(abs(vP.y),tall*.30);float win=on*smoothstep(.16,.24,f.x)*smoothstep(.84,.76,f.x)*smoothstep(.28,.36,f.y)*smoothstep(.72,.64,f.y);c=mix(c,mix(vec3(1.,.62,.26),vec3(.55,.80,1.),step(.86,h(q+3.)))*(.8+.2*h(q+9.)),win);c=mix(c,haze,clamp((vD-6.)/70.,0.,1.)*.75*(1.-win));gl_FragColor=vec4(enc(c),1.);}", { side: T.DoubleSide }), "ship", o);
+        body.name = "tale-stand-ship"; var L = spec[1] / 2;
+        [[-1, 0.12, "#7fc4ff"], [-1, -0.12, "#7fc4ff"]].forEach(function (e) { var s = halo(e[2], L * 0.30, 0.75); s.position.set(L * 0.96, 0, e[1] * L); o.add(s); }); var red = halo("#ff4a3a", L * 0.16, 0.9), green = halo("#52ff9a", L * 0.16, 0.9); red.position.set(-L * 0.2, d.y * k * 0.3, L * 0.34); green.position.set(-L * 0.2, d.y * k * 0.3, -L * 0.34); o.add(red, green);
+        group.add(o); hulls.push({ o: o, spec: spec, red: red, green: green, i: i });
+      });
+    }
+    fleet.forEach(hull);
+    function sail(t) {
+      hulls.forEach(function (x) {
+        var s = x.spec, X = s[2], Y = s[3] + Math.sin(t * 0.5 + x.i * 2) * 0.10, Z = s[4], turn = s[5]; if (x.i === 2) { var k = (t * 0.018 + 0.36) % 1; X = 34 - 68 * k; Y = 13 + 5 * Math.sin(k * Math.PI); Z = -27 + 5 * k; turn = 0.08; }
+        x.o.position.copy(place.bend(X, Y, Z)); x.o.quaternion.copy(place.turn(X, Z)).multiply(q.setFromAxisAngle(up, turn)); x.red.visible = x.green.visible = (t * 0.7 + x.i * 0.4) % 1 < 0.5;
+      });
     }
 
     // ── The models ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -86,7 +110,7 @@
       // The open page breathes in the wind.
       var PAGE = SEE.replace("vec4 p=modelViewMatrix*vec4(position,1.);", "vec3 w=position;float e=abs(uv.x-.5)*2.;w.y+=(sin(time*2.1+uv.x*7.)*.004+sin(time*5.3+uv.y*5.+uv.x*3.)*.0022)*e*(1.-uv.y+.25);w.z+=sin(time*1.7+uv.x*5.)*.003*e;vec4 p=modelViewMatrix*vec4(w,1.);").replace("varying vec2 vUv;", "uniform float time;varying vec2 vUv;");
       ["sheet_in", "sheet_out"].forEach(function (k) { var w = lit(map(m[k]), glow(m[k])); w.vertexShader = PAGE; w.side = T.FrontSide; add(m[k].geometry.clone(), w, k, girl); });
-      add(bent(m.kiosk.geometry), lit(map(m.kiosk)), "kiosk"); add(bent(m.props.geometry), lit(map(m.props)), "props");
+      add(bent(m.kiosk.geometry), lit(map(m.kiosk), null, { side: T.DoubleSide }), "kiosk"); add(bent(m.props.geometry), lit(map(m.props), null, { side: T.DoubleSide }), "props");
       add(bent(m.papers.geometry), shader({ map: { value: map(m.papers) }, light: { value: glow(m.papers) } }, SEE.replace("varying vec2 vUv;", "attribute vec2 uv2;varying vec2 vL;varying vec2 vUv;").replace("vUv=uv;", "vUv=uv;vL=uv2;"), "uniform sampler2D map;uniform sampler2D light;varying vec2 vL;varying vec2 vUv;varying float vD;void main(){vec3 c=lin(texture2D(map,vUv).rgb)*lin(texture2D(light,vL).rgb)*4.;gl_FragColor=vec4(enc(far(c,vD)),1.);}", { side: T.DoubleSide }), "papers");
       add(bent(m.shine.geometry), new T.MeshBasicMaterial({ color: "#ffd594", fog: false }), "lamps");
       var fc = m.far.geometry; add(bent(fc), shader({}, "attribute vec4 color;varying vec4 vC;varying float vD;void main(){vC=color;vec4 p=modelViewMatrix*vec4(position,1.);vD=length(p.xyz);gl_Position=projectionMatrix*p;}", "varying vec4 vC;varying float vD;void main(){vec3 c=lin(vC.rgb);gl_FragColor=vec4(enc(mix(far(c,vD*1.5),c,vC.a*.8)),1.);}", { side: T.DoubleSide }), "far");
@@ -102,7 +126,7 @@
     // ── Life ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     var goldTo = 0, look = 0, lookTo = 0, nod = 0, nodTo = 0, nextLook = 2, nextBlink = 1.5, reveal = -1, watch = null;
     function step(dt) {
-      time.value += dt; var t = time.value;
+      time.value += dt; var t = time.value; sail(t);
       gold.value += (goldTo * (0.86 + 0.14 * Math.sin(t * 9.1) * Math.sin(t * 5.3)) - gold.value) * Math.min(1, dt * 4);
       nextBlink -= dt; if (nextBlink < -0.16) nextBlink = 1.6 + 3.2 * Math.abs(Math.sin(t * 7.7)); blink.value = nextBlink < 0 ? Math.sin(Math.min(1, -nextBlink / 0.16) * Math.PI) : 0;
       if (watch) { v.copy(watch).sub(foot).applyQuaternion(q.copy(pose).invert()); lookTo = Math.max(-0.75, Math.min(0.75, Math.atan2(v.x, v.z) + 0.1)); nodTo = -0.16; } else { nextLook -= dt; if (nextLook < 0) { nextLook = 2.4 + 2 * Math.abs(Math.sin(t * 3.1)); lookTo = Math.sin(t * 12.9) * 0.10; nodTo = Math.sin(t * 5.7) * 0.05; } }

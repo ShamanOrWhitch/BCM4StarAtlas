@@ -4,7 +4,16 @@ a=sys.argv[sys.argv.index("--")+1:]; out=a[0]; spp=int(a[1]); w,h=int(a[2]),int(
 bpy.ops.wm.read_factory_settings(use_empty=True) if False else None
 for o in list(bpy.data.objects): bpy.context.scene.objects.unlink(o); bpy.data.objects.remove(o)
 sc=bpy.context.scene; sc.render.engine='CYCLES'; sc.cycles.device='CPU'
-bpy.ops.import_scene.obj(filepath="D:/claude-temp/tale/girl.obj",axis_forward='-Z',axis_up='Y',use_split_groups=False,use_split_objects=True)
+import os
+_B="D:/claude-temp/tale/girl_mesh.blend"; _O="D:/claude-temp/tale/girl.obj"
+if os.path.exists(_B) and os.path.getmtime(_B)>os.path.getmtime(_O):
+    # the text of the figure is read once, then its own file is taken: seconds instead of half a minute
+    with bpy.data.libraries.load(_B) as (have,want): want.objects=list(have.objects)
+    for o in want.objects: sc.objects.link(o); o.select=True
+    sc.update()
+else:
+    bpy.ops.import_scene.obj(filepath="D:/claude-temp/tale/girl.obj",axis_forward='-Z',axis_up='Y',use_split_groups=False,use_split_objects=True)
+    bpy.ops.wm.save_as_mainfile(filepath=_B,copy=True)
 J=json.load(open("D:/claude-temp/tale/girl.json"))
 def B(p): return Vector((-p[0],p[2]*-1,p[1])) if False else Vector((p[0],-p[2],p[1]))
 def mat(name,col,rough=.8,sss=0,bump=0,scale=200,velvet=None,gloss=0):

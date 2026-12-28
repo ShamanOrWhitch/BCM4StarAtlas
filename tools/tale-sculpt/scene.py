@@ -99,7 +99,7 @@ def kiosk():
             u=i/(n*4); s=abs(math.sin(u*n*pi)); sag=.012*math.sin(u*pi*n)
             for r,(o,z) in enumerate(((.0,2.24),(.24,2.13),(.46,1.985),(.475,1.90-.05*s))): e=1+.0*o; q=side(k,.5+(u-.5)*(1+o*1.12),o,z+(sag if r in(1,2) else 0)); vs.append(q); uv.append((u*n/2,r/3))
         for i in range(n*4):
-            for r in range(3): b=i*4+r; fs.append((b,b+4,b+5,b+1))
+            for r in range(3): b=i*4+r; fs.append((b,b+1,b+5,b+4))
         add('awning',vs,fs,STRIPE,True,uv)
     # papers on a string, clipped, a little curled by the wind
     for k in range(6):
@@ -108,12 +108,14 @@ def kiosk():
             hang(side(k,(i+.5)/3,.055,1.83),ang[k],random.choice(['front','inner','inner2']),.25,.36,i*1.7+k)
         box(side(k,.5,.05,1.845),(W*.96,.006,.006),BRASS,ang[k],0)
     lathe((KX,KY,2.38),[(1.34,-.03),(1.36,.0),(1.33,.03),(1.12,.12),(.80,.27),(.52,.47),(.36,.70),(.27,.92),(.25,.98)],COPPER,48,True,lambda t,z:.012*abs(math.sin(t*12))**8*(1 if z<.9 else 0))
+    # the ceiling: boards under the roof from wall to eave, and a skirt that closes the gap to the beams
+    lathe((KX,KY,2.345),[(0,.0),(.98,.0),(1.33,.012)][::-1],CREAM,48,False); lathe((KX,KY,2.30),[(1.02,.0),(1.02,.10)],GREEN,6,False).rotation_euler=(0,0,TURN+pi/6); lathe((KX,KY,2.33),[(1.33,.0),(1.355,.035),(1.35,.075)],GREEN,48)
     lathe((KX,KY,3.36),[(.27,0),(.29,.03),(.24,.05)],BRASS,24); lathe((KX,KY,3.41),[(.19,0),(.21,.17),(.19,.32)],LAMP2,24); lathe((KX,KY,3.73),[(.27,0),(.24,.05),(.13,.15),(.05,.21),(.03,.27),(.05,.31),(.0,.36)],COPPER,24)
     for t in range(6): aa=t*pi/3; box((KX+.215*math.cos(aa),KY+.215*math.sin(aa),3.57),(.016,.016,.33),BRASS,aa,0)
     from mathutils import noise as N
     lathe((KX,KY,2.40),[(1.38,-.02),(1.385,.03),(1.33,.085),(1.12,.185),(.80,.345),(.55,.54),(.40,.72),(.33,.80),(.30,.78)],SNOW,96,True,lambda t,z:.045*N.noise(Vector((math.cos(t)*3,math.sin(t)*3,z*4)))+(.02*N.noise(Vector((math.cos(t)*11,math.sin(t)*11,z*9)))))
     lathe((KX,KY,3.745),[(.275,0),(.27,.04),(.19,.13),(.09,.20)],SNOW,32,True)
-    lathe((KX,KY,0),[(1.02,.17),(1.13,.13),(1.24,.075),(1.38,.03),(1.56,.004),(1.62,-.03)],SNOW,96,True,lambda t,z:.10*N.noise(Vector((math.cos(t)*2.2,math.sin(t)*2.2,z*3)))+.02*N.noise(Vector((math.cos(t)*9,math.sin(t)*9,z*9))))
+    lathe((KX,KY,0),[(1.62,-.03),(1.56,.004),(1.38,.03),(1.24,.075),(1.13,.13),(1.02,.17)],SNOW,96,True,lambda t,z:.10*N.noise(Vector((math.cos(t)*2.2,math.sin(t)*2.2,z*3)))+.02*N.noise(Vector((math.cos(t)*9,math.sin(t)*9,z*9))))
     # icicles
     for i in range(70):
         t=R()*2*pi; h=.04+.13*R()**2; lathe((KX+1.35*math.cos(t),KY+1.35*math.sin(t),2.40-h),[(.0,0),(.004,h*.4),(.009,h)],ICE,6)
@@ -152,7 +154,7 @@ def reading():
     if not inside: print('FLIP'); o.data.flip_normals() if hasattr(o.data,'flip_normals') else None
     # the ticket shines out of the page
     k=c+right*.085+up*.015-nor*.022; o=add('ticket',[tuple(right*x*.052+up*y*.024) for x,y in((-1,-1),(1,-1),(1,1),(-1,1))],[(0,1,2,3)],TICKET,uv=[(0,0),(1,0),(1,1),(0,1)]); o.location=k
-    d=bpy.data.lamps.new('gold','AREA'); d.size=.09; d.use_nodes=True; d.node_tree.nodes['Emission'].inputs[0].default_value=(1,.68,.22,1); d.node_tree.nodes['Emission'].inputs[1].default_value=GOLD; q=bpy.data.objects.new('gold',d); q.location=k-nor*.012; q.rotation_euler=(Vector((0,-.02,1.06))-q.location).to_track_quat('-Z','Y').to_euler(); sc.objects.link(q); q.cycles_visibility.camera=False
+    d=bpy.data.lamps.new('gold','AREA'); d.size=.17; d.use_nodes=True; d.node_tree.nodes['Emission'].inputs[0].default_value=(1,.68,.22,1); d.node_tree.nodes['Emission'].inputs[1].default_value=GOLD; q=bpy.data.objects.new('gold',d); q.location=k-nor*.012; q.rotation_euler=(Vector((0,-.02,1.06))-q.location).to_track_quat('-Z','Y').to_euler(); sc.objects.link(q); q.cycles_visibility.camera=False
 def post(x,y,h=3.1,e=1):
     lathe((x,y,0),[(.15,0),(.15,.08),(.10,.13),(.085,.42),(.055,.50),(.042,1.2),(.036,h-.35),(.06,h-.30),(.05,h-.24)],IRON,20); lathe((x,y,h-.24),[(.07,0),(.13,.05),(.17,.33),(.155,.35)],LAMP3,8,False); lathe((x,y,h+.11),[(.21,0),(.16,.07),(.05,.16),(.02,.25),(0,.27)],IRON,16); lathe((x,y,h+.135),[(.215,0),(.17,.075),(.06,.16)],SNOW,16)
     d=bpy.data.lamps.new('p','POINT'); d.shadow_soft_size=.12; d.use_nodes=True; d.node_tree.nodes['Emission'].inputs[0].default_value=(1,.60,.27,1); d.node_tree.nodes['Emission'].inputs[1].default_value=95*e; q=bpy.data.objects.new('p',d); q.location=(x,y,h-.05); sc.objects.link(q)
@@ -188,6 +190,10 @@ def stripes():
     m=bpy.data.materials.new('stripe'); m.use_nodes=True; n=m.node_tree.nodes; l=m.node_tree.links; n.clear(); o=n.new('ShaderNodeOutputMaterial'); w=n.new('ShaderNodeTexWave'); 
     t=n.new('ShaderNodeTexCoord'); s=n.new('ShaderNodeSeparateXYZ') if hasattr(bpy.types,'ShaderNodeSeparateXYZ') else n.new('ShaderNodeSeparateRGB'); l.new(t.outputs['UV'],s.inputs[0]); q=n.new('ShaderNodeMath'); q.operation='MODULO'; q.inputs[1].default_value=1; l.new(s.outputs[0],q.inputs[0]); g=n.new('ShaderNodeMath'); g.operation='GREATER_THAN'; g.inputs[1].default_value=.5; l.new(q.outputs[0],g.inputs[0]); x=n.new('ShaderNodeMixRGB'); x.inputs[1].default_value=(.62,.54,.40,1); x.inputs[2].default_value=(.40,.035,.03,1); l.new(g.outputs[0],x.inputs[0]); d=n.new('ShaderNodeBsdfDiffuse'); r=n.new('ShaderNodeBsdfTranslucent'); l.new(x.outputs[0],d.inputs[0]); l.new(x.outputs[0],r.inputs[0]); k=n.new('ShaderNodeMixShader'); k.inputs[0].default_value=.4; l.new(d.outputs[0],k.inputs[1]); l.new(r.outputs[0],k.inputs[2]); l.new(k.outputs[0],o.inputs[0]); return m
 STRIPE=stripes()
+def fill():
+    # a lamp of the harbour in front of her: the face is seen before the ticket shines
+    d=bpy.data.lamps.new('fill','AREA'); d.size=1.1; d.use_nodes=True; d.node_tree.nodes['Emission'].inputs[0].default_value=(1,.80,.62,1); d.node_tree.nodes['Emission'].inputs[1].default_value=30; q=bpy.data.objects.new('fill',d); q.location=(-1.5,-2.7,2.1); q.rotation_euler=(Vector((0,0,.95))-q.location).to_track_quat('-Z','Y').to_euler(); sc.objects.link(q); q.cycles_visibility.camera=False
+fill()
 def made(f,*a):
     was=set(o.name for o in sc.objects); f(*a); return [o for o in sc.objects if o.name not in was]
 def posts(): post(-2.6,3.3,3.2); post(-5.6,1.2,3.2,.8); post(5.2,3.2,3.2,.8)
