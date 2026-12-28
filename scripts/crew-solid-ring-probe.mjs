@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {mkdir,readFile} from "node:fs/promises";
+import {qaBrowser} from "../tools/qa-browser.mjs";
+
+const {chromium}=createRequire(new URL("../tools/minisim-qa/package.json",import.meta.url))("playwright");
+const url=new URL(process.argv[process.argv.indexOf("--url")+1]);
+assert.equal(url.hostname,"127.0.0.1");
+url.searchParams.set("bcm_qa_ring_boss","1");
+const out=".qa-artifacts/crew-solid-ring";
+await mkdir(out,{recursive:true});
+const roster=JSON.parse(await readFile("mini-sim/assets/crew-roster.json","utf8"));
+const crew=[roster.find(p=>p.species==="Human"),roster.find(p=>p.species==="Profound Punaab")];
+const browser=await chromium.launch(qaBrowser());
+const page=await browser.newPage({viewport:{width:1120,height:680}});
+page.setDefaultTimeout(80000);
+const errors=[];
+page.on("pageerror",e=>errors.push(e.message));
+page.on("console",m=>{if(m.text().includes("Ring Crew fallback"))console.log(m.text());if(m.type()==="error"&&/TypeError|ReferenceError|Shader Error/.test(m.text()))errors.push(m.text())});
+await page.route("**/*",r=>new URL(r.request().url()).origin===url.origin?r.continue():r.abort());
+const shot=name=>page.screenshot({path:out+"/"+name+".png"});
+try{
+  await page.goto(url.href,{waitUntil:"domcontentloaded"});
+  await page.waitForFunction(()=>!!window.BCMiniSimAPI?.getRuntime?.());
+  await page.locator(".bcm-mini-sim-start").first().click();
+  await page.locator("[data-crew-start]").first().click();
+  await page.waitForFunction(()=>window.BCMiniSimAPI?.getRuntime()?.running);
+  await page.evaluate(players=>{
+    window.BCMMiniCrewSelection={...window.BCMMiniCrewSelection,players};
+    window.BCMiniSimAPI.releaseFlightPointerLock();
+    if(!window.BCMDeepSpaceWarpEnterAsteroid())throw Error("Asteroid entry");
+  },crew);
+  await page.waitForFunction(()=>!!window.BCMDeepSpaceWarpQAApproachRing());
+  const skip=page.locator('#bcm-ring-transition button[aria-label="Start the Ring level"]');
+  const multi=page.locator("#bcm-ring-platformer [data-ring-multi]");
+  await skip.or(multi).first().waitFor({state:"visible"});
+  if(await skip.isVisible())await skip.click();
+  await multi.click();
+  await page.waitForFunction(()=>window.__BCM_RING_BOSS_QA__?.splitSnapshot().players.length===2);
+  console.log(await page.evaluate(()=>window.BCMMiniCrewSelection.players.slice(0,2).map(p=>window.BCMCrewCore.crewSolidSource(p))));
+  await page.waitForFunction(()=> {
+    const scene=window.BCMiniSimAPI.getRuntime().scene;
+    return [1,2].every(i=>scene.getObjectByName("ring-crew-solid-"+i)?.visible);
+  },null,{timeout:120000}).catch(()=>{});
+  const inspect=()=>page.evaluate(()=>{
+    const scene=window.BCMiniSimAPI.getRuntime().scene;
+    return [1,2].map(i=>{
+      const solid=scene.getObjectByName("ring-crew-solid-"+i);
+      const sprite=scene.getObjectByName("ring-crew-sprite-"+i);
+      return {visible:solid?.visible===true,flat:sprite?.visible,number:solid?.userData.card,
+        knee:solid?.getObjectByName("shin_L")?.rotation.x,x:solid?.position.x,y:solid?.position.y,
+        height:solid?.scale.y*1.8,parts:["torso","head","shin_L","shin_R","forearm_L","forearm_R"].filter(name=>solid?.getObjectByName(name)?.isMesh).length};
+    });
+  });
+
+  const initial=await inspect();await shot("entry");console.log(initial,errors);
+  assert.ok(initial.every(p=>p.visible&&!p.flat&&p.parts===6),"Both Ring pilots have visible 3D bodies without flat doubles");
+  assert.deepEqual(initial.map(p=>p.number),crew.map(p=>p.image.match(/v1\/(\d+)/)[1]));
+  assert.ok(initial[0].height>initial[1].height);
+  await page.keyboard.down("KeyD");
+  try{
+    await page.waitForFunction(x=>{
+      const m=window.BCMiniSimAPI.getRuntime().scene.getObjectByName("ring-crew-solid-1");
+      return m.position.x>x+.05&&["L","R"].some(side=>Math.abs(m.getObjectByName("shin_"+side).rotation.x)>.01);
+    },initial[0].x,{timeout:12000});
+  }finally{await page.keyboard.up("KeyD");}
+  await shot("walk");
+  assert.deepEqual(errors,[]);
+  console.log("PASS two 3D pilots and moving knees");
+} catch(error){console.error(errors);await shot("failure").catch(()=>{});throw error}
+finally{await browser.close()}
