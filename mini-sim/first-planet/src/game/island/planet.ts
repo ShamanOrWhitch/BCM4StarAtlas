@@ -428,3 +428,18 @@ export function islandGroundFiles(id: string): string[] {
 export function islandGroundWeights(wet: number, rock: number, grass: number): [number, number, number, number] {
   return [(1-wet)*(1-rock)*(1-grass), wet*(1-rock)*(1-grass), rock*(1-grass), grass];
 }
+
+// The basalt columns leave the existing 1.2 m doorway facing the pad (+Z).
+export function basaltBeacon(id: string) {
+  if (id !== "akenat") return null;
+  return {
+    lamp: 0x66ffdf,
+    pillars: [
+      {x:0,z:-0.34,r:1.06,height:6.18},
+      {x:-1.05,z:0.42,r:0.46,height:4.8},
+      {x:1.05,z:0.42,r:0.46,height:5.55},
+      {x:-1.24,z:-0.46,r:0.34,height:3.6},
+      {x:1.24,z:-0.46,r:0.34,height:3.1},
+    ],
+  };
+}
