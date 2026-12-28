@@ -16,7 +16,9 @@ import { bowFlex, teacherLessonPose, type TeacherMove } from "../bboy/battle";
 import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
 // The owner's 99, from DeepMotion, as the compact clip of bboy/mocap.ts (56 KB, made by tools/breakdance-lab).
 import CLIP_99 from "../../../../assets/breakdance/moves/99.clip.json";
-import { pearceSolarSample, islandSolarSample, ISLAND_SKY_CLOCK, islandNightAmount, islandNightPalette, islandSkyFiles, islandLandingPadFile, islandGroundFiles, islandGroundWeights, planetLook } from "./planet";
+import { fableGrove } from "./planet-props";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { islandGrassMix, basaltBeacon, pearceSolarSample, islandSolarSample, ISLAND_SKY_CLOCK, islandNightAmount, islandNightPalette, islandSkyFiles, islandLandingPadFile, islandGroundFiles, islandGroundWeights, planetLook } from "./planet";
 import { createSeededRandom } from "../seed";
 import { buildHullProxy, proxyGeometries, syncHullProxy } from "./hull-proxy";
 import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose, showcaseShip, islandBerthShip } from "@/game/ships";
@@ -661,8 +663,7 @@ export function createIsland(
       const wetMix = y < -.15 ? Math.min(1,(-.15-y)/1.2) : 0;
       const rockMix = slope > .45 ? Math.min(1,(slope-.45)/.8) : 0;
       const pondMix = Math.hypot(x-2.4,z+17)<8 && y>-.2 && y<.9 ? .55 : 0;
-      const greenMix = planet.ground.greenery>0 && y>.35 && slope<.6
-        ? planet.ground.greenery*Math.min(1,(y-.35)/.9)*(1-slope/.6) : 0;
+      const greenMix = islandGrassMix(planet, y, slope);
       c.lerp(wet,wetMix).lerp(rock,rockMix).lerp(grass,pondMix).lerp(grass,greenMix);
       gWeights.set(islandGroundWeights(wetMix,rockMix,1-(1-pondMix)*(1-greenMix)), (iz*(n+1)+ix)*4);
       // Luminous veins wander across the moss; they stop at the waterline.
@@ -756,23 +757,55 @@ export function createIsland(
     if (standIn) beaconStandIn.push(mesh);
     return mesh;
   };
-  addBeacon(new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.45, 6.6, 12), beaconWhite), true).position.y = 3.3;
-  const beaconStripe = addBeacon(new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.38, 0.72, 12), beaconRed), true);
-  beaconStripe.position.y = 4.6;
-  const beaconLamp = addBeacon(
-    new THREE.Mesh(
-      new THREE.CylinderGeometry(1.35, 1.35, 1.15, 12),
-      new THREE.MeshStandardMaterial({
-        color: 0xffe08a,
-        emissive: 0xe4a322,
-        emissiveIntensity: 0.85,
-        roughness: 0.35,
-      }),
-    ),
-    true,
-  );
-  beaconLamp.position.y = 7.05;
-  addBeacon(new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.15, 12), beaconRed), true).position.y = 8.15;
+  const basalt = basaltBeacon(planet.id);
+  if (basalt) {
+    beacon.name = "akenat-basalt-beacon";
+    beaconWhite.color.setHex(0x504677);
+    beaconRed.color.setHex(0x266b77);
+    beaconRed.emissive.setHex(0x12615c);
+    const stone: THREE.BufferGeometry[] = [], light: THREE.BufferGeometry[] = [];
+    const fuse = (parts: THREE.BufferGeometry[], material: THREE.Material) => {
+      // OctahedronGeometry is non-indexed. Match the indexed prisms before merging.
+      for (const g of parts) if (!g.index) g.setIndex(Array.from({length:g.getAttribute("position").count},(_,i)=>i));
+      const merged = mergeGeometries(parts);
+      parts.forEach(g => g.dispose());
+      addBeacon(new THREE.Mesh(merged,material),false);
+    };
+    for (const {x,z,r,height} of basalt.pillars) {
+      stone.push(new THREE.CylinderGeometry(r*.83,r,height,6).translate(x,height/2,z));
+      light.push(new THREE.CylinderGeometry(r*.84,r*.85,.10,6).translate(x,height+.05,z));
+      stone.push(new THREE.ConeGeometry(r*.83,r*.62,6).translate(x,height+.1+r*.31,z));
+    }
+    // Recessed lintel, luminous jambs and two arrows point up from the door.
+    stone.push(new THREE.BoxGeometry(1.62,2.65,1.35).translate(0,1.325,.57));
+    for (const side of [-1,1]) {
+      light.push(new THREE.BoxGeometry(.055,2.26,.04).translate(side*.68,1.2,1.49));
+      for (const y of [2.55,2.92]) {
+        light.push(new THREE.BoxGeometry(.65,.085,.07).rotateZ(-side*.53).translate(side*.27,y,1.31));
+      }
+    }
+    light.push(new THREE.OctahedronGeometry(1).scale(.72,1.11,.72).translate(0,7.43,-.34));
+    fuse(stone,beaconWhite);
+    fuse(light,new THREE.MeshBasicMaterial({color:basalt.lamp}));
+  } else {
+    addBeacon(new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.45, 6.6, 12), beaconWhite), true).position.y = 3.3;
+    const beaconStripe = addBeacon(new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.38, 0.72, 12), beaconRed), true);
+    beaconStripe.position.y = 4.6;
+    const beaconLamp = addBeacon(
+      new THREE.Mesh(
+        new THREE.CylinderGeometry(1.35, 1.35, 1.15, 12),
+        new THREE.MeshStandardMaterial({
+          color: 0xffe08a,
+          emissive: 0xe4a322,
+          emissiveIntensity: 0.85,
+          roughness: 0.35,
+        }),
+      ),
+      true,
+    );
+    beaconLamp.position.y = 7.05;
+    addBeacon(new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.15, 12), beaconRed), true).position.y = 8.15;
+  }
   const beaconDoorMesh = addBeacon(new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 0.16), beaconDoor), false);
   beaconDoorMesh.position.set(0, 1.15, 1.35);
   addBeacon(new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.35, 0.22), beaconRed), false).position.set(-0.68, 1.15, 1.36);
@@ -782,7 +815,7 @@ export function createIsland(
   towerPortalLabel.position.set(TOWER_GATE.x, towerGateY + 9.2, TOWER_GATE.z);
   towerPortalLabel.scale.set(8.2, 2.05, 1);
   scene.add(towerPortalLabel);
-  const towerPortalLight = new THREE.PointLight(0xffd27a, 2.1, 24, 2);
+  const towerPortalLight = new THREE.PointLight(basalt?.lamp ?? 0xffd27a, 2.1, 24, 2);
   towerPortalLight.position.set(TOWER_GATE.x, towerGateY + 7.1, TOWER_GATE.z);
   scene.add(towerPortalLight);
 
@@ -1594,7 +1627,7 @@ export function createIsland(
 
   void (async () => {
     const lighthouse = libraryUrl("coastal_environment/coastal_environment/lighthouse.glb");
-    if (lighthouse) {
+    if (lighthouse && !basalt) {
       try {
         const model = await loadMesh(lighthouse, 8.6, "y");
         if (!alive) return;
@@ -1614,7 +1647,9 @@ export function createIsland(
       ["desert_next_stage/models/ruined_wall.glb", 3.3, -32, -22, 0.45],
       ["desert_next_stage/models/ruined_watchtower.glb", 8.2, 40, -30, 0.9],
     ];
-    for (const [index,[propPath, originalHeight, wantX, wantZ, yaw]] of landmarks.entries()) {
+    for (const [index,[originalFile, originalHeight, wantX, wantZ, yaw]] of landmarks.entries()) {
+      const grove=planet.id==="fable" ? fableGrove(index) : null;
+      const propPath=grove?.file ?? originalFile;
       const stock=planetStock?.landmarks.find(p=>p.slot===index) ?? desertStock.find(p=>p.slot===index);
       if (!alive || (!stock && !fits(wantX, wantZ, 3.2))) continue;
       try {
@@ -1623,7 +1658,13 @@ export function createIsland(
           try {mesh=stock.file==="desert_settle/glow_obelisk.glb"?await loadGlowingObelisk(stock.file,stock.height):await loadStockMesh(stock.file,stock.height);height=stock.height;usedStock=true;}
           catch(err){if(!alive)return;console.warn("BCM stock landmark fallback",stock.file,err);}
         }
+        if (grove) {
+          height=grove.height;
+          mesh=await loadStockMesh(grove.file,height);
+          mesh.name=grove.file;
+        }
         if(!mesh){
+          if (planet.id==="fable") continue;
           height=originalHeight;
           mesh=await loadIslandPropWithFallback(propPath,height,"y",
             ()=>loadMesh(libraryUrl(propPath),height,"y"),()=>alive,track,
@@ -1699,7 +1740,7 @@ export function createIsland(
           try { mesh=await loadStockMesh(stockFile,height);usedStock=true; }
           catch (err) {if(!alive)return;console.warn("BCM stock scatter fallback",stockFile,err);}
         }
-        if(!mesh) {if(!url)continue;mesh=await loadMesh(url,height,"y");}
+        if(!mesh) {if(!url || planet.id==="fable")continue;mesh=await loadMesh(url,height,"y");}
         if (!alive) return;
         const triangles=mesh.geometry.getAttribute("position").count/3;
         const limit=usedStock?Math.max(1,Math.floor(4500/Math.max(1,triangles))):spots.length;

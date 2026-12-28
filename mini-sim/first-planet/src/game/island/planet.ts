@@ -125,7 +125,7 @@ export const PLANETS: Record<PlanetId, PlanetLook> = {
     moonSprite: { color: "#dfe6ee", size: 9 },
     sun: { color: 0xfff2dc, intensity: 1.3 },
     fill: 0xbcd8f0,
-    ground: { sand: 0xcbbf8a, wet: 0x3f8f86, rock: 0x6b6458, grass: 0x4f8f45, greenery: 0.6 },
+    ground: { sand: 0xcbbf8a, wet: 0x3f8f86, rock: 0x6b6458, grass: 0x39793a, greenery: 0.6 },
     sea: { color: 0x2a6aa6, opacity: 0.92, roughness: 0.3 },
     exposure: 1.05,
     relief: "fable",
@@ -427,4 +427,31 @@ export function islandGroundFiles(id: string): string[] {
 /** Ordered lerps mirror the existing vertex-color terrain classification. */
 export function islandGroundWeights(wet: number, rock: number, grass: number): [number, number, number, number] {
   return [(1-wet)*(1-rock)*(1-grass), wet*(1-rock)*(1-grass), rock*(1-grass), grass];
+}
+
+// The basalt columns leave the existing 1.2 m doorway facing the pad (+Z).
+export function basaltBeacon(id: string) {
+  if (id !== "akenat") return null;
+  return {
+    lamp: 0x66ffdf,
+    pillars: [
+      {x:0,z:-0.34,r:1.06,height:6.18},
+      {x:-1.05,z:0.42,r:0.46,height:4.8},
+      {x:1.05,z:0.42,r:0.46,height:5.55},
+      {x:-1.24,z:-0.46,r:0.34,height:3.6},
+      {x:1.24,z:-0.46,r:0.34,height:3.1},
+    ],
+  };
+}
+
+// Fable's valley plots sit at 0.74 m. Grass reaches the town without
+// covering the tidal band or the steep rock faces.
+export function islandGrassMix(planet: ReturnType<typeof planetLook>, y: number, slope: number) {
+  if (planet.id === "fable") {
+    const turf = Math.min(1, Math.max(0,(y-.08)/.52));
+    const ledge = Math.min(1,Math.max(0,(.65-slope)/.38));
+    return .96*turf*ledge;
+  }
+  return planet.ground.greenery>0 && y>.35 && slope<.6
+    ? planet.ground.greenery*Math.min(1,(y-.35)/.9)*(1-slope/.6) : 0;
 }

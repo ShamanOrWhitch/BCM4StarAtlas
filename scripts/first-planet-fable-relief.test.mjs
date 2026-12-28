@@ -190,3 +190,34 @@ test("Akenat and Fable have distinct reachable ground on seed 7", async () => {
   assert.deepEqual(sample("fable"),fable,"switching relief changed Fable's own geometry");
   terrain.setRelief("desert");
 });
+
+test("Akenat basalt beacon leaves the Tower approach from the landing pad clear", () => {
+  const beacon=planets.basaltBeacon("akenat");
+  assert.equal(planets.basaltBeacon("fable"),null);
+  assert.equal(planets.basaltBeacon("opus"),null);
+  assert.equal(beacon.pillars.length,5);
+  for (const {x,z,r,height} of beacon.pillars) {
+    assert.ok(Math.hypot(x,z)+r<terrain.TOWER_GATE.radius);
+    assert.ok(z+r<1.35 || Math.abs(x)-r>=.6);
+    assert.ok(height>0 && height<7);
+  }
+});
+
+test("Fable grass reaches the town without growing across the shallows or cliffs", () => {
+  const look=planets.planetLook("fable");
+  assert.ok(planets.islandGrassMix(look,.74,.06)>.9);
+  assert.equal(planets.islandGrassMix(look,0,.01),0);
+  assert.equal(planets.islandGrassMix(look,3,.75),0);
+  const home=planets.planetLook("akenat");
+  assert.ok(Math.abs(planets.islandGrassMix(home,.8,0)-home.ground.greenery*.5)<1e-6);
+});
+
+test("Fable uses local trees and stone in every former desert slot", async () => {
+  const {planetPropPlan,fableGrove}=await import("../mini-sim/first-planet/src/game/island/planet-props.ts");
+  const native=planetPropPlan("fable");
+  for(let slot=0;slot<8;slot++){
+    const grove=fableGrove(slot);
+    if(native.landmarks.some(p=>p.slot===slot))assert.equal(grove,null);
+    else assert.ok(native.scatter.includes(grove.file) && grove.height>0);
+  }
+});
