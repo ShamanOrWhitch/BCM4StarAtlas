@@ -22,6 +22,7 @@ export type RobotView = {
   given: [number, number, number];
   looked: number;
   looks: number;
+  told?: { canal?: CanalNow | null } | null;
   plan: { up: PlanStep; down: PlanStep } | null;
   order: RobotDeal | null;
   list: RobotDeal[];
@@ -29,7 +30,8 @@ export type RobotView = {
 };
 export type PultView = { address: string | null; robot: RobotView | null; cabinet: { config: Config | null } | null; purse: Purse | null; stay: { POLIS: number; ATLAS: number }; tx?: string; trial?: Trial; best?: { config: Config }; volumes?: Volume[] };
 /** least: the smallest exchange as a part of all the tokens; mid: the owner's own middle of the grid. Without them the Trobot decides. */
-export type Config = { mode: string; step: number; shape?: string; least?: number | null; mid?: number | null };
+export type Config = { mode: string; step: number; shape?: string; least?: number | null; mid?: number | null; canal?: number; bars?: number };
+export type CanalNow = { low: number; high: number; part: number; bars: number; side: number };
 export type Trial = { up: PlanStep; down: PlanStep; year: { times: number; swaps: number } | null; was: { times: number; swaps: number } | null };
 type Answer = { trobot: "answer"; id: number; data?: PultView; error?: string; wait?: "allow" | "door" };
 

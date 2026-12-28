@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PairChart } from "./pair-chart";
 import { Tile } from "./study";
+import { Tuner } from "./tuner";
 import { loadDeskCells } from "@/lib/desk";
 import type { DeskCells } from "@/lib/desk-types";
 import { runsOf } from "@/lib/trobot/core/couple.js";
 import { MINTS } from "@/lib/trobot/core/pair.js";
 import { orcaPositions, type OrcaPosition } from "@/lib/trobot/orca";
 import { hasPhantom, phantomAddress, signRecord } from "@/lib/trobot/phantom";
-import { count, dollars, rememberedWay, watchPair, wayName, WAYS, type ChosenWay, type PairData } from "@/lib/trobot/pair";
+import { count, dollars, FIRST_WAY, oddsOf, rememberedWay, watchPair, wayName, wayOf, type ChosenWay, type PairData } from "@/lib/trobot/pair";
 import { Pult, type PlanStep, type PultView, type RobotDeal, type RobotView, type Trial } from "@/lib/trobot/pult";
 
 const BOT_KEY = "galia-trobot-address";
@@ -28,8 +29,6 @@ function savedBot(): string {
 /** Asks for a count that changes nothing: quietly, the keys stay alive. */
 type Peek = (deed: string, more?: Record<string, unknown>) => Promise<PultView | null>;
 /** From the widest grid to the finest; null: the Trobot decides by the step. */
-const GRID = [0.1, 0.05, 0.03, 0.02, 0.01];
-const LEASTS = [null, 0.08, 0.04, 0.02, 0.01];
 const TICKETS_KEY = "galia-orca-tickets";
 function keptTickets(owner: string): string[] {
   try {
@@ -326,14 +325,12 @@ function RobotPanel({ robot, view, pair, working, mine, act, peek, say }: { robo
     const clock = window.setTimeout(() => setSure(false), 8_000);
     return () => window.clearTimeout(clock);
   }, [sure]);
-  const [extra, setExtra] = useState<{ shape: string; least: number | null; mid: number | null } | null>(null);
   const [trial, setTrial] = useState<Trial | null>(null);
   const [told, setTold] = useState("");
-  const picked = way ?? (config ? { mode: config.mode, step: config.step } : { mode: "auto", step: 0.1 });
-  const stands = { shape: config?.shape ?? "edge", least: config?.least ?? null, mid: config?.mid ?? null };
-  const more = extra ?? stands;
-  const changed = !config || config.mode !== picked.mode || config.step !== picked.step || more.shape !== stands.shape || more.least !== stands.least || more.mid !== stands.mid;
-  const asked = { ...picked, shape: more.shape, least: more.least, mid: more.mid };
+  const stands = useMemo(() => wayOf(config && { shape: "edge", ...config }), [config]);
+  const picked = way ?? stands ?? FIRST_WAY;
+  const changed = !stands || JSON.stringify(stands) !== JSON.stringify(wayOf(picked));
+  const odds = useMemo(() => oddsOf(pair?.candles ?? []), [pair?.candles]);
   const [title, text] = doing(robot);
   const purse = robot.purse;
   const [P, A] = pair?.usd ?? [0, 0];
@@ -347,8 +344,9 @@ function RobotPanel({ robot, view, pair, working, mine, act, peek, say }: { robo
   const mid = useMemo(() => (pair ? (runsOf(pair.knows, Date.now()).lines?.mid ?? null) : null), [pair]);
   const plan = trial ?? robot.plan;
   const will = trial ? "примерка: отдаст" : "здесь отдаст";
-  const center = more.mid ?? mid;
-  const lines = [center ? { v: center, color: "#9eb6c4", text: `середина ${count(center, 1)}` } : null, plan?.up ? { v: plan.up.ratio, color: "#ff8a5c", text: `${will} ${plan.up.from} (${count(plan.up.ratio, 1)})` } : null, plan?.down ? { v: plan.down.ratio, color: "#7ad69a", text: `${will} ${plan.down.from} (${count(plan.down.ratio, 1)})` } : null].filter((x) => x !== null);
+  const center = picked.mid ?? mid;
+  const canal = trial ? null : robot.told?.canal;
+  const lines = [canal ? { v: canal.high, color: "#37d3ff", text: `верх канала ${count(canal.high, 1)}` } : null, canal ? { v: canal.low, color: "#37d3ff", text: `низ канала ${count(canal.low, 1)}` } : null, center ? { v: center, color: "#9eb6c4", text: `середина ${count(center, 1)}` } : null, plan?.up ? { v: plan.up.ratio, color: "#ff8a5c", text: `${will} ${plan.up.from} (${count(plan.up.ratio, 1)})` } : null, plan?.down ? { v: plan.down.ratio, color: "#7ad69a", text: `${will} ${plan.down.from} (${count(plan.down.ratio, 1)})` } : null].filter((x) => x !== null);
   const done = robot.list.filter((deal) => deal.state === "done");
   const came = robot.moves.filter((move) => move.kind === "in").at(-1);
   const marks = [...(came ? [{ t: came.t, color: "#37d3ff", text: "монеты у Тробота" }] : []), ...done.map((deal) => ({ t: deal.t, color: deal.from === "POLIS" ? "#ff5a36" : "#ffffff", text: `${count(deal.gave)} ${deal.from} → ${deal.to}` }))];
@@ -359,11 +357,10 @@ function RobotPanel({ robot, view, pair, working, mine, act, peek, say }: { robo
     ...(robot.since ? [{ t: robot.since, text: "старт, начал работать" }] : []),
   ].sort((a, b) => b.t - a.t).slice(0, 12);
   const key = "h-11 rounded-lg border border-line bg-surface-2 px-4 font-display text-sm text-fg disabled:opacity-50";
-  const slide = "mt-1 block h-11 w-full accent-brass disabled:opacity-40";
   const field = "mt-1 h-11 w-full rounded-lg border border-line bg-surface px-3 font-mono text-base text-fg";
 
   /** While a slider moves the Trobot counts what it would be, and changes nothing. */
-  const wish = JSON.stringify(asked);
+  const wish = JSON.stringify(picked);
   const known = !!config;
   useEffect(() => {
     if (!changed || !known) {
@@ -391,8 +388,7 @@ function RobotPanel({ robot, view, pair, working, mine, act, peek, say }: { robo
     setTold("Перебираю настройки на прошлом годе…");
     const best = (await peek("cabinet-best"))?.best?.config;
     if (!best) return setTold("Не подобрал: Тробота на компьютере надо перезапустить.");
-    setWay({ mode: best.mode, step: best.step });
-    setExtra({ shape: best.shape ?? "edge", least: best.least ?? null, mid: best.mid ?? null });
+    setWay(wayOf(best));
   }
   async function fund() {
     let polis = Math.min(free.POLIS, whole(give.POLIS));
@@ -445,19 +441,17 @@ function RobotPanel({ robot, view, pair, working, mine, act, peek, say }: { robo
           <Tile key={name} name={name} value={step ? `до ${count(step.ratio, 1)} ATLAS` : "менять не будет"} note={step ? `отдаст ${count(step.amount)} ${step.from}, возьмёт ${step.to}` : undefined} />
         ))}
       </div>
-      <div className="grid gap-3 rounded-lg border border-line bg-bg p-3 md:grid-cols-2">
-        <label className="text-xs text-muted">Стратегия{way && changed ? " (принесена с Рынка)" : ""}<select className={field} value={picked.mode} onChange={(e) => setWay({ ...picked, mode: e.target.value })}>{WAYS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        <label className="text-xs text-muted">Сколько менять<select className={field} value={more.shape} onChange={(e) => setExtra({ ...more, shape: e.target.value })}><option value="edge">к краю больше</option><option value="even">поровну</option></select></label>
-        <label className="text-sm text-muted">Делений на сетке: <span className="text-fg">по {count(Math.round(Math.log(2) / Math.log(1 + picked.step)))} в каждую сторону, через {count(picked.step * 100)}%</span><input type="range" className={slide} min={0} max={GRID.length - 1} step={1} value={Math.max(0, GRID.indexOf(picked.step))} onChange={(e) => setWay({ ...picked, step: GRID[Number(e.target.value)] })} /></label>
-        <label className="text-sm text-muted">Наименьший обмен: <span className="text-fg">{more.least ? `${count(more.least * 100)}% монет` : "сам, по делениям"}</span><input type="range" className={slide} min={0} max={LEASTS.length - 1} step={1} value={Math.max(0, LEASTS.indexOf(more.least))} onChange={(e) => setExtra({ ...more, least: LEASTS[Number(e.target.value)] })} /></label>
-        <label className="text-sm text-muted">Середина сетки: <span className="text-fg">{more.mid ? count(more.mid, 1) : `сам, ${count(mid, 1)}`}</span><input type="range" className={slide} disabled={!more.mid} min={40} max={150} step={0.5} value={more.mid ?? mid ?? 74} onChange={(e) => setExtra({ ...more, mid: Number(e.target.value) })} /></label>
-        <label className="flex min-h-11 items-center gap-2 text-sm text-muted"><input type="checkbox" className="size-5 accent-brass" checked={!more.mid} onChange={(e) => setExtra({ ...more, mid: e.target.checked ? null : Math.round(mid ?? 74) })} />Середину считает сам, по всем годам</label>
+      <Tuner value={picked} mid={mid} odds={odds} onChange={setWay} note={way && changed ? " (принесена с Рынка или изменена)" : undefined}>
         <div className="flex flex-wrap gap-2 md:col-span-2">
           <button type="button" className={key} disabled={working} onClick={() => void findBest()}>Подбери сам</button>
-          <button type="button" className={key} disabled={working || !changed} onClick={() => { setWay(null); setExtra(null); }}>Как сейчас</button>
-          <button type="button" className={`${key} border-brass`} disabled={working || !changed} onClick={() => void act("cabinet-way", asked, "Ставлю…", `Стоит «${wayName(picked.mode)}», через ${count(picked.step * 100)}%`).then((done) => { if (done) setExtra(null); })}>Поставить</button>
+          <button type="button" className={key} disabled={working || !changed} onClick={() => setWay(null)}>Как сейчас</button>
+          <button type="button" className={`${key} border-brass`} disabled={working || !changed} onClick={() => void act("cabinet-way", picked, "Ставлю…", `Стоит «${wayName(picked.mode)}», через ${count(picked.step * 100)}%`).then((done) => {
+            if (!done) return;
+            if (picked.canal && done.cabinet?.config?.canal !== picked.canal) return say({ text: "Троботу на компьютере нужна версия 1.5: перезапусти TroBot. Канал он пока не знает, остальное поставлено", bad: true });
+            setWay(null);
+          })}>Поставить</button>
         </div>
-      </div>
+      </Tuner>
       {told ? <p role="status" className="text-sm text-muted">{told}</p> : null}
       <div className="grid gap-4 md:grid-cols-2">
         <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void fund(); }}>

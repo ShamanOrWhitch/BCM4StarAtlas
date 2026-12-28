@@ -1,4 +1,4 @@
-import { knowledge, LIMIT, type Conf, type Knows, type PairCandle } from "./core/couple.js";
+import { CANAL, canalOdds, knowledge, leastPart, LIMIT, type Chance, type Conf, type Knows, type PairCandle } from "./core/couple.js";
 import { MINTS, pairCandles } from "./core/pair.js";
 import packed from "./pair.bin?url";
 
@@ -22,8 +22,8 @@ export const WAYS: Array<{ id: string; name: string; about: string }> = [
 ];
 export const wayName = (id: string | undefined) => WAYS.find((way) => way.id === id)?.name ?? "—";
 
-export function confOf(way: { mode: string; step: number; fee?: number; atlas?: number; polis?: number }): Conf {
-  return { fee: 0.003, atlas: 1000, polis: 0, ...way, even: true, thin: false, cash: false, away: 1, shape: "edge", sense: 0.75, mark: 0, take: "farm", give: 1, spit: 0.5, jump: 0, line: LIMIT, low: 0, high: 0, swap: false, when: "line" };
+export function confOf(way: ChosenWay & { fee?: number; atlas?: number; polis?: number }): Conf {
+  return { fee: 0.003, atlas: 1000, polis: 0, ...way, least: way.least ?? leastPart(way.step), even: true, thin: false, cash: false, away: 1, sense: 0.75, mark: 0, take: "farm", give: 1, spit: 0.5, jump: 0, line: LIMIT, low: 0, high: 0, swap: false, when: "line" };
 }
 
 let kept: Promise<PairCandle[]> | null = null;
@@ -87,9 +87,43 @@ export function watchPair(onData: (data: PairData) => void, onError: (text: stri
 }
 
 /** The divisions of the grid; the Trobot of the owner knows the two finest since 1.3.1. */
-export const STEPS = [0.01, 0.02, 0.03, 0.05, 0.1];
+export const GRID = [0.1, 0.05, 0.03, 0.02, 0.01];
+export const LEASTS = [null, 0.08, 0.04, 0.02, 0.01];
+/** The channel of the four-hour candles: what part of the tokens goes by it, and by how many candles it is measured. */
+export const CANALS = CANAL.parts;
+export const BARS = [
+  { n: 4, name: "16 часов" },
+  { n: 12, name: "2 дня" },
+  { n: 24, name: "4 дня" },
+  { n: 42, name: "Неделя" },
+  { n: 84, name: "2 недели" },
+];
+export type Odds = Record<number, Chance | null>;
+export const oddsOf = (candles: PairCandle[]): Odds => Object.fromEntries(BARS.map((bar) => [bar.n, canalOdds(candles, bar.n)]));
 const WAY_KEY = "galia-trobot-way";
-export type ChosenWay = { mode: string; step: number };
+/** least: the smallest exchange as a part of all the tokens; mid: the owner's own middle of the grid; null: the Trobot decides. */
+export type ChosenWay = { mode: string; step: number; shape: string; least: number | null; mid: number | null; canal: number; bars: number };
+export const FIRST_WAY: ChosenWay = { mode: "auto", step: 0.02, shape: "edge", least: null, mid: null, canal: 0, bars: 42 };
+/** What was kept, or came from the Trobot, with every field in its place. */
+export function wayOf(x: unknown, start: ChosenWay = FIRST_WAY): ChosenWay | null {
+  const way = x as Partial<ChosenWay> | null;
+  if (!way || !WAYS.some((item) => item.id === way.mode) || !GRID.includes(way.step ?? 0)) return null;
+  const mid = Number(way.mid);
+  return {
+    mode: way.mode as string,
+    step: way.step as number,
+    shape: way.shape === "even" ? "even" : way.shape === "edge" ? "edge" : start.shape,
+    least: way.least && LEASTS.includes(way.least) ? way.least : null,
+    mid: mid >= 20 && mid <= 400 ? mid : null,
+    canal: CANALS.includes(way.canal ?? -1) ? (way.canal as number) : 0,
+    bars: BARS.some((bar) => bar.n === way.bars) ? (way.bars as number) : start.bars,
+  };
+}
+/** The knowledge of the pair with the owner's own middle of the grid in it. */
+export function withMid(knows: Knows, mid: number | null): Knows {
+  if (!mid) return knows;
+  return Object.assign((t: number, n: number, i?: number | null) => ({ ...(knows(t, n, i) as object), mid }), { days: knows.days, ratio: knows.ratio, mids: knows.mids.map(() => mid) });
+}
 export function rememberWay(way: ChosenWay): void {
   try {
     localStorage.setItem(WAY_KEY, JSON.stringify(way));
@@ -99,8 +133,7 @@ export function rememberWay(way: ChosenWay): void {
 }
 export function rememberedWay(): ChosenWay | null {
   try {
-    const way = JSON.parse(localStorage.getItem(WAY_KEY) ?? "null") as ChosenWay | null;
-    return way && WAYS.some((item) => item.id === way.mode) && STEPS.includes(way.step) ? way : null;
+    return wayOf(JSON.parse(localStorage.getItem(WAY_KEY) ?? "null"));
   } catch {
     return null;
   }

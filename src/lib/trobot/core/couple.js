@@ -46,6 +46,25 @@ export const WAYS = {
   // One of them leaps away by 15% in a day: the beaten one is taken, until half of the way is back or three days are over.
   knife: (k, s) => { const x = k.before ? Math.log(k.ratio / k.before) : 0; if (!s.side && Math.abs(x) > 0.15) Object.assign(s, { side: -Math.sign(x), goal: Math.sqrt(k.ratio * k.before), until: k.n + 3 }); else if (s.side && (s.side > 0 ? k.ratio >= s.goal : k.ratio <= s.goal) || s.side && k.n > s.until) s.side = 0; return 0.5 + 0.5 * (s.side || 0); }
 };
+/** The least exchange, as a part of all the tokens, that goes with the step of the grid. */
+export const leastPart = (step) => step >= 0.08 ? 0.08 : step >= 0.04 ? 0.02 : 0.01;
+/* The channel (the owner, 28.12.2026: "the four-hour candles show how wide our channel is, and by them one can trade for the next day
+   with some part of the money"). It lies over any way: a part of the purse goes by the channel of the last `bars` four-hour candles,
+   POLIS is taken at its floor and given at its roof, the rest goes as before. Four candles are too narrow: the price stays in them for
+   a whole day 9 times of a hundred, in a week's channel 65 (docs/LAB.md). A channel that does not pay for the exchanges is passed over. */
+export const CANAL = { parts: [0, 0.1, 0.2, 0.3, 0.5], bars: [4, 12, 24, 42, 84], edge: 0.1 };
+export function canalAt(k, s, c) {
+  const line = k.canal?.(c.bars || 42); if (!line || !(k.ratio > 0)) return s.canal ?? 0.5; const [low, high] = line, fee = c.fee ?? 0.003;
+  if (high / low - 1 > 4 * fee + 0.01) { const at = (k.ratio - low) / (high - low); if (at <= CANAL.edge) s.canal = 1; else if (at >= 1 - CANAL.edge) s.canal = 0; } return s.canal ?? 0.5;
+}
+/** What part of the tokens should be POLIS: by the way, and by the channel when a part of the purse is given to it. null: nothing is changed. */
+export function shareOf(k, own, c) { const main = (WAYS[c.mode] || WAYS.hold)(k, own, c), part = c.canal || 0; return part > 0 ? (main ?? 0.5) * (1 - part) + canalAt(k, own, c) * part : main; }
+/** How wide the channel of so many candles usually is, and how often of a hundred the price stayed in it the whole day after, or was in it a day later. */
+export function canalOdds(C, bars, days = 365) {
+  if (!C.length) return null;
+  const from = C.at(-1).t - days * 864e5, wide = []; let all = 0, stay = 0, inside = 0; for (let i = bars; i + 6 <= C.length; i += 1) { if (C[i].t < from) continue; let low = Infinity, high = 0; for (let j = i - bars; j < i; j += 1) { const x = C[j].c; if (x < low) low = x; if (x > high) high = x; } const next = C.slice(i, i + 6).map((k) => k.c); all += 1; wide.push(high / low - 1); if (next.every((x) => x >= low && x <= high)) stay += 1; if (next[5] >= low && next[5] <= high) inside += 1; }
+  return all ? { wide: wide.sort((a, b) => a - b)[wide.length >> 1], stay: stay / all, inside: inside / all, all } : null;
+}
 /** The two lines beyond which the store is used: from the middle, or the owner's own. */
 export const linesOf = (mid, c) => c.line > 1 ? mid ? [mid / c.line, mid * c.line] : [0, 0] : [c.low, c.high];
 export class Couple {
@@ -87,7 +106,7 @@ export class Couple {
   note(d) { this.deals.push(d); if (this.deals.length > 400) this.deals.shift(); }
   /* One price of the market. k: only what was known before it, see knowledge(). c: { mode, cash, shape, step }. */
   step(t, P, A, k, c) {
-    this.price = [P, A]; const thin = this.thin = c.thin === true; this.fee = c.fee ?? COUPLE.cost; const day = Math.floor(t / 864e5), r = P / A, asked = (WAYS[c.mode] || WAYS.hold)(k, this.own, c); let share = asked ?? this.share, come = false;
+    this.price = [P, A]; const thin = this.thin = c.thin === true; this.fee = c.fee ?? COUPLE.cost; const day = Math.floor(t / 864e5), r = P / A, asked = shareOf(k, this.own, c); let share = asked ?? this.share, come = false;
     if (c.cash && c.mode !== "hold" && day !== this.day) {
       const inside = mood(k.last, k.mean, this.inside);
       if (inside !== this.inside) {
@@ -102,7 +121,7 @@ export class Couple {
         this.inside = inside; this.exits += 1;
       }
     }
-    if (this.coins[0] + this.coins[1] > 0 && !come && Math.abs(share - this.share) > 0.004) {
+    if (this.coins[0] + this.coins[1] > 0 && !come && (c.least ? Math.abs(share - this.coins[0] * P / (this.coins[0] * P + this.coins[1] * A)) >= c.least : Math.abs(share - this.share) > 0.004)) {
       const has = this.coins[0] * P, all = has + this.coins[1] * A, move = share * all - has, sum = Math.min(Math.abs(move), move > 0 ? this.coins[1] * A : has);
       // An exchange that is smaller than what it costs is not made.
       if (sum > (thin ? COUPLE.least : 0)) {
@@ -136,7 +155,9 @@ export function knowledge(candles) {
   // A figure is known on the day it is finished, not before.
   const figures = new Map(); for (const f of read(ratio.map((c, i) => { const o = i ? ratio[i - 1] : c; return { t: days[i], o, h: Math.max(o, c), l: Math.min(o, c), c, v: 0 }; })).figures) if (f.side && f.kind !== "doji") figures.set(f.t, f.side);
   const know = (t, n, i4 = null) => {
-    const d = Math.floor(t / 864e5); let i = at.get(d); if (i === undefined) { i = days.length; while (i && days[i - 1] >= d) i -= 1; } i -= 1; const z = i4 === null ? null : candles[i4 - 1], four = i4 === null ? {} : { ratio: z?.c, before: candles[i4 - 7]?.c, three: candles[i4 - 19]?.c, index: z ? both(z.c * z.v, z.v) : null };
+    const d = Math.floor(t / 864e5); let i = at.get(d); if (i === undefined) { i = days.length; while (i && days[i - 1] >= d) i -= 1; } i -= 1; const z = i4 === null ? null : candles[i4 - 1], four = i4 === null ? {} : { ratio: z?.c, before: candles[i4 - 7]?.c, three: candles[i4 - 19]?.c,
+      // The floor and the roof of the candles before this price; now: the price is of this very minute, so the last candle counts too.
+      canal: (n, now = false) => { const end = now ? i4 : i4 - 1; if (end < n) return null; let low = Infinity, high = 0; for (let j = end - n; j < end; j += 1) { const x = candles[j].c; if (x < low) low = x; if (x > high) high = x; } return [low, high]; }, index: z ? both(z.c * z.v, z.v) : null };
     if (i < 0) return { n: 0, mid: null, near: null, close: null, last: null, mean: null, slow: null, rsi: null, high: null, ...four };
     return { n: days[i], mid: mids[i], near: near[i], close: close[i], last: index[i], mean: mean(i, n), day: ratio[i], slow: slow(i, n), rsi: rsi[i], high: edge(i, 20, Math.max), low: edge(i, 20, Math.min), roof: edge(i, 10, Math.max), floor: edge(i, 10, Math.min), figure: figures.get(days[i]) || 0, ...four };
   };
@@ -158,6 +179,6 @@ export const daysOf = (sense) => Math.round(200 * 0.1 ** sense);
 export function live(w, C, i, knows, c) { const k = C[i], t = k.t + 9e5, A = k.v, P = k.c * A; if (!w.begun) w.begin(t, P, A, c); else w.step(t, P, A, knows(t, daysOf(c.sense), i), c); }
 /** All the ways from the same day with the same money, in tokens only and with USDC. */
 export function compare(C, knows, from, c) {
-  return Object.keys(WAYS).flatMap((mode) => (mode === "hold" ? [false] : [false, true]).map((cash) => { const w = new Couple(); for (let i = 1; i < C.length; i += 1) if (C[i].t + 9e5 > from) live(w, C, i, knows, { ...c, mode, cash }); if (!w.begun) return null; const best = [...w.trips].sort((a, b) => (b.result ?? w.worth()) / b.money - (a.result ?? w.worth()) / a.money)[0], gain = (best.result ?? w.worth()) / best.money; return { mode, cash, start: w.dollars, end: w.total + w.box, stored: w.puts.length, box: w.box, paid: w.pays.length, grown: w.view().grown, times: w.worth() / w.hold(), swaps: w.swaps, trips: w.trips.length, spent: w.spent, best: { t: best.t, end: best.end || null, gain }, rest: w.worth() / Math.max(1, gain) }; })).filter(Boolean);
+  return Object.keys(WAYS).flatMap((mode) => (mode === "hold" ? [false] : [false, true]).map((cash) => { const w = new Couple(); for (let i = 1; i < C.length; i += 1) if (C[i].t + 9e5 > from) live(w, C, i, knows, { ...c, mode, cash, canal: mode === "hold" ? 0 : c.canal }); if (!w.begun) return null; const best = [...w.trips].sort((a, b) => (b.result ?? w.worth()) / b.money - (a.result ?? w.worth()) / a.money)[0], gain = (best.result ?? w.worth()) / best.money; return { mode, cash, start: w.dollars, end: w.total + w.box, stored: w.puts.length, box: w.box, paid: w.pays.length, grown: w.view().grown, times: w.worth() / w.hold(), swaps: w.swaps, trips: w.trips.length, spent: w.spent, best: { t: best.t, end: best.end || null, gain }, rest: w.worth() / Math.max(1, gain) }; })).filter(Boolean);
 }
 export { WIDE };
