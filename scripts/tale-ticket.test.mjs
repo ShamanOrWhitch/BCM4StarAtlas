@@ -21,7 +21,7 @@ function page(saved = {}) {
   w.window = w; w.self = w;
   // The same tale every time: the ray and the song of the snowmen come from this row (TALE_SEED for another one).
   let seed = Number(process.env.TALE_SEED) || 7; w.nextRandom = () => (seed = seed * 16807 % 2147483647) / 2147483647; vm.runInContext("Math.random = nextRandom", w);
-  for (const f of ["three.min.js", "spring-core.js", "galia-lore.js", "sage-map-core.js", "sector-kinds.js", "star-base.js", "sector-look.js", "tale-paper.js", "tale-stand.js", "tale-ticket.js", "sector-space.js"]) vm.runInContext(read(f), w, { filename: f });
+  for (const f of ["three.min.js", "spring-core.js", "galia-lore.js", "sage-map-core.js", "sector-kinds.js", "star-base.js", "sector-look.js", "tale-paper.js", "tale-kids.js", "tale-stand.js", "tale-ticket.js", "sector-space.js"]) vm.runInContext(read(f), w, { filename: f });
   const T = w.THREE;
   w.BCMShipDamage = { hit() {}, effects: () => ({ hull: 100 }), addToolkits(n) { w.kits += n; } };
   w.ship = { position: new T.Vector3(), velocity: new T.Vector3(), quaternion: new T.Quaternion(), maxSpeed: 22 };
@@ -141,7 +141,7 @@ test("Tower knows that the ground of the tale lies below it, and only there; the
 
 test("the page loads the tale before the ground that carries it; every line has both languages", () => {
   const php = readFileSync(new URL("../mini-sim/bcm-mini-sim.php", import.meta.url), "utf8"), shell = readFileSync(new URL("../tools/minisim-qa/standalone-shell.html", import.meta.url), "utf8");
-  for (const page of [php, shell]) assert.ok(page.indexOf("tale-ticket.js") > 0 && page.indexOf("tale-ticket.js") < page.indexOf("sector-space.js") && page.indexOf("tale-paper.js") > 0 && page.indexOf("tale-paper.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-stand.js") > 0 && page.indexOf("tale-stand.js") < page.indexOf("tale-ticket.js"));
+  for (const page of [php, shell]) assert.ok(page.indexOf("tale-ticket.js") > 0 && page.indexOf("tale-ticket.js") < page.indexOf("sector-space.js") && page.indexOf("tale-kids.js") > 0 && page.indexOf("tale-kids.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-paper.js") > 0 && page.indexOf("tale-paper.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-stand.js") > 0 && page.indexOf("tale-stand.js") < page.indexOf("tale-ticket.js"));
   for (const [k, v] of Object.entries(page0())) { assert.equal(v.length, 4, k); assert.ok(v.every((s) => s && !/—/.test(s)), k); }
   function page0() { const w = {}; w.window = w; vm.runInContext(read("tale-ticket.js"), vm.createContext(w)); return w.BCMTales.ticket.WORDS; }
 });
@@ -159,4 +159,20 @@ test("the pages turn to and fro, the ticket leaves the leaf, goes into the pocke
   assert.deepEqual(beats, ["contest", "ticket", "tear", "mine", "kept"]); assert.equal(part("ticket").visible, false, "the ticket is not in the pocket"); assert.equal(p.state.spread, 0); assert.ok(p.hands[0].length() < 1e-6);
   let shown = 0; for (let t = 0; t < 90; t += 1 / 30) { p.step(1 / 30); if (part("ticket").visible) shown += 1 / 30; } assert.ok(shown > 3 && shown < 25, "shown for " + shown.toFixed(1) + " s of 90"); assert.ok(finite());
   p.reset(); assert.equal(p.state.gone, false); assert.equal(part("left").material.uniforms.hole.value, 0);
+});
+
+// The owner, 28.12.2026: the children who sing are to be seen. They come out of the papers of the stand, one after another, and stay with the girl.
+test("four children come out of the shining papers, sing by the owner's own record and stay by the girl", async () => {
+  const w = { performance, console, Math }; w.window = w; const c = vm.createContext(w); for (const f of ["three.min.js", "tale-kids.js"]) vm.runInContext(read(f), c); const T = w.THREE, K = w.BCMTaleKids;
+  // The file itself: every child with a head and a body, rows of twenty bytes, a mouth that can shut, two eyes.
+  const b = readFileSync(new URL("../mini-sim/assets/mesh/tale/kids.glb", import.meta.url)), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), scene = new T.Group(); assert.ok(b.length < 5e6, "the children are too heavy: " + b.length);
+  for (const node of j.nodes) { const a = j.meshes[node.mesh].primitives[0].attributes, x = j.accessors[a._MADE], from = 28 + n + j.bufferViews[x.bufferView].byteOffset, kinds = new Set(); let jaw = 0; for (let i = 0; i < x.count; i += 1) { kinds.add(b[from + i * 20 + 16]); if (b[from + i * 20 + 17] > 200) jaw += 1; } if (/head/.test(node.name)) { for (const k of [0, 7, 8, 9]) assert.ok(kinds.has(k), node.name + " has no " + ["skin", "", "", "", "", "", "", "eyes", "mouth", "teeth"][k]); assert.ok(jaw > 100, node.name + " cannot shut the mouth"); }
+    const g = new T.BufferGeometry(); for (const [k, s] of [["position", 3], ["normal", 3], ["_tint", 4], ["_made", 4]]) g.setAttribute(k, new T.Float32BufferAttribute(new Float32Array(s * 3), s)); const m = new T.Mesh(g); m.name = node.name; m.userData = { ...node.extras }; scene.add(m); }
+  assert.deepEqual([...new Set(j.nodes.map((x) => x.name.split("-")[0]))].sort(), [...K.NAMES].sort());
+  const root = new T.Group(), group = new T.Group(); root.add(group); const s = K.choir(T, { group, bend: (x, h, z) => new T.Vector3(x, h, z), turn: () => new T.Quaternion(), load: async () => scene, papers: [[2.35, 1.55, -0.35], [2.62, 1.55, -1.42], [1.72, 1.55, -2.28], [0.62, 1.55, -2.05], [0.12, 1.55, -1.12]] });
+  assert.equal(s.start(), false, "sings before it is loaded"); assert.equal(await s.load(), true); assert.equal(s.start(), true); const run = (t) => { for (let i = 0; i < t * 30; i += 1) s.step(1 / 30); }, seen = () => s.kids.filter((o) => o.hold.visible).length;
+  run(0.5); assert.equal(seen(), 0); run(1.2); assert.equal(seen(), 1, "they do not come one by one"); assert.ok(s.kids.find((o) => o.hold.visible).pane.visible); run(7); assert.equal(seen(), 4); assert.ok(s.state.here && s.kids.every((o) => !o.pane.visible && o.k.uniforms.holo.value === 0));
+  let most = 0, least = 1; for (let i = 0; i < 300; i += 1) { s.step(1 / 30); const o = s.kids[0].k.uniforms.open.value; most = Math.max(most, o); least = Math.min(least, o); } assert.ok(most > 0.6 && least < 0.25, "the mouth does not sing: " + least.toFixed(2) + "…" + most.toFixed(2));
+  const at = s.kids.map((o) => o.hold.position); for (let a = 0; a < 4; a += 1) { assert.ok(at[a].length() > 0.6, "stands in the girl"); for (let q = 0; q < a; q += 1) assert.ok(at[a].distanceTo(at[q]) > 0.6, "two children in one place"); }
+  s.present(false); assert.equal(seen(), 0); s.present(true); run(0.2); assert.equal(seen(), 4); assert.ok(/^[0-9a-z]{400}$/.test(K.SONG));
 });

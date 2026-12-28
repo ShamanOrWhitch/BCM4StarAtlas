@@ -136,14 +136,17 @@
     var eyeFlat = { value: new T.Vector3() }, snow = new T.Points(fg, new T.ShaderMaterial({ uniforms: { time: time, eyeAt: eyeFlat, high: { value: 700 } }, transparent: true, depthWrite: false, vertexShader: "attribute float kind;uniform float time;uniform vec3 eyeAt;uniform float high;varying float vA;void main(){vec3 box=vec3(18.,9.,18.);vec3 p=position*box;p.y-=time*(.55+kind*.5);p.x+=time*.22+sin(time*(.6+kind)+kind*40.)*.25;p.z+=sin(time*.5+kind*70.)*.2;p=mod(p-eyeAt,box)-box*.5;vec4 v=modelViewMatrix*vec4(p,1.);float d=length(v.xyz);vA=smoothstep(9.,5.,d)*smoothstep(.25,.8,d)*(.45+.5*kind);gl_PointSize=min(14.,high*(.010+.012*kind)/max(.3,-v.z));gl_Position=projectionMatrix*v;}",
       fragmentShader: "varying float vA;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(.86,.90,1.),vA*smoothstep(1.,.25,r));}" })); snow.frustumCulled = false; snow.userData.own = true; snow.name = "tale-stand-snow"; snow.onBeforeRender = function (r) { snow.material.uniforms.high.value = r.domElement ? r.domElement.height : 700; }; place.group.add(snow);
 
+    // The children who sing come out of the papers of this stand (tale-kids.js).
+    var choir = root.BCMTaleKids ? root.BCMTaleKids.choir(T, { group: group, bend: place.bend, turn: place.turn, load: place.load, papers: PAGES }) : null;
+
     // ── Life ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     var goldTo = 0, look = 0, lookTo = 0, nod = 0, nodTo = 0, nextLook = 2, nextBlink = 1.5, watch = null, gone = false;
     function step(dt) {
-      time.value += dt; var t = time.value; sail(t); if (screen) screen.step(dt);
-      if (paper) paper.step(dt); var warm = Math.max(goldTo * (paper && paper.state.act >= 0 ? 0 : 1), paper ? paper.gold() : 0); film.value += ((warm > 0.3 ? 0.05 : 0.34) * (0.94 + 0.06 * Math.sin(t * 3.7)) - film.value) * Math.min(1, dt * 4);
+      time.value += dt; var t = time.value; sail(t); if (choir) choir.step(dt); var sung = !!choir && choir.state.t >= 0 && choir.state.t < 60; if (screen) screen.step(dt);
+      if (paper) paper.step(dt); var warm = Math.max(goldTo * (paper && paper.state.act >= 0 ? 0 : 1), paper ? paper.gold() : 0); film.value += ((warm > 0.3 ? 0.05 : sung ? 0.12 : 0.34) * (0.94 + 0.06 * Math.sin(t * 3.7)) - film.value) * Math.min(1, dt * 4);
       gold.value += (warm * (0.86 + 0.14 * Math.sin(t * 9.1) * Math.sin(t * 5.3)) - gold.value) * Math.min(1, dt * 4);
       nextBlink -= dt; if (nextBlink < -0.16) nextBlink = 1.6 + 3.2 * Math.abs(Math.sin(t * 7.7)); blink.value = nextBlink < 0 ? Math.sin(Math.min(1, -nextBlink / 0.16) * Math.PI) : 0;
-      if (paper && paper.gaze.on && (!watch || paper.state.act >= 0 || paper.state.show >= 0)) { lookTo = paper.gaze.turn; nodTo = paper.gaze.nod; } else if (watch) { v.copy(watch).sub(foot).applyQuaternion(q.copy(pose).invert()); lookTo = Math.max(-0.75, Math.min(0.75, Math.atan2(v.x, v.z) + 0.1)); nodTo = -0.16; } else { nextLook -= dt; if (nextLook < 0) { nextLook = 2.4 + 2 * Math.abs(Math.sin(t * 3.1)); lookTo = Math.sin(t * 12.9) * 0.10; nodTo = Math.sin(t * 5.7) * 0.05; } }
+      if (sung) { lookTo = -0.42 + 0.16 * Math.sin(t * 0.8); nodTo = -0.06 + 0.05 * Math.sin(t * Math.PI * 2); } else if (paper && paper.gaze.on && (!watch || paper.state.act >= 0 || paper.state.show >= 0)) { lookTo = paper.gaze.turn; nodTo = paper.gaze.nod; } else if (watch) { v.copy(watch).sub(foot).applyQuaternion(q.copy(pose).invert()); lookTo = Math.max(-0.75, Math.min(0.75, Math.atan2(v.x, v.z) + 0.1)); nodTo = -0.16; } else { nextLook -= dt; if (nextLook < 0) { nextLook = 2.4 + 2 * Math.abs(Math.sin(t * 3.1)); lookTo = Math.sin(t * 12.9) * 0.10; nodTo = Math.sin(t * 5.7) * 0.05; } }
       look += (lookTo - look) * Math.min(1, dt * 2.6); nod += (nodTo - nod) * Math.min(1, dt * 2.6); neck.rotation.set(nod + Math.sin(t * 1.3) * 0.008, look, Math.sin(t * 0.7) * 0.012); girl.scale.y = 1 + Math.sin(t * 1.9) * 0.0022;
       if (ray.visible) {
         if (rayTo) { if (!rayBorn) { rayAt.copy(rayTo); rayBorn = true; } rayAt.lerp(rayTo, 1 - Math.exp(-dt * 2.4)); } v.copy(rayAt).sub(place.middle).normalize(); ray.position.copy(rayAt).addScaledVector(v, Math.sin(t * 2.3) * 0.07); aura.material.opacity = 0.42 + 0.16 * Math.sin(t * 6.1); core.scale.setScalar(0.2 + 0.05 * Math.sin(t * 11));
@@ -159,6 +162,7 @@
       watch: function (at) { watch = at; if (!at) { lookTo = nodTo = 0; } },
       // The leaf is turned to and fro and the ticket torn out of it; say(name) tells when: contest, ticket, tear, mine, kept.
       tear: function (say) { if (paper) paper.tear(say); return !!paper; }, paper: function () { return paper; },
+      choir: choir,
       gone: function (on) { gone = on; if (paper) paper.gone(on); },
       // The Bitboat over the water looks on and shows what it feels.
       mood: function (name) { if (screen) screen.mood(name); }, screen: screen,

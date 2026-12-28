@@ -22,6 +22,9 @@
     contest: ["ДЕВОЧКА","Конкурс красоты… А что на обороте?","GIRL","A beauty contest… And what is on the back?"],
     ticket: ["ДЕВОЧКА","Золотой билет! Тёплый, как ладонь.","GIRL","The golden ticket! Warm as a palm."],
     ticket2: ["ДЕВОЧКА","Заберу его из вчерашних новостей и уеду в завтрашний день.","GIRL","I will take it out of yesterday's news and leave for tomorrow."],
+    // The owner's own lines from chapter zero.
+    choir1: ["ДЕТИ", "Когда-то Джа создал дорогу в рай. Смотри на всё с любовью и выбирай.", "CHILDREN", "Once Jah laid the road to paradise. Look at it all with love, and choose your way."],
+    choir2: ["ДЕТИ", "И золотой поезд идёт вперёд, где каждый сам однажды путь найдёт.", "CHILDREN", "And the golden train goes on ahead, where each one finds the way someday."],
     perron: ["СКАЗКА", "Поезд шёл не откуда-то, а куда-то. В сторону, которую ещё только предстояло придумать. Входи в вагон.", "TALE", "The train went not from somewhere, but to somewhere. To a side that was still to be thought of. Step into the carriage."],
     papers: ["СКАЗКА", "В вагоне сидели люди. Они меняли бумажки на другие бумажки и очень старались выглядеть занятыми.", "TALE", "People sat in the carriage. They changed papers for other papers and tried hard to look busy."],
     question: ["ПРОВЕРЯЮЩИЙ", "Ты едешь туда, куда хочешь?", "INSPECTOR", "Are you going where you want to go?"],
@@ -201,7 +204,10 @@
       wide: [7.5, [-6.4, 3.4, 8.4], [-3.1, 1.05, 3.4], [1.2, 2.2, -2.0], [0.62, 1.42, -0.5], 40, 36],
       close: [6.4, [-1.25, 1.34, 2.05], [-0.80, 1.24, 1.62], [0.22, 1.06, 0.0], [0.24, 1.04, 0.0], 33, 30],
       // The great one: the pages turn, the ticket is torn out and shown. The camera comes near in the first third and then only breathes.
-      found: [15.4, [-0.80, 1.27, 1.55], [-0.42, 1.15, 1.30], [0.10, 1.02, 0.10], [-0.06, 0.985, 0.20], 31, 30, 3]
+      found: [15.4, [-0.80, 1.27, 1.55], [-0.42, 1.15, 1.30], [0.10, 1.02, 0.10], [-0.06, 0.985, 0.20], 31, 30, 3],
+      // The children come out of the shining papers; then the eye goes along the singing faces.
+      choir: [10.6, [0.10, 1.22, 2.9], [-0.75, 1.30, 4.3], [0.15, 1.15, -0.4], [-0.45, 0.82, -0.1], 38, 36, 2.4],
+      faces: [13.5, [-2.35, 1.06, 1.75], [0.55, 0.98, 2.35], [-1.62, 0.98, -0.1], [0.42, 0.84, 0.35], 34, 36]
     };
     function reached(feet, metres) { return !!aim && Math.acos(Math.min(1, feet.n.dot(aim))) * R <= (metres || NEAR); }
 
@@ -312,7 +318,7 @@
     }
     function start() {
       S.place = yard; S.met = false; S.act = ""; S.caught = 0; S.wait = 0; last.copy(site.feet.n);
-      if (stand) { stand.gold(0); stand.watch(null); stand.gone(save.step > 0 && save.step < 7); } golden.at(0); golden.show(save.step === 7); S.away = true; aimYard();
+      if (stand) { stand.gold(0); stand.watch(null); stand.gone(save.step > 0 && save.step < 7); if (stand.choir) { if (save.step > 0) { stand.choir.present(true); } stand.choir.load(); } } golden.at(0); golden.show(save.step === 7); S.away = true; aimYard();
       // Out of the ship, eyes on where the light is, whichever way the ship stands.
       if (aim) kit.feet(site.feet.n.clone(), aim);
       if (save.step === 0) { words.cut(); shoot("wide"); } else if (save.step === 7) words.cut("told"); else if (save.step >= 4) words.cut("back"); else callTrain();
@@ -326,7 +332,7 @@
     // While the story looks, the buttons of the ship are out of the picture.
     function screen(on) {
       var d = root.document, host = d && d.querySelector && d.querySelector(".bcm-mini-sim"); if (!host || !host.classList) return; host.classList.toggle("bcm-tale-scene", on); if (d.body && d.body.classList) d.body.classList.toggle("bcm-tale-look", on);
-      if (d.getElementById && !d.getElementById("bcm-tale-style")) { var st = d.createElement("style"); st.id = "bcm-tale-style"; st.textContent = ".bcm-tale-scene::before,.bcm-tale-scene::after{content:'';position:absolute;left:0;right:0;height:0;background:#000;z-index:50;pointer-events:none;transition:height .9s ease}.bcm-tale-scene::before{top:0;height:9%}.bcm-tale-scene::after{bottom:0;height:9%}body.bcm-tale-look button,body.bcm-tale-look .bcm-mini-sim-status,body.bcm-tale-look .bcm-comic-dialogs{opacity:0!important;visibility:hidden!important;pointer-events:none!important}"; if (d.head) d.head.appendChild(st); }
+      if (d.getElementById && !d.getElementById("bcm-tale-style")) { var st = d.createElement("style"); st.id = "bcm-tale-style"; st.textContent = ".bcm-tale-scene::before,.bcm-tale-scene::after{content:'';position:absolute;left:0;right:0;height:0;background:#000;z-index:50;pointer-events:none;transition:height .9s ease}.bcm-tale-scene::before{top:0;height:9%}.bcm-tale-scene::after{bottom:0;height:15%}body.bcm-tale-look #bcm-tale-words{bottom:max(1.6%,env(safe-area-inset-bottom))!important;min-height:11%;display:flex;flex-direction:column;justify-content:center}body.bcm-tale-look button,body.bcm-tale-look .bcm-mini-sim-status,body.bcm-tale-look .bcm-comic-dialogs{opacity:0!important;visibility:hidden!important;pointer-events:none!important}"; if (d.head) d.head.appendChild(st); }
     }
     // The ray flies ahead, never further than a few steps, and comes back when one stands still.
     function lead(feet) {
@@ -334,6 +340,12 @@
       if (S.met && S.place === yard && (save.step === 0 || save.step === 7)) { var p = PAGES[S.ray]; stand.ray(bend(p[0], p[1], p[2])); return; }
       if (!aim) { stand.ray(null); return; } var c = Math.min(1, feet.n.dot(aim)), arc = Math.acos(c), go = Math.min(arc, 4.2 / R), side = aim.clone().addScaledVector(feet.n, -c); if (side.lengthSq() < 1e-9) side.copy(feet.face); side.normalize();
       stand.ray(feet.n.clone().multiplyScalar(Math.cos(go)).addScaledVector(side, Math.sin(go)).multiplyScalar(R + 1.35).add(mid));
+    }
+    // Scene five: no children in the file yet, or an old computer that has not loaded them: the train simply comes.
+    function sing(then) {
+      if (stand) { stand.gold(0); stand.watch(null); } if (!stand || !stand.choir || !stand.choir.start()) { if (stand) stand.watch(eye); then(); return; }
+      S.act = "choir"; stand.mood("happy"); S.felt = 26; words.cut(); S.lines = [[2.2, "choir1"], [11.4, "choir2"]]; S.sung = 0;
+      shoot("choir", function () { shoot("faces", function () { S.lines = null; stand.watch(eye); then(); }); });
     }
     function callTrain() { plain.show(true); plain.at(-1.1); S.act = "coming"; words.tell("perron"); setGoal(yard, doorAt.x, doorAt.z, 0.33); }
     // Which sheet the ray is on; never twice the same.
@@ -349,7 +361,7 @@
         var q = pageAt(S.ray); if (Math.hypot(at.x - q.x, at.z - q.z) > 1.75) return;
         S.caught += 1;
         if (S.caught < CATCH) { if (stand) { stand.mood("wow"); S.felt = 3; } words.cut(S.caught === 1 ? "ray1" : "ray2"); kit.say(S.caught + "/" + CATCH); jumpRay(); return; }
-        golden.show(false); next(1); if (stand) { stand.mood("wow"); S.felt = 20; stand.watch(null); } if (!stand || !stand.tear(function (beat) { if (beat === "contest") words.cut("contest"); else if (beat === "ticket") { words.cut("ticket"); stand.mood("happy"); } else if (beat === "mine") words.cut("ticket2"); else if (beat === "kept") kit.say(en() ? "The golden ticket is in the inventory" : "Золотой билет в инвентаре"); })) words.cut("contest", "ticket", "ticket2"); S.act = "found"; shoot("found", function () { if (stand) { stand.gold(0); stand.watch(eye); } callTrain(); }); return;
+        golden.show(false); next(1); if (stand) { stand.mood("wow"); S.felt = 20; stand.watch(null); } if (!stand || !stand.tear(function (beat) { if (beat === "contest") words.cut("contest"); else if (beat === "ticket") { words.cut("ticket"); stand.mood("happy"); } else if (beat === "mine") words.cut("ticket2"); else if (beat === "kept") kit.say(en() ? "The golden ticket is in the inventory" : "Золотой билет в инвентаре"); })) words.cut("contest", "ticket", "ticket2"); S.act = "found"; shoot("found", function () { sing(callTrain); }); return;
       }
       if (save.step >= 4) { if (reached(feet)) tumble(); return; }
       if (S.act === "stands" && reached(feet)) enterCar();
@@ -433,7 +445,7 @@
       stepOut: function () { start(); },
       // Every frame, on foot or not.
       step: function (dt) {
-        dt = Math.min(0.1, Math.max(0, dt || 0)); S.time += dt; words.step(site.feet ? dt : 0); if (S.felt > 0) { S.felt -= dt; if (S.felt <= 0 && stand) stand.mood(null); } S.held = Math.max(0, S.held - dt); S.given = Math.max(0, S.given - dt); ticket.visible = S.held > 0; crystal.visible = S.given > 0;
+        dt = Math.min(0.1, Math.max(0, dt || 0)); S.time += dt; words.step(site.feet ? dt : 0); if (S.lines && S.act === "choir") { S.sung += dt; if (S.lines.length && S.sung >= S.lines[0][0]) words.cut(S.lines.shift()[1]); } if (S.felt > 0) { S.felt -= dt; if (S.felt <= 0 && stand) stand.mood(null); } S.held = Math.max(0, S.held - dt); S.given = Math.max(0, S.given - dt); ticket.visible = S.held > 0; crystal.visible = S.given > 0;
         if (stand) { stand.step(dt); if (site.feet) lead(site.feet); else stand.ray(null); }
         if (S.act === "coming" && plain.shown) { var a = plain.angle * Math.exp(-dt * 0.75); if (a > -0.004) { a = 0; S.act = "stands"; } plain.at(a); }
         scenery(); if (!site.feet) return;
