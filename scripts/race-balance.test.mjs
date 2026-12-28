@@ -237,12 +237,17 @@ test("BUG-021 road racers exchange momentum without derby damage or trap immunit
     assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>=3,mode);
     assert.ok(a.speed<30 && b.speed>12,mode);
     assert.equal(race.hud().hazard,"ram");
+    const burst=a.roadSpark;
+    assert.ok(burst && burst.speed>20 && burst.time<=race.time);
+    assert.ok(Math.abs(Math.hypot(burst.nx,burst.nz)-1)<1e-6);
+    assert.equal(b.roadSpark,undefined,"one burst per contact");
     assert.deepEqual([a.hull,b.hull],hulls);
     assert.equal(a.hazardCd,0);
     assert.equal(race.timeLeft,0);
     b.finished=true;
     for (let i=0;i<40;i++) race.step(1/60,IDLE,true);
     assert.equal(race.hud().hazard,null);
+    assert.equal(a.roadSpark,undefined);
   }
 });
 

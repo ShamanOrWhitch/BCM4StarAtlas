@@ -46,6 +46,7 @@ export type Car = {
   speed: number;
   lat: number;
   bank: number;
+  roadSpark?: {time:number; x:number; z:number; nx:number; nz:number; speed:number; altitude:number|null};
   s: number;
   hint: number;
   gate: number;
@@ -574,6 +575,7 @@ function respawnCar(car: Car, track: Track) {
   car.speed = 16;
   car.lat = 0;
   car.bank = 0;
+  car.roadSpark = undefined;
   car.s = s;
   car.hint = Math.floor((s / track.length) * track.samples.length) % track.samples.length;
   car.wrongT = 0;
@@ -1208,7 +1210,10 @@ function resolveRacerContact(a: Car, b: Car, startA: ContactPoint, startB: Conta
 }
 
 function roadContacts(race: Race, previous: ContactPoint[], dt: number) {
-  for (const car of race.cars) car.ramCd = Math.max(0,car.ramCd-dt);
+  for (const car of race.cars) {
+    car.ramCd = Math.max(0,car.ramCd-dt);
+    if (car.roadSpark && race.time-car.roadSpark.time >= 0.32) car.roadSpark = undefined;
+  }
   const active = race.cars.map((car,i) =>
     !car.finished && !car.out && !car.wrecked && car.airT <= 0 &&
     // A respawn is not a high-speed sweep across the field.
@@ -1222,6 +1227,12 @@ function roadContacts(race: Race, previous: ContactPoint[], dt: number) {
       if (race.openWorld && !sameElevation(a.altitude,b.altitude)) continue;
       const impact = resolveRacerContact(a,b,previous[i],previous[j]);
       if (!impact) continue;
+      // The lower index owns one burst per pair, at the contact point
+      // before the rest of this step separates the racers.
+      if (impact.closing >= 2.5 && (!a.roadSpark || race.time-a.roadSpark.time > 0.1)) {
+        a.roadSpark = {time:race.time, x:(a.x+b.x)/2, z:(a.z+b.z)/2,
+          nx:impact.nx, nz:impact.nz, speed:impact.closing, altitude:a.altitude};
+      }
       // Use the rest of the step after impact. Otherwise two racers in
       // side contact repeatedly rewind and lose their forward travel.
       for (const car of [a,b]) {

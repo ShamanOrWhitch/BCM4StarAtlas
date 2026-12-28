@@ -826,6 +826,17 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   // Owner 29.11.2026: "корабли-то должны ломаться". Each hit dents the ship where it landed; as the hull runs low
   // (below 70, 45, 20) a piece tears off there and stays on the road.
   const pieces: Piece[] = [];
+  // One reusable line buffer for the entire field. Motion follows race time,
+  // so a pause freezes the sparks along with the ships.
+  const sparkCount = 18;
+  const sparks = new THREE.BufferAttribute(new Float32Array(4*sparkCount*6),3);
+  const sparkGeo = new THREE.BufferGeometry();
+  sparkGeo.setAttribute("position",sparks);
+  const sparkLight = new THREE.LineBasicMaterial({color:0xffdb70,transparent:true,depthWrite:false});
+  const spray = new THREE.LineSegments(sparkGeo,sparkLight);
+  spray.frustumCulled=false;
+  spray.visible=false;
+  scene.add(spray);
   // Derby arena objects (rebuilt when the race lays out a new arena).
   let arenaFor: unknown = null;
   const arenaObjects: THREE.Object3D[] = [];
@@ -1918,6 +1929,29 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       ensureLandmark();
       ensureGates(race);
       const driveY=(x:number,z:number)=>race.openWorld?ROAD_Y+race.openWorld.height(x,z):gy(x,z);
+      let vertex=0;
+      for (const car of race.cars) {
+        const hit=car.roadSpark;
+        if (!hit || vertex+sparkCount*2>sparks.count) continue;
+        const age=race.time-hit.time;
+        const floor=race.openWorld && hit.altitude!=null ? ROAD_Y+hit.altitude : driveY(hit.x,hit.z);
+        const spread=Math.min(17,5+hit.speed*0.4);
+        for(let i=0;i<sparkCount;i++) {
+          const sideways=(i%2 ? 1 : -1)*spread*(0.4+0.6*i/sparkCount);
+          const vx=-hit.nz*sideways+hit.nx*(i%5-2);
+          const vz=hit.nx*sideways+hit.nz*(i%5-2);
+          const vy=3+(i*7%11);
+          for(let end=0;end<2;end++) {
+            const t=age+(end ? 0.045*Math.max(0,1-age/0.32) : 0);
+            sparks.setXYZ(vertex++,hit.x+vx*t,floor+0.85+vy*t-16*t*t,hit.z+vz*t);
+          }
+        }
+      }
+      spray.visible=vertex>0;
+      if (vertex) {
+        sparkGeo.setDrawRange(0,vertex);
+        sparks.needsUpdate=true;
+      }
       const playerY=()=>race.openWorld&&race.cars[0].altitude!==null?ROAD_Y+race.cars[0].altitude!:driveY(race.cars[0].x,race.cars[0].z)+(race.cars[0].y||0);
       // BUG-068: only construct visible karts after the fleet has settled.
       // The real loading gate is exercised by scripts/first-planet-race-load-probe.mjs.
