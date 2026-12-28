@@ -62,7 +62,6 @@
       moons: [],
       light: "#ffe0a0", nebula: "#1a2a4a", stars: "#ffeedd", keepStation: false, suns: "poles", landing: true
     },
-    // Opus: a pale amber limestone world with a thin white ring and one grey moon. Calm.
     // Owner 29.11.2026 (his picture): Opus is a continent world — green and ochre land, snowy ranges, blue seas,
     // the lights of its towns on the night side, and a ringed planet beside it.
     opus: {
@@ -71,7 +70,7 @@
       surface: { kind: "continents", base: "#12336e", band: "#3aa8b8", accent: "#f2f4ff", bands: 0, sea: 0.04, cityLights: true, size: [640, 320] },
       ring: null,
       moons: [],
-      companion: { radius: 9, offset: [150, 64, -110], color: "#d8c49a", ring: { inner: 1.4, outer: 2.3, color: "#e8dcc0", opacity: 0.7 } },
+      companion: { radius: 14, offset: [119, 42, -110], color: "#d8c49a", ring: { inner: 1.28, outer: 2.3, gap: [1.86, 2.01], color: "#ffe3ad", opacity: 0.86 } },
       light: "#fff1d6", nebula: "#2b3f63", stars: "#fff4e0", keepStation: false, suns: 1, landing: true
     },
 
@@ -633,16 +632,21 @@
     if (look.companion) {
       var cp = look.companion;
       var comp = new THREE.Mesh(new THREE.SphereGeometry(cp.radius, 24, 16),
-        new THREE.MeshStandardMaterial({ color: cp.color, roughness: 1, fog: false }));
+        new THREE.MeshStandardMaterial({ color: cp.color, emissive: "#603518", roughness: 1, fog: false }));
       comp.name = "sector-companion-" + id;
       comp.position.set(p.at[0] + cp.offset[0], p.at[1] + cp.offset[1], p.at[2] + cp.offset[2]);
       group.add(comp);
       if (cp.ring) {
-        var cring = new THREE.Mesh(new THREE.RingGeometry(cp.radius * cp.ring.inner, cp.radius * cp.ring.outer, 64),
-          new THREE.MeshBasicMaterial({ color: cp.ring.color, transparent: true, opacity: cp.ring.opacity, side: THREE.DoubleSide, depthWrite: false, fog: false }));
-        cring.position.copy(comp.position);
-        cring.rotation.set(Math.PI / 2 - 0.35, 0, 0.3);
-        group.add(cring);
+        // Leave the division empty so the sky shows through on either approach.
+        var belt = cp.ring;
+        var bands = belt.gap ? [[belt.inner, belt.gap[0]], [belt.gap[1], belt.outer]] : [[belt.inner, belt.outer]];
+        bands.forEach(function (band, index) {
+          var cring = new THREE.Mesh(new THREE.RingGeometry(cp.radius * band[0], cp.radius * band[1], 64),
+            new THREE.MeshBasicMaterial({ color: belt.color, transparent: true, opacity: belt.opacity * (index ? 0.65 : 1), side: THREE.DoubleSide, depthWrite: false, fog: false }));
+          cring.position.copy(comp.position);
+          cring.rotation.set(Math.PI / 2 - 0.35, 0, 0.3);
+          group.add(cring);
+        });
       }
     }
     state.moons = look.moons.map(function (m, index) {

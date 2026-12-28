@@ -74,3 +74,16 @@ test("outside ONI CSS the ONI landing screen is gone: own beacon on planet secto
   const sim = read("mini-sim/assets/js/mini-sim.js");
   assert.match(sim, /BCMSectorLook\.landingLabel\(\)/, "the approach still says ONICSS in every sector");
 });
+
+test("Opus leaves a clear gap between the companion belts and a clear landing silhouette", () => {
+  const ctx = {window: {}};
+  vm.runInNewContext(read("mini-sim/assets/js/sector-look.js"), ctx);
+  const {planet, companion: c} = ctx.window.BCMSectorLook.lookFor("opus");
+  const {inner, outer, gap: [a, b]} = c.ring;
+  assert.ok(1 < inner && inner < a && a < b && b < outer);
+  for (const z of [0, -200]) {
+    const scale = (z - planet.at[2]) / (z - planet.at[2] - c.offset[2]);
+    const left = (planet.at[0] + c.offset[0] - outer * c.radius) * scale;
+    assert.ok(left > planet.at[0] + planet.radius);
+  }
+});
