@@ -167,6 +167,48 @@
       return true;
     };
 
+    // Tower clears its entry video before planet-ready. Keep this silent cover
+    // independent of that decoder and never gate control on media events.
+    let landingFilm = null;
+    function stopLandingFilm() {
+      if (!landingFilm) return;
+      const film = landingFilm;
+      landingFilm = null;
+      film.onerror = null;
+      film.pause();
+      film.removeAttribute("src");
+      film.load();
+      film.remove();
+    }
+
+    function prepareLandingFilm(detail) {
+      if (detail.entryMode !== "tower" || !detail.players?.length) return;
+      const warm = detail.preload === true;
+      if (!warm && !detail.players.every(player => player.finished)) return;
+      const cover = root.querySelector(".bcm-tower-transition");
+      const url = window.BCMPlanetLanding?.clipFor?.(window.BCMTowerConfig || {}, detail.planet);
+      if (!cover || !url) return;
+      // A warm island can be ready in 350 ms. Decode the first frame offscreen
+      // during the descent, but only show it once the last pilot has landed.
+      if (landingFilm?.getAttribute("src") !== url) {
+        stopLandingFilm();
+        const film = document.createElement("video");
+        landingFilm = film;
+        film.className = "bcm-landing-film";
+        film.style.cssText = "position:absolute;inset:0;pointer-events:none";
+        film.muted = true;
+        film.playsInline = true;
+        film.loop = true;
+        film.preload = "auto";
+        film.onerror = () => { if (landingFilm === film) stopLandingFilm(); };
+        film.src = url;
+      }
+      if (warm) return;
+      const film = landingFilm;
+      cover.prepend(film);
+      film.play().catch(() => { if (landingFilm === film) stopLandingFilm(); });
+    }
+
     root.addEventListener("bcm:tower:planet-preload", (event) => {
       const detail = event.detail || {};
       if (detail.assetsOnly) {
@@ -174,11 +216,13 @@
         return;
       }
       prepare(detail);
+      prepareLandingFilm(detail);
     });
 
     root.addEventListener("bcm:tower:planet-ready", async (event) => {
       const detail = event.detail || {};
       const ok = await prepare(detail);
+      stopLandingFilm();
       if (!ok) {
         host.hidden = true;
         host.classList.remove("is-preloading");

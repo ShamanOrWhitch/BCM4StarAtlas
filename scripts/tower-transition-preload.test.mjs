@@ -33,3 +33,61 @@ test("Tower reverse displays decoded frames without overwriting slow seeks",()=>
 test("Tower reverse never strands pilots if decoder stalls",()=>{
  const r=reverseHarness(Infinity);assert.equal(r.finished,true);assert.equal(r.targets.length,1);assert.deepEqual(r.visible,[]);assert.equal(r.overwrite,0);assert.ok(r.now>=16000&&r.now<16032);
 });
+
+test("the landing clip waits for both pilots and never holds a ready island for a stalled decoder", async () => {
+  const loader = readFileSync(new URL("../mini-sim/first-planet/loader.js", import.meta.url), "utf8");
+  const start = loader.indexOf("let landingFilm = null;");
+  const end = loader.indexOf("// A Tower entrance", start);
+  assert.ok(start > 0 && end > start);
+  const listeners = {}, films = [], decoders = [];
+  const cover = {prepend: film => films.push(film)};
+  const root = {
+    querySelector: selector => selector === ".bcm-tower-transition" ? cover : null,
+    addEventListener: (name, fn) => { listeners[name] = fn; }
+  };
+  const host = {hidden:true, classList:{remove(){}}};
+  let live = false;
+  const window = {
+    BCMPlanetLanding: {clipFor: (_, id) => id + ".mp4"},
+    BCMFirstPlanet: {setLive: () => { live = true; }}
+  };
+  const document = {
+    querySelectorAll: () => [],
+    createElement: () => {
+      const video = {
+        getAttribute(name) { return this[name]; },
+        style: {}, play: () => new Promise(() => {}),
+        pause() { this.paused = true; }, removeAttribute(key) { delete this[key]; },
+        load() {}, remove() { this.removed = true; }
+      };
+      decoders.push(video);
+      return video;
+    }
+  };
+  new Function("root","host","window","document",`
+    const prepare = async () => true, mount = {}, recordPlanetArrival = () => {};
+    ${loader.slice(start, end)}
+  `)(root, host, window, document);
+  const detail = {planet:"opus", entryMode:"tower", players:[{finished:true},{finished:false}], preload:false};
+  const preload = () => listeners["bcm:tower:planet-preload"]({detail});
+  preload();
+  assert.equal(decoders.length, 0);
+  detail.players[1].finished = true;
+  detail.preload = true;
+  preload();
+  assert.equal(films.length, 0);
+  assert.equal(decoders.length, 1);
+  assert.equal(decoders[0].preload, "auto");
+  detail.preload = false;
+  preload();
+  assert.equal(films.length, 1);
+  assert.equal(films[0], decoders[0]);
+  assert.equal(films[0].src, "opus.mp4");
+  assert.ok(films[0].muted && films[0].playsInline);
+  films[0].onerror();
+  assert.ok(films[0].removed);
+  preload();
+  await listeners["bcm:tower:planet-ready"]({detail});
+  assert.ok(films[1].paused && films[1].removed && !films[1].src);
+  assert.ok(live && root.hidden && !host.hidden);
+});
