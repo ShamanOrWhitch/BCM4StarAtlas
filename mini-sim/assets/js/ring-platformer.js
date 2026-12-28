@@ -1452,7 +1452,9 @@
             // QA only: stand the first pilot 6 m before the first live Pig in its arena, untouchable for a minute, so
             // the Pig wakes and throws its shockwaves (BUG-061: scripts/ring-shockwave-probe.mjs).
             splitSnapshot() {
-              return { split: !!splitActive, players: players.filter(Boolean).map(p => ({
+              return { split: !!splitActive,
+                separateRooms: !!(players[0]?.ringCurrent && players[1]?.ringCurrent && players[0].ringCurrent!==players[1].ringCurrent),
+                players: players.filter(Boolean).map(p => ({
                 x: p.worldX, y: p.worldY, cameraX: cameraTargetFor(p).x
               })) };
             },

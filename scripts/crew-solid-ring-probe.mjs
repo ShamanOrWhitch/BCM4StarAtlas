@@ -59,10 +59,40 @@ try{
   assert.ok(initial[0].height>initial[1].height);
   await page.evaluate(()=>{
     const qa=window.__BCM_RING_BOSS_QA__;
-    for(let i=0;i<20;i++){const c=qa.enterCell(i);if(c&&!c.astral)return;}
-    throw Error("No normal gravity room");
+    for(let i=0;i<20;i++){const c=qa.enterCell(i);if(c&&!c.astral&&qa.splitSnapshot().separateRooms)return;}
+    throw Error("No separate normal gravity room");
   });
-  await page.waitForTimeout(900);
+  await page.waitForFunction(()=>window.__BCM_RING_BOSS_QA__.splitSnapshot().split);
+  // Observe actual draw submissions, not just the state after the two viewports have been restored.
+  await page.evaluate(()=>{
+    const scene=window.BCMiniSimAPI.getRuntime().scene;
+    const seen=window.__ringDraws=[{},{}];
+    const restore=[];
+    for(const i of [1,2]){
+      const body=scene.getObjectByName("ring-crew-solid-"+i);
+      const gun=scene.getObjectByName("ring-held-weapon-"+i);
+      for(const [kind,node] of [["body",body.getObjectByName("torso")],["gun",gun]]){
+        const prior=node.onBeforeRender;
+        node.onBeforeRender=function(renderer,scene,camera,...rest){
+          const list=seen[i-1][kind]??=[];
+          if(!list.includes(camera.uuid))list.push(camera.uuid);
+          prior.call(this,renderer,scene,camera,...rest);
+        };
+        restore.push(()=>{node.onBeforeRender=prior;});
+      }
+    }
+    window.__stopRingDraws=()=>restore.forEach(fn=>fn());
+  });
+  await page.waitForFunction(()=>window.__ringDraws.every(d=>d.body?.length&&d.gun?.length),null,{timeout:25000});
+  await shot("split");
+  const draws=await page.evaluate(()=>{window.__stopRingDraws();return window.__ringDraws;});
+  assert.ok(await page.evaluate(()=>window.__BCM_RING_BOSS_QA__.splitSnapshot().separateRooms));
+  for(const d of draws){
+    assert.equal(d.body.length,1,"A pilot must not leak into the other room");
+    assert.deepEqual(d.body,d.gun,"Weapon and body belong to the same camera");
+  }
+  assert.notEqual(draws[0].body[0],draws[1].body[0],"Separate rooms use distinct cameras");
+  console.log("PASS separate room cameras, bodies and weapons");
   await page.keyboard.down("KeyQ");
   try{
     await page.waitForFunction(()=>{
