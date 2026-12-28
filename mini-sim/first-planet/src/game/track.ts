@@ -118,13 +118,12 @@ type Family = {
 const FAMILIES: Record<string, Family> = {
   first: { lobes: 3, lobeSpan: 2, base: 102, baseSpan: 16, amp: 18, ampSpan: 12, squash: 0.7, squashSpan: 0.12, harmonic: 0.28 },
   fable: { lobes: 4, lobeSpan: 1, base: 68, baseSpan: 10, amp: 16, ampSpan: 10, squash: 0.92, squashSpan: 0.06, harmonic: 0.72 },
-  opus: { lobes: 3, lobeSpan: 1, base: 64, baseSpan: 8, amp: 12, ampSpan: 8, squash: 0.5, squashSpan: 0.08, harmonic: 0.9 },
   coast: { lobes: 5, lobeSpan: 2, base: 84, baseSpan: 12, amp: 8, ampSpan: 8, squash: 0.86, squashSpan: 0.08, harmonic: 0.22 },
 };
 
 function familyFor(planet?: string): Family {
   if (planet === "akenat") return FAMILIES.fable;
-  if (planet === "fable" || planet === "opus" || planet === "first") return FAMILIES[planet];
+  if (planet === "fable" || planet === "first") return FAMILIES[planet];
   return FAMILIES.coast;
 }
 
@@ -132,12 +131,34 @@ function controlPoints(seed: number, planet?: string, level = 1, soften = 1): [n
   const nSeed = Number(seed) >>> 0;
   if (!nSeed && !planet) return RAW;
   const lv = Math.min(3, Math.max(1, Math.floor(Number(level)) || 1));
-  const family = familyFor(planet);
   let state = mixSeed(nSeed, planet || "coast", lv);
   const rand = () => {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return state / 4294967296;
   };
+  if (planet === "opus") {
+    // Give each mountain road a distinct centreline. The two halves share
+    // the same offset at each x, so they stay apart until the end turns.
+    // Keep those turns wide even when softening the inner switchbacks.
+    const shape = (nSeed % 3 + lv - 1) % 3;
+    const span = 69 + 7 * rand() + 3 * lv;
+    const half = 43 + 4 * rand();
+    const bend = (20 + 4 * rand() + 2 * lv) * soften;
+    const mirror = rand() < 0.5 ? -1 : 1;
+    const road: [number,number][] = [];
+    for (let i=0; i<64; i++) {
+      const angle = i * Math.PI / 32;
+      const x = Math.cos(angle);
+      const y = Math.sin(angle);
+      // Horseshoe, paired inlets, or an S across the ridge.
+      const middle = shape === 0 ? -bend * Math.cos(Math.PI*x) * 0.80
+        : shape === 1 ? 0 : bend * Math.sin(Math.PI*x) * 0.72;
+      const width = shape === 1 ? half - bend * 0.74 * (1-x*x)**2 : half;
+      road.push([span*x, width*y + mirror*middle]);
+    }
+    return road;
+  }
+  const family = familyFor(planet);
   const lobes = family.lobes + Math.floor(rand() * (family.lobeSpan + 1)) + (lv - 1);
   const base = family.base + rand() * family.baseSpan + (lv - 1) * 4;
   const amp = (family.amp + rand() * family.ampSpan) * (1 + (lv - 1) * 0.18) * soften;

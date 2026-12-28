@@ -148,3 +148,12 @@ test("Shoal pays the crew only for a live first place, including the final level
   play({});
   assert.deepEqual(wins,["shoal"]);
 });
+
+test("Opus rivals complete a lap and eliminate the stationary player on each layout", () => {
+  for (const level of [1,2,3]) {
+    const race=sim.createRace(11,"opus",level,"elimination");
+    run(race,120,null);
+    assert.ok(race.cars.slice(1).some(car=>car.lapsDone>=1),"no rival lap on "+level);
+    assert.ok(race.cars[0].out,"no elimination on "+level);
+  }
+});
