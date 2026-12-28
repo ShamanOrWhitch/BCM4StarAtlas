@@ -223,3 +223,25 @@ test("derby catalogue hull mass changes impulse and recoil without altering equa
  assert.ok(a.recoil>b.recoil);assert.ok(a.damage<b.damage);
  assert.equal(Math.ceil(100/sim.derbyRamCosts(25,1,-1,p,r).recoil),24);
 });
+
+test("BUG-021 road racers exchange momentum without derby damage or trap immunity", () => {
+  for (const mode of ["laps","slalom","elimination"]) {
+    const race = sim.createRace(11,mode==="elimination"?"opus":"first",1,mode);
+    for (const k of ["boxes","traps","mobs","slicks","blocks","ramps"]) race[k] = [];
+    const [a,b] = race.cars;
+    race.cars.length = 2;
+    const hulls = [a.hull,b.hull];
+    Object.assign(b,{x:a.x-3.15*Math.sin(a.yaw),z:a.z-3.15*Math.cos(a.yaw),yaw:a.yaw,speed:0,lat:0});
+    a.speed = 40;
+    for (let i=0;i<5;i++) race.step(1/60,IDLE,true);
+    assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>=3,mode);
+    assert.ok(a.speed<30 && b.speed>12,mode);
+    assert.equal(race.hud().hazard,"ram");
+    assert.deepEqual([a.hull,b.hull],hulls);
+    assert.equal(a.hazardCd,0);
+    assert.equal(race.timeLeft,0);
+    b.finished=true;
+    for (let i=0;i<40;i++) race.step(1/60,IDLE,true);
+    assert.equal(race.hud().hazard,null);
+  }
+});

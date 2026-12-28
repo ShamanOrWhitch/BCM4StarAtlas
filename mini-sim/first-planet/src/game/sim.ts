@@ -1177,6 +1177,56 @@ export function derbyRamCosts(closing: number, difficulty: number, nose: number,
   return { damage, recoil };
 }
 
+// Share the physical response. Wrecks, damage and time bonuses belong to derby.
+function resolveRacerContact(a: Car, b: Car, startA: ContactPoint, startB: ContactPoint) {
+  const contact=sweptContact(startA,a,startB,b,3);
+  if(!contact)return null;
+  const {nx,nz,t,depth}=contact;
+  if(t<1){
+    // Move both to the instant of impact before resolving velocity.
+    a.x=startA.x+(a.x-startA.x)*t;a.z=startA.z+(a.z-startA.z)*t;
+    b.x=startB.x+(b.x-startB.x)*t;b.z=startB.z+(b.z-startB.z)*t;
+  }
+  const av=velocity(a),bv=velocity(b);
+  const avx=av.x,avz=av.z,bvx=bv.x,bvz=bv.z;
+  const ma=a.raceMass??1,mb=b.raceMass??1;
+  const closing = pairImpulse(a,b,nx,nz,ma,mb);
+  // Pushed apart either way, so cars never sit inside each other.
+  const push = depth+.002, pa=push*mb/(ma+mb),pb=push*ma/(ma+mb);
+  a.x -= nx * pa; a.z -= nz * pa; b.x += nx * pb; b.z += nz * pb;
+  return {closing,t,nx,nz,avx,avz,bvx,bvz};
+}
+
+function roadContacts(race: Race, previous: ContactPoint[], dt: number) {
+  for (const car of race.cars) car.ramCd = Math.max(0,car.ramCd-dt);
+  const active = race.cars.map((car,i) =>
+    !car.finished && !car.out && !car.wrecked && car.airT <= 0 &&
+    // A respawn is not a high-speed sweep across the field.
+    Math.hypot(car.x-previous[i].x,car.z-previous[i].z) < 10);
+  for (let i=0; i<race.cars.length; i++) {
+    if (!active[i]) continue;
+    const a = race.cars[i];
+    for (let j=i+1; j<race.cars.length; j++) {
+      if (!active[j]) continue;
+      const b = race.cars[j];
+      if (race.openWorld && !sameElevation(a.altitude,b.altitude)) continue;
+      const impact = resolveRacerContact(a,b,previous[i],previous[j]);
+      if (!impact) continue;
+      // Use the rest of the step after impact. Otherwise two racers in
+      // side contact repeatedly rewind and lose their forward travel.
+      for (const car of [a,b]) {
+        if (impact.t < 1) {
+          const v = velocity(car);
+          car.x += v.x * dt * (1-impact.t);
+          car.z += v.z * dt * (1-impact.t);
+        }
+        // Never grant immunity to traps by touching a rival.
+        if (impact.closing >= 2.5) car.ramCd = 0.6;
+      }
+    }
+  }
+}
+
 function derbyStep(race: Race, dt: number, previous: ContactPoint[]) {
   const cars = race.cars;
   const you = cars[0];
@@ -1259,21 +1309,9 @@ function derbyStep(race: Race, dt: number, previous: ContactPoint[]) {
       const a = cars[i], b = cars[j];
       if (a.wrecked || b.wrecked || (a.finished && !a.you) || (b.finished && !b.you)) continue;
       if (race.openWorld?!sameElevation(a.altitude,b.altitude):a.airT>0||b.airT>0)continue;
-      const contact=sweptContact(previous[i],a,previous[j],b,3);
-      if(!contact)continue;
-      const {nx,nz,t,depth}=contact;
-      if(t<1){
-        // Move both to the instant of impact before resolving velocity.
-        a.x=previous[i].x+(a.x-previous[i].x)*t;a.z=previous[i].z+(a.z-previous[i].z)*t;
-        b.x=previous[j].x+(b.x-previous[j].x)*t;b.z=previous[j].z+(b.z-previous[j].z)*t;
-      }
-      const av=velocity(a),bv=velocity(b);
-      const avx=av.x,avz=av.z,bvx=bv.x,bvz=bv.z;
-      const ma=a.raceMass??1,mb=b.raceMass??1;
-      const closing = pairImpulse(a,b,nx,nz,ma,mb);
-      // Pushed apart either way, so cars never sit inside each other.
-      const push = depth+.002, pa=push*mb/(ma+mb),pb=push*ma/(ma+mb);
-      a.x -= nx * pa; a.z -= nz * pa; b.x += nx * pb; b.z += nz * pb;
+      const impact=resolveRacerContact(a,b,previous[i],previous[j]);
+      if(!impact)continue;
+      const {closing,nx,nz,avx,avz,bvx,bvz}=impact;
       if (closing < 2.5 || a.ramCd > 0 || b.ramCd > 0) continue;
       // Whose nose went in: the one moving harder toward the other.
       const aIn = avx * nx + avz * nz, bIn = -(bvx * nx + bvz * nz);
@@ -1453,6 +1491,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
         return true;
       });
       if (this.mode.kind === "derby") derbyStep(this, dt, previous);
+      else roadContacts(this,previous,dt);
       rank(this.cars, this.track.length);
       eliminate(this);
       if(you.lapInvalid)this.ghost.invalidate();
@@ -1487,7 +1526,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
         place: you.place,
         total: this.cars.length,
         item: you.item,
-        hazard: you.hazardCd > 0 ? you.hit : null,
+        hazard: you.hazardCd > 0 ? you.hit : this.mode.kind !== "derby" && you.ramCd > 0 ? "ram" : null,
         hull: you.hull,
         engine: you.engine,
         misfire: you.misfire > 0,
