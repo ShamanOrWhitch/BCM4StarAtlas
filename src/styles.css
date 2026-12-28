@@ -78,3 +78,19 @@
 .galia-hop {
   animation: galia-hop 1.15s var(--ease-out) 1;
 }
+
+/* Two handles on one line (span-slider.tsx). The line lets the press through, the handles take it. */
+.span-slider { position: relative; height: 2.75rem; }
+.span-slider::before, .span-slider::after { content: ""; position: absolute; top: 50%; height: 4px; margin-top: -2px; border-radius: 4px; background: rgb(255 255 255 / 0.14); left: 0; right: 0; }
+.span-slider::after { left: var(--from); right: calc(100% - var(--to)); background: #c4a35a; }
+.span-slider input { position: absolute; left: 0; top: 50%; width: 100%; height: 24px; margin: -12px 0 0; background: none; appearance: none; -webkit-appearance: none; pointer-events: none; }
+.span-slider input::-webkit-slider-runnable-track { background: none; height: 24px; }
+.span-slider input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #c4a35a; background: #121820; cursor: grab; }
+.span-slider input::-moz-range-thumb { pointer-events: auto; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #c4a35a; background: #121820; cursor: grab; }
+.span-slider input:focus-visible { outline: none; }
+.span-slider input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgb(142 180 200 / 0.6); }
+
+/* Owner 28.12.2026: "у нас получилось несколько скроллов, и они рядом". A page of the desk has one scroller, .desk-scroll. On the site the
+   desk stands inside the page of the theme, so there it does not scroll at all: only the page itself does. */
+.desk-scroll { height: 100%; overflow-y: auto; }
+.desk-in-page .desk-scroll { height: auto; overflow: visible; }

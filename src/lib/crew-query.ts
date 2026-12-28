@@ -14,6 +14,18 @@ import {
 
 export type SortKey = "tensor" | "official" | "n" | "c" | "name";
 
+/** The five traits, each from 0 to 100. */
+export type Trait = "o" | "c" | "e" | "a" | "n";
+export type Span = [number, number];
+export const ANY: Span = [0, 100];
+export const TRAITS: { id: Trait; name: string; about: string }[] = [
+  { id: "o", name: "Открытость", about: "любопытство, новое" },
+  { id: "c", name: "Дисциплина", about: "порядок, чеклист" },
+  { id: "e", name: "Общительность", about: "люди, энергия" },
+  { id: "a", name: "Согласие", about: "уступает, помогает" },
+  { id: "n", name: "Нервозность", about: "меньше значит спокойнее" },
+];
+
 export type CrewQuery = {
   q: string;
   aptitudes: Aptitude[];
@@ -21,8 +33,7 @@ export type CrewQuery = {
   official: OfficialRarity[];
   tensor: TensorTier[];
   species: Crew["species"][];
-  nMax: number;
-  cMin: number;
+  traits: Record<Trait, Span>;
   flyOnly: boolean;
   mismatchOnly: boolean;
   house: string | null;
@@ -36,8 +47,7 @@ export const EMPTY_QUERY: CrewQuery = {
   official: [],
   tensor: [],
   species: [],
-  nMax: 100,
-  cMin: 0,
+  traits: { o: ANY, c: ANY, e: ANY, a: ANY, n: ANY },
   flyOnly: false,
   mismatchOnly: false,
   house: null,
@@ -74,7 +84,7 @@ export const PRESETS: { id: string; label: string; apply: Partial<CrewQuery> }[]
   {
     id: "stick",
     label: "Штурвал",
-    apply: { ...EMPTY_QUERY, aptitudes: ["Flight"], flyOnly: true, nMax: 60, cMin: 30, sort: "n" },
+    apply: { ...EMPTY_QUERY, aptitudes: ["Flight"], flyOnly: true, traits: { ...EMPTY_QUERY.traits, n: [0, 60], c: [30, 100] }, sort: "n" },
   },
   {
     id: "gummi",
@@ -121,8 +131,7 @@ export function filterCrew(query: CrewQuery, list: Crew[] = CREW): Crew[] {
       if (t === "unknown" || !query.tensor.includes(t)) return false;
     }
     if (query.species.length && !query.species.includes(c.species)) return false;
-    if (c.n > query.nMax) return false;
-    if (c.c < query.cMin) return false;
+    if (TRAITS.some(({ id }) => c[id] < query.traits[id][0] || c[id] > query.traits[id][1])) return false;
     if (query.flyOnly && !flyOk(c)) return false;
     if (query.mismatchOnly && !mismatch(c)) return false;
     if (query.house && c.house !== query.house) return false;

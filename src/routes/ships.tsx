@@ -1,3 +1,5 @@
+import { itemThumb } from "@/lib/item-thumb";
+import { keepMarket, keptMarket } from "@/lib/market-cache";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { SageShipPanel } from "@/components/sage-ship-panel";
@@ -62,6 +64,9 @@ export function ShipsPage() {
     let cancelled = false;
     setLoading(true);
     setError("");
+    // The ships of the last visit stand at once, the fresh picture replaces them.
+    const kept = keptMarket();
+    if (kept?.marketShips.length) setShips((now) => (now.length ? now : kept.marketShips));
     const load = async () => {
       for (let tryNo = 0; tryNo < 4 && !cancelled; tryNo += 1) {
         try {
@@ -69,6 +74,7 @@ export function ShipsPage() {
           if (cancelled) return;
           setAtlasUsd(snap.pairQuotes?.atlasUsdc ?? snap.atlas?.usd ?? null);
           if (snap.marketShips?.length) {
+            keepMarket(snap);
             setShips(snap.marketShips);
             const priced = snap.marketShips.some(
               (ship) => (ship.usdcAsks[0]?.price ?? 0) > 0 || (ship.atlasAsks[0]?.price ?? 0) > 0,
@@ -160,7 +166,7 @@ export function ShipsPage() {
                   return (
                   <li key={ship.mint} className="flex items-stretch">
                     <button type="button" onClick={() => setOpen(ship.mint)} className="flex min-w-0 flex-1 items-center gap-3 border-b border-line px-3 py-2 text-left hover:bg-surface">
-                      {ship.image ? <img src={ship.image} alt="" width={56} height={56} loading="lazy" decoding="async" className="size-14 rounded-md object-cover" /> : <div className="size-14 rounded-md bg-surface-2" />}
+                      {ship.image ? <img src={itemThumb(ship.mint, ship.image)} alt="" width={56} height={56} loading="lazy" decoding="async" className="size-14 rounded-md object-cover" /> : <div className="size-14 rounded-md bg-surface-2" />}
                       <span className="min-w-0">
                         <span className="block truncate font-display text-base">{ship.name}</span>
                         <span className={`font-mono text-xs uppercase ${RARITY_COLOR[ship.rarity] ?? "text-muted"}`}>{ship.rarity}</span>
@@ -368,7 +374,7 @@ function FleetSheet({ fleet, crew, onChange, onGone }: { fleet: SavedFleet; crew
         {fleet.hulls.map((row) => (
           <li key={row.mint} className="rounded-xl border border-line bg-surface">
             <div className="flex items-center gap-3 p-2">
-              {row.image ? <img src={row.image} alt="" className="size-16 rounded-md object-cover" /> : null}
+              {row.image ? <img src={itemThumb(row.mint, row.image)} alt="" loading="lazy" className="size-16 rounded-md object-cover" /> : null}
               <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setOpenMint(row.mint)}>
                 <span className="block font-display">{row.name}</span>
                 <span className="font-mono text-sm text-muted">×{row.copies.length} · мест {row.copies[0]?.seats.length ?? 0}</span>

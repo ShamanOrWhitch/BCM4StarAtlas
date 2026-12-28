@@ -5,6 +5,8 @@ import { AppChrome } from "@/components/app-chrome";
 import { TrobotStudy } from "@/components/trobot/study";
 import { loadMarket, watchLiveBooks, type Candle, type MarketSnap, type ResourceRow, type TapePoint } from "@/lib/desk";
 import { fetchKrakenCandles } from "@/lib/desk-direct";
+import { itemThumb } from "@/lib/item-thumb";
+import { keepMarket, keptMarket } from "@/lib/market-cache";
 import { bidPrice, bucketByMonth, CHART_PERIODS, fmtUsd, marketHref, priceLabel, ratioCandles, usdcSegment, type ChartPeriodId, type QuoteId } from "@/lib/market-price";
 import { deltaPct, recordTape, rememberFloors } from "@/lib/price-tape";
 
@@ -121,6 +123,10 @@ export function MarketPage() {
   } | null>(null);
   const [chartNote, setChartNote] = useState("");
 
+  useEffect(() => {
+    if (snap) keepMarket(snap);
+  }, [snap]);
+
   async function pull(_force: boolean) {
     setLoading(true);
     setError("");
@@ -143,12 +149,11 @@ export function MarketPage() {
 
   useEffect(() => {
     let alive = true;
-    let last = 0;
-    async function tick(silent: boolean) {
-      if (document.hidden) return;
-      if (silent && Date.now() - last < 30_000) return;
-      last = Date.now();
-      if (!silent) setLoading(true);
+    // What was seen the last time stands at once; one fresh picture is taken now, and then only by the button.
+    const kept = keptMarket();
+    if (kept) setSnap(kept);
+    async function tick() {
+      setLoading(true);
       try {
         const data = await loadMarket();
         if (!alive) return;
@@ -165,10 +170,10 @@ export function MarketPage() {
         if (!alive) return;
         setError(err instanceof Error ? err.message : "Стакан не ответил");
       } finally {
-        if (alive && !silent) setLoading(false);
+        if (alive) setLoading(false);
       }
     }
-    void tick(false);
+    void tick();
     const stopBooks = watchLiveBooks((remote) => {
       if (!alive) return;
       setSnap((current) => current ? {
@@ -182,16 +187,9 @@ export function MarketPage() {
       } : remote);
       setError("");
     });
-    const timer = window.setInterval(() => void tick(true), 3 * 60 * 1000);
-    const onVisible = () => {
-      if (!document.hidden) void tick(true);
-    };
-    document.addEventListener("visibilitychange", onVisible);
     return () => {
       alive = false;
       stopBooks();
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
@@ -257,7 +255,7 @@ export function MarketPage() {
 
   return (
     <AppChrome current="market" kicker="Galaxy · Galactic Marketplace" title="Цены ресурсов">
-      <div className="h-full overflow-y-auto">
+      <div className="desk-scroll">
         <div className="mx-auto flex max-w-5xl flex-col gap-4 px-3 py-4 md:px-6">
           <TrobotStudy />
           <CraftingPanel market={snap} />
@@ -357,8 +355,9 @@ export function MarketPage() {
               onClick={() => void pull(true)}
               className="h-11 rounded-lg border border-line bg-surface px-3 font-display text-sm text-fg"
             >
-              {loading && !snap ? "…" : "Обновить"}
+              {loading ? "Снимаю…" : "Обновить"}
             </button>
+            {snap?.at ? <p className="w-full text-xs text-muted">Снимок цен: {new Date(snap.at < 1e12 ? snap.at * 1000 : snap.at).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Берётся один раз при входе.</p> : null}
           </div>
           {error ? <p className="text-sm text-danger">{error}</p> : null}
 
@@ -544,7 +543,7 @@ function BubbleField({
               style={{ width: size, height: size, borderColor: ring }}
               title={`${row.name} · ${row.book === "ATLAS" ? "стакан ATLAS" : row.book === "USDC" ? "стакан USDC" : "продавцов нет"}`}
             >
-              {row.image ? <img src={row.image} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
+              {row.image ? <img src={itemThumb(row.mint, row.image)} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" /> : null}
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/10" />
               <div className="absolute inset-x-1 bottom-2 z-10 text-center text-white">
                 <p className="font-mono text-sm font-semibold leading-none" style={{ color: ring }}>

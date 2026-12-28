@@ -1,1 +1,1 @@
-import{t as e}from"./boot-CtT0-S4g.js";e(()=>import(`./main-B4Rff6FS.js`).then(e=>e.openDesk()),[],import.meta.url);
+import{t as e}from"./boot-CtT0-S4g.js";e(()=>import(`./main-CE515Ph1.js`).then(e=>e.openDesk()),[],import.meta.url);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDown, Gem, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import {
@@ -15,7 +15,8 @@ import {
   type TensorTier,
 } from "@/data/crew";
 import { DIAMOND_ROWS, STATIONS, XP_RATES, diamondRecipe } from "@/data/diamonds";
-import { EMPTY_QUERY, filterCrew, type CrewQuery, type SortKey } from "@/lib/crew-query";
+import { EMPTY_QUERY, filterCrew, TRAITS, type CrewQuery, type SortKey } from "@/lib/crew-query";
+import { SpanSlider } from "@/components/span-slider";
 import { loadStars, saveStars } from "@/lib/crew-stars";
 import { CrewPortrait, portraitSrc } from "@/components/crew/portrait";
 import { packetOf } from "@/data/packets";
@@ -255,13 +256,9 @@ export function CrewBay() {
         </div>
       }
     >
-      <div className="flex h-full min-h-0">
-        <aside className="hidden w-72 shrink-0 flex-col gap-5 overflow-y-auto border-r border-line p-4 md:flex">
-          <Filters query={query} patch={patch} toggleArr={toggleArr} />
-        </aside>
-
-        <section className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain md:flex md:flex-col md:overflow-hidden">
-          <div className="contents md:block md:max-h-[46%] md:min-h-0 md:shrink-0 md:overflow-y-auto md:overscroll-contain">
+      <div className="desk-scroll">
+        <div className="lg:flex lg:items-start">
+        <section className="min-w-0 flex-1">
           <HeldCrew
             onLive={(crew, items, held) => {
               setLive(crew);
@@ -286,30 +283,11 @@ export function CrewBay() {
               </ul>
             </details>
           ) : null}
-          <div className="sticky top-0 z-10 flex shrink-0 flex-col gap-2 border-b border-line bg-bg px-4 py-2 md:static md:gap-3 md:px-5 md:py-3">
-            <div className="hidden gap-3 md:grid md:grid-cols-2">
-              <label className="block">
-                <span className="font-display text-xs tracking-wide text-muted uppercase">Нервозность ≤ {query.nMax}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={query.nMax}
-                  onChange={(e) => patch({ nMax: Number(e.target.value) })}
-                  className="mt-1 w-full accent-brass"
-                />
-              </label>
-              <label className="block">
-                <span className="font-display text-xs tracking-wide text-muted uppercase">Дисциплина ≥ {query.cMin}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={query.cMin}
-                  onChange={(e) => patch({ cMin: Number(e.target.value) })}
-                  className="mt-1 w-full accent-brass"
-                />
-              </label>
+          <div className="flex flex-col gap-2 border-b border-line bg-bg px-4 py-2 md:gap-3 md:px-5 md:py-3">
+            <div className="hidden gap-x-5 md:grid md:grid-cols-3 xl:grid-cols-5">
+              {TRAITS.map((t) => (
+                <SpanSlider key={t.id} name={t.name} about={t.about} value={query.traits[t.id]} onChange={(next) => patch({ traits: { ...query.traits, [t.id]: next } })} />
+              ))}
             </div>
             <div className="flex gap-2">
               <label className="relative min-w-0 flex-1">
@@ -323,14 +301,15 @@ export function CrewBay() {
               </label>
               <button
                 type="button"
-                className="flex h-11 items-center gap-2 rounded-lg border border-line bg-surface px-3 font-display text-sm md:hidden"
-                onClick={() => setFiltersOpen(true)}
+                aria-expanded={filtersOpen}
+                className="flex h-11 items-center gap-2 rounded-lg border border-line bg-surface px-3 font-display text-sm"
+                onClick={() => setFiltersOpen(!filtersOpen)}
               >
                 <SlidersHorizontal className="size-4 text-brass" />
-                Фильтр{narrowed ? <span className="size-2 rounded-full bg-brass" aria-label="включён" /> : null}
+                <span className="md:hidden">Фильтр</span><span className="hidden md:inline">Ещё фильтры</span>{narrowed ? <span className="size-2 rounded-full bg-brass" aria-label="включён" /> : null}
               </button>
             </div>
-            <div className="hidden gap-2 overflow-x-auto pb-1 md:flex">
+            <div className="hidden flex-wrap gap-2 md:flex">
               <button
                 type="button"
                 onClick={() => patch({ tensor: [], official: [] })}
@@ -354,7 +333,7 @@ export function CrewBay() {
                 );
               })}
             </div>
-            <div className="hidden gap-2 overflow-x-auto pb-1 md:flex">
+            <div className="hidden flex-wrap gap-2 md:flex">
               <button
                 type="button"
                 onClick={() => patch({ aptitudes: [] })}
@@ -380,6 +359,11 @@ export function CrewBay() {
                 );
               })}
             </div>
+            {filtersOpen ? (
+              <div className="hidden rounded-lg border border-line bg-surface p-4 md:block">
+                <Filters query={query} patch={patch} toggleArr={toggleArr} />
+              </div>
+            ) : null}
             <div className="flex items-center justify-between gap-3">
               <p className="font-mono text-xs text-muted tabular-nums">
                 {rows.length} / {source.length}
@@ -401,9 +385,8 @@ export function CrewBay() {
               </label>
             </div>
           </div>
-          </div>
 
-          <div className="p-3 pb-20 md:min-h-0 md:flex-1 md:overflow-y-auto md:p-4">
+          <div className="p-3 pb-20 md:p-4">
             {rows.length === 0 ? (
               <p className="px-2 py-10 text-center text-muted">Никого. Снимите фильтр.</p>
             ) : (
@@ -444,15 +427,16 @@ export function CrewBay() {
         </section>
 
         {selected ? (
-          <div className="hidden w-80 shrink-0 overflow-y-auto border-l border-line lg:block">
+          <SideStick>
             <Detail
               crew={selected}
               starred={stars.includes(selected.id)}
               onStar={() => toggleStar(selected.id)}
               onPlay={() => launchPlay(selected.id)}
             />
-          </div>
+          </SideStick>
         ) : null}
+        </div>
       </div>
 
       {filtersOpen ? (
@@ -508,14 +492,12 @@ function Filters({
   toggleArr: <T>(list: T[], value: T) => T[];
 }) {
   return (
-    <div className="flex flex-col gap-5">
-      <p className="font-display text-xs tracking-[0.18em] text-brass uppercase">Две шкалы</p>
-      <p className="text-sm leading-snug text-muted">
-        Бирюзовый алмаз на play.staratlas — слоты XP, не цвет Tensor. Rare = три ветки. Сейчас в SAGE алмаз не качает урон. N и C — ползунки ниже или над списком.
-      </p>
-
-      <label className="block text-sm text-muted md:hidden">Нервозность не выше {query.nMax}<input type="range" min={0} max={100} value={query.nMax} onChange={(e) => patch({ nMax: Number(e.target.value) })} className="block h-11 w-full accent-brass" /></label>
-      <label className="block text-sm text-muted md:hidden">Дисциплина не ниже {query.cMin}<input type="range" min={0} max={100} value={query.cMin} onChange={(e) => patch({ cMin: Number(e.target.value) })} className="block h-11 w-full accent-brass" /></label>
+    <div className="flex flex-col gap-5 md:grid md:grid-cols-2 md:gap-x-8">
+      <div className="flex flex-col gap-1 md:hidden">
+        {TRAITS.map((t) => (
+          <SpanSlider key={t.id} name={t.name} about={t.about} value={query.traits[t.id]} onChange={(next) => patch({ traits: { ...query.traits, [t.id]: next } })} />
+        ))}
+      </div>
       <Field label="Tensor (цвет карты)">
         <ChipRow>
           {(["anomaly", "legendary", "epic", "rare", "uncommon", "common"] as TensorTier[]).map((t) => (
@@ -602,6 +584,30 @@ function Filters({
       </button>
     </div>
   );
+}
+
+/** The card at the side goes along with the page, and one that is taller than the screen is first read to its end: no scroller of its own. */
+function SideStick({ children }: { children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [top, setTop] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const bar = el.closest(".desk-in-page") ? 64 : 0;
+      const room = el.closest(".desk-in-page") ? window.innerHeight : (el.closest(".desk-scroll")?.clientHeight ?? window.innerHeight);
+      setTop(Math.min(bar, room - el.offsetHeight));
+    };
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    window.addEventListener("resize", measure);
+    measure();
+    return () => {
+      watch.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+  return <div ref={box} style={{ top }} className="sticky hidden w-80 shrink-0 self-start border-l border-line lg:block">{children}</div>;
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

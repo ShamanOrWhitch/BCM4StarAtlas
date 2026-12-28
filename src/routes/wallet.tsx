@@ -1,3 +1,4 @@
+import { itemThumb } from "@/lib/item-thumb";
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { AppChrome } from "@/components/app-chrome";
@@ -93,7 +94,7 @@ export function WalletPage() {
 
   return (
     <AppChrome current="wallet" kicker="Player Profile · моя сделка" title="Сейф кошелька">
-      <div className="h-full overflow-y-auto">
+      <div className="desk-scroll">
         <div className="mx-auto flex max-w-5xl flex-col gap-4 px-3 py-4 md:px-6">
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
@@ -170,7 +171,7 @@ export function WalletPage() {
                       {rows.map((item) => (
                         <article key={`${item.mint}-${item.amount}`} className="galia-hop flex gap-3 rounded-xl border border-line bg-surface p-3">
                           {item.image ? (
-                            <img src={item.image} alt="" className="size-16 shrink-0 rounded-lg bg-surface-2 object-cover" />
+                            <img src={itemThumb(item.mint, item.image)} alt="" loading="lazy" className="size-16 shrink-0 rounded-lg bg-surface-2 object-cover" />
                           ) : (
                             <div className="size-16 shrink-0 rounded-lg bg-surface-2" />
                           )}
