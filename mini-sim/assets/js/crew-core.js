@@ -950,7 +950,7 @@
      A Crew without such a card is refused: the view keeps the model of the race.
      ------------------------------------------------------------------------- */
   // Raise it whenever crew-solid.js builds something else than before: the kept figures are then built anew.
-  const SOLID_LOOK = 1;
+  const SOLID_LOOK = 2;
   const SOLID_KEEP = 160;
   const solids = new Map();
   const solidJobs = [];

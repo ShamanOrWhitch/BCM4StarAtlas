@@ -244,10 +244,11 @@
     // The skin of legs under a skirt: what is seen of them below the hem goes on upwards.
     const bare = dress ? page.rgb.slice() : null; if (dress) { const w2 = new Float32Array(PAGE_W * PAGE_H); for (let y = 0; y < PAGE_H; y++) for (let x = 0; x < PAGE_W; x++) { const c = cell(x, y), o = owner[c]; if (o >= 0 && list[o].leg && !(owner[Math.max(0, c - 2 * W)] === gownId)) w2[y * PAGE_W + x] = page.alpha[y * PAGE_W + x] > .97 ? 1 : 0; } fill(bare, w2, PAGE_W, PAGE_H); for (let i = 0; i < Math.round(dress.top / 100 * PAGE_H) * PAGE_W * 3; i++) bare[i] = below[i]; }
     // Thin cords leave crumbs behind: a piece under an eighth of the largest one goes.
+    // spare: a small piece with a dozen such cells stays too, and stays whole.
     const tidy = (q, least = 8, floor2 = 0, spare = null) => {
-      const mark = new Int32Array(W * H), sizes = [0]; let most = 0;
-      for (let i = 0; i < W * H; i++) { if (!q.m[i] || mark[i]) continue; const id = sizes.length, todo = [i]; let n = 0; mark[i] = id; while (todo.length) { const c = todo.pop(), x = c % W; n++; for (const e of [x ? c - 1 : -1, x < W - 1 ? c + 1 : -1, c - W, c + W]) if (e >= 0 && e < W * H && q.m[e] && !mark[e]) { mark[e] = id; todo.push(e); } } sizes.push(n); most = Math.max(most, n); }
-      q.box = [W, H, 0, 0]; for (let i = 0; i < W * H; i++) if (q.m[i]) { if (sizes[mark[i]] < (spare && spare(i % W, i / W | 0) ? 12 : Math.max(most / least, floor2))) { q.m[i] = 0; continue; } const x = i % W, y = i / W | 0; q.box = [Math.min(q.box[0], x), Math.min(q.box[1], y), Math.max(q.box[2], x), Math.max(q.box[3], y)]; }
+      const mark = new Int32Array(W * H), sizes = [0], spared = [0]; let most = 0;
+      for (let i = 0; i < W * H; i++) { if (!q.m[i] || mark[i]) continue; const id = sizes.length, todo = [i]; let n = 0, s = 0; mark[i] = id; while (todo.length) { const c = todo.pop(), x = c % W; n++; if (spare && spare(x, c / W | 0)) s++; for (const e of [x ? c - 1 : -1, x < W - 1 ? c + 1 : -1, c - W, c + W]) if (e >= 0 && e < W * H && q.m[e] && !mark[e]) { mark[e] = id; todo.push(e); } } sizes.push(n); spared.push(s); most = Math.max(most, n); }
+      q.box = [W, H, 0, 0]; for (let i = 0; i < W * H; i++) if (q.m[i]) { if (sizes[mark[i]] < (spared[mark[i]] >= 12 ? 12 : Math.max(most / least, floor2))) { q.m[i] = 0; continue; } const x = i % W, y = i / W | 0; q.box = [Math.min(q.box[0], x), Math.min(q.box[1], y), Math.max(q.box[2], x), Math.max(q.box[3], y)]; }
       return q;
     };
     // --- Outlines of the parts, with the overlap that keeps a joint closed when it bends.

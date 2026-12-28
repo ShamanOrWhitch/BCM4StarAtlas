@@ -122,3 +122,16 @@ test("the light figure for a crowd is the same person with far fewer triangles",
   assert.deepEqual(lite.parts.map((p) => p.name), full.parts.map((p) => p.name)); assert.ok(count(lite) < 9000 && count(lite) < count(full) * .4, count(lite) + " of " + count(full));
   lite.parts.forEach((p, i) => p.pivot.forEach((v, c) => assert.ok(Math.abs(v - full.parts[i].pivot[c]) < 1e-9, p.name)));
 });
+
+test("a lock beside the cheek stays whole: no thin strip of it is left hanging in the air", () => {
+  const [px, w, h] = card("human female"), B = BODIES["human female"], k = h / 100, r = B.r[0], hx = B.head[0] / 100 * w;
+  // Its outer third lies beyond the line where the small things beside a head begin, 1.2 of the head's radius.
+  const from = Math.round(hx - r * 1.32 * k), to = Math.round(hx - r * .7 * k);
+  for (let y = Math.round((B.head[1] + r * .2) * k); y < (B.head[1] + r * .4) * k; y++) for (let x = from; x < to; x++) px.set([40, 120, 220, 255], (y * w + x) * 4);
+  const { position: p, index } = build(px, w, h, "Human", "Female").parts.find((q) => q.name === "head"), up = new Map(), spot = (i) => [0, 1, 2].map((c) => Math.round(p[i * 3 + c] * 1e6)).join();
+  const top = (a) => { while (up.get(a) !== a) a = up.get(a); return a; };
+  for (let i = 0; i < index.length; i++) { const a = spot(index[i]); if (!up.has(a)) up.set(a, a); if (i % 3) up.set(top(a), top(spot(index[i - 1]))); }
+  const pieces = new Map(); for (const a of up.keys()) { const x = Number(a.split(",")[0]) / 1e6, q = pieces.get(top(a)) || [9, -9]; pieces.set(top(a), [Math.min(q[0], x), Math.max(q[1], x)]); }
+  const wide = [...pieces.values()].sort((a, b) => a[0] - b[0]);
+  assert.ok(wide.length > 1, "the lock is there"); assert.ok(wide[0][1] - wide[0][0] > .03, `the outermost piece is ${(wide[0][1] - wide[0][0]).toFixed(3)} m wide`);
+});

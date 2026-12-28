@@ -45,5 +45,5 @@ test("a body is known by its outline when the wallet does not name the sex", () 
 test("figures kept in the browser are built anew when the engine changes", () => {
   const look = Number(/const SOLID_LOOK = (\d+);/.exec(core)[1]), hash = createHash("sha256").update(engine).digest("hex").slice(0, 12);
   // Changed crew-solid.js? If the figures look different now, raise SOLID_LOOK in crew-core.js. Then write the new pair here.
-  assert.deepEqual([look, hash], [1, "b610047d77ea"]);
+  assert.deepEqual([look, hash], [2, "c9b7b0fa987e"]);
 });
