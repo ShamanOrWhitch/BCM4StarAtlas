@@ -12,6 +12,7 @@ const cut = (from, to) => { const a = warp.indexOf(from), b = warp.indexOf(to, a
 const KEY = "bcm_ticket_tale_v1", HARBOUR = { x: -9, y: 24 };
 
 function page(saved = {}) {
+  saved.bcm_tale_draft ??= "1";
   const g2d = new Proxy({}, { get: (t, k) => k === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) })
     : /Gradient/.test(String(k)) ? () => ({ addColorStop() {} }) : t[k] ?? (() => {}), set: (t, k, v) => (t[k] = v, true) });
   const status = { textContent: "" }, radio = [];
@@ -125,6 +126,10 @@ test("moving under the eyes only sends one back to the door; a wrong snowman onl
 test("whoever left at the snowmen goes back to them through the sack by the platform", () => {
   const g = land({ [KEY]: JSON.stringify({ step: 5, told: 0 }) });
   g.go(() => g.tale.goal(), 0.5, 60, () => g.state.act === "tumble"); assert.equal(g.state.act, "tumble"); assert.ok(g.run(12, () => g.state.act === "path"), "the path is forgotten");
+});
+
+test("the draft is shut: without its key Free Harbors is an ordinary sector, there is no landing and no tale", () => {
+  const w = page({ bcm_tale_draft: "" }); w.arrive(HARBOUR); assert.equal(w.runtime.scene.getObjectByName("sector-landing-site"), undefined); assert.equal(w.runtime.scene.getObjectByName("tale-ticket"), undefined); assert.deepEqual([...w.radio], ["lore"]); assert.equal(w.BCMSectorLook.lookFor("free-harbors").planet.radius, 30);
 });
 
 // Owner 27.12.2026: "через Тауэр пройти и спуститься, и там начнётся".

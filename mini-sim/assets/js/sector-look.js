@@ -146,9 +146,8 @@
       planet: { radius: 46, at: [-40, -20, -340], tilt: 0.2, spin: 0.01 }, moons: [],
       light: "#a8d0ff", nebula: "#1a3a6a", suns: 1, sunSize: 26 },
     "free-harbors": { surface: { kind: "craters", base: "#4a5058", band: "#7a8088", accent: "#2a2e34", bands: 4 },
-      // Owner 27.12.2026: one lands here. The harbour of the tale of the golden ticket (tale-ticket.js, TALE-003): a pad, a railway round the planet.
-      planet: { radius: 74, at: [-50, 6, -430], tilt: 0.2, spin: 0, site: 13, tale: "ticket" }, moons: [{ radius: 5, orbit: 118, speed: 0.03, color: "#9aa0a8" }],
-      light: "#dfe8f0", nebula: "#1a2028", suns: 1, bases: 2, solid: true },
+      planet: { radius: 30, at: [-80, 30, -360], tilt: 0.4, spin: 0.008 }, moons: [{ radius: 3, orbit: 52, speed: 0.06, color: "#9aa0a8" }],
+      light: "#dfe8f0", nebula: "#1a2028", suns: 1, bases: 2 },
     "everstorm": { surface: { kind: "storm", base: "#2a2f3a", band: "#5a6a8a", accent: "#e8f0ff", bands: 12 },
       planet: { radius: 52, at: [50, 10, -350], tilt: 0.3, spin: 0.02 }, moons: [],
       light: "#c8d8ff", nebula: "#1a2030", suns: 1, lightning: true }
@@ -174,8 +173,17 @@
     }
   };
 
+  /* The harbour of the tale of the golden ticket (tale-ticket.js, TALE-003): a pad, a railway round the planet, down through Tower.
+   * Owner 28.12.2026: the scenes look poor, nobody is to see them until they are good. So it is a draft behind a key:
+   * ?bcm_tale=1 in the address, or localStorage bcm_tale_draft = "1". */
+  function taleOpen() {
+    try { if (root.location && /[?&]bcm_tale=1(&|$)/.test(root.location.search || "")) return true; } catch (_) {}
+    try { return root.localStorage.getItem("bcm_tale_draft") === "1"; } catch (_) { return false; }
+  }
+  var TALE_HARBOUR = { planet: { radius: 74, at: [-50, 6, -430], tilt: 0.2, spin: 0, site: 13, tale: "ticket" }, moons: [{ radius: 5, orbit: 118, speed: 0.03, color: "#9aa0a8" }], solid: true };
   function loreLook(id) {
     var key = LORE_LOOKS[id];
+    if (key && id === "free-harbors" && !key.id && taleOpen()) Object.assign(key, TALE_HARBOUR);
     var lore = root.BCMGaliaLore && root.BCMGaliaLore.sectors.find(function (s) { return s.id === id; });
     if (!key || !lore) return null;
     if (!key.id) {

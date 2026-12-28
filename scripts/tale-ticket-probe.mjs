@@ -37,7 +37,7 @@ const cost = async (name) => { report.frames[name] = await page.evaluate(() => n
 try {
   const step = { begin: 0, snow: 2, train: 5 }[part];
   await page.addInitScript((s) => { if (s) localStorage.setItem("bcm_ticket_tale_v1", JSON.stringify({ step: s, told: 0 })); }, step);
-  await page.goto(url + (url.includes("?") ? "&" : "?") + "bcm_qa_warp_nodamage=1&bcm_qa_tower_final_drop=1", { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.goto(url + (url.includes("?") ? "&" : "?") + "bcm_tale=1&bcm_qa_warp_nodamage=1&bcm_qa_tower_final_drop=1", { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.locator(".bcm-mini-sim-start").first().click({ timeout: 20000 });
   await page.waitForFunction(() => { const b = document.querySelector("[data-crew-start]"); return b && !b.disabled && b.getBoundingClientRect().width > 0; }, null, { timeout: 30000 }); await page.locator("[data-crew-start]").first().click({ timeout: 30000, force: true });
   await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMiniSimAPI, null, { timeout: 40000 });
