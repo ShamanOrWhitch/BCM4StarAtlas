@@ -101,6 +101,7 @@ async function serveFixture(req, res) {
         doorTexture: pick(["door1.png", "door.png"], "image"),
         menuBackgroundUrl: pick(["perference bg.png"], "image"),
         musicUrl: transitionsOnly ? "" : pick(["starbase ost.mp3", "starbase-ost.mp3", "ost.mp3"], "audio"),
+        taleVoiceUrl: transitionsOnly ? "" : pick(["tale-choir.mp3"], "audio"),
         warpMusicUrl: transitionsOnly ? "" : pick(["warp.mp3"], "audio"),
         spaceVideoZones: [
           { url: pick(["onicss.mp4"], "video"), x: 0, y: -2, z: -260, radius: 36, preloadRadius: 80, maxWidth: 13, maxHeight: 8, preloadWhenStarted: true, towerGate: true },

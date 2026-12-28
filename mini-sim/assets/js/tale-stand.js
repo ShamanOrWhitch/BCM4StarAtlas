@@ -137,7 +137,7 @@
       fragmentShader: "varying float vA;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(.86,.90,1.),vA*smoothstep(1.,.25,r));}" })); snow.frustumCulled = false; snow.userData.own = true; snow.name = "tale-stand-snow"; snow.onBeforeRender = function (r) { snow.material.uniforms.high.value = r.domElement ? r.domElement.height : 700; }; place.group.add(snow);
 
     // The children who sing come out of the papers of this stand (tale-kids.js).
-    var choir = root.BCMTaleKids ? root.BCMTaleKids.choir(T, { group: group, bend: place.bend, turn: place.turn, load: place.load, papers: PAGES }) : null;
+    var choir = root.BCMTaleKids ? root.BCMTaleKids.choir(T, { group: group, bend: place.bend, turn: place.turn, load: place.load, papers: PAGES, voice: root.BCMTaleVoice ? root.BCMTaleVoice.build((root.BCMMiniSimConfig || {}).taleVoiceUrl || "") : null }) : null;
 
     // ── Life ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     var goldTo = 0, look = 0, lookTo = 0, nod = 0, nodTo = 0, nextLook = 2, nextBlink = 1.5, watch = null, gone = false;

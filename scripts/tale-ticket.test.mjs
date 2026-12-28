@@ -21,7 +21,7 @@ function page(saved = {}) {
   w.window = w; w.self = w;
   // The same tale every time: the ray and the song of the snowmen come from this row (TALE_SEED for another one).
   let seed = Number(process.env.TALE_SEED) || 7; w.nextRandom = () => (seed = seed * 16807 % 2147483647) / 2147483647; vm.runInContext("Math.random = nextRandom", w);
-  for (const f of ["three.min.js", "spring-core.js", "galia-lore.js", "sage-map-core.js", "sector-kinds.js", "star-base.js", "sector-look.js", "tale-paper.js", "tale-kids.js", "tale-stand.js", "tale-ticket.js", "sector-space.js"]) vm.runInContext(read(f), w, { filename: f });
+  for (const f of ["three.min.js", "spring-core.js", "galia-lore.js", "sage-map-core.js", "sector-kinds.js", "star-base.js", "sector-look.js", "tale-paper.js", "tale-voice.js", "tale-kids.js", "tale-stand.js", "tale-ticket.js", "sector-space.js"]) vm.runInContext(read(f), w, { filename: f });
   const T = w.THREE;
   w.BCMShipDamage = { hit() {}, effects: () => ({ hull: 100 }), addToolkits(n) { w.kits += n; } };
   w.ship = { position: new T.Vector3(), velocity: new T.Vector3(), quaternion: new T.Quaternion(), maxSpeed: 22 };
@@ -141,7 +141,7 @@ test("Tower knows that the ground of the tale lies below it, and only there; the
 
 test("the page loads the tale before the ground that carries it; every line has both languages", () => {
   const php = readFileSync(new URL("../mini-sim/bcm-mini-sim.php", import.meta.url), "utf8"), shell = readFileSync(new URL("../tools/minisim-qa/standalone-shell.html", import.meta.url), "utf8");
-  for (const page of [php, shell]) assert.ok(page.indexOf("tale-ticket.js") > 0 && page.indexOf("tale-ticket.js") < page.indexOf("sector-space.js") && page.indexOf("tale-kids.js") > 0 && page.indexOf("tale-kids.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-paper.js") > 0 && page.indexOf("tale-paper.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-stand.js") > 0 && page.indexOf("tale-stand.js") < page.indexOf("tale-ticket.js"));
+  for (const page of [php, shell]) assert.ok(page.indexOf("tale-ticket.js") > 0 && page.indexOf("tale-ticket.js") < page.indexOf("sector-space.js") && page.indexOf("tale-voice.js") > 0 && page.indexOf("tale-voice.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-kids.js") > 0 && page.indexOf("tale-kids.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-paper.js") > 0 && page.indexOf("tale-paper.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-stand.js") > 0 && page.indexOf("tale-stand.js") < page.indexOf("tale-ticket.js"));
   for (const [k, v] of Object.entries(page0())) { assert.equal(v.length, 4, k); assert.ok(v.every((s) => s && !/—/.test(s)), k); }
   function page0() { const w = {}; w.window = w; vm.runInContext(read("tale-ticket.js"), vm.createContext(w)); return w.BCMTales.ticket.WORDS; }
 });
@@ -175,4 +175,16 @@ test("four children come out of the shining papers, sing by the owner's own reco
   let most = 0, least = 1; for (let i = 0; i < 300; i += 1) { s.step(1 / 30); const o = s.kids[0].k.uniforms.open.value; most = Math.max(most, o); least = Math.min(least, o); } assert.ok(most > 0.6 && least < 0.25, "the mouth does not sing: " + least.toFixed(2) + "…" + most.toFixed(2));
   const at = s.kids.map((o) => o.hold.position); for (let a = 0; a < 4; a += 1) { assert.ok(at[a].length() > 0.6, "stands in the girl"); for (let q = 0; q < a; q += 1) assert.ok(at[a].distanceTo(at[q]) > 0.6, "two children in one place"); }
   s.present(false); assert.equal(seen(), 0); s.present(true); run(0.2); assert.equal(seen(), 4); assert.ok(/^[0-9a-z]{400}$/.test(K.SONG));
+});
+
+// The owner, 29.12.2026: "Вставить голос". The sound leads the picture; without the file the scene is silent and whole.
+test("the voice leads, the music steps back, and nothing breaks when there is no record", () => {
+  const w = { performance, console, Math }; w.window = w; const near = [], c = vm.createContext(w); w.CustomEvent = class { constructor(t, o) { this.type = t; this.detail = o.detail; } }; w.dispatchEvent = (e) => near.push(e.detail); vm.runInContext(read("tale-voice.js"), c); const V = w.BCMTaleVoice;
+  const none = V.build(""); assert.equal(none.ready(), false); assert.equal(none.start(), false); none.step(1); assert.equal(none.time(), null); assert.deepEqual(near, []);
+  const a = { currentTime: 0, volume: 1, paused: true, ended: false, play() { this.paused = false; return Promise.resolve(); }, pause() { this.paused = true; } }, v = V.build("x/tale-choir.mp3", () => a); let muted = false; w.BCMGameAudio = { register() {}, isMuted: () => muted };
+  const go = (s) => { for (let i = 0; i < s * 30; i += 1) { if (!a.paused) a.currentTime += 1 / 30; v.step(1 / 30); } };
+  assert.equal(v.start(0.8), true); assert.equal(near.at(-1), 0.92, "the music does not step back"); go(5); assert.ok(Math.abs(v.time() - 5) < 0.1); v.stop(); go(0.3); assert.ok(a.volume < 0.8 && v.time() !== null, "breaks off"); go(1); assert.equal(v.time(), null); assert.equal(near.at(-1), 0, "the music does not come back");
+  v.start(); go(V.LASTS + 1); assert.equal(v.time(), null); assert.equal(near.at(-1), 0); muted = true; v.start(); assert.equal(a.muted, true, "sounds in the streamer mode"); v.stop(); go(2);
+  a.play = () => { a.paused = false; return Promise.resolve(); }; v.start(); for (let i = 0; i < 200; i += 1) v.step(1 / 30); assert.equal(near.at(-1), 0, "a dead record holds the music down");
+  const t = read("tale-ticket.js"), shot = (n) => Number(new RegExp(n + ": \\[([\\d.]+),").exec(t)[1]); assert.ok(Math.abs(shot("choir") + shot("faces") - V.LASTS) < 0.5, "the scene and the song are not of one length");
 });

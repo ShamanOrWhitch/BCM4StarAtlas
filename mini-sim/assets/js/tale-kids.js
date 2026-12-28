@@ -79,7 +79,7 @@
     function put(o, x, h, z, yaw, size) { o.hold.position.copy(kit.bend(x, h, z)); o.hold.quaternion.copy(kit.turn(x, z)).multiply(q.setFromAxisAngle(up, yaw)); o.hold.scale.setScalar(size); }
     function stand() { S.here = true; kids.forEach(function (o) { put(o, o.p.x, 0.02, o.p.z, o.p.yaw, 1); o.hold.visible = o.spot.visible = true; o.pane.visible = false; o.k.uniforms.holo.value = 0; }); }
     function step(dt) {
-      if (!kids.length || !(S.here || S.t >= 0)) return; light.time.value += dt; S.song += dt; var root_ = kit.group; root_.updateMatrixWorld();
+      if (!kids.length || !(S.here || S.t >= 0)) return; light.time.value += dt; var heard = kit.voice ? kit.voice.time() : null; if (kit.voice) kit.voice.step(dt); S.song = heard === null ? S.song + dt : heard; var root_ = kit.group; root_.updateMatrixWorld();
       LAMPS.forEach(function (l, i) { light.lampAt.value[i].copy(kit.bend(l[0][0], l[0][1], l[0][2])).applyMatrix4(root_.matrixWorld); }); light.up.value.set(0, 1, 0).applyQuaternion(kit.turn(0, 0)).transformDirection(root_.matrixWorld); if (S.t >= 0) S.t += dt;
       kids.forEach(function (o) {
         var p = o.p, k = S.here ? 1 : Math.max(0, Math.min(1, (S.t - p.at) / FLY)), singing = S.t >= 0 && S.t < 60;
@@ -93,7 +93,7 @@
       });
       if (!S.here && S.t > PLACES.mishka.at + FLY + 0.05) stand();
     }
-    return { load: load, step: step, state: S, kids: kids, start: function () { if (!S.ready) return false; if (!S.here) kids.forEach(function (o) { o.hold.visible = false; }); S.here = false; S.t = 0; S.song = 0; return true; }, present: function (on) { S.here = !!on; if (!on) { S.t = -1; kids.forEach(function (o) { o.hold.visible = false; }); } else { S.t = 99; stand(); } }, look: function (at) { S.look = at; } };
+    return { load: load, step: step, state: S, kids: kids, start: function () { if (!S.ready) return false; if (!S.here) kids.forEach(function (o) { o.hold.visible = false; }); S.here = false; S.t = 0; S.song = 0; if (kit.voice) kit.voice.start(kit.volume ? kit.volume() : undefined); return true; }, hush: function () { if (kit.voice) kit.voice.stop(); if (S.t >= 0 && S.t < 60) { S.t = 99; stand(); } }, present: function (on) { S.here = !!on; if (!on) { S.t = -1; kids.forEach(function (o) { o.hold.visible = false; }); } else { S.t = 99; stand(); } }, look: function (at) { S.look = at; } };
   }
   root.BCMTaleKids = { raw: raw, choir: choir, voiceAt: voiceAt, PLACES: PLACES, SONG: SONG, packed: packed, child: child, lights: lights, NAMES: NAMES, FILE: FILE, LAMPS: LAMPS };
 })(typeof window !== "undefined" ? window : globalThis);

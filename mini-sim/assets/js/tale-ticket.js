@@ -207,7 +207,7 @@
       found: [15.4, [-0.80, 1.27, 1.55], [-0.42, 1.15, 1.30], [0.10, 1.02, 0.10], [-0.06, 0.985, 0.20], 31, 30, 3],
       // The children come out of the shining papers; then the eye goes along the singing faces.
       choir: [10.6, [0.10, 1.22, 2.9], [-0.75, 1.30, 4.3], [0.15, 1.15, -0.4], [-0.45, 0.82, -0.1], 38, 36, 2.4],
-      faces: [13.5, [-2.35, 1.06, 1.75], [0.55, 0.98, 2.35], [-1.62, 0.98, -0.1], [0.42, 0.84, 0.35], 34, 36]
+      faces: [16.6, [-2.35, 1.06, 1.75], [0.55, 0.98, 2.35], [-1.62, 0.98, -0.1], [0.42, 0.84, 0.35], 34, 36]
     };
     function reached(feet, metres) { return !!aim && Math.acos(Math.min(1, feet.n.dot(aim))) * R <= (metres || NEAR); }
 
@@ -345,7 +345,7 @@
     function sing(then) {
       if (stand) { stand.gold(0); stand.watch(null); } if (!stand || !stand.choir || !stand.choir.start()) { if (stand) stand.watch(eye); then(); return; }
       S.act = "choir"; stand.mood("happy"); S.felt = 26; words.cut(); S.lines = [[2.2, "choir1"], [11.4, "choir2"]]; S.sung = 0;
-      shoot("choir", function () { shoot("faces", function () { S.lines = null; stand.watch(eye); then(); }); });
+      shoot("choir", function () { shoot("faces", function () { S.lines = null; stand.choir.hush(); stand.watch(eye); then(); }); });
     }
     function callTrain() { plain.show(true); plain.at(-1.1); S.act = "coming"; words.tell("perron"); setGoal(yard, doorAt.x, doorAt.z, 0.33); }
     // Which sheet the ray is on; never twice the same.
@@ -451,7 +451,7 @@
         scenery(); if (!site.feet) return;
         if (inside.visible) papers.forEach(function (p) { p.t += dt * 0.55; var k = p.t % 2, w = k < 1 ? k : 2 - k; w = w * w * (3 - 2 * w); put(p.m, car, p.side * (1.15 - w * 0.55), p.z - 0.35 + w * 0.7, 1.1 + Math.sin(w * Math.PI) * 0.35, p.side * 70); });
       },
-      leave: function () { S.act = ""; S.ride = null; S.roll = 0; S.place = yard; veil.set("#000", 0); fall.visible = false; S.held = S.given = 0; S.shot = null; screen(false); setGoal(null); words.cut(); if (stand) { stand.ray(null); stand.gold(0); stand.watch(null); stand.mood(null); } plain.show(false); },
+      leave: function () { if (stand && stand.choir) stand.choir.hush(); S.act = ""; S.ride = null; S.roll = 0; S.place = yard; veil.set("#000", 0); fall.visible = false; S.held = S.given = 0; S.shot = null; screen(false); setGoal(null); words.cut(); if (stand) { stand.ray(null); stand.gold(0); stand.watch(null); stand.mood(null); } plain.show(false); },
       // turn, tilt: what the hands ask for, radians per second. Returns true when the legs are held.
       hold: function (dt, turn, tilt, want) {
         if (S.shot) { inShot(dt, want); if (site.feet) site.feet.v.set(0, 0, 0); return true; }
