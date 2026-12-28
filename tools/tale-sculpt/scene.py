@@ -113,6 +113,7 @@ def kiosk():
     from mathutils import noise as N
     lathe((KX,KY,2.40),[(1.38,-.02),(1.385,.03),(1.33,.085),(1.12,.185),(.80,.345),(.55,.54),(.40,.72),(.33,.80),(.30,.78)],SNOW,96,True,lambda t,z:.045*N.noise(Vector((math.cos(t)*3,math.sin(t)*3,z*4)))+(.02*N.noise(Vector((math.cos(t)*11,math.sin(t)*11,z*9)))))
     lathe((KX,KY,3.745),[(.275,0),(.27,.04),(.19,.13),(.09,.20)],SNOW,32,True)
+    lathe((KX,KY,0),[(1.02,.17),(1.13,.13),(1.24,.075),(1.38,.03),(1.56,.004),(1.62,-.03)],SNOW,96,True,lambda t,z:.10*N.noise(Vector((math.cos(t)*2.2,math.sin(t)*2.2,z*3)))+.02*N.noise(Vector((math.cos(t)*9,math.sin(t)*9,z*9))))
     # icicles
     for i in range(70):
         t=R()*2*pi; h=.04+.13*R()**2; lathe((KX+1.35*math.cos(t),KY+1.35*math.sin(t),2.40-h),[(.0,0),(.004,h*.4),(.009,h)],ICE,6)
@@ -187,7 +188,11 @@ def stripes():
     m=bpy.data.materials.new('stripe'); m.use_nodes=True; n=m.node_tree.nodes; l=m.node_tree.links; n.clear(); o=n.new('ShaderNodeOutputMaterial'); w=n.new('ShaderNodeTexWave'); 
     t=n.new('ShaderNodeTexCoord'); s=n.new('ShaderNodeSeparateXYZ') if hasattr(bpy.types,'ShaderNodeSeparateXYZ') else n.new('ShaderNodeSeparateRGB'); l.new(t.outputs['UV'],s.inputs[0]); q=n.new('ShaderNodeMath'); q.operation='MODULO'; q.inputs[1].default_value=1; l.new(s.outputs[0],q.inputs[0]); g=n.new('ShaderNodeMath'); g.operation='GREATER_THAN'; g.inputs[1].default_value=.5; l.new(q.outputs[0],g.inputs[0]); x=n.new('ShaderNodeMixRGB'); x.inputs[1].default_value=(.62,.54,.40,1); x.inputs[2].default_value=(.40,.035,.03,1); l.new(g.outputs[0],x.inputs[0]); d=n.new('ShaderNodeBsdfDiffuse'); r=n.new('ShaderNodeBsdfTranslucent'); l.new(x.outputs[0],d.inputs[0]); l.new(x.outputs[0],r.inputs[0]); k=n.new('ShaderNodeMixShader'); k.inputs[0].default_value=.4; l.new(d.outputs[0],k.inputs[1]); l.new(r.outputs[0],k.inputs[2]); l.new(k.outputs[0],o.inputs[0]); return m
 STRIPE=stripes()
-paving(); kiosk(); reading(); harbour(); post(-2.6,3.3,3.2); post(-5.6,1.2,3.2,.8); post(5.2,3.2,3.2,.8); flakes(SHOTS[0][0])
+def made(f,*a):
+    was=set(o.name for o in sc.objects); f(*a); return [o for o in sc.objects if o.name not in was]
+def posts(): post(-2.6,3.3,3.2); post(-5.6,1.2,3.2,.8); post(5.2,3.2,3.2,.8)
+PAVED=made(paving); KIOSK=made(kiosk); READ=made(reading); HARB=made(harbour); POSTS=made(posts)
+if 'FLAKES' not in globals() or FLAKES: flakes(SHOTS[0][0])
 # the night: blue from above, a low moon behind
 wd=bpy.data.worlds.new('w'); sc.world=wd; wd.use_nodes=True; n=wd.node_tree.nodes; l=wd.node_tree.links; bg=n['Background']; g=n.new('ShaderNodeTexCoord'); s=n.new('ShaderNodeSeparateRGB'); l.new(g.outputs['Generated'],s.inputs[0]); r=n.new('ShaderNodeValToRGB'); l.new(s.outputs[2],r.inputs[0]); e=r.color_ramp.elements; e[0].position=0; e[0].color=(.055,.070,.115,1); e[1].position=1; e[1].color=(.004,.008,.024,1); q=e.new(.12); q.color=(.036,.052,.100,1); q=e.new(.40); q.color=(.010,.018,.048,1); l.new(r.outputs[0],bg.inputs[0]); bg.inputs[1].default_value=1.0
 d=bpy.data.lamps.new('moon','SUN'); d.shadow_soft_size=.03; d.use_nodes=True; d.node_tree.nodes['Emission'].inputs[0].default_value=(.45,.62,1,1); d.node_tree.nodes['Emission'].inputs[1].default_value=.55; q=bpy.data.objects.new('moon',d); q.rotation_euler=Vector((.55,-.75,-.62)).to_track_quat('-Z','Y').to_euler(); sc.objects.link(q)
