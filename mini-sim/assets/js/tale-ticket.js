@@ -222,6 +222,12 @@
       g.fillStyle = "#f0b92a"; g.fillRect(0, 0, 256, 128); g.fillStyle = "#ffe58a"; g.fillRect(8, 8, 240, 112); g.fillStyle = "#e9ad1f"; g.fillRect(13, 13, 230, 102); g.fillStyle = "#5a2c08"; g.textAlign = "center"; g.font = "700 30px Georgia,serif"; g.fillText("ЗОЛОТОЙ", 128, 52); g.fillText("БИЛЕТ", 128, 84); g.font = "italic 14px Georgia,serif"; g.fillText("в завтрашний день", 128, 105);
       var t = new T.CanvasTexture(c); t.minFilter = T.LinearFilter; t.generateMipmaps = false; return t;
     }
+    // The pad of the ship in the colours of this night: dark steel, small warm lamps, no column of light.
+    (function () {
+      var pad = kit.group.getObjectByName("sector-landing-site"), steel = new T.MeshBasicMaterial({ color: "#20283a", fog: false }), warm = new T.MeshBasicMaterial({ color: "#ffb764", fog: false }); if (!pad) return;
+      pad.traverse(function (m) { if (!m.isMesh) return; if (m === site.beam) { m.material.opacity = 0; return; } var ball = m.geometry.type === "SphereGeometry", old = m.material; m.material = ball || m.geometry.type === "TorusGeometry" ? warm : steel; if (ball) m.scale.setScalar(0.42); if (m.geometry.type === "TorusGeometry") m.scale.set(1, 1, 0.12); if (old.dispose) old.dispose(); });
+    })();
+
     // ── The railway round the planet and the platform ──────────────────────────────────────────────────────────────────────────
     (function () {
       var pos = [], n = 160, a, i, k, o = new T.Object3D(), v = new T.Vector3(), parts = [], c = Math.cos(beta) * R;
@@ -294,7 +300,7 @@
     var harbour = pour("harbour"), wood = pour("snow"), room = pour("carriage");
     // Only what can be seen from here is drawn; from the golden train everything can.
     function scenery() { var all = S.act === "ride"; harbour.visible = all || S.place === yard; wood.visible = all || S.place === snow; inside.visible = room.visible = S.place === car; men.forEach(function (m) { m.visible = wood.visible; }); girl2.visible = wood.visible; if (stand) stand.show(harbour.visible); }
-    var S = { place: yard, time: 0, ray: 0, rayLeft: 0, caught: 0, met: false, act: "", wait: 0, still: 0, look: 0, goZ: undefined, away: false, song: null, light: 0, ride: null, roll: 0, seen: 0, shot: null, held: 0, given: 0 }, last = new T.Vector3(), eye = new T.Vector3();
+    var S = { place: yard, time: 0, ray: 0, rayLeft: 0, caught: 0, met: false, act: "", wait: 0, still: 0, look: 0, goZ: undefined, away: false, song: null, light: 0, ride: null, roll: 0, seen: 0, shot: null, held: 0, given: 0, felt: 0 }, last = new T.Vector3(), eye = new T.Vector3();
     function go(z, x, y, tx, ty) { S.place = z; kit.feet(toN(z, x, y), toN(z, tx, ty)); last.copy(site.feet.n); }
     function next(step) { save.step = step; keep(); }
     function aimYard() {
@@ -335,12 +341,12 @@
       // Told once, the golden train takes one round the planet whenever one steps into it.
       if (save.step === 7 && golden.shown) { if (door > 6) S.away = true; if (S.away && door < NEAR) { ride(0, 1); return; } }
       if (save.step === 0 || save.step === 7) {
-        if (!S.met) { if (!reached(feet, 3)) return; S.met = true; setGoal(null); words.cut("paper"); if (stand) { stand.gold(1); stand.watch(null); } shoot("close", function () { if (stand) { stand.gold(0); stand.watch(eye); } jumpRay(); }); return; }
+        if (!S.met) { if (!reached(feet, 3)) return; S.met = true; setGoal(null); words.cut("paper"); if (stand) { stand.mood("look"); stand.gold(1); stand.watch(null); } shoot("close", function () { if (stand) { stand.mood(null); stand.gold(0); stand.watch(eye); } jumpRay(); }); return; }
         S.rayLeft -= dt; if (S.rayLeft <= 0) jumpRay();
         var q = pageAt(S.ray); if (Math.hypot(at.x - q.x, at.z - q.z) > 1.75) return;
         S.caught += 1;
-        if (S.caught < CATCH) { words.cut(S.caught === 1 ? "ray1" : "ray2"); kit.say(S.caught + "/" + CATCH); jumpRay(); return; }
-        golden.show(false); next(1); words.cut("ticket", "ticket2"); if (stand) { stand.gold(1); stand.watch(null); stand.reveal(); } S.act = "found"; shoot("found", function () { if (stand) { stand.gold(0); stand.watch(eye); } callTrain(); }); return;
+        if (S.caught < CATCH) { if (stand) { stand.mood("wow"); S.felt = 3; } words.cut(S.caught === 1 ? "ray1" : "ray2"); kit.say(S.caught + "/" + CATCH); jumpRay(); return; }
+        golden.show(false); next(1); words.cut("ticket", "ticket2"); if (stand) { stand.mood("happy"); S.felt = 14; stand.gold(1); stand.watch(null); stand.reveal(); } S.act = "found"; shoot("found", function () { if (stand) { stand.gold(0); stand.watch(eye); } callTrain(); }); return;
       }
       if (save.step >= 4) { if (reached(feet)) tumble(); return; }
       if (S.act === "stands" && reached(feet)) enterCar();
@@ -424,13 +430,13 @@
       stepOut: function () { start(); },
       // Every frame, on foot or not.
       step: function (dt) {
-        dt = Math.min(0.1, Math.max(0, dt || 0)); S.time += dt; words.step(site.feet ? dt : 0); S.held = Math.max(0, S.held - dt); S.given = Math.max(0, S.given - dt); ticket.visible = S.held > 0; crystal.visible = S.given > 0;
+        dt = Math.min(0.1, Math.max(0, dt || 0)); S.time += dt; words.step(site.feet ? dt : 0); if (S.felt > 0) { S.felt -= dt; if (S.felt <= 0 && stand) stand.mood(null); } S.held = Math.max(0, S.held - dt); S.given = Math.max(0, S.given - dt); ticket.visible = S.held > 0; crystal.visible = S.given > 0;
         if (stand) { stand.step(dt); if (site.feet) lead(site.feet); else stand.ray(null); }
         if (S.act === "coming" && plain.shown) { var a = plain.angle * Math.exp(-dt * 0.75); if (a > -0.004) { a = 0; S.act = "stands"; } plain.at(a); }
         scenery(); if (!site.feet) return;
         if (inside.visible) papers.forEach(function (p) { p.t += dt * 0.55; var k = p.t % 2, w = k < 1 ? k : 2 - k; w = w * w * (3 - 2 * w); put(p.m, car, p.side * (1.15 - w * 0.55), p.z - 0.35 + w * 0.7, 1.1 + Math.sin(w * Math.PI) * 0.35, p.side * 70); });
       },
-      leave: function () { S.act = ""; S.ride = null; S.roll = 0; S.place = yard; veil.set("#000", 0); fall.visible = false; S.held = S.given = 0; S.shot = null; screen(false); setGoal(null); words.cut(); if (stand) { stand.ray(null); stand.gold(0); stand.watch(null); } plain.show(false); },
+      leave: function () { S.act = ""; S.ride = null; S.roll = 0; S.place = yard; veil.set("#000", 0); fall.visible = false; S.held = S.given = 0; S.shot = null; screen(false); setGoal(null); words.cut(); if (stand) { stand.ray(null); stand.gold(0); stand.watch(null); stand.mood(null); } plain.show(false); },
       // turn, tilt: what the hands ask for, radians per second. Returns true when the legs are held.
       hold: function (dt, turn, tilt, want) {
         if (S.shot) { inShot(dt, want); if (site.feet) site.feet.v.set(0, 0, 0); return true; }
