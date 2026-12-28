@@ -49,3 +49,18 @@ test("the race world loads its fleet through loadInOrder, not a one-by-one loop"
   assert.doesNotMatch(src, /for \(const form of RACE_SHIP_FORMS\)/);
   assert.match(src, /stopFleetLoad\(\)/);
 });
+
+test("the four starters retain their previous seeded hulls, reserves load only on failure", async () => {
+  const {raceShipOrder,createSeededRandom,seededShuffle}=await import("../mini-sim/first-planet/src/game/seed.ts");
+  const catalogue=Array.from({length:13},(_,id)=>({id}));
+  for (const seed of [0,1,7,11,9876]) {
+    const order=raceShipOrder(catalogue,seed);
+    const old=seededShuffle(catalogue.map(c=>c.id),createSeededRandom(seed||1,"race-ships"));
+    assert.deepEqual(order.map(c=>c.id),old);
+    const calls=[];
+    const batch=loadInOrder(order.slice(0,4),async c=>{calls.push(c.id);return c;});
+    await batch.finished;
+    assert.deepEqual(calls,old.slice(0,4));
+    assert.deepEqual(batch.done().map(c=>c.id),old.slice(0,4));
+  }
+});

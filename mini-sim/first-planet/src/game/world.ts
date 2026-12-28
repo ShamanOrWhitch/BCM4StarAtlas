@@ -1,13 +1,13 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { derbyMass, type Race } from "./sim";
-import { RACE_SHIP_FORMS, pilotShip, shipUrl } from "./ships";
+import { RACE_SHIP_FORMS as raceCatalogue, pilotShip, shipUrl } from "./ships";
 import { loadInOrder } from "./fleet-load";
 import type { PlanetMap } from "./world-map";
 import { mapMeshGroundAt, mapRaceStockPlan } from "./race-map-stock";
 import { dent, scorch, tearOff } from "./damage";
 import { faceUp, readTrackSkin, skinnedRoad, startLine, trackSkinFile, type Rgb, type TrackSkin } from "./track-skin";
-import { createSeededRandom, seededShuffle } from "./seed";
+import { raceShipOrder } from "./seed";
 import { ROAD_Y, sampleAt, type Track } from "./track";
 import { aimNose, bake } from "./island/bake";
 import { libraryUrl, propUrl } from "./mesh-url";
@@ -214,7 +214,7 @@ export function racePixels() {
   };
 }
 
-export function createWorld(canvas: HTMLCanvasElement): World {
+export function createWorld(canvas: HTMLCanvasElement, grid?: Pick<Race,"cars" | "seed">): World {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
   const host = canvas.parentElement ?? canvas;
   const gl = renderer.getContext();
@@ -782,6 +782,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const karts: Kart[] = [];
   const vehicleTemplates: Array<{ running: THREE.Object3D; rest: THREE.Object3D | null; wreck: THREE.Object3D | null; mass: number }> = [];
   let fleetSettled = false, fleetAssigned = false;
+  const RACE_SHIP_FORMS = raceShipOrder(raceCatalogue, grid?.seed ?? 1);
+  const fleetSize = Math.min(grid?.cars.length ?? RACE_SHIP_FORMS.length, RACE_SHIP_FORMS.length);
   let fleetOrder: number[] = [];
   // No placeholder cars are added to the scene while assets load. A bounded wait
   // also makes total GLB failure an explicit playable fallback, not an infinite gate.
@@ -799,9 +801,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       permanent.collect(mesh); // partial fleet templates also survive until teardown
       return mesh;
     };
-    // A few ships at a time instead of 39 files in a row (fleet-load.ts); templates keep catalogue order,
-    // so the seeded fleet shuffle is unchanged.
-    const fleetLoad = loadInOrder(RACE_SHIP_FORMS, async (form) => {
+    const loadForm = async (form: typeof RACE_SHIP_FORMS[number]) => {
       try {
         const running = await shape(form.running, form.nose, form.length);
         // A missing rest model is not a reason to lose the ship. The derby leaves the ship's own wreck
@@ -816,10 +816,22 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         if (!disposed && !fleetSettled) console.warn("BCM race ship skipped", form.running, err);
         throw err;
       }
-    }, { onItem: (done) => { if (!disposed && !fleetSettled) { vehicleTemplates.length = 0; vehicleTemplates.push(...done); } } });
-    stopFleetLoad = fleetLoad.stop;
-    if (disposed || fleetSettled) fleetLoad.stop();
-    await fleetLoad.finished;
+    };
+    let next = 0;
+    while (!disposed && !fleetSettled && next < RACE_SHIP_FORMS.length && vehicleTemplates.length < fleetSize) {
+      const offset = vehicleTemplates.length;
+      const end = next + fleetSize - offset;
+      const fleetLoad = loadInOrder(RACE_SHIP_FORMS.slice(next, end), loadForm, {
+        onItem(done) {
+          if (disposed || fleetSettled) return;
+          vehicleTemplates.length = offset;
+          vehicleTemplates.push(...done);
+        },
+      });
+      stopFleetLoad = fleetLoad.stop;
+      await fleetLoad.finished;
+      next = end;
+    }
     clearTimeout(fleetDeadline);
     fleetSettled = true;
   })();
@@ -1858,7 +1870,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       return { ready: !disposed && fleetAssigned, failed, models, fallback: karts.length - models,
         visibleShips: karts.filter(k => k.group.visible && !!k.running).length,
         visibleFallback: karts.filter(k => k.group.visible && !k.running).length,
-        loaded: vehicleTemplates.length, total: RACE_SHIP_FORMS.length };
+        loaded: vehicleTemplates.length, total: fleetSize };
     },
     memoryStatus() {
       bytes=resourceBytes();
@@ -1957,8 +1969,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       // The real loading gate is exercised by scripts/first-planet-race-load-probe.mjs.
       if (fleetSettled) {
         if (!fleetAssigned) {
-          const random = createSeededRandom(race.seed || 1, "race-ships");
-          fleetOrder = seededShuffle(vehicleTemplates.map((_, index) => index), random);
+          fleetOrder = vehicleTemplates.map((_, index) => index);
         }
         while (karts.length < race.cars.length) {
           const i = karts.length, car = race.cars[i];

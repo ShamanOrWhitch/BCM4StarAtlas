@@ -41,3 +41,9 @@ export function seededShuffle<T>(items: readonly T[], random: () => number): T[]
   }
   return result;
 }
+
+// Keep the old full-catalogue shuffle. Only the prefix actually racing needs
+// meshes. Later entries provide replacements if a running model fails.
+export function raceShipOrder<T>(catalogue: readonly T[], seed: number): T[] {
+  return seededShuffle(catalogue, createSeededRandom(seed || 1, "race-ships"));
+}

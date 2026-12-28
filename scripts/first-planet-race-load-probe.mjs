@@ -109,6 +109,8 @@ try{
   await page.waitForFunction(()=>window.__controlsTest?.getFleet?.()?.ready,null,{timeout:55000});
   report.ready=await page.evaluate(()=>window.__controlsTest.getFleet());
   persist();
+  assert.equal(report.ready.total,4,"only starting slots belong in the loading gate");
+  assert.equal(report.ready.loaded,4,"the fleet must fill each starting slot");
   assert.equal(report.ready.visibleShips,4,"all four racers must use real ship meshes");
   assert.equal(report.ready.visibleFallback,0);
   assert.equal(report.ready.time,0);

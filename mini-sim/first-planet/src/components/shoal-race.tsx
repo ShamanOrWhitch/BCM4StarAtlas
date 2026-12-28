@@ -131,7 +131,7 @@ export function ShoalRace({
     let race: Race, world: ReturnType<typeof createWorld>;
     try {
       race = createRace(raceSeed, planet, undefined, kind,course);
-      world = createWorld(canvas);
+      world = createWorld(canvas, race);
     } catch (error) {
       const detail = raceFailure(phaseRef.current, 0);
       console.error("BCM race initialization failed", error);
