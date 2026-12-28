@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.17.871
+ * Version: 0.17.872
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.17.871');
+define('BCM_MINI_SIM_VERSION', '0.17.872');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
@@ -890,6 +890,7 @@ function bcm_mini_sim_enqueue_assets()
     wp_enqueue_script('bcm-oni-zone-atlas', BCM_MINI_SIM_URL . 'assets/js/oni-zone-atlas.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-oni-boulders-atlas', BCM_MINI_SIM_URL . 'assets/js/oni-boulders-atlas.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-opal-screen', BCM_MINI_SIM_URL . 'assets/js/opal-screen.js', array(), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-tale-paper', BCM_MINI_SIM_URL . 'assets/js/tale-paper.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-tale-stand', BCM_MINI_SIM_URL . 'assets/js/tale-stand.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-tale-ticket', BCM_MINI_SIM_URL . 'assets/js/tale-ticket.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-sector-space', BCM_MINI_SIM_URL . 'assets/js/sector-space.js', array('bcm-sector-kinds', 'bcm-oni-zone-atlas', 'bcm-oni-boulders-atlas'), BCM_MINI_SIM_VERSION, true);
@@ -1001,7 +1002,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.871</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.872</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>

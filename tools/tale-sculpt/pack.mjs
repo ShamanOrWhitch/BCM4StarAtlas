@@ -14,7 +14,9 @@ function piece(name,file,{base,extra,page,color}={}){
 }
 const J=(n)=>`bake/${n}.jpg`;
 for(const n of ["head","body"])piece(n,n,{base:J(n),extra:J(n+"_g")});
-for(const n of ["sheet_in","sheet_out"])piece(n,n,{base:J(n),extra:J(n+"_g")});
+for(const n of ["sheet_in","sheet_out"])piece(n,n);
+// the pages of the paper travel on small squares
+for(const n of ["news1","news2","news3"]){const attributes={POSITION:arr([0,0,0,1,0,0,0,0,1],3,5126,"VEC3",{acc:{min:[0,0,0],max:[1,0,1]}}),TEXCOORD_0:arr([0,0,1,0,0,1],2,5126,"VEC2")};materials.push({name:n,pbrMetallicRoughness:{baseColorTexture:{index:pic(J(n))}}});meshes.push({name:n,primitives:[{attributes,material:materials.length-1}]});nodes.push({name:n,mesh:meshes.length-1})}
 piece("kiosk","kiosk",{base:J("kiosk")});piece("props","props",{base:J("props")});piece("papers","papers",{page:"papers_page",base:"bake/pages.jpg",extra:J("papers_l")});piece("shine","shine");
 { // the far things: a colour in every corner, alpha 1 for what shines
   const P=[],C=[],I=[];for(const o of JSON.parse(readFileSync("bake/far.json","utf8"))){if(o.g==="ship")continue;for(const f of o.f){const [a,b,c]=f.map(i=>o.v[i]),n=[(b[1]-a[1])*(c[2]-a[2])-(b[2]-a[2])*(c[1]-a[1]),(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]),(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])],l=Math.hypot(...n)||1,up=n[1]/l,side=-n[0]/l,k=o.e?1:.10+.10*Math.max(0,up)+.05*Math.max(0,side);for(const v of [a,b,c]){I.push(P.length/3);P.push(...v);const enc=x=>Math.round(255*Math.min(1,Math.max(0,x))**(1/2.2));C.push(...o.c.map((x,i)=>enc(o.e?x:x*k*[.62,.85,1.35][i]*1.6)),o.e?255:0)}}}

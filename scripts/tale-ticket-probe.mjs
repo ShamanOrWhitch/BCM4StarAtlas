@@ -61,7 +61,7 @@ try {
   if (part === "begin" || part === "stand") {
     await page.waitForFunction(() => window.BCMTales.ticket.live().stand.ready(), null, { timeout: 40000 }); await until("t.state.shot&&t.state.shot.t>5", 20); await picture("wide"); await until("!t.state.shot", 20); await page.waitForTimeout(700); await picture("way"); await cost("way");
     await go("t.girl()", "t.state.met"); await until("t.state.shot&&t.state.shot.t>3.4", 20); await picture("close"); await until("!t.state.shot", 20); await page.waitForTimeout(900); await look("t.quay(0,0)"); await page.waitForTimeout(500); await picture("newspaper"); await cost("stand");
-    await page.setViewportSize({ width: 640, height: 360 }); await go(round, "t.save.step===1", 90); await page.setViewportSize(view); await until("t.state.shot&&t.state.shot.t>2.6", 20); await picture("ticket"); await until("!t.state.shot", 20);
+    await page.setViewportSize({ width: 640, height: 360 }); await go(round, "t.save.step===1", 90); await page.setViewportSize(view); for (const [at, name] of [[2.4, "contest"], [5, "back"], [9, "tears"], [12.3, "ticket"]]) { await until("t.state.shot&&t.state.shot.t>" + at, 30); await picture(name); } await until("!t.state.shot", 40); await page.waitForTimeout(1500); await picture("kept");
   }
   if (part === "begin" || part === "snow") {
     await until("t.state.act==='stands'", 25); await go("t.goal()", "Math.acos(Math.min(1,t.site.feet.n.dot(t.door())))*74<9||t.state.act==='papers'"); await picture("platform"); await go("t.goal()", "t.state.act==='papers'"); await page.waitForTimeout(900); await picture("carriage"); await cost("carriage");

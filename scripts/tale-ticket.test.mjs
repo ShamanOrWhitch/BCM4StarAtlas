@@ -21,7 +21,7 @@ function page(saved = {}) {
   w.window = w; w.self = w;
   // The same tale every time: the ray and the song of the snowmen come from this row (TALE_SEED for another one).
   let seed = Number(process.env.TALE_SEED) || 7; w.nextRandom = () => (seed = seed * 16807 % 2147483647) / 2147483647; vm.runInContext("Math.random = nextRandom", w);
-  for (const f of ["three.min.js", "spring-core.js", "galia-lore.js", "sage-map-core.js", "sector-kinds.js", "star-base.js", "sector-look.js", "tale-stand.js", "tale-ticket.js", "sector-space.js"]) vm.runInContext(read(f), w, { filename: f });
+  for (const f of ["three.min.js", "spring-core.js", "galia-lore.js", "sage-map-core.js", "sector-kinds.js", "star-base.js", "sector-look.js", "tale-paper.js", "tale-stand.js", "tale-ticket.js", "sector-space.js"]) vm.runInContext(read(f), w, { filename: f });
   const T = w.THREE;
   w.BCMShipDamage = { hit() {}, effects: () => ({ hull: 100 }), addToolkits(n) { w.kits += n; } };
   w.ship = { position: new T.Vector3(), velocity: new T.Vector3(), quaternion: new T.Quaternion(), maxSpeed: 22 };
@@ -76,7 +76,7 @@ function play(g, stopAt = 7) {
   assert.ok(state.met, "the girl says nothing");
   const caught = () => save.step >= 1 && state.act !== "";
   assert.ok(run(12, () => !state.shot) && go(() => tale.ray(), 0.2, 90, caught), "the ray cannot be caught"); assert.equal(save.step, 1); steps.push(1); if (stopAt === 1) return steps;
-  assert.ok(run(20, () => state.act === "stands"), "the train never comes");
+  assert.ok(run(30, () => state.act === "stands"), "the train never comes");
   go(() => tale.goal(), 1, 60, () => save.step === 2); assert.equal(save.step, 2, "nobody gets into the carriage"); if (stopAt === 2) return steps;
   assert.ok(g.S.canBoard() === false, "the ship can be boarded from the carriage");
   assert.ok(run(40, () => state.act === "beasts"), "the inspectors never come back as beasts");
@@ -106,7 +106,7 @@ test("Free Harbors can be landed on, its star base stays clear of the planet, an
 
 test("the whole tale is walked from the newspaper to the golden train and round the planet; the gift comes once", () => {
   const saved = {}, g = land(saved); play(g);
-  const W = g.w.BCMTales.ticket.WORDS; for (const k of ["paper", "ticket", "papers", "question", "beasts", "sack", "cold", "warm", "song", "crystal", "golden", "ride1", "ride2", "ride3"]) assert.ok(g.said.has(W[k]), "never said: " + k);
+  const W = g.w.BCMTales.ticket.WORDS; for (const k of ["paper", "contest", "ticket", "papers", "question", "beasts", "sack", "cold", "warm", "song", "crystal", "golden", "ride1", "ride2", "ride3"]) assert.ok(g.said.has(W[k]), "never said: " + k);
   assert.equal(g.w.kits, 2); assert.equal(JSON.parse(saved[KEY]).told, 1); assert.ok(g.w.BCMTales.ticket.live(), "the tale is gone");
   // The golden train stays: step away and into it once more, a round, no second gift.
   assert.ok(g.run(3, () => false) === false); g.go(() => g.tale.girl(), 6, 20); g.go(() => g.tale.door(), 0.5, 30, () => g.state.act === "ride"); assert.equal(g.state.act, "ride", "the golden train is only a picture");
@@ -116,7 +116,7 @@ test("the whole tale is walked from the newspaper to the golden train and round 
 
 test("moving under the eyes only sends one back to the door; a wrong snowman only makes them hum again", () => {
   const g = land({ [KEY]: JSON.stringify({ step: 2, told: 0 }) }), { state } = g;
-  assert.ok(g.run(20, () => state.act === "stands")); g.go(() => g.tale.goal(), 1, 60, () => state.act === "papers"); assert.ok(g.run(40, () => state.act === "beasts"));
+  assert.ok(g.run(30, () => state.act === "stands")); g.go(() => g.tale.goal(), 1, 60, () => state.act === "papers"); assert.ok(g.run(40, () => state.act === "beasts"));
   for (let i = 0; i < 600 && !state.seen; i += 1) g.tick({ side: i % 40 < 20 ? 1 : -1 }); assert.equal(state.seen, 1); assert.equal(state.act, "beasts");
   g.go(() => g.tale.goal(), 1, 60, () => state.act === "tumble", () => g.tale.watched()); g.run(12, () => state.act === "song"); g.run(20, () => state.song.at === 0);
   const wrong = [0, 1, 2, 3].find((i) => i !== state.song.way[0]); g.go(() => g.tale.man(wrong), 0.1, 14, () => state.song.at < 0); assert.ok(g.said.has(g.w.BCMTales.ticket.WORDS.again) || g.run(1, () => g.said.has(g.w.BCMTales.ticket.WORDS.again))); assert.equal(state.act, "song"); assert.equal(state.song.round, 0);
@@ -141,7 +141,22 @@ test("Tower knows that the ground of the tale lies below it, and only there; the
 
 test("the page loads the tale before the ground that carries it; every line has both languages", () => {
   const php = readFileSync(new URL("../mini-sim/bcm-mini-sim.php", import.meta.url), "utf8"), shell = readFileSync(new URL("../tools/minisim-qa/standalone-shell.html", import.meta.url), "utf8");
-  for (const page of [php, shell]) assert.ok(page.indexOf("tale-ticket.js") > 0 && page.indexOf("tale-ticket.js") < page.indexOf("sector-space.js") && page.indexOf("tale-stand.js") > 0 && page.indexOf("tale-stand.js") < page.indexOf("tale-ticket.js"));
+  for (const page of [php, shell]) assert.ok(page.indexOf("tale-ticket.js") > 0 && page.indexOf("tale-ticket.js") < page.indexOf("sector-space.js") && page.indexOf("tale-paper.js") > 0 && page.indexOf("tale-paper.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-stand.js") > 0 && page.indexOf("tale-stand.js") < page.indexOf("tale-ticket.js"));
   for (const [k, v] of Object.entries(page0())) { assert.equal(v.length, 4, k); assert.ok(v.every((s) => s && !/—/.test(s)), k); }
   function page0() { const w = {}; w.window = w; vm.runInContext(read("tale-ticket.js"), vm.createContext(w)); return w.BCMTales.ticket.WORDS; }
+});
+
+// The owner, 28.12.2026: the pages turn, the contest is on one side of the leaf and the ticket on the other, she looks to and fro and tears it out by hand.
+test("the pages turn to and fro, the ticket leaves the leaf, goes into the pocket and is shown now and then", () => {
+  const w = { performance, console, Math }; w.window = w; const c = vm.createContext(w); for (const f of ["three.min.js", "tale-paper.js"]) vm.runInContext(read(f), c); const T = w.THREE;
+  const sheet = new T.PlaneGeometry(0.392, 0.27, 26, 16), uv = sheet.attributes.uv; for (let i = 0; i < uv.count; i += 1) uv.setY(i, 1 - uv.getY(i)); sheet.translate(0, 0.88, 0.32);
+  const girl = new T.Group(), shader = (u, v, f, more) => new T.ShaderMaterial({ uniforms: u, vertexShader: v, fragmentShader: f, ...more }), tex = () => new T.Texture(), news = [tex(), tex(), tex()], beats = [];
+  const p = w.BCMTalePaper.build(T, { girl, sheet, back: sheet.clone(), news, ticket: tex(), shader, halo: () => new T.Sprite(new T.SpriteMaterial()) }), part = (n) => girl.children.find((o) => o.name === "tale-paper-" + n), run = (s) => { for (let t = 0; t < s; t += 1 / 30) p.step(1 / 30); };
+  const page = (n) => news.indexOf(part(n).material.uniforms.map.value), finite = () => girl.children.every((o) => !o.isMesh || o.geometry.attributes.position.array.every(Number.isFinite));
+  assert.deepEqual([page("left"), page("right"), part("leaf").visible], [0, 0, false]); p.tear((b) => beats.push(b)); run(1); assert.ok(part("leaf").visible, "the first leaf does not turn");
+  run(1.2); assert.equal(p.state.spread, 1, "the contest is not open"); assert.ok(p.gaze.turn > 0); run(2.6); assert.equal(p.state.spread, 2, "the back with the ticket is not open"); assert.ok(p.gaze.turn < 0); run(1.6); assert.equal(p.state.spread, 1, "she does not look at the other side again"); run(1.2); assert.equal(p.state.spread, 2);
+  run(1.2); assert.ok(part("ticket").visible && part("left").material.uniforms.hole.value === 1, "the leaf stays whole"); assert.ok(p.hands[0].length() > 0.02, "the hand does nothing"); run(3); assert.ok(part("ticket").visible && finite()); run(4.6);
+  assert.deepEqual(beats, ["contest", "ticket", "tear", "mine", "kept"]); assert.equal(part("ticket").visible, false, "the ticket is not in the pocket"); assert.equal(p.state.spread, 0); assert.ok(p.hands[0].length() < 1e-6);
+  let shown = 0; for (let t = 0; t < 90; t += 1 / 30) { p.step(1 / 30); if (part("ticket").visible) shown += 1 / 30; } assert.ok(shown > 3 && shown < 25, "shown for " + shown.toFixed(1) + " s of 90"); assert.ok(finite());
+  p.reset(); assert.equal(p.state.gone, false); assert.equal(part("left").material.uniforms.hole.value, 0);
 });

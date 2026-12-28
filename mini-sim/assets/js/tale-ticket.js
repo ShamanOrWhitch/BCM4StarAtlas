@@ -19,8 +19,9 @@
     paper: ["ДЕВОЧКА","Каждое утро я читаю газету. А сегодня в ней что-то блеснуло. Ой, ускакало! Вон, на киоске!","GIRL","I read the newspaper every morning. And today something flashed in it. Oh, it has jumped away! There, on the stand!"],
     ray1: ["ДЕВОЧКА","Прямо в глаз! И опять ускакал.","GIRL","Right into my eye! And off it goes again."],
     ray2: ["ДЕВОЧКА","Хитрый какой. Ещё разок!","GIRL","How sly. Once more!"],
+    contest: ["ДЕВОЧКА","Конкурс красоты… А что на обороте?","GIRL","A beauty contest… And what is on the back?"],
     ticket: ["ДЕВОЧКА","Золотой билет! Тёплый, как ладонь.","GIRL","The golden ticket! Warm as a palm."],
-    ticket2: ["ДЕВОЧКА","Вырежу его из вчерашних новостей и уеду в завтрашний день.","GIRL","I will cut it out of yesterday's news and leave for tomorrow."],
+    ticket2: ["ДЕВОЧКА","Заберу его из вчерашних новостей и уеду в завтрашний день.","GIRL","I will take it out of yesterday's news and leave for tomorrow."],
     perron: ["СКАЗКА", "Поезд шёл не откуда-то, а куда-то. В сторону, которую ещё только предстояло придумать. Входи в вагон.", "TALE", "The train went not from somewhere, but to somewhere. To a side that was still to be thought of. Step into the carriage."],
     papers: ["СКАЗКА", "В вагоне сидели люди. Они меняли бумажки на другие бумажки и очень старались выглядеть занятыми.", "TALE", "People sat in the carriage. They changed papers for other papers and tried hard to look busy."],
     question: ["ПРОВЕРЯЮЩИЙ", "Ты едешь туда, куда хочешь?", "INSPECTOR", "Are you going where you want to go?"],
@@ -199,7 +200,8 @@
       // [seconds, eye from, eye to, look from, look to, angle from, angle to], in the metres of the quay.
       wide: [7.5, [-6.4, 3.4, 8.4], [-3.1, 1.05, 3.4], [1.2, 2.2, -2.0], [0.62, 1.42, -0.5], 40, 36],
       close: [6.4, [-1.25, 1.34, 2.05], [-0.80, 1.24, 1.62], [0.22, 1.06, 0.0], [0.24, 1.04, 0.0], 33, 30],
-      found: [7.6, [-0.86, 1.30, 1.66], [-0.52, 1.24, 1.42], [0.16, 1.02, 0.05], [0.04, 1.02, 0.12], 30, 28]
+      // The great one: the pages turn, the ticket is torn out and shown. The camera comes near in the first third and then only breathes.
+      found: [15.4, [-0.80, 1.27, 1.55], [-0.35, 1.12, 1.10], [0.10, 1.02, 0.10], [-0.03, 0.96, 0.22], 31, 30, 3]
     };
     function reached(feet, metres) { return !!aim && Math.acos(Math.min(1, feet.n.dot(aim))) * R <= (metres || NEAR); }
 
@@ -302,6 +304,7 @@
     function scenery() { var all = S.act === "ride"; harbour.visible = all || S.place === yard; wood.visible = all || S.place === snow; inside.visible = room.visible = S.place === car; men.forEach(function (m) { m.visible = wood.visible; }); girl2.visible = wood.visible; if (stand) stand.show(harbour.visible); }
     var S = { place: yard, time: 0, ray: 0, rayLeft: 0, caught: 0, met: false, act: "", wait: 0, still: 0, look: 0, goZ: undefined, away: false, song: null, light: 0, ride: null, roll: 0, seen: 0, shot: null, held: 0, given: 0, felt: 0 }, last = new T.Vector3(), eye = new T.Vector3();
     function go(z, x, y, tx, ty) { S.place = z; kit.feet(toN(z, x, y), toN(z, tx, ty)); last.copy(site.feet.n); }
+    function en() { return !!(root.BCMDialogue && root.BCMDialogue.language === "en"); }
     function next(step) { save.step = step; keep(); }
     function aimYard() {
       hare2.visible = sack2.visible = save.step >= 4 && save.step < 7;
@@ -309,7 +312,7 @@
     }
     function start() {
       S.place = yard; S.met = false; S.act = ""; S.caught = 0; S.wait = 0; last.copy(site.feet.n);
-      if (stand) { stand.gold(0); stand.watch(null); } golden.at(0); golden.show(save.step === 7); S.away = true; aimYard();
+      if (stand) { stand.gold(0); stand.watch(null); stand.gone(save.step > 0 && save.step < 7); } golden.at(0); golden.show(save.step === 7); S.away = true; aimYard();
       // Out of the ship, eyes on where the light is, whichever way the ship stands.
       if (aim) kit.feet(site.feet.n.clone(), aim);
       if (save.step === 0) { words.cut(); shoot("wide"); } else if (save.step === 7) words.cut("told"); else if (save.step >= 4) words.cut("back"); else callTrain();
@@ -346,7 +349,7 @@
         var q = pageAt(S.ray); if (Math.hypot(at.x - q.x, at.z - q.z) > 1.75) return;
         S.caught += 1;
         if (S.caught < CATCH) { if (stand) { stand.mood("wow"); S.felt = 3; } words.cut(S.caught === 1 ? "ray1" : "ray2"); kit.say(S.caught + "/" + CATCH); jumpRay(); return; }
-        golden.show(false); next(1); words.cut("ticket", "ticket2"); if (stand) { stand.mood("happy"); S.felt = 14; stand.gold(1); stand.watch(null); stand.reveal(); } S.act = "found"; shoot("found", function () { if (stand) { stand.gold(0); stand.watch(eye); } callTrain(); }); return;
+        golden.show(false); next(1); if (stand) { stand.mood("wow"); S.felt = 20; stand.watch(null); } if (!stand || !stand.tear(function (beat) { if (beat === "contest") words.cut("contest"); else if (beat === "ticket") { words.cut("ticket"); stand.mood("happy"); } else if (beat === "mine") words.cut("ticket2"); else if (beat === "kept") kit.say(en() ? "The golden ticket is in the inventory" : "Золотой билет в инвентаре"); })) words.cut("contest", "ticket", "ticket2"); S.act = "found"; shoot("found", function () { if (stand) { stand.gold(0); stand.watch(eye); } callTrain(); }); return;
       }
       if (save.step >= 4) { if (reached(feet)) tumble(); return; }
       if (S.act === "stands" && reached(feet)) enterCar();
@@ -456,7 +459,7 @@
       view: function (camera) {
         eye.copy(camera.position); if (stand) { stand.snow.visible = S.place === yard && S.act !== "ride"; }
         if (S.shot) {
-          var d = SHOTS[S.shot.name], k = Math.min(1, S.shot.t / d[0]), e = kit.calm ? 1 : k * k * (3 - 2 * k), at = function (a, b) { return bend(a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e); }, from = at(d[1], d[2]), to = at(d[3], d[4]);
+          var d = SHOTS[S.shot.name], k = Math.min(1, S.shot.t / d[0] * (d[7] || 1)), e = kit.calm ? 1 : k * k * (3 - 2 * k), at = function (a, b) { return bend(a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e); }, from = at(d[1], d[2]), to = at(d[3], d[4]);
           camera.position.copy(from); camera.up.copy(from).sub(mid).normalize(); camera.lookAt(to); camera.up.set(0, 1, 0); angle(camera, d[5] + (d[6] - d[5]) * e);
         } else angle(camera, 0);
         if (stand) stand.view(camera);

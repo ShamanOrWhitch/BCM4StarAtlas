@@ -8,13 +8,14 @@
   "use strict";
   var FILE = "tale/stand.glb", HAZE = [0.051, 0.074, 0.137], NECK = [0, 0.955, 0.004], KIOSK = [1.35, -1.05];
   var LIGHTS = [[-2.6, 3.0, -3.3, 1], [-5.6, 3.0, -1.2, 0.8], [5.2, 3.0, -3.2, 0.8], [1.35, 3.57, -1.05, 0.9]];
-  var SRGB = "vec3 lin(vec3 c){return c*c;}vec3 enc(vec3 c){return sqrt(clamp(c,0.,1.));}uniform vec3 haze;vec3 far(vec3 c,float d){return mix(c,haze,clamp((d-4.)/56.,0.,1.)*.86);}";
+  // The pages shine blue on her, the ticket gold.
+  var SRGB = "const vec3 FILM=vec3(.16,.62,2.1);vec3 lin(vec3 c){return c*c;}vec3 enc(vec3 c){return sqrt(clamp(c,0.,1.));}uniform vec3 haze;vec3 far(vec3 c,float d){return mix(c,haze,clamp((d-4.)/56.,0.,1.)*.86);}";
   // One of the hanging newspapers for the ray to sit on, round the stand; the counter side is left out.
   var PAGES = [[2.35, 1.55, -0.35], [2.62, 1.55, -1.42], [1.72, 1.55, -2.28], [0.62, 1.55, -2.05], [0.12, 1.55, -1.12]];
 
   function build(T, place) {
     var group = new T.Group(); group.name = "tale-stand"; place.group.add(group);
-    var gold = { value: 0 }, time = { value: 0 }, blink = { value: 0 }, haze = { value: new T.Vector3(HAZE[0], HAZE[1], HAZE[2]) }, ready = false, parts = {}, head = null, ticket = null;
+    var gold = { value: 0 }, time = { value: 0 }, blink = { value: 0 }, film = { value: 0.34 }, haze = { value: new T.Vector3(HAZE[0], HAZE[1], HAZE[2]) }, ready = false, parts = {}, head = null, paper = null;
     var up = new T.Vector3(0, 1, 0), v = new T.Vector3(), q = new T.Quaternion();
 
     // From the flat place where it was made to the round ground of the planet, corner by corner.
@@ -26,7 +27,7 @@
       uniforms.haze = haze; uniforms.time = time; return new T.ShaderMaterial(Object.assign({ uniforms: uniforms, vertexShader: vertex, fragmentShader: SRGB + fragment }, more || {}));
     }
     var SEE = "varying vec2 vUv;varying float vD;void main(){vUv=uv;vec4 p=modelViewMatrix*vec4(position,1.);vD=length(p.xyz);gl_Position=projectionMatrix*p;}";
-    function lit(map, glow, more) { return shader({ map: { value: map }, glow: { value: glow || null }, gold: gold }, SEE, "uniform sampler2D map;uniform sampler2D glow;uniform float gold;varying vec2 vUv;varying float vD;void main(){vec3 c=lin(texture2D(map,vUv).rgb);" + (glow ? "c+=lin(texture2D(glow,vUv).rgb)*gold;" : "") + "gl_FragColor=vec4(enc(far(c,vD)),1.);}", more); }
+    function lit(map, glow, more) { return shader({ map: { value: map }, glow: { value: glow || null }, gold: gold, film: film }, SEE, "uniform sampler2D map;uniform sampler2D glow;uniform float gold;uniform float film;varying vec2 vUv;varying float vD;void main(){vec3 c=lin(texture2D(map,vUv).rgb);" + (glow ? "c+=lin(texture2D(glow,vUv).rgb)*(gold+film*FILM);" : "") + "gl_FragColor=vec4(enc(far(c,vD)),1.);}", more); }
     function add(geometry, material, name, to) { var m = new T.Mesh(geometry, material); m.name = "tale-stand-" + name; m.userData.own = true; (to || group).add(m); return m; }
 
     // ── A soft round light, for the lamps, the window and the ray ──────────────────────────────────────────────────────────────
@@ -111,20 +112,21 @@
       var map = function (o) { return o.material.map; }, glow = function (o) { return o.material.emissiveMap; };
       Object.keys(m).forEach(function (k) { [map(m[k]), glow(m[k]), m[k].material.normalMap].forEach(function (x) { if (x) { x.encoding = T.LinearEncoding; x.anisotropy = 4; x.needsUpdate = true; } }); });
       paving(map(m.ground), m.ground.material.normalMap, glow(m.ground)); water();
-      add(m.body.geometry.clone(), lit(map(m.body), glow(m.body)), "body", girl);
+      // The forearms follow the hands: from the elbow, where nothing moves, to the mitten, which goes the whole way.
+      var bg = m.body.geometry.clone(), bp = bg.attributes.position, arm = new Float32Array(bp.count * 2), band = function (x, from, to) { x = Math.max(0, Math.min(1, (x - from) / (to - from))); return x * x * (3 - 2 * x); }; for (var n = 0; n < bp.count; n += 1) { var side = bp.getX(n) < 0 ? 0 : 1; arm[n * 2 + side] = band(bp.getZ(n), 0.075, 0.19) * band(Math.abs(bp.getX(n)), 0.105, 0.135) * band(bp.getY(n), 0.665, 0.70) * band(-bp.getY(n), -0.92, -0.88); }
+      bg.setAttribute("arm", new T.BufferAttribute(arm, 2)); var cloth = lit(map(m.body), glow(m.body)), hands = [{ value: new T.Vector3() }, { value: new T.Vector3() }]; cloth.uniforms.handA = hands[0]; cloth.uniforms.handB = hands[1]; cloth.vertexShader = SEE.replace("void main(){", "attribute vec2 arm;uniform vec3 handA;uniform vec3 handB;void main(){").replace("vec4(position,1.)", "vec4(position+handA*arm.x+handB*arm.y,1.)");
+      add(bg, cloth, "body", girl);
       // The eyes close: over the ball of the eye the skin comes down.
       var hg = m.head.geometry.clone(), hp = hg.attributes.position, eye = new Float32Array(hp.count), EYES = [[-0.06616, 1.04868, 0.10473], [0.02797, 1.05513, 0.11576]], R = 0.0315; for (var i = 0; i < hp.count; i += 1) { EYES.forEach(function (e) { var x = hp.getX(i) - e[0], y = hp.getY(i) - e[1], z = hp.getZ(i) - e[2], d = Math.hypot(x, y, z); if (Math.abs(d - R) < 0.0012 && z > 0) eye[i] = 1; if (Math.abs(d - R) < 0.0012) hp.setXYZ(i, hp.getX(i), hp.getY(i), hp.getZ(i)); }); }
       hg.setAttribute("eye", new T.BufferAttribute(eye, 1)); hg.translate(-NECK[0], -NECK[1], -NECK[2]);
-      head = add(hg, shader({ map: { value: map(m.head) }, glow: { value: glow(m.head) }, gold: gold, blink: blink }, "attribute float eye;varying float vE;varying float vY;varying vec2 vUv;varying float vD;void main(){vUv=uv;vE=eye;vY=position.y+position.x*-.07;vec4 p=modelViewMatrix*vec4(position,1.);vD=length(p.xyz);gl_Position=projectionMatrix*p;}",
-        "uniform sampler2D map;uniform sampler2D glow;uniform float gold;uniform float blink;varying float vE;varying float vY;varying vec2 vUv;varying float vD;void main(){vec3 c=lin(texture2D(map,vUv).rgb)+lin(texture2D(glow,vUv).rgb)*gold;float edge=mix(.128,.078,blink);if(vE>.98&&vY>edge){vec3 s=vec3(.24,.105,.055)+vec3(.62,.30,.09)*gold;c=mix(vec3(.03,.013,.006),s,smoothstep(edge,edge+.004,vY));}gl_FragColor=vec4(enc(far(c,vD)),1.);}"), "head", neck);
-      // The open page breathes in the wind.
-      var PAGE = SEE.replace("vec4 p=modelViewMatrix*vec4(position,1.);", "vec3 w=position;float e=abs(uv.x-.5)*2.;w.y+=(sin(time*2.1+uv.x*7.)*.004+sin(time*5.3+uv.y*5.+uv.x*3.)*.0022)*e*(1.-uv.y+.25);w.z+=sin(time*1.7+uv.x*5.)*.003*e;vec4 p=modelViewMatrix*vec4(w,1.);").replace("varying vec2 vUv;", "uniform float time;varying vec2 vUv;");
-      ["sheet_in", "sheet_out"].forEach(function (k) { var w = lit(map(m[k]), glow(m[k])); w.vertexShader = PAGE; w.side = T.FrontSide; add(m[k].geometry.clone(), w, k, girl); });
+      head = add(hg, shader({ map: { value: map(m.head) }, glow: { value: glow(m.head) }, gold: gold, film: film, blink: blink }, "attribute float eye;varying float vE;varying float vY;varying vec2 vUv;varying float vD;void main(){vUv=uv;vE=eye;vY=position.y+position.x*-.07;vec4 p=modelViewMatrix*vec4(position,1.);vD=length(p.xyz);gl_Position=projectionMatrix*p;}",
+        "uniform sampler2D map;uniform sampler2D glow;uniform float gold;uniform float film;uniform float blink;varying float vE;varying float vY;varying vec2 vUv;varying float vD;void main(){vec3 c=lin(texture2D(map,vUv).rgb)+lin(texture2D(glow,vUv).rgb)*(gold+film*FILM);float edge=mix(.128,.078,blink);if(vE>.98&&vY>edge){vec3 s=vec3(.24,.105,.055)+vec3(.62,.30,.09)*gold;c=mix(vec3(.03,.013,.006),s,smoothstep(edge,edge+.004,vY));}gl_FragColor=vec4(enc(far(c,vD)),1.);}"), "head", neck);
+      paper = root.BCMTalePaper.build(T, { girl: girl, sheet: m.sheet_in.geometry, back: m.sheet_out.geometry.clone(), news: [map(m.news1), map(m.news2), map(m.news3)], ticket: map(m.ticket), shader: shader, halo: halo }); hands[0].value = paper.hands[0]; hands[1].value = paper.hands[1]; paper.gone(gone);
       add(bent(m.kiosk.geometry), lit(map(m.kiosk), null, { side: T.DoubleSide }), "kiosk"); add(bent(m.props.geometry), lit(map(m.props), null, { side: T.DoubleSide }), "props");
-      add(bent(m.papers.geometry), shader({ map: { value: map(m.papers) }, light: { value: glow(m.papers) } }, SEE.replace("varying vec2 vUv;", "attribute vec2 uv2;varying vec2 vL;varying vec2 vUv;").replace("vUv=uv;", "vUv=uv;vL=uv2;"), "uniform sampler2D map;uniform sampler2D light;varying vec2 vL;varying vec2 vUv;varying float vD;void main(){vec3 c=lin(texture2D(map,vUv).rgb)*lin(texture2D(light,vL).rgb)*4.;gl_FragColor=vec4(enc(far(c,vD)),1.);}", { side: T.DoubleSide }), "papers");
+      add(bent(m.papers.geometry), shader({ map: { value: map(m.papers) }, light: { value: glow(m.papers) } }, SEE.replace("varying vec2 vUv;", "attribute vec2 uv2;varying vec2 vL;varying vec2 vUv;").replace("vUv=uv;", "vUv=uv;vL=uv2;"), "uniform sampler2D map;uniform sampler2D light;varying vec2 vL;varying vec2 vUv;varying float vD;void main(){vec3 b=lin(texture2D(map,vUv).rgb);vec3 c=vUv.y<.505?b*(.85+lin(texture2D(light,vL).rgb)*.5):b*lin(texture2D(light,vL).rgb)*4.;gl_FragColor=vec4(enc(far(c,vD)),1.);}", { side: T.DoubleSide }), "papers");
       add(bent(m.shine.geometry), new T.MeshBasicMaterial({ color: "#ffd594", fog: false }), "lamps");
       var fc = m.far.geometry; add(bent(fc), shader({}, "attribute vec4 color;varying vec4 vC;varying float vD;void main(){vC=color;vec4 p=modelViewMatrix*vec4(position,1.);vD=length(p.xyz);gl_Position=projectionMatrix*p;}", "varying vec4 vC;varying float vD;void main(){vec3 c=lin(vC.rgb);gl_FragColor=vec4(enc(mix(far(c,vD*1.5),c,vC.a*.8)),1.);}", { side: T.DoubleSide }), "far");
-      ticket = add(m.ticket.geometry.clone(), shader({ map: { value: map(m.ticket) } }, SEE, "uniform sampler2D map;uniform float time;varying vec2 vUv;varying float vD;void main(){vec3 c=lin(texture2D(map,vUv).rgb);float s=fract(vUv.x*.7+vUv.y*.35-time*.32);c=c*1.25+vec3(1.,.86,.5)*smoothstep(.10,.0,abs(s-.5))*.55;gl_FragColor=vec4(enc(c),1.);}", { side: T.DoubleSide }), "ticket", girl); ticket.visible = false; ready = true;
+      ready = true;
     });
 
     // ── The snow: soft flakes round the eye, blown a little to one side ───────────────────────────────────────────────────────
@@ -134,14 +136,14 @@
       fragmentShader: "varying float vA;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(.86,.90,1.),vA*smoothstep(1.,.25,r));}" })); snow.frustumCulled = false; snow.userData.own = true; snow.name = "tale-stand-snow"; snow.onBeforeRender = function (r) { snow.material.uniforms.high.value = r.domElement ? r.domElement.height : 700; }; place.group.add(snow);
 
     // ── Life ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-    var goldTo = 0, look = 0, lookTo = 0, nod = 0, nodTo = 0, nextLook = 2, nextBlink = 1.5, reveal = -1, watch = null;
+    var goldTo = 0, look = 0, lookTo = 0, nod = 0, nodTo = 0, nextLook = 2, nextBlink = 1.5, watch = null, gone = false;
     function step(dt) {
       time.value += dt; var t = time.value; sail(t); if (screen) screen.step(dt);
-      gold.value += (goldTo * (0.86 + 0.14 * Math.sin(t * 9.1) * Math.sin(t * 5.3)) - gold.value) * Math.min(1, dt * 4);
+      if (paper) paper.step(dt); var warm = Math.max(goldTo * (paper && paper.state.act >= 0 ? 0 : 1), paper ? paper.gold() : 0); film.value += ((warm > 0.3 ? 0.05 : 0.34) * (0.94 + 0.06 * Math.sin(t * 3.7)) - film.value) * Math.min(1, dt * 4);
+      gold.value += (warm * (0.86 + 0.14 * Math.sin(t * 9.1) * Math.sin(t * 5.3)) - gold.value) * Math.min(1, dt * 4);
       nextBlink -= dt; if (nextBlink < -0.16) nextBlink = 1.6 + 3.2 * Math.abs(Math.sin(t * 7.7)); blink.value = nextBlink < 0 ? Math.sin(Math.min(1, -nextBlink / 0.16) * Math.PI) : 0;
-      if (watch) { v.copy(watch).sub(foot).applyQuaternion(q.copy(pose).invert()); lookTo = Math.max(-0.75, Math.min(0.75, Math.atan2(v.x, v.z) + 0.1)); nodTo = -0.16; } else { nextLook -= dt; if (nextLook < 0) { nextLook = 2.4 + 2 * Math.abs(Math.sin(t * 3.1)); lookTo = Math.sin(t * 12.9) * 0.10; nodTo = Math.sin(t * 5.7) * 0.05; } }
+      if (paper && paper.gaze.on && (!watch || paper.state.act >= 0 || paper.state.show >= 0)) { lookTo = paper.gaze.turn; nodTo = paper.gaze.nod; } else if (watch) { v.copy(watch).sub(foot).applyQuaternion(q.copy(pose).invert()); lookTo = Math.max(-0.75, Math.min(0.75, Math.atan2(v.x, v.z) + 0.1)); nodTo = -0.16; } else { nextLook -= dt; if (nextLook < 0) { nextLook = 2.4 + 2 * Math.abs(Math.sin(t * 3.1)); lookTo = Math.sin(t * 12.9) * 0.10; nodTo = Math.sin(t * 5.7) * 0.05; } }
       look += (lookTo - look) * Math.min(1, dt * 2.6); nod += (nodTo - nod) * Math.min(1, dt * 2.6); neck.rotation.set(nod + Math.sin(t * 1.3) * 0.008, look, Math.sin(t * 0.7) * 0.012); girl.scale.y = 1 + Math.sin(t * 1.9) * 0.0022;
-      if (ticket && reveal >= 0) { reveal += dt; var a = Math.min(1, reveal / 1.5), e = a * a * (3 - 2 * a), out = Math.max(0, reveal - 4.6) / 0.8; ticket.visible = out < 1; ticket.position.set(0.085 - 0.13 * e, 0.852 + 0.13 * e - 0.25 * out, 0.30 + 0.16 * e - 0.10 * out); ticket.rotation.set(-0.9 * (1 - e) + 0.10 * Math.sin(t * 1.6) * e, -0.42 * e + (1 - e) * 0.2 + 0.16 * Math.sin(t * 1.1) * e, 0.05 * Math.sin(t * 1.3) * e); var k = (0.052 + 0.042 * e) * Math.max(0.05, 1 - out); ticket.scale.set(k, k * 0.47, k); if (out >= 1) reveal = -1; }
       if (ray.visible) {
         if (rayTo) { if (!rayBorn) { rayAt.copy(rayTo); rayBorn = true; } rayAt.lerp(rayTo, 1 - Math.exp(-dt * 2.4)); } v.copy(rayAt).sub(place.middle).normalize(); ray.position.copy(rayAt).addScaledVector(v, Math.sin(t * 2.3) * 0.07); aura.material.opacity = 0.42 + 0.16 * Math.sin(t * 6.1); core.scale.setScalar(0.2 + 0.05 * Math.sin(t * 11));
         tail.unshift(tail.pop()); tail[0].at.copy(ray.position);
@@ -154,7 +156,9 @@
       gold: function (x) { goldTo = x; },
       // The girl looks at the one who has come, or back into her paper.
       watch: function (at) { watch = at; if (!at) { lookTo = nodTo = 0; } },
-      reveal: function () { reveal = 0; },
+      // The leaf is turned to and fro and the ticket torn out of it; say(name) tells when: contest, ticket, tear, mine, kept.
+      tear: function (say) { if (paper) paper.tear(say); return !!paper; }, paper: function () { return paper; },
+      gone: function (on) { gone = on; if (paper) paper.gone(on); },
       // The Bitboat over the water looks on and shows what it feels.
       mood: function (name) { if (screen) screen.mood(name); }, screen: screen,
       ray: function (at) { rayTo = at; ray.visible = !!at; if (!at) { rayBorn = false; tail.forEach(function (x) { x.at.set(0, 0, 0); x.s.visible = false; }); } },
