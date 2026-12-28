@@ -21,3 +21,18 @@ test("Ring Crew extends both legs before touchdown without changing physics",()=
     assert.ok(sample(0).every(x=>x===0));
   }
 });
+test("the 3D firing arm recoils and returns for both facings",()=>{
+  let back=0;
+  const move=Function("window",code.slice(code.indexOf("function animateRingPilot("),code.indexOf("function makePlayerSprite("))+";return animateRingPilot")({
+    BCMCrewCore:{crewBeamWeaponProfile:()=>({}),crewHeldWeaponPose:()=>({back,support:1}),poseCrewSolid(){}},
+    BCMCrewRig:{stepPhase:()=>0,walkPose:()=>({bob:0})}
+  });
+  for(const facing of [-1,1]){
+    const arm={rotation:{}},joint=facing>0?"upper_arm_R":"upper_arm_L";
+    const p={body3D:{joints:{[joint]:arm},model:{position:{set(){}},rotation:{}},stride:0},grounded:true,worldY:0,worldX:0,facing,sprite:{visible:true},rims:[]};
+    const sample=x=>{back=x;move(p,1/60,0);return arm.rotation.x;};
+    const idle=sample(0);
+    assert.ok(sample(.04)>idle+.05,"shoulder follows recoil");
+    assert.equal(sample(0),idle);
+  }
+});

@@ -3081,9 +3081,9 @@
         gun.position.copy(grip);gun.scale.set(length,length*.5,1);
         // Recoil and reload turn the drawn gun about the grip. A hand that went back has already
         // carried the grip; art without a separate arm moves the gun alone.
-        const carried=Number(player.sprite.userData?.bcmHeldBack)||0;
+        const carried=player.body3D?player.body3D.recoilX:Number(player.sprite.userData?.bcmHeldBack)||0;
         gun.material.rotation=held?facing*held.tilt:0;
-        if(held&&!carried)gun.position.x-=facing*held.back*Math.abs(player.sprite.scale.y);
+        if(held&&!carried&&!player.body3D)gun.position.x-=facing*held.back*Math.abs(player.sprite.scale.y);
         // Canvas barrel aperture: x=124 (4 mirrored), y=26.5; sprite center
         // is the grip. The shot leaves from the level gun: recoil must not bend the next one.
         player.weaponMuzzle=grip.clone().add(new THREE.Vector3(
@@ -3274,6 +3274,19 @@
           turn("foot",air?.24*bend:pose["foot"+side]);
           turn("upper_arm",hang?-2.85:armed?(lead?-1:-1.27):attack&&lead?-1.48:air?(lead?.6:-.8):-pose["arm"+side]);
           turn("forearm",hang?-.22:armed?(lead?-.94:-.47):-.18-.24*body.stride);
+        }
+        // Measure the real wrist displacement so recoil never shifts the next shot's origin.
+        body.recoilX=0;
+        const held=armed&&window.BCMCrewCore.crewHeldWeaponPose?.(player.combat);
+        if(held?.back){
+          const wrist=joints[dir>0?"hand_R":"hand_L"];
+          const before=wrist?.getWorldPosition(new THREE.Vector3());
+          for(const side of ["R","L"]){
+            const shoulder=joints["upper_arm_"+side],elbow=joints["forearm_"+side];
+            if(shoulder)shoulder.rotation.x+=held.back*4;
+            if(elbow)elbow.rotation.x-=held.back*9;
+          }
+          if(before)body.recoilX=dir*(before.x-wrist.getWorldPosition(before).x);
         }
         window.BCMCrewCore.poseCrewSolid(model);
         model.visible=player.sprite.visible;

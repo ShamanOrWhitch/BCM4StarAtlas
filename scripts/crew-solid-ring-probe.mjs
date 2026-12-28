@@ -63,6 +63,20 @@ try{
     throw Error("No normal gravity room");
   });
   await page.waitForTimeout(900);
+  await page.keyboard.down("KeyQ");
+  try{
+    await page.waitForFunction(()=>{
+      const scene=window.BCMiniSimAPI.getRuntime().scene;
+      const m=scene.getObjectByName("ring-crew-solid-1"),gun=scene.getObjectByName("ring-held-weapon-1");
+      if(!gun?.visible||Math.abs(gun.material.rotation)<.005)return false;
+      return ["L","R"].some(side=>{
+        const arm=m.getObjectByName("upper_arm_"+side),hand=m.getObjectByName("hand_"+side);
+        const point=hand.getWorldPosition(gun.position.clone());
+        return arm.rotation.x>-.999&&Math.hypot(point.x-gun.position.x,point.y-gun.position.y)<.001;
+      });
+    },null,{timeout:14000});
+  }finally{await page.keyboard.up("KeyQ");}
+  console.log("PASS recoiling gun stays at wrist");
   const start=(await inspect())[0];
   await page.keyboard.down("Space");
   try{
