@@ -195,19 +195,24 @@ try {
     return false;
   }, {index,target,precision});
   assert.ok(await aimCursor(1, target.screen), 'P2 can aim at the bridge cell');
+  await page.evaluate(() => window.deckPad(0,false));
+  await page.waitForFunction(() => !window.BCMCalicoLivingQA().partnerCursor);
   await page.evaluate(() => { navigator.getGamepads()[1].buttons[0] = {pressed: true, value: 1}; });
-  await page.waitForFunction(id => window.BCMCalicoLivingQA().jobs.some(job => job.id === id && job.transport === 'drop'), settled.selected[1]);
-  await page.evaluate(() => {
+  // Cancel on the first observed delivery frame, before a browser round trip can finish it.
+  await page.waitForFunction(id => {
+    if (!window.BCMCalicoLivingQA().jobs.some(job => job.id === id && job.transport === 'drop')) return false;
     const {buttons} = navigator.getGamepads()[1];
     buttons[0] = {pressed: false, value: 0};
     buttons[1] = {pressed: true, value: 1};
-  });
+    return true;
+  }, settled.selected[1]);
   await page.waitForFunction(id => {
     const current = window.BCMCalicoLivingQA();
     return current.items.find(item => item.id === 'crate-1')?.carriedBy === id &&
       current.jobs.find(job => job.id === id)?.transport === null && !current.actors.find(actor => actor.id === id)?.moving;
-  }, settled.selected[1], {timeout: 8000}).catch(() => {
-    assert.fail('P2 B cancels its delivery and keeps the cargo in its hands');
+  }, settled.selected[1], {timeout: 8000}).catch(async () => {
+    const q=await snapshot(),id=settled.selected[1];
+    assert.fail('P2 B cancels its delivery and keeps the cargo in its hands '+JSON.stringify({selected:q.selected,crate:q.items.find(i=>i.id==='crate-1'),job:q.jobs.find(j=>j.id===id),actor:q.actors.find(a=>a.id===id)?.cell}));
   });
   assert.deepEqual((await snapshot()).selected, settled.selected, 'P2 cancel keeps both crew selections');
   await page.evaluate(() => {
@@ -224,6 +229,8 @@ try {
     navigator.getGamepads()[1].buttons[button] = {pressed, value: Number(pressed)};
   }, {button,pressed});
   await buildPad(0, false);
+  await page.evaluate(() => window.deckPad(0,true));
+  await page.waitForFunction(() => !!window.BCMCalicoLivingQA().partnerCursor);
   await buildPad(3, true);
   await page.waitForFunction(() => window.BCMCalicoLivingQA()?.buildMenuOpen, null, {timeout: 8000})
     .catch(() => assert.fail('P2 Y opens the shared build catalog for its own crew'));

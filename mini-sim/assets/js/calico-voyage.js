@@ -3073,7 +3073,16 @@
           if(!eva&&hit(8)){hooks.close?.();return;}
           if(!eva&&hit(1)){
             if(ownsBuild(primarySlot))closeBuild();
-            else {const a=actors.find(a=>a.id===selected[primarySlot]);if(!a&&!direct){hooks.close?.();return;}if(a)cancelCrewOrder(a);if(direct)setDirect(false);else selected[primarySlot]=null;menu.blur();}
+            else {
+              const a=actors.find(a=>a.id===selected[primarySlot]);
+              // In colony mode P2 cancels their order, even when P1 uses only the keyboard.
+              // Deselecting here would orphan carried cargo. Only P1 can back out this way.
+              if(!a&&!direct&&primarySlot===0){hooks.close?.();return;}
+              if(a)cancelCrewOrder(a);
+              if(direct)setDirect(false);
+              else if(primarySlot===0)selected[0]=null;
+              menu.blur();
+            }
             status.textContent="Приказ отменён";
           }
           if(hit(0)){
