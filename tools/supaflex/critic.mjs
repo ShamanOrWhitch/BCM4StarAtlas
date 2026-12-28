@@ -139,6 +139,18 @@ function goalDistance(b) {
   }
   return Math.min(40, 20 + Math.min(pickup, wall, push));
 }
+// A lone filled plate can seal the approach to its neighbour. On a stalled
+// retry try a different order, without discarding legal moves or looking ahead
+// further. A single-plate room has no alternative order.
+export function stalledPlate(b) {
+  const f = features(b);
+  if (f.plates < 2 || f.platesOn !== 1) return null;
+  let plate = null;
+  roomCells(b, (s,x,y,c) => {
+    if (c === "o" && (b.sides[s].plates[y][x] || b.sides[s].relayPlates?.[y]?.[x])) plate = {s,x,y};
+  });
+  return plate;
+}
 /** How good a position looks to a person who sees the room. */
 export function score(b, base, visits) {
   if (b.state === "crushed") return -1e6;
@@ -146,6 +158,10 @@ export function score(b, base, visits) {
   const f = features(b), p = b.player;
   const assignment = f.plates ? circuitAssignmentCost(b, core.roomRect(b), f.rockPlate) : 0;
   let v = 1000 * f.chips + 300 * f.platesOn + 150 * (base.fragile - f.fragile) - 8 * assignment;
+  if (base.defer && f.platesOn === 1) {
+    const {s,x,y} = base.defer;
+    if (b.sides[s].cells[y][x] === "o") v -= 500;
+  }
   v -= 5 * Math.min(80, goalDistance(b));
   v -= circuitPenalty(b, core.roomRect(b));
   v += 40 * b.disks + 3 * b.power;
@@ -175,7 +191,7 @@ function value(b, depth, base, visits, memo) {
 export function choose(b, prof, mem, rand) {
   if (rand() < prof.hesitate) return { dir: "W", idle: true };
   if (rand() < prof.err) return { dir: ["U", "D", "L", "R"][Math.floor(rand() * 4)], idle: false, slip: true };
-  const base = { at: roomAt(b), fragile: mem.fragile };
+  const base = { at: roomAt(b), fragile: mem.fragile, defer: mem.defer };
   let best = -Infinity, immediate = -Infinity, pick = [];
   const memo = new Map();
   for (const d of movesOf(b)) {

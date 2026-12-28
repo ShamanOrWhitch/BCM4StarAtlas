@@ -385,3 +385,36 @@ test("world seed 3: medium critic resolves room 14 circuit without stagnating at
     if(k===13){assert.equal(features(b).platesOn,2);assert.ok(moves<=60,JSON.stringify(results));}
   }
 });
+
+test("medium can change plate order after sealing its own pushing square in world 3", async () => {
+  const {choose,timedChoice,features,browserProgress,stalledPlate}=await import("../tools/supaflex/critic.mjs");
+  const {createStepper}=await import("../mini-sim/first-planet/src/game/supaflex/input.ts");
+  const {solve}=await import("../tools/supaflex/solve.mjs");
+  const {sides,need,rollRight}=boardRooms(3668374308)[13];
+  const attempt = defer => {
+    const b=core.createBoard({sides,need,rollRight});
+    const clock={now:0,stepper:createStepper()}, rand=rng(1);
+    const mem={visits:new Map(),fragile:features(b).fragile,defer};
+    let best=browserProgress(b),since=0;
+    for(let i=0;i<150 && b.state==="play";i++){
+      const p=b.player,key=p.side+":"+p.x+":"+p.y;
+      timedChoice(b,choose(b,PROFILES.medium,mem,rand).dir,clock,250);
+      mem.visits.set(key,(mem.visits.get(key)||0)+1);
+      const pr=browserProgress(b);
+      if(pr>best){best=pr;since=0;mem.visits.clear();}
+      else if(++since>60)break;
+    }
+    return b;
+  };
+  const trapped=attempt(null);
+  assert.equal(trapped.state,"play");
+  const exhausted=solve(null,10000,trapped);
+  assert.equal(exhausted.path,null);
+  assert.ok(exhausted.states<10000,"search exhausted, not cut off by budget");
+  const defer=stalledPlate(trapped);
+  assert.deepEqual(defer,{s:0,x:7,y:5});
+  const retry=attempt(defer);
+  assert.equal(retry.state,"won");
+  assert.equal(features(retry).platesOn,2);
+  assert.equal(stalledPlate(retry),null);
+});

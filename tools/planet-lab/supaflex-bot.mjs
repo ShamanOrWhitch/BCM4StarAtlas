@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import {readLiveRoom,installMoveObserver,pressObserved} from "./supaflex-live-input.mjs";
-import { PROFILES, choose, rng, features, browserProgress } from "../supaflex/critic.mjs";
+import { PROFILES, choose, rng, features, stalledPlate, browserProgress } from "../supaflex/critic.mjs";
 
 const arg = (name, dflt) => { const i = process.argv.indexOf("--" + name); return i >= 0 ? process.argv[i + 1] : dflt; };
 const minutes = Number(arg("minutes", 10));
@@ -89,6 +89,14 @@ try {
     await page.screenshot({ path: resolve(out, `room-${String(room.k).padStart(2, "0")}.png`) });
   };
   const again = async () => { await page.locator("[data-supaflex-restart-room]").click(); report.inputEvents++; await wait(200); room.tries += 1; mem.visits = new Map(); best=-Infinity;since = 0; };
+  const recordStall = (b, reason) => {
+    mem.defer = stalledPlate(b);
+    (room.stalls ??= []).push({
+      try:room.tries, reason, ...features(b), defer:mem.defer, player:b.player,
+      // Only the same cropped, visible board used by choose. No level data.
+      board:b.sides.map(side=>side.cells.map(row=>row.join("")))
+    });
+  };
   while (Date.now() - t0 < minutes * 60000) {
     const tMove = Date.now();
     const v = await read();
@@ -100,6 +108,7 @@ try {
     if (!room || room.k !== v.k) { if (room) {assert.equal(v.k,room.k+1,"only sequential actual room wins count");room.seconds = Math.round((Date.now() - room.t0) / 1000);report.completed.push(room.k);} await enter(v.k, b); }
     const stuck=page.locator("[data-supaflex-stuck]");
     if(await stuck.count()&&await stuck.isVisible()&&(await stuck.innerText()).includes("Тупик:")){
+      recordStall(b,"monitor");
       room.stuck++;if(room.tries>=prof.tries){report.stopReason="proved deadlock, exhausted attempts";break;}await again();continue;
     }
     if (b.state === "crushed") {
@@ -110,6 +119,7 @@ try {
     }
     const pr = progress(b);
     if (pr > best) { best = pr; since = 0; mem.visits.clear(); } else if (since > 60) {
+      recordStall(b,"no-progress");
       room.stuck += 1;
       if (room.tries >= prof.tries || room.stuck >= 3) { report.stopReason="stuck, exhausted attempts";break; } else await again();
       continue;
