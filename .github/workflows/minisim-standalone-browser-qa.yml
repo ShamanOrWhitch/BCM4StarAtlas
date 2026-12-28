@@ -8,6 +8,7 @@ on:
       - "mini-sim/**"
       - "scripts/orbis-orbit-probe.mjs"
       - "scripts/orbis-captain-probe.mjs"
+      - "scripts/tower-crew-solid-probe.mjs"
       - "scripts/race-hazard-glb-probe.mjs"
       - "scripts/race-gate-glb-probe.mjs"
       - "scripts/race-landmark-glb-probe.mjs"
@@ -80,6 +81,7 @@ on:
       - "mini-sim/**"
       - "scripts/orbis-orbit-probe.mjs"
       - "scripts/orbis-captain-probe.mjs"
+      - "scripts/tower-crew-solid-probe.mjs"
       - "scripts/race-hazard-glb-probe.mjs"
       - "scripts/race-gate-glb-probe.mjs"
       - "scripts/race-landmark-glb-probe.mjs"
@@ -713,6 +715,12 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/orbis-captain-probe.mjs
+      - name: Tower pilots are 3D figures from their NFT pictures
+        if: always()
+        timeout-minutes: 5
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/tower-crew-solid-probe.mjs
       - name: Upload orbit evidence
         if: always()
         uses: actions/upload-artifact@v4

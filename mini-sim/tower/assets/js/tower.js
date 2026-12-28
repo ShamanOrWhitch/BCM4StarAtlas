@@ -884,6 +884,8 @@
     let playerHalos = [];
     let playerSprites = [];
     let playerLegSprites = [];
+    // The 3D figures from the NFT pictures, one per pilot (IDEA-160, D5): {card, body}; body is null until it is built.
+    const playerSolids = [null, null];
     let playerJetEffects = [];
     let playerTextures = [null, null];
     // Mierese art uses the current facing; most other races need the reverse.
@@ -1153,6 +1155,8 @@
       const geometries=new Set(kitTemplates.values());
       towerRoot.traverse(o=>{if(o.isMesh&&o.geometry)geometries.add(o.geometry);});
       for(const marker of playerMarkers) if(marker?.geometry)geometries.add(marker.geometry);
+      // The figures of the pilots stay for the return; only their uploads go.
+      for(const solid of playerSolids)solid?.body?.model.traverse(o=>{if(o.isMesh){geometries.add(o.geometry);o.material.map?.dispose();}});
       geometries.forEach(g=>g.dispose());
       kitAtlas?.dispose();
       kitSuspended=true;
@@ -3322,6 +3326,8 @@
 
     function updatePlayerVisual(index, dt) {
       const p = players[index];
+      // Only a pilot who plays is built: in a single game nobody waits for the second one.
+      if (p.dressedFor !== tower) { p.dressedFor = tower; dressTowerPilot(index); }
       const a = p.angle;
       const r = Math.max(p.radial || playerWallRadius, playerWallRadius);
       const x = Math.sin(a) * r;
@@ -3371,6 +3377,7 @@
           jetFx.material.rotation = Math.sin(now * 0.04 + index) * 0.08;
         }
       }
+      if (playerSolids[index]?.body) playerSolids[index].body.model.visible = false;
       if (!sprite) return;
       sprite.visible = cutoutReady;
       if (!cutoutReady) return;
@@ -3415,6 +3422,14 @@
       // body without shins and two stepping shins. Tower says where the feet are on the wall;
       // screen-right on the wall is the direction of growing angle.
       const feetBase = p.y - feetOffset + footLift;
+      const body = playerSolids[index]?.body;
+      if (body) {
+        poseTowerPilot(body, p, dt, walkSpeed, { x, y: feetBase, z });
+        body.model.visible = true;
+        sprite.visible = false;
+        for (const leg of playerLegSprites[index] || []) leg.visible = false;
+        return;
+      }
       if (window.BCMCrewCore && window.BCMCrewCore.applyCrewFigure) {
         window.BCMCrewCore.applyCrewFigure(THREE, sprite, playerLegSprites[index], {
           crew: playerCrewProfiles[index], profile: playerCrewProfiles[index], index
@@ -3430,6 +3445,78 @@
         sprite.center.set(0.5, 0);
         sprite.position.set(x, feetBase + bob, z);
       }
+    }
+    // Until the figure is built, and for a Crew without a transparent card, the flat cutout plays on.
+    async function dressTowerPilot(index) {
+      const core = window.BCMCrewCore, rig = window.BCMCrewRig;
+      if (!core?.crewSolid || !core.crewSolidModel || !rig?.walkPose) return;
+      const crew = crewById(crewSlots[index].crewId), source = core.crewSolidSource(crew);
+      const card = source.number && source.species ? source.number : "";
+      // A new tower with the same people keeps their figures.
+      if (playerSolids[index]?.card === card) return;
+      const old = playerSolids[index]?.body;
+      if (old) { scene.remove(old.model); core.disposeCrewSolid(old.model); }
+      const own = playerSolids[index] = card ? { card, body: null } : null;
+      if (!own) return;
+      try {
+        const figure = await core.crewSolid(crew, { lite: true, priority: true });
+        if (playerSolids[index] !== own) return;
+        const model = core.crewSolidModel(THREE, figure), joints = {};
+        model.name = "tower-crew-solid-" + (index + 1);
+        model.userData.card = card;
+        model.scale.setScalar(2.15 * core.crewSize(source.species) / figure.height);
+        model.traverse((node) => { if (node.isMesh) joints[node.name] = node; });
+        model.visible = false;
+        scene.add(model);
+        own.body = { model, joints, profile: rig.rigProfile(source.species, source.sex), phase: 0, stride: 0 };
+      } catch (error) {
+        if (playerSolids[index] !== own) return;
+        playerSolids[index] = null;
+        console.warn("Tower Crew stays flat", error);
+      }
+    }
+
+    // The same steps, jump and grip as in Ring (animateRingPilot), on a round wall: at the angle a
+    // the figure turned by a looks out at the camera, by a quarter more it looks along the wall.
+    function poseTowerPilot(body, p, dt, speed, feet) {
+      const { model, joints, profile } = body, rig = window.BCMCrewRig;
+      const dir = p.walkDirection < 0 ? -1 : 1, hang = p.hang || null, air = !p.grounded;
+      const drop = hang ? 0 : Math.min(1, Math.max(0, -(p.vy || 0) / 10));
+      const bend = 1 - 0.78 * drop * drop * (3 - 2 * drop);
+      const target = air || hang ? 0 : Math.min(1, speed / 4);
+      body.stride += (target - body.stride) * (1 - Math.exp(-dt * 15));
+      body.phase = rig.stepPhase(body.phase, dt, profile, body.stride);
+      const pose = rig.walkPose(body.phase, profile, body.stride);
+      // Standing still, the pilot turns half to the player; the face is then seen.
+      const side = hang ? Math.PI / 2 : air ? 1.12 : 0.55 + 0.57 * body.stride;
+      const turn = p.angle + dir * side;
+      body.turn = Number.isFinite(body.turn) && !hang ? body.turn + angleDelta(turn, body.turn) * (1 - Math.exp(-dt * 14)) : turn;
+      model.position.set(feet.x, feet.y + (air ? 0 : pose.bob), feet.z);
+      model.rotation.y = body.turn;
+      for (const s of ["R", "L"]) {
+        const lead = s === (dir > 0 ? "R" : "L");
+        const set = (part, x) => { const bone = joints[part + "_" + s]; if (bone) bone.rotation.x = x; };
+        // Hanging, the knees stay this side of the slab.
+        set("thigh", hang ? (lead ? -0.3 : -0.08) : air ? bend * (lead ? -0.89 : -0.23) : -pose["hip" + s]);
+        set("shin", hang ? (lead ? 0.62 : 0.34) : air ? bend * (lead ? 0.85 : 1.1) : -pose["knee" + s]);
+        set("foot", air ? 0.24 * bend : pose["foot" + s]);
+        set("upper_arm", hang ? -2.85 : air ? (lead ? 0.6 : -0.8) : -pose["arm" + s]);
+        set("forearm", hang ? -0.22 : -0.18 - 0.24 * body.stride);
+      }
+      // Both hands on the lip: the two links of the arm are solved from the figure's own joints.
+      if (hang) for (const s of ["R", "L"]) {
+        const shoulder = joints["upper_arm_" + s], elbow = joints["forearm_" + s], hand = joints["hand_" + s];
+        if (!shoulder || !elbow || !hand) continue;
+        const y = (hang.top - model.position.y) / model.scale.y - shoulder.position.y;
+        const z = dir * (hang.edgeX - p.angle * playerWallRadius) / model.scale.z - shoulder.position.z;
+        const a = elbow.position, b = hand.position, upper = Math.hypot(a.y, a.z), lower = Math.hypot(b.y, b.z);
+        if (!Number.isFinite(y + z) || upper * lower < 1e-6) continue;
+        const cosine = (y * y + z * z - upper * upper - lower * lower) / (2 * upper * lower);
+        const flex = -Math.acos(Math.max(-1, Math.min(1, cosine)));
+        shoulder.rotation.x = Math.atan2(z, y) - Math.atan2(lower * Math.sin(flex), upper + lower * Math.cos(flex)) - Math.atan2(a.z, a.y);
+        elbow.rotation.x = flex + Math.atan2(a.z, a.y) - Math.atan2(b.z, b.y);
+      }
+      window.BCMCrewCore.poseCrewSolid(model);
     }
     function updateCamera(index, viewport) {
       const p = players[index];
@@ -4892,6 +4979,36 @@
           renderer.clear(true,true,true);renderer.render(review,camera);
           return {paths,png:renderer.domElement.toDataURL("image/png")};
         }finally{renderViews();}
+      };
+      // The 3D pilots; stage = side of a slab (1 or -1) puts player 1 in the air beside its edge, ready to grab it.
+      window.BCMTowerAPI.crewEvidence = (stage = 0) => {
+        if (stage) {
+          const p = players[0];
+          const slab = [...tower.cells.values()].filter((c) => c.surface === "platform" && c.object === "none" || c.surface === "platform" && !c.object)
+            .find((c) => c.level > 4 && c.level < tower.levels - 4 && [0, 1, 2].every((d) => [-1, 0, 1].every((l) => (!d && !l) || !tower.cells.get((c.level + l) + ":" + wrapSector(c.sector - stage * d, tower.sectors)))));
+          if (!slab) return null;
+          p.radial = playerWallRadius; p.hang = null; p.ledgeRegrab = 0; p.knockUntil = 0;
+          p.angle = slab.sector * sectorWidth(); // the ledge is read from the slab itself, below
+          const ledge = towerLedgePlatform(p, slab), scale = (window.BCMCrewCore.crewSize(playerCrewProfiles[0]?.species) || 1) * 2.15 / 1.8;
+          p.angle = ((stage > 0 ? ledge.minX : ledge.maxX) - stage * 0.4 * scale) / playerWallRadius;
+          p.y = ledge.y + ledgeFeet - 1.1 * scale; p.vy = -0.5; p.grounded = false; p.currentCell = null;
+          p.fallStartY = p.y; p.maxFallSpeed = 0;
+        }
+        return [0, 1].map((i) => {
+          const p = players[i], body = playerSolids[i]?.body, model = body?.model;
+          const out = { card: playerSolids[i]?.card || "", solid: !!model?.visible, flat: !!playerSprites[i]?.visible, grounded: p.grounded, hang: !!p.hang, pulling: !!p.hang?.pulling };
+          if (!model) return out;
+          model.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(model);
+          out.height = box.max.y - box.min.y; out.feet = box.min.y - (p.y - 0.12);
+          out.knee = body.joints.shin_L?.rotation.x; out.turn = angleDelta(model.rotation.y, p.angle);
+          if (p.hang) out.wrists = ["R", "L"].map((s) => {
+            const at = body.joints["hand_" + s].getWorldPosition(new THREE.Vector3());
+            const along = angleDelta(Math.atan2(at.x, at.z), p.hang.edgeX / playerWallRadius) * playerWallRadius;
+            return [along, at.y - p.hang.top];
+          });
+          return out;
+        });
       };
       window.BCMTowerAPI.jetEvidence = (give = 0) => {
         const p = players[0];
