@@ -20,6 +20,7 @@ try{
     const first={...pad,index:0,connected:true,buttons:pad.buttons.map(b=>({...b}))};
     if(pair)pad.index=1;
     navigator.getGamepads=()=>pad.connected?(pair?[first,pad]:[pad]):[];
+    window.__firstConnected=on=>{first.connected=on;};
     window.__deckPad=(index,on)=>{pad.connected=true;pad.buttons[index]={pressed:on,value:Number(on)};};
   },pair);
   await page.goto(url.href);
@@ -40,7 +41,17 @@ try{
   });
   await page.evaluate(()=>window.__deckPad(0,false));await frames(6);
   const before=await page.evaluate(()=>window.BCMCalicoLivingQA().selected);
-  await tapPad(3);
+  if(pair){
+    await page.evaluate(()=>window.__deckPad(3,true));await frames(4);
+    assert.ok((await menuState()).open,"P2 opens build menu");
+    const selected=await page.evaluate(()=>window.BCMCalicoLivingQA().selected);
+    for(const connected of [false,true]){
+      await page.evaluate(on=>window.__firstConnected(on),connected);await frames(4);
+      assert.ok((await menuState()).open,"Held P2 Y must not toggle construction again when P1 "+(connected?"returns":"disconnects"));
+      assert.deepEqual(await page.evaluate(()=>window.BCMCalicoLivingQA().selected),selected);
+    }
+    await page.evaluate(()=>window.__deckPad(3,false));await frames(4);
+  }else await tapPad(3);
   if(pair){
     const roles=await page.evaluate(()=>window.BCMCalicoLivingQA().selected);
     assert.equal(roles[0],before[0]);

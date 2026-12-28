@@ -1888,7 +1888,8 @@
 
       let turnPressed=false,heroAct=()=>false,buildType=null,buildSlot=0,planCell=null,planRefresh=0,buildIndex=0,direct=true,followId=null,modePressed=false,repairPressed=false,repairOrder=null;
       const manualActors=[null,null];
-      let partnerActionPressed=false,partnerBackPressed=false,partnerRepairPressed=false,partnerBuildPressed=false,partnerStartPressed=false,evaFocusSlot=0;
+      const buildHeld=new Set();
+      let partnerActionPressed=false,partnerBackPressed=false,partnerRepairPressed=false,partnerStartPressed=false,evaFocusSlot=0;
       let touchAxis=[0,0],touchPointer=null,viewTurn=null,doorTrack=null,doorRoom=null;
       const transition=window.BCMSceneTransition,reduced=()=>!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       const keys=new Set(),motionKeys=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight"]);
@@ -2378,7 +2379,7 @@
       canvas.addEventListener("contextmenu",e=>e.preventDefault());
       canvas.addEventListener("click",e=>{if(dragged){dragged=false;e.stopImmediatePropagation();}},true);
       canvas.addEventListener("click",e=>{if(eva)return;if(direct)setDirect(false);pick(e.clientX,e.clientY,0);});
-      let cx=.5,cy=.5,cameraX=originX,cameraZ=originZ,cameraZoom=1,baseSpan=10,pressed=false,backPressed=false,viewPressed=false,startPressed=false,yPressed=false,navPressed=false,padEntryArmed=false,last=0,sw=0,sh=0;
+      let cx=.5,cy=.5,cameraX=originX,cameraZ=originZ,cameraZoom=1,baseSpan=10,pressed=false,backPressed=false,viewPressed=false,startPressed=false,navPressed=false,padEntryArmed=false,last=0,sw=0,sh=0;
       let partnerX=.5,partnerY=.5;
       const cursorStep=(position,axis,dt)=>Math.max(.02,Math.min(.98,position+deck.cursorAxis(axis)*dt*.65));
       function drawCursor(mesh,pad,x,y){
@@ -2800,9 +2801,12 @@
         if(ownsBuild(1)&&!partnerPad&&(!pad||primarySlot!==1))closeBuild();
         if((window.BCMInputDevice?.now?.().kind==="pad")!==hintPad)writeHint();
         const buildDown=!!pad?.buttons[3]?.pressed,partnerBuildDown=!!partnerPad?.buttons[3]?.pressed;
-        if(buildDown&&!yPressed)toggleBuild(primarySlot);
-        else if(partnerBuildDown&&!partnerBuildPressed)toggleBuild(1);
-        yPressed=buildDown;partnerBuildPressed=partnerBuildDown;
+        // P2 moves between partnerPad and pad when P1 disconnects. A held Y is still one press.
+        if(buildDown&&!buildHeld.has(pad.index))toggleBuild(primarySlot);
+        else if(partnerBuildDown&&!buildHeld.has(partnerPad.index))toggleBuild(1);
+        buildHeld.clear();
+        if(buildDown)buildHeld.add(pad.index);
+        if(partnerBuildDown)buildHeld.add(partnerPad.index);
         const buildPad=buildSlot===primarySlot?pad:partnerPad;
         // The menu is a 2-column grid: up/down jump a row, left/right step.
         const navY=buildPad?(buildPad.buttons[13]?.pressed||buildPad.axes[1]>.5?1:buildPad.buttons[12]?.pressed||buildPad.axes[1]<-.5?-1:0):0;
@@ -3073,7 +3077,7 @@
             else if(document.activeElement===buildButton){toggleBuild(primarySlot);}
             else if(!direct)padPick(rect.left+cx*rect.width,rect.top+cy*rect.height,primarySlot,pad.index);
           }pressed=down;
-        }else{pressed=false;backPressed=false;viewPressed=false;startPressed=false;yPressed=false;navPressed=false;cursor.visible=false;}
+        }else{pressed=false;backPressed=false;viewPressed=false;startPressed=false;navPressed=false;cursor.visible=false;}
         // A neutral, still dark tint lets the authored plate pattern read
         // instead of multiplying it by the near-black procedural fallback.
         const floorTint=floorMat.map?0x50575c:finish.floor;
