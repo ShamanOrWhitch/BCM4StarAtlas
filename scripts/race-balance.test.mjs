@@ -245,3 +245,18 @@ test("BUG-021 road racers exchange momentum without derby damage or trap immunit
     assert.equal(race.hud().hazard,null);
   }
 });
+
+test("Opus ships lean into the bend, level out and reset on respawn", () => {
+  for (const steer of [-1,1]) {
+    const r=sim.createRace(11,"opus",1,"elimination"), car=r.cars[0];
+    r.cars.length=1;
+    car.speed=25;
+    for(let i=0;i<10;i++) r.step(1/60,{...IDLE,steer,drift:true},true);
+    assert.ok(car.bank*steer>0.15 && Math.abs(car.bank)<=0.32);
+    for(let i=0;i<35;i++) r.step(1/60,IDLE,true);
+    assert.ok(Math.abs(car.bank)<0.01);
+    car.bank=0.25;
+    r.respawnYou();
+    assert.equal(car.bank,0);
+  }
+});

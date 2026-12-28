@@ -45,6 +45,7 @@ export type Car = {
   yaw: number;
   speed: number;
   lat: number;
+  bank: number;
   s: number;
   hint: number;
   gate: number;
@@ -249,6 +250,7 @@ function makeCar(
     yaw: yawFromTangent(p.tx, p.tz),
     speed: 0,
     lat: 0,
+    bank: 0,
     s,
     hint: Math.floor((s / track.length) * track.samples.length) % track.samples.length,
     gate: 1,
@@ -571,6 +573,7 @@ function respawnCar(car: Car, track: Track) {
   car.yaw = yawFromTangent(p.tx, p.tz);
   car.speed = 16;
   car.lat = 0;
+  car.bank = 0;
   car.s = s;
   car.hint = Math.floor((s / track.length) * track.samples.length) % track.samples.length;
   car.wrongT = 0;
@@ -964,7 +967,14 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
   const wantDrift = !handbrake && input.drift && sp > 9 && Math.abs(input.steer) > 0.15 && !car.finished;
   const stabilizers=(car.left+car.right)/200;
   const pull=sp>5?(car.right-car.left)/100*.22:0;
+  const previousYaw = car.yaw;
   car.yaw += (input.steer * (handbrake ? 3.6 : wantDrift ? 2.45 : 2.05) * (.5+.5*stabilizers)+pull) * speedFactor * reverse * dt * grip;
+
+  // Bank into lateral acceleration. Use the physics clock so a slow
+  // renderer and a fast one see the same pose at the same point in a bend.
+  const turnRate = dt > 0 ? (car.yaw - previousYaw) / dt : 0;
+  const targetBank = Math.max(-0.32, Math.min(0.32, turnRate * car.speed * 0.006));
+  car.bank += (targetBank - car.bank) * (1 - Math.exp(-10 * dt));
 
   if(grip<1){car.drifting=false;car.drift=0;}
   else if (handbrake) {

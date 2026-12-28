@@ -1940,7 +1940,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         const kart = karts[i];
         if (!kart) return;
         kart.group.position.set(car.x, race.openWorld&&car.altitude!==null?ROAD_Y+car.altitude:driveY(car.x, car.z) + (car.y || 0), car.z);
-        kart.group.rotation.y = car.yaw;
+        const bank = kart.running && !car.wrecked && phase === "race" ? car.bank : 0;
+        kart.group.rotation.set(0, car.yaw, bank, "YXZ");
+        // Leave clearance under the lower wing. The collider stays on the road.
+        kart.group.position.y += 0.85 * Math.abs(Math.sin(bank));
         const spin = car.speed * dt * 3.2;
         for (const wheel of kart.wheels) wheel.rotation.x += spin;
         // Engine on: the ship is moving or boosting. On the grid and at a
