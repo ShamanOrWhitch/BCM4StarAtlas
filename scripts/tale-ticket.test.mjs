@@ -21,7 +21,7 @@ function page(saved = {}) {
   w.window = w; w.self = w;
   // The same tale every time: the ray and the song of the snowmen come from this row (TALE_SEED for another one).
   let seed = Number(process.env.TALE_SEED) || 7; w.nextRandom = () => (seed = seed * 16807 % 2147483647) / 2147483647; vm.runInContext("Math.random = nextRandom", w);
-  for (const f of ["three.min.js", "spring-core.js", "galia-lore.js", "sage-map-core.js", "sector-kinds.js", "star-base.js", "sector-look.js", "tale-ticket.js", "sector-space.js"]) vm.runInContext(read(f), w, { filename: f });
+  for (const f of ["three.min.js", "spring-core.js", "galia-lore.js", "sage-map-core.js", "sector-kinds.js", "star-base.js", "sector-look.js", "tale-stand.js", "tale-ticket.js", "sector-space.js"]) vm.runInContext(read(f), w, { filename: f });
   const T = w.THREE;
   w.BCMShipDamage = { hit() {}, effects: () => ({ hull: 100 }), addToolkits(n) { w.kits += n; } };
   w.ship = { position: new T.Vector3(), velocity: new T.Vector3(), quaternion: new T.Quaternion(), maxSpeed: 22 };
@@ -75,7 +75,7 @@ function play(g, stopAt = 7) {
   assert.ok(go(() => tale.goal(), 1, 40, () => state.met), "the girl is out of reach");
   assert.ok(state.met, "the girl says nothing");
   const caught = () => save.step >= 1 && state.act !== "";
-  assert.ok(go(() => tale.ray(), 0.2, 60, caught), "the ray cannot be caught"); assert.equal(save.step, 1); steps.push(1); if (stopAt === 1) return steps;
+  assert.ok(run(12, () => !state.shot) && go(() => tale.ray(), 0.2, 90, caught), "the ray cannot be caught"); assert.equal(save.step, 1); steps.push(1); if (stopAt === 1) return steps;
   assert.ok(run(20, () => state.act === "stands"), "the train never comes");
   go(() => tale.goal(), 1, 60, () => save.step === 2); assert.equal(save.step, 2, "nobody gets into the carriage"); if (stopAt === 2) return steps;
   assert.ok(g.S.canBoard() === false, "the ship can be boarded from the carriage");
@@ -106,7 +106,7 @@ test("Free Harbors can be landed on, its star base stays clear of the planet, an
 
 test("the whole tale is walked from the newspaper to the golden train and round the planet; the gift comes once", () => {
   const saved = {}, g = land(saved); play(g);
-  const W = g.w.BCMTales.ticket.WORDS; for (const k of ["begin", "paper", "ticket", "papers", "question", "beasts", "sack", "cold", "warm", "song", "crystal", "golden", "ride1", "ride2", "ride3"]) assert.ok(g.said.has(W[k]), "never said: " + k);
+  const W = g.w.BCMTales.ticket.WORDS; for (const k of ["paper", "ticket", "papers", "question", "beasts", "sack", "cold", "warm", "song", "crystal", "golden", "ride1", "ride2", "ride3"]) assert.ok(g.said.has(W[k]), "never said: " + k);
   assert.equal(g.w.kits, 2); assert.equal(JSON.parse(saved[KEY]).told, 1); assert.ok(g.w.BCMTales.ticket.live(), "the tale is gone");
   // The golden train stays: step away and into it once more, a round, no second gift.
   assert.ok(g.run(3, () => false) === false); g.go(() => g.tale.girl(), 6, 20); g.go(() => g.tale.door(), 0.5, 30, () => g.state.act === "ride"); assert.equal(g.state.act, "ride", "the golden train is only a picture");
@@ -141,7 +141,7 @@ test("Tower knows that the ground of the tale lies below it, and only there; the
 
 test("the page loads the tale before the ground that carries it; every line has both languages", () => {
   const php = readFileSync(new URL("../mini-sim/bcm-mini-sim.php", import.meta.url), "utf8"), shell = readFileSync(new URL("../tools/minisim-qa/standalone-shell.html", import.meta.url), "utf8");
-  for (const page of [php, shell]) assert.ok(page.indexOf("tale-ticket.js") > 0 && page.indexOf("tale-ticket.js") < page.indexOf("sector-space.js"));
+  for (const page of [php, shell]) assert.ok(page.indexOf("tale-ticket.js") > 0 && page.indexOf("tale-ticket.js") < page.indexOf("sector-space.js") && page.indexOf("tale-stand.js") > 0 && page.indexOf("tale-stand.js") < page.indexOf("tale-ticket.js"));
   for (const [k, v] of Object.entries(page0())) { assert.equal(v.length, 4, k); assert.ok(v.every((s) => s && !/—/.test(s)), k); }
   function page0() { const w = {}; w.window = w; vm.runInContext(read("tale-ticket.js"), vm.createContext(w)); return w.BCMTales.ticket.WORDS; }
 });

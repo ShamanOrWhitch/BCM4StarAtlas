@@ -1785,7 +1785,7 @@
       matrix: function (item) { return yardMatrix(THREE, site, planet, item); },
       material: function (options) { return groundMaterial(THREE, options); },
       body: function (b, place) { b.place = place.clone(); b.back = place.clone().invert(); mine.bodies.push(b); },
-      feet: function (way, look) { putFeet(site, planet, way, look); },
+      feet: function (way, look) { putFeet(site, planet, way, look); }, load: function (rel) { return live === mine ? loadGlb(THREE, rel) : Promise.resolve(null); },
       reward: function () { var D = root.BCMShipDamage; if (D && D.addToolkits) D.addToolkits(2, "tale"); say(root.BCMDialogue && root.BCMDialogue.language === "en" ? "THE TALE IS TOLD · +2 TOOLKITS" : "СКАЗКА РАССКАЗАНА · +2 TOOLKITS"); } };
   }
   /* TALE-008, the phase "help the children": their little lights ran away round the yard and are shy of steps. A light
@@ -2601,7 +2601,7 @@
   function walk(dt, want, turn, tilt) {
     if (!onFoot()) return;
     var THREE = live.runtime.THREE, site = live.site, feet = site.feet, planet = live.info.planet;
-    if (site.tale && site.tale.hold(dt, turn, tilt)) return;
+    if (site.tale && site.tale.hold(dt, turn, tilt, want)) return;
     feet.face.applyAxisAngle(feet.n, (turn || 0) * dt);
     feet.pitch = Math.max(-WALK.look, Math.min(WALK.look, feet.pitch + (tilt || 0) * dt));
     var right = new THREE.Vector3().crossVectors(feet.face, feet.n);

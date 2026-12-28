@@ -889,6 +889,7 @@ function bcm_mini_sim_enqueue_assets()
     // BUG-054: open space sectors of their kind (sky, rocks, features, pirates).
     wp_enqueue_script('bcm-oni-zone-atlas', BCM_MINI_SIM_URL . 'assets/js/oni-zone-atlas.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-oni-boulders-atlas', BCM_MINI_SIM_URL . 'assets/js/oni-boulders-atlas.js', array(), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-tale-stand', BCM_MINI_SIM_URL . 'assets/js/tale-stand.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-tale-ticket', BCM_MINI_SIM_URL . 'assets/js/tale-ticket.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-sector-space', BCM_MINI_SIM_URL . 'assets/js/sector-space.js', array('bcm-sector-kinds', 'bcm-oni-zone-atlas', 'bcm-oni-boulders-atlas'), BCM_MINI_SIM_VERSION, true);
     // Ring cell mobs: the owner's pig mobs, a gait per kind (owner 24.11.2026, BUG-028); read by ring-platformer.js.
