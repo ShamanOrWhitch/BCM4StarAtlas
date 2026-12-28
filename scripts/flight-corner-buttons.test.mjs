@@ -37,3 +37,31 @@ test("on a narrow phone strategy goes below the voyage button", () => {
   assert.ok(top >= voyage + 44, "strategy lies on the voyage button");
   assert.ok(num(phone, /\[data-tactical-panel\] \{ top: (\d+)px/) >= top + 44, "the panel covers its own button");
 });
+
+test("cockpit shortcuts follow the input used, including the way back from strategy", () => {
+  const warp = read("js/deep-space-warp.js");
+  const setup = warp.slice(warp.indexOf("    function syncCockpitLabels()"),warp.indexOf("    root.appendChild(launchButton)"));
+  const strategy = js.slice(js.indexOf("  function syncStrategyLabel()"),js.indexOf("  function bindTactics()"));
+  const button = () => ({setAttribute(k,v){ this[k] = v; }});
+  const hull = button(), launch = button(), tactics = {button:button(),active:false};
+  const events = {};
+  const win = {BCMDialogue:{language:"ru"},addEventListener(k,f){ events[k] = f; }};
+  const refresh = new Function("window","hullEnterButton","launchButton","tactics","interfaceLanguage",
+    setup + strategy + ";return syncStrategyLabel;")(win,hull,launch,tactics,"ru");
+  assert.equal(hull.textContent,"ВНУТРЬ КОРАБЛЯ · U / R3");
+  for (const [kind,u,v,m] of [["pad"," · R3"," · Y"," · B"],["pointer"," · U"," · V"," · M"],["touch","","",""]]) {
+    win.BCMInputDevice = {kind};
+    events["bcm:input-device"]();
+    assert.equal(hull.textContent,"ВНУТРЬ КОРАБЛЯ"+u);
+    assert.equal(hull["aria-label"],hull.textContent);
+    assert.equal(launch.textContent,"WARP"+v);
+    for (const active of [false,true]) {
+      tactics.active = active;
+      refresh();
+      assert.equal(tactics.button.textContent,(active ? "ПИЛОТ" : "СТРАТЕГИЯ")+m);
+    }
+  }
+  win.BCMDialogue.language = "en";
+  events["bcm:flight-language"]();
+  assert.equal(hull.textContent,"ENTER SHIP");
+});

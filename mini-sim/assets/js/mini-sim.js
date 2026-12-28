@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.863",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.864",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.863",
+      title: "SPACE LABYRINTH — 0.17.864",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -222,6 +222,7 @@
     interfaceLanguage = language;
     try { localStorage.setItem("bcm-mini-sim-language", language); } catch (e) {}
     applyLanguage();
+    window.dispatchEvent(new CustomEvent("bcm:flight-language"));
     if (crewPreflight && !crewPreflight.hidden && crewRoster.length) renderCrewPreflight();
     if (operatorDialog && !operatorDialog.hidden) {
       const key = operatorMessage.dataset.textKey;
@@ -6589,7 +6590,7 @@
     tactics.selected=null; tactics.padBlocked=true; tactics.cameraReady=false; tactics.drag=null; clearStoredInputState();
     if (tactics.panel) tactics.panel.hidden=true;
     if (tactics.overlay) tactics.overlay.hidden=true;
-    if (tactics.button) tactics.button.textContent="СТРАТЕГИЯ · M";
+    syncStrategyLabel();
     root.classList.remove("bcm-tactical-active");
   }
   function tacticalToggle() {
@@ -6611,7 +6612,7 @@
     tactics.camera.up.set(0,0,-1);
     if(tactics.panel)tactics.panel.hidden=false;
     if(tactics.overlay)tactics.overlay.hidden=false;
-    if(tactics.button)tactics.button.textContent="ПИЛОТ · M";
+    syncStrategyLabel();
     root.classList.add("bcm-tactical-active");
     return true;
   }
@@ -7129,10 +7130,21 @@
         ? "Касание — выбор или приказ, тяни — обзор, + и − — масштаб."
         : "Клик — выбор или приказ, правая кнопка — добавить точку, WASD или тяни — обзор, колесо — масштаб, M / Esc — пилот, U — трюм.";
   }
+  function syncStrategyLabel() {
+    if (!tactics.button) return;
+    const kind = window.BCMInputDevice?.kind || "pointer";
+    const label = interfaceLanguage === "en"
+      ? (tactics.active ? "PILOT" : "STRATEGY")
+      : (tactics.active ? "ПИЛОТ" : "СТРАТЕГИЯ");
+    tactics.button.textContent = label + (kind === "touch" ? "" : kind === "pad" ? " · B" : " · M");
+  }
   function bindTactics() {
     const button=document.createElement("button"),panel=document.createElement("div"),overlay=document.createElement("canvas");
     tactics.button=button;tactics.panel=panel;tactics.overlay=overlay;
-    button.type="button";button.dataset.tacticalToggle="";button.textContent="СТРАТЕГИЯ · M";button.hidden=true;
+    button.type="button";button.dataset.tacticalToggle="";button.hidden=true;
+    syncStrategyLabel();
+    window.addEventListener("bcm:input-device", syncStrategyLabel);
+    window.addEventListener("bcm:flight-language", syncStrategyLabel);
     button.style.cssText="position:absolute;z-index:24;padding:8px;color:#d9f7ff;background:#102333;border:1px solid #7bb8cd;border-radius:4px;cursor:pointer";
     panel.dataset.tacticalPanel="";panel.hidden=true;panel.style.cssText="position:absolute;z-index:24;max-width:min(280px,45%);padding:9px;background:#0a1926e8;color:#def5ff;font:12px system-ui;border:1px solid #7bb8cd";
     const info=document.createElement("div");tactics.cursor=info;panel.append(info);
@@ -9433,7 +9445,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.863") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.864") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

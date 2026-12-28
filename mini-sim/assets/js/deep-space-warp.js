@@ -703,8 +703,6 @@
     const hullEnterButton = document.createElement("button");
     hullEnterButton.className = "bcm-warp-hull-enter";
     hullEnterButton.type = "button";
-    hullEnterButton.textContent = "ВНУТРЬ КОРАБЛЯ · U / R3";
-    hullEnterButton.setAttribute("aria-label", "Войти внутрь корабля");
     hullEnterButton.hidden = true;
     hullEnterButton.style.cssText = "position:fixed;left:14px;right:auto;top:62px;bottom:auto;transform:none;z-index:1001100;min-height:40px;padding:7px 11px;border:1px solid #70d9ee;border-radius:9px;background:rgba(7,27,42,.96);color:#e8fbff;font:700 11px system-ui;letter-spacing:.03em;touch-action:manipulation;white-space:nowrap;box-shadow:0 4px 18px rgba(0,0,0,.38);pointer-events:auto;cursor:pointer";
     document.body.appendChild(hullEnterButton);
@@ -841,8 +839,19 @@
     const launchButton = document.createElement("button");
     launchButton.className = "bcm-warp-launch";
     launchButton.type = "button";
-    launchButton.textContent = "WARP";
-    launchButton.setAttribute("aria-label", "Открыть навигацию Warp");
+    function syncCockpitLabels() {
+      const kind = window.BCMInputDevice?.kind;
+      const en = window.BCMDialogue?.language === "en";
+      const suffix = (key, pad) => kind === "touch" ? "" : " · " + (kind === "pad" ? pad : key);
+      if (!kind && !en) hullEnterButton.textContent = "ВНУТРЬ КОРАБЛЯ · U / R3";
+      else hullEnterButton.textContent = (en ? "ENTER SHIP" : "ВНУТРЬ КОРАБЛЯ") + suffix("U","R3");
+      hullEnterButton.setAttribute("aria-label", hullEnterButton.textContent);
+      launchButton.textContent = "WARP" + (kind ? suffix("V","Y") : "");
+      launchButton.setAttribute("aria-label", (en ? "Open Warp navigation" : "Открыть навигацию Warp") + (kind ? suffix("V","Y") : ""));
+    }
+    syncCockpitLabels();
+    window.addEventListener("bcm:input-device", syncCockpitLabels);
+    window.addEventListener("bcm:flight-language", syncCockpitLabels);
     root.appendChild(launchButton);
 
     const exitButton = document.createElement("button");
