@@ -131,6 +131,8 @@ const destination = orbisRoute ? { id: "coord--39-29", x: -39, y: 29 } : { id: "
 async function jump(page) {
   await page.keyboard.press("KeyV");
   const map = page.locator(".bcm-warp-overlay:not([hidden])");
+  const command = await map.locator(".bcm-warp-command").boundingBox();
+  check("The START row leaves the Warp screen to the sectors", command.height < 170, Math.round(command.height));
   await openWarpNeighbours(page);
   await map.locator(`[data-warp-grid] .bcm-warp-grid-cell.is-connected[data-sector-id="${destination.id}"]`).click({ timeout: 45000 });
   await map.locator("[data-warp-start]").click({ timeout: 45000 });

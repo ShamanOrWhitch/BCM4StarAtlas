@@ -2166,6 +2166,15 @@ body:has(#bcm-ring-transition) :is([data-ship-panel-toggle],[data-ship-panel],.b
   .bcm-mini-sim .bcm-warp-map-view:not([hidden]){overflow-y:auto;overscroll-behavior:contain}
   .bcm-mini-sim .bcm-warp-map-view>.bcm-warp-card{flex:0 0 auto;overflow:visible}
   .bcm-mini-sim .bcm-warp-map-view>.bcm-warp-command{position:sticky;top:0;z-index:4}
+  /* The words need a line of their own: squeezed beside the full-width buttons they stood one letter a line, 1000 px tall. */
+  .bcm-mini-sim .bcm-warp-command{flex-wrap:wrap}
+  .bcm-mini-sim .bcm-warp-command .bcm-warp-selected{flex:1 1 100%;min-width:0}
+}
+/* A phone on its side: one low row, so the sectors are not hidden under it. */
+@media (max-width:899px) and (max-height:480px){
+  .bcm-mini-sim .bcm-warp-command .bcm-warp-selected{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bcm-mini-sim .bcm-warp-command .bcm-warp-actions{flex-wrap:nowrap}
+  .bcm-mini-sim .bcm-warp-command [data-warp-start]{flex:2 1 0;min-height:44px}
 }
 
 /* Hull Dive: reclaim the physical cabin view. #409 */
