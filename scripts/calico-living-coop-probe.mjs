@@ -154,12 +154,28 @@ try {
     navigator.getGamepads()[1].buttons[11] = {pressed: true, value: 1};
   });
   await hold.waitFor({state: 'detached'});
-  await page.evaluate(() => { navigator.getGamepads()[1].buttons[11] = {pressed: false, value: 0}; });
   await page.waitForFunction(() => !document.querySelector('#bcm-hull-dive, [data-calico-transition]') && window.BCMCalicoLivingQA()?.transition === null);
+  // P2 still holds the stick click that closed the hold. P1 must be able to act immediately.
+  await page.evaluate(async () => {
+    for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);
+    navigator.getGamepads()[0].buttons[3]={pressed:true,value:1};
+  });
+  await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildMenuOpen,null,{timeout:8000})
+    .catch(()=>assert.fail('P1 can open construction while P2 still holds R3 after returning from the hold'));
+  await page.evaluate(() => {
+    navigator.getGamepads()[0].buttons[3]={pressed:false,value:0};
+    navigator.getGamepads()[0].buttons[1]={pressed:true,value:1};
+  });
+  await page.waitForFunction(()=>!window.BCMCalicoLivingQA().buildMenuOpen);
+  await page.evaluate(() => {
+    navigator.getGamepads()[0].buttons[1]={pressed:false,value:0};
+    navigator.getGamepads()[1].buttons[11]={pressed:false,value:0};
+  });
+  assert.equal((await snapshot()).direct,true,'Held R3 did not switch to colony mode');
   assert.deepEqual((await snapshot()).selected, settled.selected, 'The hold round trip keeps P1 and P2 assigned to their own crew');
   await page.evaluate(() => { navigator.getGamepads()[0].buttons[8] = {pressed: true, value: 1}; });
   await page.locator('[data-calico-living-canvas]').waitFor({state: 'detached'});
-  await page.evaluate(() => { navigator.getGamepads()[0].buttons[8] = {pressed: false, value: 0}; });
+  // Keep P1 View down during reboarding. P2 should already be able to steer.
   await page.locator('[data-calico-entry="start"]').click();
   await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2);
   assert.deepEqual((await snapshot()).selected, settled.selected, 'Reboarding the same ship restores both crew assignments');
@@ -171,7 +187,8 @@ try {
     const {cursor, partnerCursor} = window.BCMCalicoLivingQA();
     return !!partnerCursor && partnerCursor.x > cursor.x + 20;
   }, null, {timeout: 8000}).then(() => true).catch(() => false);
-  assert.equal(partnerMoved, true, 'P2 can move a separate cursor in colony view');
+  assert.equal(partnerMoved, true, 'P2 can move a separate cursor while P1 still holds View after reboarding');
+  await page.evaluate(() => { navigator.getGamepads()[0].buttons[8] = {pressed: false, value: 0}; });
   await page.evaluate(() => window.deckPad(1, true));
   assert.deepEqual((await snapshot()).cursor, initialCursor, 'P2 input leaves the primary cursor stationary');
   checkpoint('aim at bridge');
@@ -195,19 +212,24 @@ try {
     return false;
   }, {index,target,precision});
   assert.ok(await aimCursor(1, target.screen), 'P2 can aim at the bridge cell');
+  await page.evaluate(() => window.deckPad(0,false));
+  await page.waitForFunction(() => !window.BCMCalicoLivingQA().partnerCursor);
   await page.evaluate(() => { navigator.getGamepads()[1].buttons[0] = {pressed: true, value: 1}; });
-  await page.waitForFunction(id => window.BCMCalicoLivingQA().jobs.some(job => job.id === id && job.transport === 'drop'), settled.selected[1]);
-  await page.evaluate(() => {
+  // Cancel on the first observed delivery frame, before a browser round trip can finish it.
+  await page.waitForFunction(id => {
+    if (!window.BCMCalicoLivingQA().jobs.some(job => job.id === id && job.transport === 'drop')) return false;
     const {buttons} = navigator.getGamepads()[1];
     buttons[0] = {pressed: false, value: 0};
     buttons[1] = {pressed: true, value: 1};
-  });
+    return true;
+  }, settled.selected[1]);
   await page.waitForFunction(id => {
     const current = window.BCMCalicoLivingQA();
     return current.items.find(item => item.id === 'crate-1')?.carriedBy === id &&
       current.jobs.find(job => job.id === id)?.transport === null && !current.actors.find(actor => actor.id === id)?.moving;
-  }, settled.selected[1], {timeout: 8000}).catch(() => {
-    assert.fail('P2 B cancels its delivery and keeps the cargo in its hands');
+  }, settled.selected[1], {timeout: 8000}).catch(async () => {
+    const q=await snapshot(),id=settled.selected[1];
+    assert.fail('P2 B cancels its delivery and keeps the cargo in its hands '+JSON.stringify({selected:q.selected,crate:q.items.find(i=>i.id==='crate-1'),job:q.jobs.find(j=>j.id===id),actor:q.actors.find(a=>a.id===id)?.cell}));
   });
   assert.deepEqual((await snapshot()).selected, settled.selected, 'P2 cancel keeps both crew selections');
   await page.evaluate(() => {
@@ -224,6 +246,8 @@ try {
     navigator.getGamepads()[1].buttons[button] = {pressed, value: Number(pressed)};
   }, {button,pressed});
   await buildPad(0, false);
+  await page.evaluate(() => window.deckPad(0,true));
+  await page.waitForFunction(() => !!window.BCMCalicoLivingQA().partnerCursor);
   await buildPad(3, true);
   await page.waitForFunction(() => window.BCMCalicoLivingQA()?.buildMenuOpen, null, {timeout: 8000})
     .catch(() => assert.fail('P2 Y opens the shared build catalog for its own crew'));

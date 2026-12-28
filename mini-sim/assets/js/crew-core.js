@@ -1029,7 +1029,7 @@
   // One at a time: a weak computer must go on playing meanwhile. Whoever stands close by goes first.
   function nextSolid() {
     if (solidBusy || !solidJobs.length) return;
-    const near = solidJobs.findIndex((job) => !job.lite), job = solidJobs.splice(Math.max(0, near), 1)[0];
+    const near = solidJobs.findIndex((job) => job.priority || !job.lite), job = solidJobs.splice(Math.max(0, near), 1)[0];
     solidBusy = job;
     // The next card comes down while this figure is being built.
     const card = (one) => { if (!one.card) { one.card = solidCard(one.source, one.lite); one.card.catch(() => {}); } return one.card; };
@@ -1040,10 +1040,10 @@
       engine.postMessage({ id: job.id, pixels: frame.data, width: frame.width, height: frame.height, species: job.source.species, sex: job.source.sex, suit: job.source.suit, lite: job.lite }, [frame.data.buffer]);
     }).catch((error) => { if (solidBusy === job) solidBusy = null; job.reject(error); nextSolid(); });
   }
-  async function makeSolid(key, source, lite) {
+  async function makeSolid(key, source, lite, priority) {
     const kept = await readSolid(key);
     if (kept) return kept;
-    const made = await new Promise((resolve, reject) => { solidJobs.push({ id: ++solidCount, source, lite, resolve, reject }); nextSolid(); });
+    const made = await new Promise((resolve, reject) => { solidJobs.push({ id: ++solidCount, source, lite, priority, resolve, reject }); nextSolid(); });
     const image = document.createElement("canvas"); image.width = made.atlas.width; image.height = made.atlas.height;
     canvasContext(image).putImageData(new ImageData(made.atlas.data, image.width, image.height), 0, 0);
     const figure = { kind: made.kind, height: made.height, turn: made.turn, parts: made.parts, image };
@@ -1056,9 +1056,13 @@
     if (!source.number || !source.species) return Promise.reject(new Error("Not a Crew NFT card"));
     const key = [SOLID_LOOK, source.number, lite ? "lite" : "full"].join(":");
     if (!solids.has(key)) {
-      const job = makeSolid(key, source, lite);
+      const job = makeSolid(key, source, lite, !!options?.priority);
       solids.set(key, job);
       job.catch(() => { if (solids.get(key) === job) solids.delete(key); });
+    }
+    if (options?.priority) {
+      const waiting = solidJobs.find(job => job.source.number === source.number && job.lite === lite);
+      if (waiting) waiting.priority = true;
     }
     return solids.get(key);
   }

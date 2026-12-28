@@ -111,11 +111,14 @@ jobs:
               scripts/sage-map-galia.test.mjs
               scripts/warp-second-jump-ship.test.mjs
               scripts/galia-fleet-and-tower-crew.test.mjs
+              scripts/galia-default-crew.test.mjs
+              scripts/trobot-chart.test.mjs
               scripts/ring-panels.test.mjs
               scripts/ring-stuck.test.mjs
               scripts/crew-mantle.test.mjs
               scripts/ring-wall-jump.test.mjs
               scripts/ring-wall-pose.test.mjs
+              scripts/ring-solid-motion.test.mjs
               scripts/ring-room-look.test.mjs
               scripts/ring-pendulum.test.mjs
               scripts/ring-gate.test.mjs

@@ -20,6 +20,7 @@ try{
     const first={...pad,index:0,connected:true,buttons:pad.buttons.map(b=>({...b}))};
     if(pair)pad.index=1;
     navigator.getGamepads=()=>pad.connected?(pair?[first,pad]:[pad]):[];
+    window.__firstConnected=on=>{first.connected=on;};
     window.__deckPad=(index,on)=>{pad.connected=true;pad.buttons[index]={pressed:on,value:Number(on)};};
   },pair);
   await page.goto(url.href);
@@ -40,7 +41,17 @@ try{
   });
   await page.evaluate(()=>window.__deckPad(0,false));await frames(6);
   const before=await page.evaluate(()=>window.BCMCalicoLivingQA().selected);
-  await tapPad(3);
+  if(pair){
+    await page.evaluate(()=>window.__deckPad(3,true));await frames(4);
+    assert.ok((await menuState()).open,"P2 opens build menu");
+    const selected=await page.evaluate(()=>window.BCMCalicoLivingQA().selected);
+    for(const connected of [false,true]){
+      await page.evaluate(on=>window.__firstConnected(on),connected);await frames(4);
+      assert.ok((await menuState()).open,"Held P2 Y must not toggle construction again when P1 "+(connected?"returns":"disconnects"));
+      assert.deepEqual(await page.evaluate(()=>window.BCMCalicoLivingQA().selected),selected);
+    }
+    await page.evaluate(()=>window.__deckPad(3,false));await frames(4);
+  }else await tapPad(3);
   if(pair){
     const roles=await page.evaluate(()=>window.BCMCalicoLivingQA().selected);
     assert.equal(roles[0],before[0]);
@@ -68,8 +79,38 @@ try{
   assert.deepEqual(s.shown,[s.types[right]],"right selects the neighbour: "+JSON.stringify(s));
   await page.screenshot({path:out+"/01-selected.png"});
   // B closes without choosing anything.
-  await tapPad(1);s=await menuState();
+  if(pair){
+    const state=()=>page.evaluate(()=>{const {direct,selected}=window.BCMCalicoLivingQA();return {direct,selected};});
+    const roles=await state();
+    await page.evaluate(()=>window.__deckPad(1,true));await frames(4);
+    assert.equal((await menuState()).open,false);
+    for(const connected of [false,true]){
+      await page.evaluate(on=>window.__firstConnected(on),connected);await frames(4);
+      assert.deepEqual(await state(),roles,"Held P2 B must not change deck mode or drop crew after P1 hot-plug");
+    }
+    await page.evaluate(()=>window.__deckPad(1,false));await frames(4);
+  }else await tapPad(1);
+  s=await menuState();
   assert.equal(s.open,false,"B closes the menu");assert.equal(s.buildType,null,"B chooses nothing");
+  if(pair){
+    // Aim P2 away from P1 in colony mode, then drop the first controller.
+    if(await page.evaluate(()=>window.BCMCalicoLivingQA().direct))await page.locator("[data-calico-direct-toggle]").click();
+    const cursors=()=>page.evaluate(()=>{
+      const {cursor,partnerCursor}=window.BCMCalicoLivingQA();
+      return [cursor,partnerCursor];
+    });
+    await page.evaluate(()=>{navigator.getGamepads()[1].axes=[1,-1,0,0];});
+    await page.waitForFunction(()=>{
+      const {cursor,partnerCursor}=window.BCMCalicoLivingQA();
+      return partnerCursor?.x>cursor.x+20&&partnerCursor.y<cursor.y-20;
+    });
+    await page.evaluate(()=>{navigator.getGamepads()[1].axes=[0,0,0,0];});await frames(3);
+    const [pilot,builder]=await cursors();
+    await page.evaluate(()=>window.__firstConnected(false));await frames(4);
+    assert.deepEqual(await cursors(),[builder,null],"P2 keeps the build target when P1 disconnects");
+    await page.evaluate(()=>window.__firstConnected(true));await frames(4);
+    assert.deepEqual(await cursors(),[pilot,builder],"Each player recovers their own aim");
+  }
   // Re-open, move up from the first row wraps to the last row, A chooses it.
   await tapPad(3);await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildMenuOpen);
   await tapPad(12);s=await menuState();

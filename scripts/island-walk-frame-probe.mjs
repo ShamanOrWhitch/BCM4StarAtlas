@@ -59,9 +59,19 @@ try {
       const start = qa.roomStats();
       const { x, z } = qa.sim;
       const samples = [];
+      // The final camera pose can hide expensive parts of the route. Sample
+      // renderer counters once per new island frame, independently of RAF jitter.
+      const costs = [];
+      let rendered = start.islandFrames;
       let prev = first;
       await new Promise(resolve => {
         const sample = now => {
+          const frame = qa.roomStats();
+          if (frame.islandFrames !== rendered) {
+            costs.push({calls:frame.calls, triangles:frame.triangles,
+              x:qa.sim.x, z:qa.sim.z, frame:frame.islandFrames});
+            rendered = frame.islandFrames;
+          }
           samples.push(now - prev);
           prev = now;
           if (samples.length < frameCount) requestAnimationFrame(sample);
@@ -72,6 +82,11 @@ try {
       const end = qa.roomStats();
       const visibleGroups = Object.entries(qa.drawBreakdown());
       const landingPad = visibleGroups.find(([label]) => label.includes("landing_pad/"));
+      const distribution = key => {
+        const values = costs.map(c=>c[key]).sort((a,b)=>a-b);
+        return {min:values[0],median:values[Math.floor(values.length/2)],
+          p95:values[Math.ceil(values.length*.95)-1],max:values.at(-1)};
+      };
       const sorted = [...samples].sort((a, b) => a - b);
       const canvas = document.querySelector("#island-profile canvas");
       return {
@@ -81,6 +96,8 @@ try {
         fps: (end.islandFrames - start.islandFrames) * 1000 / samples.reduce((sum, n) => sum + n, 0),
         medianMs: sorted[Math.floor(sorted.length / 2)], p95Ms: sorted[Math.ceil(sorted.length * .95) - 1],
         calls: end.calls, triangles: end.triangles,
+        route:{sampledFrames:costs.length,calls:distribution("calls"),triangles:distribution("triangles"),
+          peak:costs.reduce((peak,c)=>!peak||c.triangles>peak.triangles?c:peak,null)},
         landingPadMeshes: landingPad?.[1] ?? null,
         visibleGroups: visibleGroups.sort((a, b) => b[1] - a[1]).slice(0, 10),
       };
@@ -95,6 +112,10 @@ try {
     if (walking) assert.ok(profile.displacement > 0.1, "The pilot moved during the frame sample");
     assert.equal(profile.mode, "foot");
     assert.ok(profile.framesRendered > 0 && profile.calls > 0 && profile.triangles > 0);
+    assert.ok(profile.route.sampledFrames>0 && profile.route.sampledFrames<=profile.framesRendered);
+    assert.equal(profile.route.peak.triangles,profile.route.triangles.max);
+    const budget = Number(process.env.BCM_QA_TRIANGLE_BUDGET || Infinity);
+    assert.ok(profile.route.triangles.max<=budget,`${planet} peak ${profile.route.triangles.max} triangles exceeds ${budget}`);
     if (planet === "twinsun" || planet === "fable") {
       assert.equal(profile.landingPadMeshes, 9, "The textured landing pad uses nine material batches");
     }

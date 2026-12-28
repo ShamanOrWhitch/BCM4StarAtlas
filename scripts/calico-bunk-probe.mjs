@@ -57,7 +57,11 @@ try{
    localStorage.setItem(physical,JSON.stringify(data));
    localStorage.setItem(key,JSON.stringify(trip));
   },seed);
-  await open();await page.waitForTimeout(1500);report.stage=device+":rest";
+  await open();
+  // The figure of the NFT, not the stand-in: which of the two came first used to decide the result.
+  await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.crewFigures.find(f=>f.id===id)?.solid,seed.id,{timeout:90000})
+   .catch(async e=>{throw Error("The figure of the sleeper was not built: "+JSON.stringify(await page.evaluate(()=>window.BCMCalicoLivingQA()?.crewFigures)),{cause:e});});
+  await page.waitForTimeout(500);report.stage=device+":rest";
   const read=()=>page.evaluate(({key,id})=>{const q=window.BCMCalicoLivingQA(),s=JSON.parse(localStorage.getItem(key));return {actor:q.actors.find(a=>a.id===id),site:q.sites.find(s=>s.type==="bunk"),ticks:s.ticks,work:s.workTicks[id],water:s.waterTicks[id],food:s.foodTicks[id]};},seed);
   const before=await read();console.log("bunk before",device,JSON.stringify(before));assert.equal(before.actor.restingBunk,null);assert.ok(before.work>=150);
   if(device==="touch")await page.locator("[data-calico-hero-action]").tap();else await press(0,partner?1:0);

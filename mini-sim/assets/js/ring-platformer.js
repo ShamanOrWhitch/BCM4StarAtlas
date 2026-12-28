@@ -1452,7 +1452,9 @@
             // QA only: stand the first pilot 6 m before the first live Pig in its arena, untouchable for a minute, so
             // the Pig wakes and throws its shockwaves (BUG-061: scripts/ring-shockwave-probe.mjs).
             splitSnapshot() {
-              return { split: !!splitActive, players: players.filter(Boolean).map(p => ({
+              return { split: !!splitActive,
+                separateRooms: !!(players[0]?.ringCurrent && players[1]?.ringCurrent && players[0].ringCurrent!==players[1].ringCurrent),
+                players: players.filter(Boolean).map(p => ({
                 x: p.worldX, y: p.worldY, cameraX: cameraTargetFor(p).x
               })) };
             },
@@ -3065,7 +3067,7 @@
         if(!gun)return;
         const profile=window.BCMCrewCore?.crewBeamWeaponProfile?.(player.combat);
         const ready=!!profile&&!player.hang;
-        const visible=ready&&player.sprite?.visible!==false;
+        const visible=ready&&(player.body3D?.model.visible??player.sprite?.visible)!==false;
         gun.visible=visible;
         if(player.heldMagazine)player.heldMagazine.visible=false;
         (player.heldHands||[]).forEach(hand=>{hand.visible=false;});
@@ -3081,15 +3083,15 @@
         gun.position.copy(grip);gun.scale.set(length,length*.5,1);
         // Recoil and reload turn the drawn gun about the grip. A hand that went back has already
         // carried the grip; art without a separate arm moves the gun alone.
-        const carried=Number(player.sprite.userData?.bcmHeldBack)||0;
+        const carried=player.body3D?player.body3D.recoilX:Number(player.sprite.userData?.bcmHeldBack)||0;
         gun.material.rotation=held?facing*held.tilt:0;
-        if(held&&!carried)gun.position.x-=facing*held.back*Math.abs(player.sprite.scale.y);
+        if(held&&!carried&&!player.body3D)gun.position.x-=facing*held.back*Math.abs(player.sprite.scale.y);
         // Canvas barrel aperture: x=124 (4 mirrored), y=26.5; sprite center
         // is the grip. The shot leaves from the level gun: recoil must not bend the next one.
         player.weaponMuzzle=grip.clone().add(new THREE.Vector3(
           facing*(carried+length*(124/128-.34)),length*.5*(1-26.5/64-.36),0));
         if(visible&&held?.magazine==="hand")updateHeldMagazine(player,gun,profile.id,facing,length,held.support);
-        if(visible)updateHeldHands(player,gun,facing,length,held?held.support:1);
+        if(visible&&!player.body3D)updateHeldHands(player,gun,facing,length,held?held.support:1);
       }
       // A cutout in a mantle has no separate arms, so its gun hung in the air (BUG-093). The
       // missing hands are drawn: a sleeve from the body and a fist on the grip and the fore-end.
@@ -3229,6 +3231,88 @@
         });
       }
 
+      // Load off the frame loop. Until the worker succeeds the existing cutout stays playable.
+      async function dressRingPilot(player,crew) {
+        const core=window.BCMCrewCore,rig=window.BCMCrewRig;
+        if(!core?.crewSolid||!rig)return;
+        const source=core.crewSolidSource(crew);
+        if(!source.number||!source.species)return;
+        try{
+          const figure=await core.crewSolid(crew,{lite:true,priority:true});
+          if(done||!player.spriteMaterial)return;
+          const model=core.crewSolidModel(THREE,figure);
+          model.name="ring-crew-solid-"+(player.index+1);
+          model.userData.card=source.number;
+          model.scale.setScalar(1.78*core.crewSize(source.species)/figure.height);
+          const joints={};
+          model.traverse(node=>{if(node.isMesh)joints[node.name]=node;});
+          player.body3D={model,joints,profile:rig.rigProfile(source.species,source.sex),phase:0,stride:0};
+          model.visible=false;
+          scene.add(model);
+        }catch(error){if(!done)console.warn("Ring Crew fallback",error);}
+      }
+
+      function animateRingPilot(player,dt,speed){
+        const body=player.body3D,rig=window.BCMCrewRig;
+        const {model,joints,profile}=body;
+        const dir=player.facing<0?-1:1,air=!player.grounded,hang=!!player.hang;
+        const armed=!hang&&!!window.BCMCrewCore.crewBeamWeaponProfile?.(player.combat);
+        const attack=player.combat?.attack;
+        // Let the feet reach for the ground as descent accelerates. Keep the hanging pose.
+        const fall=hang?0:Math.min(1,Math.max(0,-(player.vy||0)/6));
+        const bend=1-.78*fall*fall*(3-2*fall);
+        const target=air||hang?0:Math.min(1,speed/4);
+        body.stride+=(target-body.stride)*(1-Math.exp(-dt*15));
+        body.phase=rig.stepPhase(body.phase,dt,profile,body.stride);
+        const pose=rig.walkPose(body.phase,profile,body.stride);
+        model.position.set(player.worldX,player.worldY+(air?0:pose.bob),.45);
+        model.rotation.y=dir*(hang?Math.PI/2:armed?1.49:1.12);
+        for(const side of ["R","L"]){
+          const lead=side===(dir>0?"R":"L");
+          const turn=(part,x)=>{const bone=joints[part+"_"+side];if(bone)bone.rotation.x=x;};
+          const kick=lead&&(player.combat?.feel?.kickRemaining>0||attack?.kind==="kick");
+          turn("thigh",kick?-1.42:air?bend*(lead?-.89:-.23):-pose["hip"+side]);
+          turn("shin",kick?.1:air?bend*(lead?.85:1.1):-pose["knee"+side]);
+          turn("foot",air?.24*bend:pose["foot"+side]);
+          turn("upper_arm",hang?-2.85:armed?(lead?-1:-1.27):attack&&lead?-1.48:air?(lead?.6:-.8):-pose["arm"+side]);
+          turn("forearm",hang?-.22:armed?(lead?-.94:-.47):-.18-.24*body.stride);
+        }
+        // With the pilot side-on the local YZ plane is the room's vertical plane.
+        // Solve the two arm links from the actual card pivots. During the pull
+        // the hands release naturally once the lip goes out of reach.
+        if(hang)for(const side of ["R","L"]){
+          const shoulder=joints["upper_arm_"+side],elbow=joints["forearm_"+side],hand=joints["hand_"+side];
+          if(!shoulder||!elbow||!hand)continue;
+          const y=(player.hang.top-model.position.y)/model.scale.y-shoulder.position.y;
+          const z=dir*(player.hang.edgeX-model.position.x)/model.scale.z-shoulder.position.z;
+          const a=elbow.position,b=hand.position;
+          const upper=Math.hypot(a.y,a.z),lower=Math.hypot(b.y,b.z);
+          if(!Number.isFinite(y+z)||upper*lower<1e-6)continue;
+          const cosine=(y*y+z*z-upper*upper-lower*lower)/(2*upper*lower);
+          const flex=-Math.acos(Math.max(-1,Math.min(1,cosine)));
+          const angle=Math.atan2(z,y)-Math.atan2(lower*Math.sin(flex),upper+lower*Math.cos(flex));
+          shoulder.rotation.x=angle-Math.atan2(a.z,a.y);
+          elbow.rotation.x=flex+Math.atan2(a.z,a.y)-Math.atan2(b.z,b.y);
+        }
+        // Measure the real wrist displacement so recoil never shifts the next shot's origin.
+        body.recoilX=0;
+        const held=armed&&window.BCMCrewCore.crewHeldWeaponPose?.(player.combat);
+        if(held?.back){
+          const wrist=joints[dir>0?"hand_R":"hand_L"];
+          const before=wrist?.getWorldPosition(new THREE.Vector3());
+          for(const side of ["R","L"]){
+            const shoulder=joints["upper_arm_"+side],elbow=joints["forearm_"+side];
+            if(shoulder)shoulder.rotation.x+=held.back*4;
+            if(elbow)elbow.rotation.x-=held.back*9;
+          }
+          if(before)body.recoilX=dir*(before.x-wrist.getWorldPosition(before).x);
+        }
+        window.BCMCrewCore.poseCrewSolid(model);
+        model.visible=player.sprite.visible;
+        player.sprite.visible=false;
+        for(const part of [...(player.legs||[]),...player.rims])if(part)part.visible=false;
+      }
+
       function makePlayerSprite(player) {
         let texture = null;
         const imageUrl = String(crewSelection[player.index]?.image || "");
@@ -3247,6 +3331,7 @@
         scene.add(sprite);
         player.sprite = sprite;
         player.spriteMaterial = material;
+        dressRingPilot(player,crewSelection[player.index]);
         player.rims = [];
         const held=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false,alphaTest:.035}));
         held.name="ring-held-weapon-"+(player.index+1);held.renderOrder=11;held.visible=false;
@@ -3340,7 +3425,8 @@
           player.sprite.scale.x = player.facing < 0 ? -1.45 : 1.45;
         }
         if (player.legs) player.legs.forEach((shin) => { if (!player.sprite.visible) shin.visible = false; });
-        updatePlayerRims(player);
+        if(player.body3D)animateRingPilot(player,dt,speed);
+        else updatePlayerRims(player);
         updateHeldWeapon(player);
         if (player.jetFlame) {
           const flameOn = Number(player.jetFlameRemaining) > 0;
@@ -3593,6 +3679,8 @@
       }
       function playerWeaponGrip(player) {
         const facing = Number(player && player.facing) < 0 ? -1 : 1;
+        const wrist=player.body3D?.joints[facing>0?"hand_R":"hand_L"];
+        if(wrist){const point=wrist.getWorldPosition(new THREE.Vector3());point.z=.92;return point;}
         const hand = playerWeaponHand(player);
         if (hand) {
           const point = armHandPoint(hand);
@@ -6179,7 +6267,7 @@
         try {
         for (const [index,view] of views.entries()) {
           const target = view.target || cameraTargetFor(view.player);
-          const visibleParts=players.map(player=>[...(player.rims||[]),player.sprite,...(player.legs||[]),player.heldWeapon,player.heldMagazine,...(player.heldHands||[]),player.jetFlame].filter(Boolean));
+          const visibleParts=players.map(player=>[...(player.rims||[]),player.sprite,...(player.legs||[]),player.heldWeapon,player.heldMagazine,...(player.heldHands||[]),player.jetFlame,player.body3D?.model].filter(Boolean));
           const previousSpriteVisibility=visibleParts.map(parts=>parts.map(part=>part.visible));
           if (worldState.cellPath && view.player?.ringCurrent) {
             applyRingCellLook(worldState,view.player.ringCurrent,view.player.ringHeading,view.player.ringDoors);
@@ -6517,6 +6605,11 @@
         worldState.materials.forEach((material) => { try { material.dispose(); } catch (e) {} });
         players.forEach((player) => {
           if (player.sprite) scene.remove(player.sprite);
+          if(player.body3D){
+            scene.remove(player.body3D.model);
+            window.BCMCrewCore.disposeCrewSolid(player.body3D.model);
+            player.body3D=null;
+          }
           disposePlayerRims(player,true);
           const release=window.BCMCrewCore?.disposeCrewFigureTexture||((t)=>t?.dispose?.());
           release(player.crewTexture);release(player.pendingCrewTexture);
