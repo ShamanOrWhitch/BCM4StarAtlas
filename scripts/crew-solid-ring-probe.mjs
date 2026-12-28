@@ -57,12 +57,34 @@ try{
   assert.ok(initial.every(p=>p.visible&&!p.flat&&p.parts===6),"Both Ring pilots have visible 3D bodies without flat doubles");
   assert.deepEqual(initial.map(p=>p.number),crew.map(p=>p.image.match(/v1\/(\d+)/)[1]));
   assert.ok(initial[0].height>initial[1].height);
+  await page.evaluate(()=>{
+    const qa=window.__BCM_RING_BOSS_QA__;
+    for(let i=0;i<20;i++){const c=qa.enterCell(i);if(c&&!c.astral)return;}
+    throw Error("No normal gravity room");
+  });
+  await page.waitForTimeout(900);
+  const start=(await inspect())[0];
+  await page.keyboard.down("Space");
+  try{
+    await page.waitForFunction(y=>{
+      const m=window.BCMiniSimAPI.getRuntime().scene.getObjectByName("ring-crew-solid-1");
+      return m.position.y>y+.1&&m.getObjectByName("shin_L").rotation.x>.8;
+    },start.y,{timeout:15000});
+    await page.waitForFunction(y=>{
+      const m=window.BCMiniSimAPI.getRuntime().scene.getObjectByName("ring-crew-solid-1");
+      const knee=m.getObjectByName("shin_L").rotation.x;
+      return m.position.y>y+.02&&knee>0&&knee<.7;
+    },start.y,{timeout:15000});
+  }finally{await page.keyboard.up("Space");}
+  console.log("PASS jump and descent");
+  await page.waitForTimeout(900);
+  const beforeWalk=(await inspect())[0];
   await page.keyboard.down("KeyD");
   try{
     await page.waitForFunction(x=>{
       const m=window.BCMiniSimAPI.getRuntime().scene.getObjectByName("ring-crew-solid-1");
       return m.position.x>x+.05&&["L","R"].some(side=>Math.abs(m.getObjectByName("shin_"+side).rotation.x)>.01);
-    },initial[0].x,{timeout:12000});
+    },beforeWalk.x,{timeout:12000});
   }finally{await page.keyboard.up("KeyD");}
   await shot("walk");
   assert.deepEqual(errors,[]);

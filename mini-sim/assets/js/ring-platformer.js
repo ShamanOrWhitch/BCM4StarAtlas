@@ -3256,6 +3256,9 @@
         const dir=player.facing<0?-1:1,air=!player.grounded,hang=!!player.hang;
         const armed=!hang&&!!window.BCMCrewCore.crewBeamWeaponProfile?.(player.combat);
         const attack=player.combat?.attack;
+        // Let the feet reach for the ground as descent accelerates. Keep the hanging pose.
+        const fall=hang?0:Math.min(1,Math.max(0,-(player.vy||0)/6));
+        const bend=1-.78*fall*fall*(3-2*fall);
         const target=air||hang?0:Math.min(1,speed/4);
         body.stride+=(target-body.stride)*(1-Math.exp(-dt*15));
         body.phase=rig.stepPhase(body.phase,dt,profile,body.stride);
@@ -3266,9 +3269,9 @@
           const lead=side===(dir>0?"R":"L");
           const turn=(part,x)=>{const bone=joints[part+"_"+side];if(bone)bone.rotation.x=x;};
           const kick=lead&&(player.combat?.feel?.kickRemaining>0||attack?.kind==="kick");
-          turn("thigh",kick?-1.42:air?(lead?-.89:-.23):-pose["hip"+side]);
-          turn("shin",kick?.1:air?(lead?.85:1.1):-pose["knee"+side]);
-          turn("foot",air?.24:pose["foot"+side]);
+          turn("thigh",kick?-1.42:air?bend*(lead?-.89:-.23):-pose["hip"+side]);
+          turn("shin",kick?.1:air?bend*(lead?.85:1.1):-pose["knee"+side]);
+          turn("foot",air?.24*bend:pose["foot"+side]);
           turn("upper_arm",hang?-2.85:armed?(lead?-1:-1.27):attack&&lead?-1.48:air?(lead?.6:-.8):-pose["arm"+side]);
           turn("forearm",hang?-.22:armed?(lead?-.94:-.47):-.18-.24*body.stride);
         }

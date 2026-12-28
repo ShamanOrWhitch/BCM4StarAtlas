@@ -116,6 +116,7 @@ jobs:
               scripts/crew-mantle.test.mjs
               scripts/ring-wall-jump.test.mjs
               scripts/ring-wall-pose.test.mjs
+              scripts/ring-solid-motion.test.mjs
               scripts/ring-room-look.test.mjs
               scripts/ring-pendulum.test.mjs
               scripts/ring-gate.test.mjs
