@@ -310,6 +310,37 @@
           "bytes": 1621
         }
       ]
+    },
+    {
+      "theme": "gallery",
+      "total": 37366,
+      "files": [
+        {
+          "file": "floor.png",
+          "px": "512×512",
+          "bytes": 16123
+        },
+        {
+          "file": "wall.png",
+          "px": "512×512",
+          "bytes": 4126
+        },
+        {
+          "file": "mat.png",
+          "px": "512×512",
+          "bytes": 2606
+        },
+        {
+          "file": "stickers.png",
+          "px": "1024×512",
+          "bytes": 12871
+        },
+        {
+          "file": "theme.json",
+          "px": "—",
+          "bytes": 1640
+        }
+      ]
     }
   ]
 }
