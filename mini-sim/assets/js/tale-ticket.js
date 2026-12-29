@@ -222,7 +222,7 @@
       // In the metres of the carriage: the window of the girl, the hare who points, Ded Moroz who carries the sack away.
       train: [9.5, [0.46, 1.56, 6.44], [0.40, 1.48, 6.14], [-1.40, 1.42, 5.70], [-1.40, 1.38, 5.46], 58, 50, 1, "car"],
       hare: [8.5, [-0.88, 0.50, -5.92], [-0.22, 0.30, -6.36], [0.70, 0.10, -6.90], [0.70, 0.20, -6.95], 52, 40, 1.5, "car"],
-      carry: [12.0, [-0.44, 1.30, -1.2], [-0.42, 1.18, 4.9], [0.10, 1.05, -6.0], [0.12, 0.98, 0.4], 50, 46, 1, "car"]
+      carry: [12.0, [0.34, 1.62, -2.0], [0.34, 1.50, 6.0], [-0.06, 1.05, -5.8], [-0.06, 1.00, 2.4], 50, 46, 1, "car"]
     };
     function reached(feet, metres) { return !!aim && Math.acos(Math.min(1, feet.n.dot(aim))) * R <= (metres || NEAR); }
 
@@ -273,7 +273,7 @@
     function carBend(x, h, z) { return mid.clone().addScaledVector(toN(car, x, z), R + h); }
     var train = root.BCMTaleTrain.build({ car: bodyCar, calm: kit.calm, spin: function (x, y, z) { return new T.Quaternion().setFromEuler(new T.Euler(x, y, z)); }, loud: root.BCMTaleKids ? root.BCMTaleKids.voiceAt : null, kids: function () { return stand && stand.choir ? stand.choir.kids.map(function (o) { return o.geo; }).filter(Boolean) : []; },
       say: function (name) { if (name === "seen") { words.cut("seen"); veil.set("#05060c", 1); S.dark = 1.5; } else if (name === "hide") kit.say(en() ? "This one likes no tickets. Hide between the seats and keep still" : "Этому билет не нужен. Спрячься между сиденьями и замри"); else speak(name); },
-      bed: function (name) { if (story) story.bed(name); } }), noise = root.BCMTaleTrain.sounds();
+      hit: function (x) { noise.hit(x); }, bed: function (name) { if (story) story.bed(name); } }), noise = root.BCMTaleTrain.sounds();
     var story = root.BCMTaleVoice && root.BCMTaleVoice.narrator ? root.BCMTaleVoice.narrator((root.BCMMiniSimConfig || {}).taleRideUrl || "", root.BCMTaleVoice.RIDE.lines, root.BCMTaleVoice.RIDE.beds) : null;
     var cfg = root.BCMMiniSimConfig || {}, LAYERS = [cfg.taleRideLowUrl, cfg.taleRideBeatUrl, cfg.taleRideAirUrl].filter(Boolean); if (LAYERS.length < 3) LAYERS = null;
     function speak(name) { var told = story && story.say(name); S.told = told ? name : null; S.toldAt = S.time; if (told) words.cut(); else words.cut(name); }
@@ -490,7 +490,7 @@
           camera.position.copy(from); camera.up.copy(from).sub(mid).normalize(); camera.lookAt(to); camera.up.set(0, 1, 0); angle(camera, d[5] + (d[6] - d[5]) * e);
         } else angle(camera, 0);
         // Down between the seats, quiet; and the fear of being found shakes the picture a little.
-        if (S.place === car && !S.shot) { var down = train.state.low * 1.18 + (train.state.under || 0) * 0.13, tremble = kit.calm ? 0 : train.state.danger * 0.012; seat.copy(camera.position).sub(mid).normalize(); camera.position.addScaledVector(seat, -down + Math.sin(S.time * 41) * tremble + (S.knock || 0) * 0.05); }
+        if (S.place === car && !S.shot) { var down = train.state.low * 1.18 + (train.state.under || 0) * 0.13, tremble = kit.calm ? 0 : train.state.danger * 0.012; seat.copy(camera.position).sub(mid).normalize(); camera.position.addScaledVector(seat, -down - (kit.calm ? 0 : (train.state.thump || 0) * 0.014) + Math.sin(S.time * 41) * tremble + (S.knock || 0) * 0.05); }
         if (S.act === "stop") { seat.copy(camera.position).sub(mid).normalize(); camera.position.addScaledVector(seat, HIGH); }
         if (stand) stand.view(camera); if (bodyCar && inside.visible) bodyCar.view(camera);
         if (S.act === "ride") {
