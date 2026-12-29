@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Flag, Gauge, Pause, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { activeKeys, bindKeyboard, readDrive, setForced, tiltEnabled, toggleTilt } from "@/game/input";
 import { bindGamepad } from "@/game/gamepad";
-import { createRace, type Hud, type ItemKind, type Race, type RaceCourse } from "@/game/sim";
+import { pitWork, createRace, type Hud, type ItemKind, type Race, type RaceCourse } from "@/game/sim";
 import { ROOF_ID } from "@/game/race-open-world";
 import { KIND_NAMES, MAX_RACE_LEVEL, RACE_KINDS, loadRaceKind, loadRaceLevel, raceModeFor, recordRaceWin, saveRaceKind, type RaceKind } from "@/game/race-modes";
 import { createWorld, paintMap, type Phase, type FleetStatus } from "@/game/world";
@@ -615,8 +615,8 @@ export function ShoalRace({
 
       {phase === "race" && hud.pitting ? (
         <RepairPit
-          hull={hud.hull}
-          engine={hud.engine}
+          work={pitWork(hud)}
+          inputKind={inputKind}
           onWeld={(good) => {
             const race = raceRef.current;
             if (!race || !good) return;
@@ -708,13 +708,13 @@ export function ShoalRace({
 }
 
 function RepairPit({
-  hull,
-  engine,
+  work,
+  inputKind,
   onWeld,
   onLeave,
 }: {
-  hull: number;
-  engine: number;
+  work: ReturnType<typeof pitWork>;
+  inputKind: ReturnType<typeof useInputKind>;
   onWeld: (good: boolean) => void;
   onLeave: () => void;
 }) {
@@ -722,6 +722,7 @@ function RepairPit({
   const [miss, setMiss] = useState(false);
   const needleRef = useRef(0);
   useEffect(() => {
+    window.BCMDialogue?.hideControlsFor?.("race");
     let frame = 0;
     let last = performance.now();
     const loop = (now: number) => {
@@ -750,18 +751,18 @@ function RepairPit({
     setMiss(!good);
     onWeld(good);
   }
-  const left = Math.max(0, Math.ceil((100 - Math.min(hull, engine)) / 34));
+  const action = inputKind === "touch" ? "Нажми «Варить»" : inputKind === "pad" ? "Выбери «Варить» и нажми A" : "Нажми F или пробел";
   return (
-    <section data-gamepad-menu className="absolute inset-0 z-30 grid place-items-center bg-bg/50 p-4">
+    <section data-gamepad-menu className="absolute inset-0 z-30 grid place-items-center overflow-y-auto bg-bg/50 p-4">
       <div className="w-full max-w-sm rounded-2xl border border-primary bg-surface p-5 text-fg">
         <p className="text-xs tracking-widest text-primary uppercase">Пит</p>
         <h2 className="font-display mt-1 text-4xl leading-none">Почини сам</h2>
-        <p className="mt-2 text-sm text-muted">Жми, когда метка в зелёной полосе. Шов чинит и корпус, и двигатель.</p>
+        <p className="mt-2 text-sm text-muted">{action}, когда метка в зелёной зоне. Шов чинит все детали.</p>
         <div className="relative mt-4 h-10 overflow-hidden rounded-xl border border-line bg-bg">
-          <div className="absolute inset-y-0 left-[40%] w-[20%] bg-primary/40" />
+          <div className="absolute inset-y-0 left-[40%] w-[20%] bg-emerald-500/80" />
           <div className="absolute inset-y-0 w-1 bg-fg" style={{ left: `${needle * 100}%` }} />
         </div>
-        <p className="mt-2 text-sm">{miss ? "Мимо шва" : `Корпус ${Math.round(hull)} · двигатель ${Math.round(engine)} · швов ещё ${left}`}</p>
+        <p className="mt-2 text-sm">{miss ? "Мимо шва" : `${work.part} · ${Math.floor(work.health)}% · швов ещё ${work.welds}`}</p>
         <div className="mt-4 grid grid-cols-2 gap-2">
           <button type="button" onClick={weld} className="h-12 rounded-xl bg-primary font-medium text-bg">
             Варить

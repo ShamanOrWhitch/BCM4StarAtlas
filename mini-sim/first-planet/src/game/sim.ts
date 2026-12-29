@@ -544,6 +544,19 @@ function strike(car: Car, kind: "trap" | "mob") {
   car.lat += (car.lat >= 0 ? 1 : -1) * 3;
 }
 
+const WELD_HP = 34;
+
+export function pitWork({ hull, engine, systems }: Pick<Hud, "hull" | "engine" | "systems">) {
+  const parts: [string, number][] = [
+    ["Корпус", hull], ["Двигатель", engine],
+    ["Левый стабилизатор", systems?.left ?? 100],
+    ["Правый стабилизатор", systems?.right ?? 100],
+    ["Тормоза", systems?.brake ?? 100],
+  ];
+  const [part, health] = parts.reduce((a, b) => a[1] <= b[1] ? a : b);
+  return { part, health, welds: Math.ceil((100 - health) / WELD_HP) };
+}
+
 /** The pit is ahead, close enough to call out (not behind). */
 export function pitAhead(d: number) {
   return d > 0 && d < 140;
@@ -1426,6 +1439,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
   const timeLimit = (mode.timeLimit || 0) + (map ? Math.round(track.length / 25) : 0);
   const hazards = layoutHazards(track, locationSeed, planet, mode.level);
   const arena = layoutArena(track, locationSeed, mode, layoutPit(track), Boolean(map));
+  let leavingPit = false;
   const race: Race = {
     seed: locationSeed,
     course,
@@ -1510,7 +1524,8 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       const you = this.cars[0];
       const inside = carInPit(you, this.track, this.pit)&&(!this.openWorld||sameElevation(you.altitude,this.openWorld.height(you.x,you.z),1));
       const hurt = you.hull < 98 || you.engine < 98||Math.min(you.left,you.right,you.brake)<98;
-      if (!this.pitting && hurt && !you.wrecked && Math.abs(you.speed) < 26 && inside) this.pitting = true;
+      if (!inside) leavingPit = false;
+      if (!leavingPit && !this.pitting && hurt && !you.wrecked && Math.abs(you.speed) < 26 && inside) this.pitting = true;
       if (this.pitting && !inside && you.speed > 10) this.pitting = false;
       this.slicks = this.slicks.filter((slick) => {
         slick.life -= dt;
@@ -1600,6 +1615,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       this.boxes = next.boxes;
       this.traps = next.traps;
       this.mobs = next.mobs;
+      leavingPit = false;
       this.pit = next.pit;
       this.pitting = false;
       this.slicks = [];
@@ -1625,13 +1641,14 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
     patch() {
       const you = this.cars[0];
       if (!this.pitting||you.wrecked) return you.hull;
-      you.hull = Math.min(100, you.hull + 34);
-      you.engine = Math.min(100, you.engine + 34);
-      you.left=Math.min(100,you.left+34);you.right=Math.min(100,you.right+34);you.brake=Math.min(100,you.brake+34);
+      you.hull = Math.min(100, you.hull + WELD_HP);
+      you.engine = Math.min(100, you.engine + WELD_HP);
+      you.left=Math.min(100,you.left+WELD_HP);you.right=Math.min(100,you.right+WELD_HP);you.brake=Math.min(100,you.brake+WELD_HP);
       if (you.hull >= 100 && you.engine >= 100&&you.left>=100&&you.right>=100&&you.brake>=100) this.leavePit();
       return you.engine;
     },
     leavePit() {
+      leavingPit = this.pitting;
       this.pitting = false;
       const you = this.cars[0];
       if(you.wrecked)return;

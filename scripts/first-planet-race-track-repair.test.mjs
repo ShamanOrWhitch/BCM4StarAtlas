@@ -107,3 +107,31 @@ test("BUG-029: Pearce alternates lanes on a longer lap, Ioki guards the inside k
     }
   }
 });
+
+test("Shoal: leaving with brake damage stays out until a new approach", () => {
+  const race=sim.createRace(7,"ioki",1,"laps");
+  const car=race.cars[0], samples=race.track.samples;
+  const idle={throttle:0,brake:0,steer:0,drift:false,handbrake:false,use:false};
+  function place(s) {
+    const hint=samples.findIndex(p=>p.s>=s), p=samples[hint], d=race.track.halfWidth*.42;
+    Object.assign(car,{x:p.x+p.nx*d,z:p.z+p.nz*d,hint,s:p.s,speed:0,yaw:Math.atan2(-p.tx,-p.tz)});
+    race.step(1/60,idle,true);
+  }
+  car.brake=22;
+  place(race.pit.s0+4);
+  assert.equal(race.pitting,true);
+  race.leavePit();
+  race.step(1/60,idle,true);
+  assert.equal(race.pitting,false,"the pit immediately took control again");
+  place(race.pit.s0-15);
+  place(race.pit.s0+4);
+  assert.equal(race.pitting,true);
+  for(const expected of [3,2,1]) {
+    const hud=race.hud();
+    assert.equal(sim.pitWork(hud).welds,expected);
+    assert.equal(sim.pitWork(hud).part,"Тормоза");
+    race.patch();
+  }
+  assert.equal(car.brake,100);
+  assert.equal(race.pitting,false);
+});
