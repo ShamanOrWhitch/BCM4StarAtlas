@@ -2519,6 +2519,17 @@
     var site = live && live.site;
     return site && site.legs ? { x: site.nx, y: site.ny, z: site.nz, hull: site.legs.hull.value, eye: site.legs.head.value } : null;
   }
+  function schoolRadio(done, kind, en) {
+    var names = en ? ["Find the key", "Follow the light", "Open all doors"]
+      : ["Ключ по знаку", "Путь света", "Открой все дверцы"];
+    var next = done % names.length;
+    var press = kind === "touch" ? (en ? "Tap Leave the ship" : "Нажми «Выйти из корабля»")
+      : (kind === "pad" ? "A" : "Enter") + (en ? " to step out" : " — выйти");
+    var label = done >= names.length ? (en ? "Replay" : "Повтор") : (en ? "Lesson" : "Урок");
+    return press + (en ? ". Walk through the violet arch. " : ". Пройди через фиолетовую арку. ") +
+      label + " " + (next + 1) + "/3 · " + names[next] +
+      (en ? ". Lift off to fly through the rings." : ". Для игры с кольцами взлети.");
+  }
   function touchSite(THREE, site, ship, quiet) {
     var v = ship.velocity, speed = v ? -(v.x * site.nx + v.y * site.ny + v.z * site.nz) : 0;
     if (v) v.set(0, 0, 0);
@@ -2532,8 +2543,8 @@
     var en = root.BCMDialogue && root.BCMDialogue.language === "en", name = live.info.planet.name;
     say(en ? "LANDED · " + name.toUpperCase() + " · THRUST TO LIFT OFF" : "ПОСАДКА · " + name.toUpperCase() + " · ТЯГА — ВЗЛЁТ");
     if (!quiet && root.BCMDialogue && root.BCMDialogue.transit) {
-      root.BCMDialogue.transit(en ? "RADIO" : "РАДИО", name + " · " + (site.tale ? (en ? "The ship is down. Step out: a girl waits at the newspaper stand." : "Корабль стоит на площадке. Выходите: у газетного киоска ждёт девочка.") : en ? "The ship is down. The school is being built ahead. The children ask you to play: lift off and fly through the rings of light in turn."
-        : "Корабль стоит на площадке. Впереди строят Школу магов. Дети зовут играть: взлетите и пройдите кольца света по порядку."));
+      root.BCMDialogue.transit(en ? "RADIO" : "РАДИО", name + " · " + (site.tale ? (en ? "The ship is down. Step out: a girl waits at the newspaper stand." : "Корабль стоит на площадке. Выходите: у газетного киоска ждёт девочка.")
+        : schoolRadio(site.hall?.done ?? 0, root.BCMInputDevice?.kind, en)));
     }
   }
   /* BUG-085: the pilot leaves the landed ship and walks over the round ground of the school. The ship stays where it

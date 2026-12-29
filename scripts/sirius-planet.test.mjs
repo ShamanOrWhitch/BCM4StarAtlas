@@ -1023,3 +1023,18 @@ test("only a software renderer lights the ground of Sirius at its corners; a vid
   assert.equal(slow.stone[0].color.getHex(), card.stone[0].color.getHex());
   assert.equal(slow.stone[0].fog, false);
 });
+
+test("BUG-085: landing radio follows the saved lesson cycle and the current exit button", () => {
+  for (const [done,kind,language,expected] of [
+    [0,"pointer","ru",/Enter .*фиолетовую арку.*Урок 1\/3 · Ключ по знаку/],
+    [1,"touch","ru",/Нажми «Выйти из корабля».*Урок 2\/3 · Путь света/],
+    [2,"pad","ru",/A — выйти.*Урок 3\/3 · Открой все дверцы/],
+    [3,"pad","en",/A to step out.*violet arch.*Replay 1\/3 · Find the key/]
+  ]) {
+    const w=page({bcm_sirius_lesson_v1:JSON.stringify({done})}), messages=[];
+    w.BCMInputDevice={kind};
+    w.BCMDialogue={language,transit:(_,line)=>messages.push(line)};
+    landed(w);
+    assert.ok(messages.some(m=>expected.test(m)),messages.join(" | "));
+  }
+});
