@@ -14,6 +14,7 @@ export function roomCameraPosition(yaw: number, pitch: number, radius: number) {
 const PALETTES: Record<string,[number,number,number,number]> = {
   studio:[0xe5bd89,0xb56848,0x989796,0xffe5b0],
   street:[0x967252,0x714541,0x282429,0xff344a],
+  loft:[0x79513a,0x583835,0x302e31,0xf9edda],
   base:[0x46545d,0x313a43,0x1c303f,0x58d6ff],
   first:[0xb69a73,0x8a654b,0x554037,0xf9ac51],
   akenat:[0x574568,0x35243d,0x294b58,0x64eddb],
@@ -61,6 +62,7 @@ export const RETRO_ROOM_PROPS = [
 ] as const;
 export type DanceRoom = ReturnType<typeof createDanceRoom>;
 const STUDIOS: Record<string,string> = {
+  akenat: "loft",
   ioki: "street",
   opus: "studio",
 };
@@ -239,7 +241,9 @@ export function furnishStudio(group:THREE.Group,theme:string){
     colors.push(new THREE.Color(color));
   };
   const underground=theme==="street";
-  const metal=0x29272a, wood=underground?0x29262b:0xd29a64, fabric=underground?0x352c32:0x575862;
+  const loft=theme==="loft";
+  const metal=0x29272a, wood=loft?0xc5964d:underground?0x29262b:0xd29a64;
+  const fabric=loft?0x59372b:underground?0x352c32:0x575862;
   // Sectioned glass, reflected ceiling strips and double practice rail.
   for(let i=-2;i<=2;i++){
     const x=i*1.75;
@@ -253,10 +257,33 @@ export function furnishStudio(group:THREE.Group,theme:string){
   part(-5,.24,-1.4,.98,.38,2.64,metal);
   for(const z of [-2.2,-1.4,-.6]){
     part(-4.95,.49,z,.89,.25,.77,fabric);
-    part(-5.22,.85,z,.22,.54,.77,0x74747b);
+    part(-5.22,.85,z,.22,.54,.77,loft?0x704939:0x74747b);
   }
   for(const z of [-2.67,-.13])part(-5,.61,z,1,.42,.19,fabric);
-  if(underground){
+  if(loft){
+    // Brass fittings, vintage frame and dark steel changing lockers.
+    for(const x of [-4.39,4.39])part(x,2.15,-4.7,.12,2.4,.13,wood);
+    for(const y of [1.04,3.26])part(0,y,-4.7,8.9,.08,.13,wood);
+    for(const x of [-3.85,0,3.85]){
+      part(x,.72,-4.1,.065,1.44,.065,wood);
+      for(const y of [.91,1.32])part(x,y,-4.1,.13,.12,.12,0x8b5832);
+    }
+    for(let i=0;i<5;i++){
+      const z=-2.56+i*.57;
+      part(5.35,1.01,z,.8,2.02,.56,0x343946);
+      part(4.94,1.04,z,.04,1.89,.52,i%2?0x414754:0x50565b);
+      part(4.89,1.09,z+.16,.07,.18,.045,wood);
+      for(const y of [1.6,1.7,1.8])part(4.91,y,z,.035,.032,.32,metal);
+    }
+    for(const sign of [-1,1]){
+      const x=sign*5.04;
+      part(x,.51,-3.91,1,1,.79,0x674531);
+      for(let i=0;i<6;i++){
+        part(x+.36*Math.cos(i),1.56-i*.14,-3.46,.19,.28,.15,0x497049,i*.6);
+      }
+      part(x,1.22,-3.9,.65,.42,.63,0x494649);
+    }
+  }else if(underground){
     // Plywood turntable case, two decks, red latches and paired bass bins.
     part(5,.48,-1.35,1,.96,2.4,0xb5845a);
     for(const y of [.12,.9])part(4.49,y,-1.35,.04,.075,2.4,metal);
