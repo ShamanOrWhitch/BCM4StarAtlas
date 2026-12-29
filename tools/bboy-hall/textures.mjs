@@ -34,6 +34,12 @@ THEMES['loft'] = {
  lighting:{ambient:'#fff4ed',ambientIntensity:1.42,directional:'#ffe8cd',directionalIntensity:1.6},
  fog:{color:'#583835',near:18,far:35},roomBackground:'#403c39',worldPalette:null,studio:true
 };
+THEMES['gallery'] = {
+ seed:0x2804,description:'Pearce gallery: linen panels, gold rails, navy velvet and pale oak.',
+ colors:{floor:'#ead1a2',wall:'#aaa7a1',mat:'#376499',trim:'#72675a',wood:'#ead1a2',ceiling:'#302d30',led:'#ffebba',stickers:'#ebc374'},
+ lighting:{ambient:'#fff4ed',ambientIntensity:1.42,directional:'#ffe8cd',directionalIntensity:1.6},
+ fog:{color:'#aaa7a1',near:18,far:35},roomBackground:'#72675a',worldPalette:null,studio:true
+};
 function rgba(hex,a=255){const s=hex.replace('#','');return [parseInt(s.slice(0,2),16),parseInt(s.slice(2,4),16),parseInt(s.slice(4,6),16),a];}
 function parse(hex){return rgba(hex);}
 function blend(a,b,t){return a.map((x,i)=>Math.round(x*(1-t)+b[i]*t));}
@@ -53,6 +59,13 @@ function tileTex(t,kind){const w=512,h=512,p=newPix(w,h,parse(t.colors[kind]));c
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   let c=base.slice(),u=x%tile,v=y%tile;
   if(t.studio){
+   if(t.id==='gallery'&&kind==='wall'){
+    // Padded fabric panels, fine warp and weft, recessed seams.
+    const edge=Math.min(x%256,255-x%256,y,511-y);
+    const shade=edge<4?-38:edge<10?7:(x%4<2?2:-2)+(y%4<2?2:-2);
+    set(p,w,x,y,base.map((v,k)=>k===3?255:v+shade));
+    continue;
+   }
    // One metre. Stagger board ends and alternate brick courses at the tile edge.
    const floor=kind==='floor', row=y>>6, col=(x+row*128)%(floor?512:256);
    const tone=(((row*7+Math.floor((x+row*128)/256)%2*3)%11)-5)*3;

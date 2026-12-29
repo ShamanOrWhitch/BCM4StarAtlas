@@ -51,7 +51,11 @@ async function checkStudio(id){
   const {Group,Box3,Matrix4,Vector3}=await import("../mini-sim/first-planet/node_modules/three/build/three.module.js");
   const group=new Group();
   furnishStudio(group,id);
-  const batch=group.children[0];
+  const batch=group.children.find(child=>child.isInstancedMesh);
+  for(const child of group.children.filter(child=>child!==batch)){
+    const bounds=new Box3().setFromObject(child);
+    assert.ok(bounds.max.x<=-3||bounds.min.x>=3||bounds.max.z<=-3||bounds.min.z>=3);
+  }
   assert.ok(batch.isInstancedMesh && batch.count>30);
   for(let i=0;i<batch.count;i++){
     const matrix=new Matrix4();
@@ -79,4 +83,11 @@ test("Solo on akenat opens loft with four bounded maps and keeps the battle hall
   assert.equal(danceTheme("akenat","solo"),"loft");
   assert.equal(danceTheme("akenat","battle"),"akenat");
   await checkStudio("loft");
+});
+
+test("Solo on pearce opens gallery with four bounded maps and keeps the battle hall", async () => {
+  const {danceTheme} = await import("../mini-sim/first-planet/src/game/bboy/room.ts");
+  assert.equal(danceTheme("pearce","solo"),"gallery");
+  assert.equal(danceTheme("pearce","battle"),"pearce");
+  await checkStudio("gallery");
 });

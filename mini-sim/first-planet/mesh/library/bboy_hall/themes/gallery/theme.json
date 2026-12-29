@@ -1,0 +1,81 @@
+{
+  "id": "gallery",
+  "seed": "0x2804",
+  "description": "Pearce gallery: linen panels, gold rails, navy velvet and pale oak.",
+  "units": "1 UV repeat = 1 metre on floor and wall; mat.png covers the complete 6×6 m dance mat.",
+  "materials": {
+    "floor": {
+      "map": "floor.png"
+    },
+    "mat": {
+      "map": "mat.png"
+    },
+    "wall": {
+      "map": "wall.png"
+    },
+    "trim": {
+      "color": "#72675a"
+    },
+    "wood": {
+      "color": "#ead1a2"
+    },
+    "led": {
+      "color": "#ffebba",
+      "emissive": "#ffebba",
+      "intensity": 1.8
+    },
+    "ceiling": {
+      "color": "#302d30"
+    },
+    "stickers": {
+      "map": "stickers.png",
+      "alpha": true
+    }
+  },
+  "colors": {
+    "floor": "#ead1a2",
+    "wall": "#aaa7a1",
+    "mat": "#376499",
+    "trim": "#72675a",
+    "wood": "#ead1a2",
+    "ceiling": "#302d30",
+    "led": "#ffebba",
+    "stickers": "#ebc374"
+  },
+  "lighting": {
+    "ambient": "#fff4ed",
+    "ambientIntensity": 1.42,
+    "directional": "#ffe8cd",
+    "directionalIntensity": 1.6
+  },
+  "fog": {
+    "color": "#aaa7a1",
+    "near": 18,
+    "far": 35
+  },
+  "roomBackground": "#72675a",
+  "worldPalette": null,
+  "textureFormat": "PNG RGBA, generated deterministically; WebP omitted because built-in Node has no encoder.",
+  "files": [
+    {
+      "file": "floor.png",
+      "px": "512×512",
+      "bytes": 16123
+    },
+    {
+      "file": "wall.png",
+      "px": "512×512",
+      "bytes": 4126
+    },
+    {
+      "file": "mat.png",
+      "px": "512×512",
+      "bytes": 2606
+    },
+    {
+      "file": "stickers.png",
+      "px": "1024×512",
+      "bytes": 12871
+    }
+  ]
+}

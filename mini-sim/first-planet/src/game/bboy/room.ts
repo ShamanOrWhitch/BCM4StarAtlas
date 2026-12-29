@@ -15,6 +15,7 @@ const PALETTES: Record<string,[number,number,number,number]> = {
   studio:[0xe5bd89,0xb56848,0x989796,0xffe5b0],
   street:[0x967252,0x714541,0x282429,0xff344a],
   loft:[0x79513a,0x583835,0x302e31,0xf9edda],
+  gallery:[0xead1a2,0xaaa7a1,0x376499,0xffebba],
   base:[0x46545d,0x313a43,0x1c303f,0x58d6ff],
   first:[0xb69a73,0x8a654b,0x554037,0xf9ac51],
   akenat:[0x574568,0x35243d,0x294b58,0x64eddb],
@@ -62,6 +63,7 @@ export const RETRO_ROOM_PROPS = [
 ] as const;
 export type DanceRoom = ReturnType<typeof createDanceRoom>;
 const STUDIOS: Record<string,string> = {
+  pearce: "gallery",
   akenat: "loft",
   ioki: "street",
   opus: "studio",
@@ -242,8 +244,9 @@ export function furnishStudio(group:THREE.Group,theme:string){
   };
   const underground=theme==="street";
   const loft=theme==="loft";
-  const metal=0x29272a, wood=loft?0xc5964d:underground?0x29262b:0xd29a64;
-  const fabric=loft?0x59372b:underground?0x352c32:0x575862;
+  const gallery=theme==="gallery";
+  const metal=0x29272a, wood=gallery?0xffc65b:loft?0xc5964d:underground?0x29262b:0xd29a64;
+  const fabric=gallery?0x173666:loft?0x59372b:underground?0x352c32:0x575862;
   // Sectioned glass, reflected ceiling strips and double practice rail.
   for(let i=-2;i<=2;i++){
     const x=i*1.75;
@@ -257,9 +260,31 @@ export function furnishStudio(group:THREE.Group,theme:string){
   part(-5,.24,-1.4,.98,.38,2.64,metal);
   for(const z of [-2.2,-1.4,-.6]){
     part(-4.95,.49,z,.89,.25,.77,fabric);
-    part(-5.22,.85,z,.22,.54,.77,loft?0x704939:0x74747b);
+    part(-5.22,.85,z,.22,.54,.77,gallery?0x285590:loft?0x704939:0x74747b);
   }
   for(const z of [-2.67,-.13])part(-5,.61,z,1,.42,.19,fabric);
+  if(gallery || theme==="studio"){
+    for(const x of [-4.36,4.36])part(x,2.15,-4.73,.066,2.27,.05,0xffebb5);
+    for(const y of [1.04,3.26])part(0,y,-4.73,8.78,.065,.05,0xffebb5);
+  }
+  if(gallery){
+    // Glass table and a cooler by the sofa, booth on the opposite wall.
+    part(-3.88,.26,-1.62,.07,.52,.07,wood);
+    part(-3.88,.045,-1.62,.48,.06,.48,wood);
+    part(-4.7,.52,.54,.5,1.04,.5,0xf6f2eb);
+    part(-4.7,.78,.27,.35,.26,.04,metal);
+    part(-4.7,1.28,.54,.39,.48,.39,0x8cb9dc);
+    const glass=new THREE.Mesh(new THREE.CylinderGeometry(.46,.46,.04,32),
+      new THREE.MeshStandardMaterial({color:0xa9e2f0,transparent:true,opacity:.57,roughness:.18}));
+    glass.position.set(-3.88,.54,-1.62);group.add(glass);
+    part(4.45,.56,-1.32,.7,1,2.12,0xfaf6ee);
+    part(4.45,1.08,-1.32,.8,.08,2.24,0xffffff);
+    part(4.08,.13,-1.32,.05,.08,2.12,0xffe095);
+    part(4.45,1.16,-1.32,.54,.1,1.64,metal);
+    for(const z of [-1.8,-.84])part(4.45,1.23,z,.37,.04,.37,0x82858a);
+    for(const x of [-3.85,3.85])part(x,.71,-4.04,.064,1.42,.06,wood);
+    part(0,.013,4,3,.023,1.8,0xb18860);
+  }
   if(loft){
     // Brass fittings, vintage frame and dark steel changing lockers.
     for(const x of [-4.39,4.39])part(x,2.15,-4.7,.12,2.4,.13,wood);
@@ -319,6 +344,7 @@ export function furnishStudio(group:THREE.Group,theme:string){
   const batch=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial(),frames.length);
   frames.forEach((frame,i)=>{batch.setMatrixAt(i,frame);batch.setColorAt(i,colors[i]);});
   group.add(batch);
+
 }
 
 // A single transparent mural per wall so the lettering never tiles with the bricks.
