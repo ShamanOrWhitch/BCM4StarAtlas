@@ -6,9 +6,9 @@ import { createSeededRandom } from "./seed";
 import { planetLook } from "./island/planet";
 import type { Track } from "./track";
 
-export type SceneryId = "coast" | "desert" | "lava" | "ice" | "pearce";
+export type SceneryId = "coast" | "desert" | "lava" | "ice" | "pearce" | "ioki";
 export type PropKind =
-  | "oak" | "palm" | "rock" | "buoy"
+  | "mesa" | "relay" | "oak" | "palm" | "rock" | "buoy"
   | "pyramid" | "obelisk" | "cactus" | "dune"
   | "spire" | "vent" | "deadtree"
   | "pine" | "crystal" | "snow";
@@ -38,7 +38,7 @@ export type RaceScenery = {
   props: { kind: PropKind; weight: number; color: number; glow?: number }[];
 };
 
-function islandLight(id: "pearce"): Pick<RaceScenery,"sky"|"hemi"|"sun"|"fog"|"water"|"waterGlow"> {
+function islandLight(id: "pearce" | "ioki"): Pick<RaceScenery,"sky"|"hemi"|"sun"|"fog"|"water"|"waterGlow"> {
   const look = planetLook(id);
   return {
     sky: [look.sky.top, look.sky.mid, look.sky.low], hemi: [look.hemi.sky, look.hemi.ground],
@@ -47,6 +47,20 @@ function islandLight(id: "pearce"): Pick<RaceScenery,"sky"|"hemi"|"sun"|"fog"|"w
 }
 
 const SCENERY: Record<SceneryId, RaceScenery> = {
+  ioki: {
+    id: "ioki", sheet: "mini-sim/first-planet/src/game/island/planet.ts",
+    ...islandLight("ioki"),
+    ground: planetLook("ioki").ground.sand, island: 0x7a3322, grass: 0x8a5c3c,
+    tower: [0x493a35, 0xc67937],
+    road: { surface: [.22,.19,.18], kerb: [.94,.61,.12], line: [1,.82,.51] },
+    rails: [0xe39520,0x302723], barriers: false,
+    arch: { post: 0x423d38, beam: 0xff9e21, flame: false },
+    props: [
+      { kind: "mesa", weight: 5, color: 0x803823 },
+      { kind: "relay", weight: 3, color: 0x433e3a },
+      { kind: "rock", weight: 2, color: 0x5a2a20 },
+    ],
+  },
   pearce: {
     id: "pearce", sheet: "mini-sim/first-planet/src/game/island/planet.ts",
     ...islandLight("pearce"),
@@ -157,7 +171,7 @@ const SCENERY: Record<SceneryId, RaceScenery> = {
   },
 };
 
-const BY_PLANET: Record<string, SceneryId> = { pearce: "pearce", first: "desert", fable: "lava", opus: "ice" };
+const BY_PLANET: Record<string, SceneryId> = { ioki: "ioki", pearce: "pearce", first: "desert", fable: "lava", opus: "ice" };
 
 export function raceSceneryFor(planet?: string): RaceScenery {
   return SCENERY[(planet && BY_PLANET[planet]) || "coast"];

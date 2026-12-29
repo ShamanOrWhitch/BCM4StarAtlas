@@ -106,6 +106,10 @@ export function recordRaceWin(planet?: string) {
 const PLANET_NAMES: Record<string, string> = { first: "Twinsun", fable: "Fable", opus: "Opus", pearce: "Pearce", ioki: "Ioki" };
 
 const localCourses: Record<string, {map:string; region:string; route:string}> = {
+  ioki: {
+    map: "Ржавая чаша Ioki", region: "Ustur · Ioki",
+    route: "Короткая трасса над пылевой котловиной. На крутых виражах берегись мин у внутренней кромки.",
+  },
   pearce: {
     map: "Зелёный мыс Pearce", region: "MUD · Pearce",
     route: "Длинная дуга вдоль синего моря. Мины чередуются слева и справа — меняй полосу заранее.",

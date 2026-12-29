@@ -549,6 +549,11 @@ export function createWorld(canvas: HTMLCanvasElement, grid?: Pick<Race,"cars" |
     sun.color.set(next.sun);
     const sea = material(water.material as THREE.Material);
     sea.color.set(next.water);
+    const dryBasin = next.id === "ioki";
+    sea.roughness = dryBasin ? 1 : .48;
+    sea.metalness = dryBasin ? 0 : .08;
+    (scene.fog as THREE.Fog).near = dryBasin ? 34 : 70;
+    (scene.fog as THREE.Fog).far = dryBasin ? 160 : 280;
     sea.emissive.set(next.waterGlow);
     sea.emissiveIntensity = next.waterGlow ? 0.65 : 0;
     material(shoal.material as THREE.Material).color.set(next.ground);
@@ -558,7 +563,7 @@ export function createWorld(canvas: HTMLCanvasElement, grid?: Pick<Race,"cars" |
     roofMat.color.set(next.tower[1]);
     tintLandmark(next);
     const lava = next.id === "lava";
-    goldSun.visible = !lava && next.id !== "pearce";
+    goldSun.visible = !lava && next.id !== "pearce" && !dryBasin;
     coral.color.set(next.id === "pearce" ? 0xbcd6ff : 0xffb089);
     roseSun.material.color.set(lava ? 0xff5a2a : 0xffffff);
   }
@@ -587,6 +592,7 @@ export function createWorld(canvas: HTMLCanvasElement, grid?: Pick<Race,"cars" |
     return m;
   };
   const propGeo = {
+    shelf: new THREE.CylinderGeometry(1.3, 1.75, 2.8, 7),
     trunk: new THREE.CylinderGeometry(0.16, 0.28, 3.1, 5),
     crown: new THREE.SphereGeometry(1.05, 6, 4),
     rock: new THREE.DodecahedronGeometry(1.1, 0),
@@ -619,6 +625,16 @@ export function createWorld(canvas: HTMLCanvasElement, grid?: Pick<Race,"cars" |
       return mesh;
     };
     switch (prop.kind) {
+      case "mesa":
+        add(propGeo.shelf, mat, 0, 1.4, 0);
+        add(propGeo.shelf, propMat(0xc76a37), 0, 2.94, 0, .88, .12, .88);
+        add(propGeo.shelf, mat, 0, 3.72, 0, .68, .45, .68);
+        break;
+      case "relay":
+        add(propGeo.obelisk, mat, 0, 3.5, 0);
+        add(propGeo.buoy, propMat(0xffaf30, 0xff6000), 0, 6.6, 0, .85, .34, .85);
+        add(propGeo.arm, mat, 0, 7.2, 0, .45, .8, .45);
+        break;
       case "oak":
         add(propGeo.trunk, propMat(0x644a35), 0, 1.55, 0, 1.4, 1, 1.4);
         add(propGeo.crown, mat, 0, 3.35, 0, 1.7, 1.5, 1.6);
@@ -1277,7 +1293,7 @@ export function createWorld(canvas: HTMLCanvasElement, grid?: Pick<Race,"cars" |
     const roadLook = track.heightAt
       ? { surface: [0.2, 0.21, 0.23] as [number, number, number], kerb: [0.5, 0.49, 0.46] as [number, number, number], line: [0.95, 0.94, 0.88] as [number, number, number] }
       : scenery.road;
-    const skin = trackSkin && (scenery.id === "lava" || scenery.id === "pearce" || track.heightAt)
+    const skin = trackSkin && (scenery.id === "lava" || scenery.id === "pearce" || scenery.id === "ioki" || track.heightAt)
       ? { ...trackSkin, surface: lin(roadLook.surface), kerb: lin(roadLook.kerb), line: trackSkin.line ? lin(roadLook.line) : null }
       : trackSkin;
     asphalt.setRGB(...roadLook.surface, THREE.SRGBColorSpace);
@@ -2185,7 +2201,7 @@ export function createWorld(canvas: HTMLCanvasElement, grid?: Pick<Race,"cars" |
         pitMesh.scale.set(race.track.halfWidth * 0.5, 1, Math.max(8, race.pit.s1 - race.pit.s0));
       }
 
-      water.position.y = 0.2 + Math.sin(elapsed * 0.7) * 0.04;
+      water.position.y = LAP_SHORE.water + (scenery.id === "ioki" ? 0 : Math.sin(elapsed * 0.7) * 0.04);
       raceSky.position.copy(camera.position);
 
       const you = race.cars[0];

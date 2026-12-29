@@ -233,3 +233,13 @@ test("Pearce races under the island sky on grass beside blue water",async()=>{
   const {planetLook}=await import(SRC+"game/island/planet.ts");
   assert.equal(scenery.raceSceneryFor("pearce").ground,planetLook("pearce").ground.grass);
 });
+
+test("Ioki's rust basin uses the island soil and dry industrial landmarks",async()=>{
+  await checkHomeCourse("ioki","Ржавая чаша Ioki","mesa");
+  const {planetLook}=await import(SRC+"game/island/planet.ts");
+  const look=scenery.raceSceneryFor("ioki");
+  assert.equal(look.ground,planetLook("ioki").ground.sand);
+  assert.deepEqual(look.props.map(p=>p.kind),["mesa","relay","rock"]);
+  assert.notDeepEqual(look.road,scenery.raceSceneryFor("pearce").road);
+  assert.notDeepEqual(look.rails,scenery.raceSceneryFor("pearce").rails);
+});
