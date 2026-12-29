@@ -51,3 +51,25 @@ test("Fable and Twinsun façades clear the door and roof on every side",()=>{
     }
   }
 });
+
+test("Kobalt scans until delivery, Orr's lock clears on turn-in, other worlds keep the base model",async()=>{
+  const {equipOrr}=await import("../mini-sim/first-planet/src/game/island/orr-tools.ts");
+  const root=new THREE.Group(), tracked=new Set();
+  const track=mesh=>tracked.add(mesh);
+  assert.equal(equipOrr(root,"opus",track),undefined);
+  assert.equal(root.children.length,0);
+  const scan=equipOrr(root,"fable",track);
+  const key=equipOrr(root,"first",track);
+  const dial=root.getObjectByName("cobalt-survey");
+  const pack=root.getObjectByName("orr-archive");
+  assert.ok([...dial.children,...pack.children].every(mesh=>tracked.has(mesh)));
+  scan(1,false);
+  assert.equal(dial.children.filter(mesh=>mesh.rotation.z!==0).length,1);
+  scan(2,true);
+  assert.ok(dial.children.every(mesh=>mesh.rotation.z===0));
+  key(2,true);
+  assert.equal(pack.children.filter(mesh=>!mesh.visible).length,2);
+  key(3,false);
+  assert.ok(pack.children.every(mesh=>mesh.visible));
+  for(const mesh of tracked){mesh.geometry.dispose();mesh.material.dispose();}
+});

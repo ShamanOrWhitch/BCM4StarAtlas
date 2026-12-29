@@ -1,3 +1,4 @@
+import { equipOrr } from "./orr-tools";
 import { mapChanged, onMap } from "./map-marks";
 import { groundWindow } from "./ground-window";
 import { islandLights } from "./light-volume";
@@ -1309,6 +1310,7 @@ export function createIsland(
   const fireLights: THREE.PointLight[] = [];
   let coinPivot: THREE.Object3D | null = null;
   const npcPivots: THREE.Object3D[] = [];
+  let updateOrr: ReturnType<typeof equipOrr>;
   let escortPivot: THREE.Object3D|null=null;
   let escortGroundOffset=0,escortStride=0;
 
@@ -1959,6 +1961,7 @@ export function createIsland(
     const orr = drop(eye, NPC.orr.x, NPC.orr.z, NPC.orr.yaw);
     orr.add(makeLabel(sim.content.residents.orr.name));
     solidify(orr);
+    updateOrr = equipOrr(orr, planet.id, track);
     const lampNpc = presentResident("bulb",bulb,ganeshaBulb);
     npcPivots.push(sera, orr, lampNpc);
     if(sim.escort){
@@ -2753,6 +2756,7 @@ export function createIsland(
     });
     if (coinPivot) coinPivot.visible = sim.chest;
     if (archiveDoor.mesh) archiveDoor.mesh.visible = sim.quests.orr !== "done";
+    updateOrr?.(elapsed, sim.quests.orr === "done");
     npcPivots.forEach((pivot, i) => {
       const data = pivot.userData as { baseY?: number };
       if (data.baseY === undefined) data.baseY = pivot.position.y;
