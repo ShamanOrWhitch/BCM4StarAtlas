@@ -8,13 +8,15 @@
   function build(url, make) {
     var a = null, S = { on: false, left: 0, last: 0, still: 0 };
     function audio() { if (a || !url) return a; try { a = make ? make() : new root.Audio(); a.preload = "auto"; a.src = url; a.loop = false; if (root.BCMGameAudio && root.BCMGameAudio.register) root.BCMGameAudio.register(a, "tale-voice"); } catch (e) { a = null; } return a; }
+    // As loud as the player has set the game, but over the music, for these are words.
+    function loud() { var g = root.BCMGameAudio, x = g && g.volume ? Number(g.volume()) : NaN; return isFinite(x) ? Math.min(1, x * 1.6) : 0.9; }
     // The same way the music steps back near a tape player.
     function hush(x) { if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent("bcm:tape-near", { detail: x })); }
     function end() { if (!S.on) return; S.on = false; S.left = 0; try { a.pause(); a.currentTime = 0; } catch (e) { /* it has gone already */ } hush(0); }
     return {
       load: function () { return !!audio(); },
       ready: function () { return !!url; },
-      start: function (volume) { if (!audio()) return false; S.on = true; S.left = 0; S.last = 0; S.still = 0; try { a.currentTime = 0; a.volume = Math.max(0, Math.min(1, volume === undefined ? 0.9 : volume)); if (root.BCMGameAudio && root.BCMGameAudio.isMuted) a.muted = !!root.BCMGameAudio.isMuted(a); var p = a.play(); if (p && p.catch) p.catch(end); } catch (e) { end(); return false; } hush(0.92); return true; },
+      start: function (volume) { if (!audio()) return false; S.on = true; S.left = 0; S.last = 0; S.still = 0; try { a.currentTime = 0; a.volume = Math.max(0, Math.min(1, volume === undefined ? loud() : volume)); if (root.BCMGameAudio && root.BCMGameAudio.isMuted) a.muted = !!root.BCMGameAudio.isMuted(a); var p = a.play(); if (p && p.catch) p.catch(end); } catch (e) { end(); return false; } hush(0.92); return true; },
       // Skipped by the player: it does not break off, it goes away.
       stop: function () { if (S.on && !S.left) S.left = FADE; },
       step: function (dt) {

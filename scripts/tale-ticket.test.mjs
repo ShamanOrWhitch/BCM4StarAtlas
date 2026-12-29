@@ -188,3 +188,11 @@ test("the voice leads, the music steps back, and nothing breaks when there is no
   a.play = () => { a.paused = false; return Promise.resolve(); }; v.start(); for (let i = 0; i < 200; i += 1) v.step(1 / 30); assert.equal(near.at(-1), 0, "a dead record holds the music down");
   const t = read("tale-ticket.js"), shot = (n) => Number(new RegExp(n + ": \\[([\\d.]+),").exec(t)[1]); assert.ok(Math.abs(shot("choir") + shot("faces") - V.LASTS) < 0.5, "the scene and the song are not of one length");
 });
+
+test("on a slow computer the voice says how far the children have come, and the record of the owner lies in the game", async () => {
+  const w = { performance, console, Math }; w.window = w; const c = vm.createContext(w); for (const f of ["three.min.js", "tale-kids.js"]) vm.runInContext(read(f), c); const T = w.THREE, scene = new T.Group(); let now = 0;
+  for (const n of w.BCMTaleKids.NAMES) for (const p of ["head", "body"]) { const g = new T.BufferGeometry(); for (const [k, s] of [["position", 3], ["normal", 3], ["_tint", 4], ["_made", 4]]) g.setAttribute(k, new T.Float32BufferAttribute(new Float32Array(s * 3), s)); const m = new T.Mesh(g); m.name = n + "-" + p; scene.add(m); }
+  const root = new T.Group(), group = new T.Group(); root.add(group); const s = w.BCMTaleKids.choir(T, { group, bend: (x, h, z) => new T.Vector3(x, h, z), turn: () => new T.Quaternion(), load: async () => scene, papers: [[2, 1, 0], [2, 1, -1], [1, 1, -2], [0, 1, -2], [0, 1, -1]], voice: { time: () => now, step() {}, start() {}, stop() {} } });
+  await s.load(); s.start(); for (let i = 0; i < 20; i += 1) { now += 0.5; s.step(0.1); } assert.ok(s.state.here, "two pictures a second: the children lag behind their own song"); assert.ok(Math.abs(s.state.song - now) < 0.01);
+  const b = readFileSync(new URL("../mini-sim/assets/tale-choir.mp3", import.meta.url)); assert.ok(b.length > 2e5 && b.length < 5e5, "the record is not a light copy: " + b.length); assert.equal(b[0], 0xff, "not an mp3");
+});

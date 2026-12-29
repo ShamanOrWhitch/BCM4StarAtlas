@@ -325,8 +325,10 @@
     }
     // ── The eye of the story: one look at a time, and the one who is in a hurry may walk on ───────────────────────────────────
     function shoot(name, then) { S.shot = { name: name, t: 0, then: then || null }; screen(true); }
+    // A slow computer draws fewer pictures, but the voice does not wait: while it sounds, it says how far the scene has gone.
+    function heard() { return S.act === "choir" && stand && stand.choir && stand.choir.voice ? stand.choir.voice.time() : null; }
     function inShot(dt, want) {
-      var s = S.shot, d = SHOTS[s.name]; s.t += dt; if (want && s.t > 1 && (want.jump || s.name === "wide" && s.t > 2.2 && Math.abs(want.ahead || 0) > 0.5)) s.t = d[0];
+      var s = S.shot, d = SHOTS[s.name], song = heard(); s.t += dt; if (song !== null) s.t = Math.max(s.t, song - (s.name === "faces" ? SHOTS.choir[0] : 0)); if (want && s.t > 1 && (want.jump || s.name === "wide" && s.t > 2.2 && Math.abs(want.ahead || 0) > 0.5)) s.t = d[0];
       if (s.t < d[0]) return; S.shot = null; screen(false); if (s.then) s.then();
     }
     // While the story looks, the buttons of the ship are out of the picture.
@@ -445,7 +447,7 @@
       stepOut: function () { start(); },
       // Every frame, on foot or not.
       step: function (dt) {
-        dt = Math.min(0.1, Math.max(0, dt || 0)); S.time += dt; words.step(site.feet ? dt : 0); if (S.lines && S.act === "choir") { S.sung += dt; if (S.lines.length && S.sung >= S.lines[0][0]) words.cut(S.lines.shift()[1]); } if (S.felt > 0) { S.felt -= dt; if (S.felt <= 0 && stand) stand.mood(null); } S.held = Math.max(0, S.held - dt); S.given = Math.max(0, S.given - dt); ticket.visible = S.held > 0; crystal.visible = S.given > 0;
+        dt = Math.min(0.1, Math.max(0, dt || 0)); S.time += dt; words.step(site.feet ? dt : 0); if (S.lines && S.act === "choir") { S.sung = Math.max(S.sung + dt, heard() || 0); if (S.lines.length && S.sung >= S.lines[0][0]) words.cut(S.lines.shift()[1]); } if (S.felt > 0) { S.felt -= dt; if (S.felt <= 0 && stand) stand.mood(null); } S.held = Math.max(0, S.held - dt); S.given = Math.max(0, S.given - dt); ticket.visible = S.held > 0; crystal.visible = S.given > 0;
         if (stand) { stand.step(dt); if (site.feet) lead(site.feet); else stand.ray(null); }
         if (S.act === "coming" && plain.shown) { var a = plain.angle * Math.exp(-dt * 0.75); if (a > -0.004) { a = 0; S.act = "stands"; } plain.at(a); }
         scenery(); if (!site.feet) return;
