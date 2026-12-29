@@ -35,12 +35,12 @@
   const sirius = Object.freeze({
     id:"sirius-school", taleId:"TALE-008", x:-39,y:34,
     name:"Сириус · Школа магов", color:"#be9cff", story:true,
-    // BUG-085: the planet stands in its sector (sector-look.js); the ship can stand on its pad; the map says before the jump what is not there yet.
-    look:"sirius", notice:"школа ещё строится",
+    // BUG-085: the planet stands in its sector (sector-look.js); the ship can stand on its pad; show the playable route separately from the unfinished story.
+    look:"sirius", notice:"открыты три урока",
     source:"Сказка вдвоём · 08.06.2023 · SUMMARY",
     locations:Object.freeze([
       {id:"sirius-arrival",name:"Прибытие на Сириус",detail:"Капитан Боб Марлей; двенадцать прибывших приматоподобных существ.",status:"reference"},
-      {id:"sirius-school",name:"Школа магов",detail:"Планета мечты; ознакомительный тур, материализация шкафов и ключей, растворяющаяся комната.",status:"planned"},
+      {id:"sirius-school",name:"Школа магов",detail:"Три урока в комнате со шкафами. Подбери ключ по знаку, повтори путь света и открой все дверцы.",status:"implemented"},
       {id:"sirius-study",name:"Правило обучения",detail:"Шесть лет; возврат выданного продлевает обучение ещё на шесть лет. Цикл может повторяться.",status:"planned"},
       {id:"sirius-children",name:"Мир детей и игр",detail:"Дети повсюду; через собственные игры управляют жизнью мира. Помощь детям через квесты.",status:"planned"},
       {id:"sirius-sky-islands",name:"Небесные острова",detail:"Парящие острова и сказочные места, местами близкие по ощущению к Твинсену.",status:"planned"}

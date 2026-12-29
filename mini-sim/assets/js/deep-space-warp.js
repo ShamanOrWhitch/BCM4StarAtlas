@@ -1721,7 +1721,12 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const storyMark=window.BCMSageMapCore?.storyAt?.(x,y);
       if(storyMark){
         const visited=window.BCMSageMapCore.storyDiscoveries()[storyMark.id]===true;
-        addKnownLocation({id:"sirius-route",name:"Сириус · сюжетный маршрут",kind:"story",detail:(visited?"Сектор посещён. ":"Сектор доступен для перелёта. ")+storyMark.source+" · координаты игровой адаптации. Планету можно облететь и сесть на площадку под столбом света; школа ещё не готова.",status:"planned"});
+        addKnownLocation({
+          id:"sirius-route",name:"Сириус · путь в школу",kind:"story",
+          detail:(visited?"Сектор посещён. ":"Сектор доступен для перелёта. ")+
+            "Сядь под столбом света. Выйди из корабля и пройди через фиолетовую арку к трём урокам.",
+          status:"implemented"
+        });
         storyMark.locations.forEach(location=>addKnownLocation({...location,kind:"story"}));
       }
       if (sageSystem) {

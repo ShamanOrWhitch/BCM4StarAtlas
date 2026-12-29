@@ -972,7 +972,7 @@
     }
     var cam = live.runtime && live.runtime.camera;
     if (cam && live.prev && live.prev.far && cam.far !== live.prev.far) { cam.far = live.prev.far; cam.updateProjectionMatrix(); }
-    clearTimeout(live.hitTimer);
+    if (live.hitTimer != null) root.clearTimeout(live.hitTimer);
     live.hitBanner?.remove();
     var retiring=live;
     live=null;
@@ -1361,8 +1361,8 @@
     var banner = live.hitBanner;
     banner.textContent = text;
     banner.hidden = false;
-    clearTimeout(live.hitTimer);
-    live.hitTimer = setTimeout(function () { banner.hidden = true; }, 4500);
+    if (live.hitTimer != null) root.clearTimeout(live.hitTimer);
+    live.hitTimer = root.setTimeout(function () { banner.hidden = true; }, 4500);
   }
   function say(text) {
     // Held on the line by mini-sim.js (bcm:pilot-notice); written here too for a page without it.

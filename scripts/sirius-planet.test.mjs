@@ -1,6 +1,6 @@
 // BUG-085 (owner 24.12.2026): the Warp to X -39, Y 34 «Сириус · Школа магов» ended in an empty sector: "ни хрена не
 // увидел никакой планеты". The real arrival code runs here over the real three.js r128, no browser: the planet stands
-// ahead of the ship, it is solid, the ship lands on its pad and lifts off, and the map says before the jump that the school is not built yet.
+// ahead of the ship, it is solid, the ship lands on its pad and lifts off, and the map shows before the jump how to reach the three playable lessons.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -418,12 +418,16 @@ test("a reloaded save keeps the planet; the next open sector has none and stays 
   assert.match(w.BCMSectorLook.current(), /^open-/);
 });
 
-test("the map says before the jump that the Sirius school is not built, and marks no other place so", () => {
+test("the map distinguishes the playable Sirius lessons from the planned story before jumping", () => {
   const core = page().BCMSageMapCore;
-  assert.match(core.sectorTitle(-39, 34), /Сириус.*школа ещё строится/);
+  assert.match(core.sectorTitle(-39, 34), /Сириус.*открыты три урока/);
   assert.equal(core.planetForSector(-39, 34), null);
-  assert.doesNotMatch(core.sectorTitle(-39, 31), /ещё строится/);
-  assert.match(warp, /школа ещё не готова\.",status:"planned"/);
+  assert.doesNotMatch(core.sectorTitle(-39, 31), /ещё строится|открыты три урока/);
+  const school = core.storyAt(-39,34).locations;
+  assert.equal(school.find(s=>s.id==="sirius-school").status,"implemented");
+  assert.equal(school.find(s=>s.id==="sirius-study").status,"planned");
+  assert.match(warp, /id:"sirius-route"[^}]+столбом света[^}]+фиолетовую арку[^}]+status:"implemented"/);
+  assert.doesNotMatch(warp, /школа ещё не готова/);
 });
 
 test("the rim of air shows from the arrival point and is gone over the yard of a landed ship", () => {
