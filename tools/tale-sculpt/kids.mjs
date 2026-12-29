@@ -118,20 +118,20 @@ function mesh(f, lo, hi, h) {
   return { pos, quad };
 }
 const PIVOT = 0.118, NECK = [0, 0.955, 0.004];
-function sculpt(name, H = 0.0046) {
-  const K = KIDS[name](), t0 = Date.now(), fields = { head: K.h.parts.map((x) => x[0]), body: K.body.map((x) => x[0]) }, out = {};
+export function sculpt(name, H = 0.0046, table = KIDS) {
+  const K = table[name](), t0 = Date.now(), fields = { head: K.h.parts.map((x) => x[0]), body: K.body.map((x) => x[0]) }, out = {};
   // The whole child, for the shade: the head sits on the neck.
-  const toHead = (p) => [p[0] - NECK[0], p[1] - NECK[1] - PIVOT, p[2] - NECK[2]], boxOf = (l) => l, far = (p, b) => len(Math.max(b[0][0] - p[0], 0, p[0] - b[1][0]), Math.max(b[0][1] - p[1], 0, p[1] - b[1][1]), Math.max(b[0][2] - p[2], 0, p[2] - b[1][2]));
-  const whole = (p) => { let d = 1e9; const q = toHead(p); K.h.parts.forEach(([f, , , b], i) => { if (i > 0 && i < 5) return; const o = far(q, b); if (o < Math.min(d, 0.2)) d = Math.min(d, Math.max(f(q), o * 0.9)); }); for (const [f, , , b] of K.body) { const o = far(p, b); if (o < Math.min(d, 0.2)) d = Math.min(d, Math.max(f(p), o * 0.9)); } return d; };
+  const toHead = (p) => [p[0] - NECK[0], p[1] - (K.neck || NECK)[1] - PIVOT, p[2] - (K.neck || NECK)[2]], boxOf = (l) => l, far = (p, b) => len(Math.max(b[0][0] - p[0], 0, p[0] - b[1][0]), Math.max(b[0][1] - p[1], 0, p[1] - b[1][1]), Math.max(b[0][2] - p[2], 0, p[2] - b[1][2]));
+  const whole = (p) => { let d = 1e9; const q = toHead(p); K.h.parts.forEach(([f, , , b], i) => { if (K.h.E && i > 0 && i < 5) return; const o = far(q, b); if (o < Math.min(d, 0.2)) d = Math.min(d, Math.max(f(q), o * 0.9)); }); for (const [f, , , b] of K.body) { const o = far(p, b); if (o < Math.min(d, 0.2)) d = Math.min(d, Math.max(f(p), o * 0.9)); } return d; };
   for (const part of ["head", "body"]) {
     const P = [], N = [], C = [], D = [], I = [], lost = []; (part === "head" ? K.h.parts : K.body).forEach(([f, paint, k, [lo, hi]], index) => {
       const m = mesh(f, lo, hi, H * k * (part === "head" ? 0.94 : 1.5)), base = P.length / 3, e = H * k * 0.35;
       for (let i = 0; i < m.pos.length; i += 3) {
-        const p = [m.pos[i], m.pos[i + 1], m.pos[i + 2]], g = [f([p[0] + e, p[1], p[2]]) - f([p[0] - e, p[1], p[2]]), f([p[0], p[1] + e, p[2]]) - f([p[0], p[1] - e, p[2]]), f([p[0], p[1], p[2] + e]) - f([p[0], p[1], p[2] - e])], L = len(...g) || 1, n = g.map((x) => x / L), [c, kind] = paint(p, n), w = part === "head" ? [p[0], p[1] + NECK[1] + PIVOT, p[2] + NECK[2]] : p;
+        const p = [m.pos[i], m.pos[i + 1], m.pos[i + 2]], g = [f([p[0] + e, p[1], p[2]]) - f([p[0] - e, p[1], p[2]]), f([p[0], p[1] + e, p[2]]) - f([p[0], p[1] - e, p[2]]), f([p[0], p[1], p[2] + e]) - f([p[0], p[1], p[2] - e])], L = len(...g) || 1, n = g.map((x) => x / L), [c, kind] = paint(p, n), w = part === "head" ? [p[0], p[1] + (K.neck || NECK)[1] + PIVOT, p[2] + (K.neck || NECK)[2]] : p;
         let shade = 0, sum = 0, buried = 0; if (kind === EYE || kind === GLOW || kind === TOOTH) shade = 1, sum = 1; else for (const [r, s] of [[0.010, 1], [0.024, 1], [0.050, 0.9], [0.095, 0.7]]) { const q = whole([w[0] + n[0] * r, w[1] + n[1] * r, w[2] + n[2] * r]); shade += s * clamp(q / r, 0, 1); sum += s; if (q <= 0 && r < 0.03) buried++; }
         // The fold of a lid is thinner than the net: its shade would come out as a row of dots.
-        if (part === "head" && index < 2) { const E = K.h.E, o = len(Math.abs(p[0]) - E[0], p[1] - E[1], p[2] - E[2]) - K.h.R; if (o < 0.011) { shade = Math.max(shade / sum, 0.80); sum = 1; buried = 0; } } lost.push(buried > 1);
-        P.push(p[0], part === "head" ? p[1] + PIVOT : p[1], p[2]); N.push(...n); C.push(...c.map((x) => clamp(x, 0, 1)), shade / sum); const tongue = part === "head" && index === 4; D.push(kind, part === "head" ? tongue ? 1 : index === 0 ? K.h.jaw(p) : 0 : 0, part === "head" && index === 0 ? K.h.lip(p) : 0, part === "head" ? 0 : step(0.30, 0.95, p[1]));
+        if (part === "head" && index < 2 && K.h.E) { const E = K.h.E, o = len(Math.abs(p[0]) - E[0], p[1] - E[1], p[2] - E[2]) - K.h.R; if (o < 0.011) { shade = Math.max(shade / sum, 0.80); sum = 1; buried = 0; } } lost.push(buried > 1);
+        P.push(p[0], part === "head" ? p[1] + PIVOT : p[1], p[2]); N.push(...n); C.push(...c.map((x) => clamp(x, 0, 1)), shade / sum); const tongue = part === "head" && index === 4 && K.h.E; D.push(kind, part === "head" ? tongue ? 1 : index === 0 && K.h.jaw ? K.h.jaw(p) : 0 : 0, part === "head" && index === 0 && K.h.lip ? K.h.lip(p) : 0, part === "head" ? 0 : step(K.sway?.[0] ?? 0.30, K.sway?.[1] ?? 0.95, p[1]));
       }
       // The lining that nobody sees is left out.
       for (const q of m.quad) if (!q.every((x) => lost[base + x])) I.push(base + q[0], base + q[1], base + q[2], base + q[0], base + q[2], base + q[3]);
@@ -141,7 +141,9 @@ function sculpt(name, H = 0.0046) {
     const n = P.length / 3, b = Buffer.alloc(n * 20); for (let i = 0; i < n; i++) { for (let q = 0; q < 3; q++) { b.writeInt16LE(Math.round(clamp(P[i * 3 + q] / 1.6, -1, 1) * 32767), i * 20 + q * 2); b.writeInt8(Math.round(N[i * 3 + q] * 127), i * 20 + 8 + q); } for (let q = 0; q < 4; q++) { b.writeUInt8(Math.round(C[i * 4 + q] * 255), i * 20 + 12 + q); b.writeUInt8(q ? Math.round(clamp(D[i * 4 + q], 0, 1) * 255) : D[i * 4], i * 20 + 16 + q); } }
     out[part] = { n, v: b.toString("base64"), i: Buffer.from(new Uint32Array(I).buffer).toString("base64"), t: I.length / 3 };
   }
-  mkdirSync("D:/claude-temp/tale/kids", { recursive: true }); const E = K.h.E; writeFileSync(`D:/claude-temp/tale/kids/${name}.json`, JSON.stringify({ name, tall: K.tall, neck: NECK, eyes: [[-E[0], E[1] + PIVOT, E[2]], [E[0], E[1] + PIVOT, E[2]]], r: K.h.R, skin: K.F.skin, iris: K.F.iris, ...out }));
+  mkdirSync("D:/claude-temp/tale/kids", { recursive: true }); const E = K.h.E || [0, 0, 0]; writeFileSync(`D:/claude-temp/tale/kids/${name}.json`, JSON.stringify({ name, tall: K.tall, neck: K.neck || NECK, eyes: [[-E[0], E[1] + PIVOT, E[2]], [E[0], E[1] + PIVOT, E[2]]], r: K.h.R || 0, skin: K.F?.skin || [0.5, 0.5, 0.5], iris: K.F?.iris || [0.3, 0.3, 0.3], ...out }));
   console.log(name, "head", out.head.n, out.head.t, "body", out.body.n, out.body.t, ((Date.now() - t0) / 1000).toFixed(0) + " s");
 }
-if (isMainThread) { const names = !process.argv[2] || process.argv[2] === "all" ? Object.keys(KIDS) : process.argv[2].split(","); for (const n of names) new Worker(fileURLToPath(import.meta.url), { workerData: { n, h: +(process.argv[3] || 0.0100) } }).on("error", (e) => console.log(n, e)); } else sculpt(workerData.n, workerData.h);
+export { len, clamp, mix, step, smin, smax, ell, cone, path, noise, fbm, cells, lin, head, rib, shell, arms, hand, cuff, legs, foot, boots, soles, wrap, flat, fluff, LONG, PUFF, PARKA, SUIT, HB, BB, LB, SKIN, WOOL, KNIT, HAIR, FUR, SMOOTH, GLOW, EYE, MOUTH, TOOTH };
+const own = fileURLToPath(import.meta.url);
+if (isMainThread && process.argv[1] && own.toLowerCase() === process.argv[1].replace(/\//g, "\\").toLowerCase()) { const names = !process.argv[2] || process.argv[2] === "all" ? Object.keys(KIDS) : process.argv[2].split(","); for (const n of names) new Worker(own, { workerData: { kid: true, n, h: +(process.argv[3] || 0.0100) } }).on("error", (e) => console.log(n, e)); } else if (!isMainThread && workerData?.kid) sculpt(workerData.n, workerData.h);
