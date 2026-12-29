@@ -566,3 +566,20 @@ test("BUG-065 hall touch offers handoff only during a live battle", async () => 
     assert.deepEqual(danceTouchButtons(solo, true), [{code:"KeyE", label:"Готово", primary:true}]);
   }
 });
+
+test("hall instructions follow the assigned dancer and replace automatic Panda without dismissing story dialogue",async()=>{
+  const {hallActions,requestPandaControls}=await import("../mini-sim/first-planet/src/game/island/control-hints.ts");
+  assert.match(hallActions("keyboard","touch",true,false),/Касание.*стик/);
+  assert.doesNotMatch(hallActions("keyboard","touch",false,false),/Space|LB|A\/D/);
+  assert.match(hallActions("pad1","touch",true,false),/LB.*R3.*B выход/);
+  assert.match(hallActions("pad2","pointer",false,false),/X ход/);
+  assert.match(hallActions("keyboard","pad",false,false),/Space.*E ход/);
+  const old=globalThis.window, calls=[];
+  try{
+    globalThis.window={BCMDialogue:{showControls:id=>calls.push("show "+id),hideControlsFor:id=>calls.push("hide "+id)}};
+    requestPandaControls("dance","touch");
+    assert.deepEqual(calls,["hide island","hide bike"]);
+    requestPandaControls("race","pad");
+    assert.equal(calls.at(-1),"show race");
+  }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old;}
+});

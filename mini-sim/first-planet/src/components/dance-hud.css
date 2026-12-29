@@ -1,0 +1,37 @@
+.dance-hud {
+  position: fixed;
+  inset: max(4px, env(safe-area-inset-top)) 60px auto;
+  margin: auto;
+  width: fit-content;
+  max-width: calc(100vw - 120px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: #f4f9fb;
+  background: #081820ed;
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.dance-hud [data-dance-score] { color: #ffd580; white-space: nowrap; }
+.dance-hud [data-tutting-grid] { display: flex; gap: 12px; align-items: center; margin: 0; }
+.dance-hud [data-beat-bar] > div { width: clamp(88px, 16vw, 190px); }
+.dance-hud [data-dance-more] > summary { color: #a7e4fc; }
+.dance-hud [data-dance-more][open] {
+  position: fixed;
+  top: 4px;
+  z-index: 30;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, 90vw);
+  padding: 12px;
+  background: #091c27;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.dance-hud [data-bcm-dance-help] { flex-basis: 100%; color: #d5edf8; }

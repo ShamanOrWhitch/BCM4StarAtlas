@@ -43,10 +43,24 @@ export function islandDanceText(controls: "keyboard" | "pad1" | "pad2", kind: Is
 }
 
 
+export function hallActions(controls: "keyboard" | "pad1" | "pad2", kind: IslandInputKind, solo: boolean, over: boolean) {
+  if (over) return islandDanceText(controls, kind, true, solo);
+  if (controls !== "keyboard") return "Стик ↑ шаг · ← → руки · A 99 · LB фриз · " + (solo ? "R3 показ" : "X ход") + " · B выход";
+  if (kind === "touch") return "Касание · стик ← → руки · кнопки движений";
+  return "W шаг · A/D руки · Space 99 · Q фриз · " + (solo ? "" : "E ход · ") + "R выход";
+}
+
 // The embedded host owns persistence and Panda; standalone has local HUD.
 export type PlanetControlIntro = "island" | "bike" | "dance" | "race" | "supaflex" | "orbis";
 export function requestPandaControls(level: PlanetControlIntro, assignedKind?: IslandInputKind) {
-  const host = (window as Window & { BCMDialogue?: { showControls?: (level: string, kind?: IslandInputKind) => boolean } }).BCMDialogue;
+  const host = (window as Window & { BCMDialogue?: { hideControlsFor?: (level: string) => void; showControls?: (level: string, kind?: IslandInputKind) => boolean } }).BCMDialogue;
+  // The hall keeps its own live instructions. Only dismiss a previous
+  // island tutorial, never a dialogue or a manual Settings request.
+  if (level === "dance") {
+    host?.hideControlsFor?.("island");
+    host?.hideControlsFor?.("bike");
+    return false;
+  }
   return host?.showControls?.(level, assignedKind) ?? false;
 }
 export function islandIntroContext(live: boolean, playing: boolean, ready: boolean,
