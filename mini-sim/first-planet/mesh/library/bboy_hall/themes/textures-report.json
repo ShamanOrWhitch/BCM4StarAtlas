@@ -248,6 +248,37 @@
           "bytes": 1639
         }
       ]
+    },
+    {
+      "theme": "street",
+      "total": 44652,
+      "files": [
+        {
+          "file": "floor.png",
+          "px": "512×512",
+          "bytes": 16126
+        },
+        {
+          "file": "wall.png",
+          "px": "512×512",
+          "bytes": 11376
+        },
+        {
+          "file": "mat.png",
+          "px": "512×512",
+          "bytes": 2632
+        },
+        {
+          "file": "stickers.png",
+          "px": "1024×512",
+          "bytes": 12874
+        },
+        {
+          "file": "theme.json",
+          "px": "—",
+          "bytes": 1644
+        }
+      ]
     }
   ]
 }

@@ -22,6 +22,12 @@ THEMES['studio'] = {
  lighting:{ambient:'#fff4ed',ambientIntensity:1.42,directional:'#ffe8cd',directionalIntensity:1.6},
  fog:{color:'#b56848',near:18,far:35},roomBackground:'#362e2a',worldPalette:null,studio:true
 };
+THEMES['street'] = {
+ seed:0x2805,description:'Ioki underground, painted brick, scratched floor and red corner lights.',
+ colors:{floor:'#967252',wall:'#714541',mat:'#282429',trim:'#393537',wood:'#967252',ceiling:'#302d30',led:'#ff344a',stickers:'#5eead6'},
+ lighting:{ambient:'#fff4ed',ambientIntensity:1.42,directional:'#ffe8cd',directionalIntensity:1.6},
+ fog:{color:'#714541',near:18,far:35},roomBackground:'#393537',worldPalette:null,studio:true
+};
 function rgba(hex,a=255){const s=hex.replace('#','');return [parseInt(s.slice(0,2),16),parseInt(s.slice(2,4),16),parseInt(s.slice(4,6),16),a];}
 function parse(hex){return rgba(hex);}
 function blend(a,b,t){return a.map((x,i)=>Math.round(x*(1-t)+b[i]*t));}

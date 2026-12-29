@@ -66,3 +66,10 @@ async function checkStudio(id){
     assert.deepEqual(roomTextureSize(role,png.readUInt32BE(16),png.readUInt32BE(20)),role==="stickers"?[512,256]:[256,256]);
   }
 }
+
+test("Solo on ioki opens street with four bounded maps and keeps the battle hall", async () => {
+  const {danceTheme} = await import("../mini-sim/first-planet/src/game/bboy/room.ts");
+  assert.equal(danceTheme("ioki","solo"),"street");
+  assert.equal(danceTheme("ioki","battle"),"ioki");
+  await checkStudio("street");
+});
