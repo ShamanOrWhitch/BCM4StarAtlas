@@ -5,14 +5,14 @@
  * kit: { group, bend(x, h, z), turn(x, z), flat(world) → {x,y,z}, load(rel), half: metres to each end }. */
 (function (root) {
   "use strict";
-  var FILE = "tale/car.glb", BAY = 2.4, REACH = 2.4, LAMP_Y = 2.11;
-  var VERTEX = "const float REACH=2.4;attribute vec4 tint;attribute vec4 made_;uniform vec3 page;uniform vec3 pageAt;varying vec4 vC;varying vec3 vN;varying vec3 vP;varying vec3 vW;varying vec3 vM;varying vec3 vL;varying float vK;" +
+  var FILE = "tale/car.glb", BAY = 2.4, REACH = 2.75, LAMP_Y = 2.11;
+  var VERTEX = "const float REACH=2.75;attribute vec4 tint;attribute vec4 made_;uniform vec3 page;uniform vec3 pageAt;varying vec4 vC;varying vec3 vN;varying vec3 vP;varying vec3 vW;varying vec3 vM;varying vec3 vL;varying float vK;" +
     "void main(){vec3 p=position*REACH;vC=tint;vK=floor(made_.x*255.+.5);vM=made_.yzw;vP=p;vL=normal;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}";
   var FRAGMENT = "uniform vec3 page;uniform vec3 pageAt;uniform float time;uniform float glim;uniform float dim;uniform vec3 eyeIn;varying vec4 vC;varying vec3 vN;varying vec3 vP;varying vec3 vW;varying vec3 vM;varying vec3 vL;varying float vK;vec3 lin(vec3 c){return c*c;}" +
     "float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}" +
     "void main(){int k=int(vK+.5);vec3 a=lin(vC.rgb),N=normalize(vL),V=normalize(eyeIn-vP);float ao=vC.a;if(k==6){gl_FragColor=vec4(vec3(1.,.93,.74)*mix(.12,1.,dim),1.);return;}float shine=.0,power=30.,rim=0.;" +
     "if(k>=10&&k<=12){vec3 g=k==10?vec3(3.,34.,46.):k==11?vec3(40.,3.,46.):vec3(40.,40.,2.6);float r=n3(vP*g+n3(vP*g*.21)*3.),f=n3(vP*g*vec3(3.1));a*=.62+.62*r;a*=.90+.20*f;shine=.42;power=46.;}else if(k==13){float w=n3(vP*vec3(210.));a*=.86+.28*w;rim=1.15;}else if(k==14){shine=1.5;power=26.;}else if(k==15){a*=.94+.10*n3(vP*vec3(26.));shine=.10;}else if(k==5){shine=.22;}" +
-    "vec3 warm=vec3(1.,.63,.31),cold=vec3(.26,.46,1.);float lamp=vM.x*vM.x*.35+vM.x*.85;vec3 c=a*(warm*lamp*2.5*dim+cold*vM.y*(.85+.9*glim)+vec3(.120,.080,.066)*ao*(.35+.65*dim)+vec3(.030,.045,.085)*ao);" +
+    "vec3 warm=vec3(1.,.63,.31),cold=vec3(.26,.46,1.);float lamp=vM.x*vM.x*.35+vM.x*.85;vec3 c=a*(warm*lamp*2.5*dim+cold*vM.y*(.85+.9*glim)+vec3(.120,.080,.066)*ao*(.08+.92*dim)+vec3(.030,.045,.085)*ao);" +
     "for(int i=-1;i<2;i++){vec3 L=vec3(0.,2.11,float(i)*2.4)-vP;float d2=dot(L,L);L*=inversesqrt(d2);float s=pow(max(0.,dot(N,normalize(L+V))),power);vec3 t=k==14?a*1.6:vec3(1.);c+=warm*t*s*shine*vM.x*2.6*dim/(.6+d2*.5);}" +
     "if(k==14){float e=.5+.5*N.y;c+=a*mix(vec3(.10,.06,.04),vec3(.85,.55,.28),e*e)*.55*(.3+.7*ao)*(.3+.7*dim);}if(rim>0.){float f=1.-max(0.,dot(N,V));c+=a*f*f*rim*(lamp*1.7*dim+vM.y*.5+.05)*vec3(1.,.55,.45);}" +
     "{vec3 L=pageAt-vW;float d2=dot(L,L);L*=inversesqrt(d2);float d=clamp((dot(normalize(vN),L)+.25)/1.25,0.,1.);c+=a*page*d*d/(1.+d2*2.2)*ao;}gl_FragColor=vec4(sqrt(clamp(c,0.,1.)),1.);}";
@@ -42,6 +42,18 @@
     function bayZ(i) { return (i + 0.5) * BAY - bays * BAY / 2; }
     function lampsFor(l, z) { var i = Math.max(0, Math.min(bays - 1, Math.floor((z + bays * BAY / 2) / BAY))); [i, i - 1, i + 1].forEach(function (b, k) { l.where[k] = [0, LAMP_Y, bayZ(b)]; }); }
     function light() { var l = K.lights(T); l.sky.value.set(0.115, 0.090, 0.082); l.below.value.set(0.105, 0.060, 0.040); l.fog_.value = 0; l.lampIs.value.forEach(function (c, i) { c.set(1.0, 0.66, 0.36).multiplyScalar(i ? 0.50 : 0.86); }); l.page = page; l.pageAt = pageAt; l.where = []; return l; }
+    // The two ends of the carriage: panels, a door with a small dark window, a brass handle. Boxes with the same rows as the sculpted bay.
+    var X = 10, Y = 11, WALL = [0.50, 0.29, 0.15], PALE = [0.66, 0.42, 0.22], DEEP = [0.30, 0.17, 0.09], GILT = [0.92, 0.68, 0.28];
+    var END = [[Y, WALL, 0, 1.32, 0.05, 3.6, 2.70, 0.06], [X, DEEP, 0, 0.09, 0.005, 3.4, 0.16, 0.05], [X, PALE, -1.10, 0.90, 0.0, 1.16, 0.075, 0.06], [X, PALE, 1.10, 0.90, 0.0, 1.16, 0.075, 0.06], [X, PALE, 0, 2.17, -0.005, 3.4, 0.075, 0.07], [Y, PALE, -0.52, 1.07, -0.01, 0.10, 2.14, 0.09], [Y, PALE, 0.52, 1.07, -0.01, 0.10, 2.14, 0.09],
+      [Y, PALE, 0, 1.03, 0.015, 0.94, 2.06, 0.05], [Y, WALL, 0, 0.48, -0.012, 0.62, 0.66, 0.02], [X, DEEP, 0, 1.45, -0.012, 0.56, 0.80, 0.02], [5, [0.05, 0.08, 0.15], 0, 1.45, -0.024, 0.47, 0.71, 0.01], [Y, PALE, 0, 1.45, -0.032, 0.03, 0.72, 0.02], [14, GILT, 0.37, 0.98, -0.045, 0.035, 0.17, 0.02], [14, GILT, 0.33, 1.02, -0.075, 0.12, 0.022, 0.022], [14, GILT, 0, 0.17, -0.02, 0.80, 0.16, 0.01]];
+    [-1.35, -0.85, 0.85, 1.35].forEach(function (x) { END.push([Y, PALE, x, 0.50, 0.008, 0.07, 0.76, 0.04], [Y, PALE, x, 1.53, 0.008, 0.07, 1.20, 0.04]); });
+    function ends() {
+      var pos = [], nor = [], tint = [], made = [];
+      END.forEach(function (b) { var g = new T.BoxGeometry(b[5], b[6], b[7], Math.max(1, Math.round(b[5] / 0.3)), Math.max(1, Math.round(b[6] / 0.3)), 1).toNonIndexed(), p = g.attributes.position, n = g.attributes.normal; for (var i = 0; i < p.count; i += 1) { var x = p.getX(i) + b[2], y = p.getY(i) + b[3], z = p.getZ(i) + b[4], d2 = x * x + (2.11 - y) * (2.11 - y) + 1.44, c = (-n.getX(i) * x + n.getY(i) * (2.11 - y) - n.getZ(i) * 1.2) / Math.sqrt(d2); pos.push(x / REACH, y / REACH, z / REACH); nor.push(n.getX(i), n.getY(i), n.getZ(i)); tint.push(b[1][0], b[1][1], b[1][2], Math.min(1, 0.45 + 0.4 * y) * (Math.abs(x) > 1.4 ? 0.6 : 0.9)); made.push(b[0] / 255, Math.min(1, Math.max(0, (c + 0.15) / 1.15) / (0.35 + d2) * 0.8), 0.05, 0); } });
+      var g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(nor, 3)); g.setAttribute("tint", new T.Float32BufferAttribute(tint, 4)); g.setAttribute("made_", new T.Float32BufferAttribute(made, 4)); g.boundingSphere = new T.Sphere(new T.Vector3(0, 0.5, 0), 3);
+      [-1, 1].forEach(function (s) { var z = s * half, own = { value: new T.Vector3() }, m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: { page: page, pageAt: pageAt, time: time, glim: glim, dim: dim, eyeIn: own }, vertexShader: VERTEX, fragmentShader: FRAGMENT })); m.position.copy(kit.bend(0, 0, z)); m.quaternion.copy(kit.turn(0, z)).multiply(q.setFromAxisAngle(up, s > 0 ? 0 : Math.PI)); m.name = "tale-car-end"; m.userData.own = true; group.add(m); walls.push({ m: m, eye: own }); });
+    }
+    var walls = [];
     function load() {
       if (asked) return asked; asked = Promise.resolve(kit.load(FILE)).then(function (scene) {
         if (!scene || !kit.group.parent) return false; var m = {}; scene.traverse(function (o) { if (o.isMesh) m[o.name] = o; });
@@ -53,7 +65,7 @@
         }
         ["girl", "man", "lady", "inspector", "beast", "hare", "moroz", "frost", "sack"].forEach(function (n, i) { var hd = m[n + "-head"], bd = m[n + "-body"], u = bd.userData && bd.userData.tall ? bd.userData : bd.parent.userData; cast[n] = { head: hd ? rows(hd) : new T.BufferGeometry(), body: rows(bd), spec: { name: n, tall: u.tall, neck: u.neck, iris: u.iris, skin: u.skin, phase: i * 1.7 } }; });
         var tm = m.ticket && m.ticket.material.map; ticket = new T.Mesh(new T.PlaneGeometry(0.111, 0.196, 8, 1), new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { map: { value: tm }, time: time, glow: { value: 1 } }, vertexShader: "varying vec2 vU;void main(){vU=uv;vec3 p=position;p.z-=p.x*p.x*3.;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}", fragmentShader: "uniform sampler2D map;uniform float time;uniform float glow;varying vec2 vU;void main(){vec2 u=vec2(vU.x,1.-vU.y);if(!gl_FrontFacing)u.x=1.-u.x;vec3 c=texture2D(map,u).rgb;c*=c;float s=fract(vU.x*.5+vU.y*.7-time*.28);c=c*(1.7+1.5*glow)+vec3(1.,.80,.40)*(smoothstep(.12,.0,abs(s-.5))*.7+.07*glow);gl_FragColor=vec4(sqrt(clamp(c,0.,1.)),1.);}" })); ticket.name = "tale-car-ticket"; ticket.userData.own = true; ticket.visible = false; group.add(ticket); if (tm) { tm.encoding = T.LinearEncoding; tm.anisotropy = 4; tm.needsUpdate = true; }
-        S.ready = true; return true;
+        ends(); S.ready = true; return true;
       }, function () { return false; }); return asked;
     }
     // Somebody rides: one of the cast at a place of the carriage. The same child may be asked for twice (two inspectors, two beasts).
@@ -68,8 +80,8 @@
       (S.all || []).forEach(function (o) { o.light.time.value = t; o.light.lampAt.value.forEach(function (p, i) { var w = o.light.where[i]; p.copy(kit.bend(w[0], w[1], w[2])).applyMatrix4(group.matrixWorld); }); o.light.up.value.set(0, 1, 0).applyQuaternion(kit.turn(o.x, o.z)).transformDirection(group.matrixWorld); });
       bayAt.forEach(function (b) { b.w0.material.uniforms.run.value = run.value + b.z; b.w1.material.uniforms.run.value = run.value + b.z; });
     }
-    function view(camera) { bayAt.forEach(function (b) { b.eye.value.copy(camera.position); b.m.updateMatrixWorld(); b.m.worldToLocal(b.eye.value); }); }
-    return { group: group, load: load, state: S, step: step, view: view, who: who, borrow: borrow, put: put, cast: cast, dim: dim, ticket: function () { return ticket; }, page: page, pageAt: pageAt, bays: bayAt, bayZ: bayZ, show: function (on) { group.visible = !!on; }, world: function (x, h, z) { return kit.bend(x, h, z).applyMatrix4(group.matrixWorld); } };
+    function view(camera) { bayAt.concat(walls).forEach(function (b) { b.eye.value.copy(camera.position); b.m.updateMatrixWorld(); b.m.worldToLocal(b.eye.value); }); }
+    return { group: group, load: load, state: S, step: step, view: view, who: who, borrow: borrow, put: put, cast: cast, dim: dim, ticket: function () { return ticket; }, page: page, pageAt: pageAt, bays: bayAt, bayZ: bayZ, show: function (on) { group.visible = !!on; }, place: function (x, h, z) { return kit.bend(x, h, z); }, turn: function (x, z) { return kit.turn(x, z); }, world: function (x, h, z) { return kit.bend(x, h, z).applyMatrix4(group.matrixWorld); } };
   }
   root.BCMTaleCar = { build: build, FILE: FILE, BAY: BAY };
 })(typeof window !== "undefined" ? window : globalThis);

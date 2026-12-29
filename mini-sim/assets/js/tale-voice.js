@@ -37,7 +37,7 @@
     function hush(x) { if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent("bcm:tape-near", { detail: x })); }
     function stop() { if (!S.name) return; S.name = null; try { a.pause(); } catch (e) { /* no matter */ } hush(0); }
     return {
-      ready: function () { return !!url; }, load: function () { return !!audio(); }, stop: stop, line: function () { return S.name; },
+      ready: function () { return !!url; }, load: function () { return !!audio(); }, stop: stop, line: function () { return S.name; }, at: function () { return S.name ? a.currentTime + base - lines[S.name][0] : 0; },
       say: function (name) {
         var l = lines[name]; if (!l || !audio()) return false; var g = root.BCMGameAudio, x = g && g.volume ? Number(g.volume()) : NaN;
         try { a.volume = isFinite(x) ? Math.min(1, x * 1.6) : 0.9; if (g && g.isMuted) a.muted = !!g.isMuted(a); a.currentTime = l[0] - base; S.name = name; S.to = l[1] - base; S.last = -1; S.still = 0; var p = a.play(); if (p && p.catch) p.catch(function () { if (S.name === name) stop(); }); } catch (e) { S.name = null; return false; } hush(0.8); return true;
@@ -46,6 +46,8 @@
     };
   }
   // Chapter zero, "0 глава", the voice without music.
-  var ZERO = { file: "tale-teller.mp3", from: 93.4, to: 142.8, lines: { lamp: [93.5, 97.5], paper: [97.5, 102.5], search: [102.5, 107.4], ray1: [107.4, 110], ray2: [110, 113], ticket: [121.1, 123.4], contest: [129, 131.5], torn: [131.5, 134.7], mine: [134.7, 136.9], perron: [136.9, 142.6] } };
-  root.BCMTaleVoice = { teller: teller, ZERO: ZERO, build: build, FILE: FILE, FROM: FROM, LASTS: LASTS };
+  var ZERO = { file: "tale-teller.mp3", from: 93.4, to: 160.4, lines: { cut: [142.4, 160.2], lamp: [93.5, 97.5], paper: [97.5, 102.5], search: [102.5, 107.4], ray1: [107.4, 110], ray2: [110, 113], ticket: [121.1, 123.4], contest: [129, 131.5], torn: [131.5, 134.7], mine: [134.7, 136.9], perron: [136.9, 142.6] } };
+  // "девочка dub story": the carriage, the beasts, the hare, the sack.
+  var TRAIN = { file: "tale-train.mp3", from: 35, to: 150.4, lines: { beasts: [35.5, 50], low: [52.4, 66.3], hare: [70.4, 83.9], sack: [84.3, 92.3], inside: [92.3, 125], carries: [146.2, 150.2] } };
+  root.BCMTaleVoice = { TRAIN: TRAIN, teller: teller, ZERO: ZERO, build: build, FILE: FILE, FROM: FROM, LASTS: LASTS };
 })(typeof window !== "undefined" ? window : globalThis);

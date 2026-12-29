@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // TALE-003/004: the tale of the golden ticket in the real game, on foot with the key W, a picture of every scene.
-// BCM_QA_TALE=begin|snow|train  a third of the way each, so three can run side by side:
+// BCM_QA_TALE=begin|stand|choir|car|snow|train  a third of the way each, so three can run side by side:
 //   BCM_QA_TALE=begin BCM_QA_BROWSER_CHANNEL=brave MINISIM_QA_CHILD=scripts/tale-ticket-probe.mjs node scripts/minisim-standalone-qa.mjs
 import { qaBrowser } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
@@ -39,7 +39,7 @@ const round = `(() => { const ring = Array.from({ length: 16 }, (_, i) => t.quay
 const look = (where) => page.evaluate((w) => { const t = window.BCMTales.ticket.live(), f = t.site.feet, n = new Function("t", "return " + w)(t); f.face.copy(n).addScaledVector(f.n, -f.n.dot(n)).normalize(); f.pitch = 0; }, where);
 const cost = async (name) => { report.frames[name] = await page.evaluate(() => new Promise((ok) => { let n = 0, a = performance.now(); const r = window.BCMiniSimAPI.getRuntime(), step = () => { n += 1; const d = performance.now() - a; if (d > 1500) ok({ fps: Math.round(n / d * 1000), calls: r.renderer?.info.render.calls, triangles: r.renderer?.info.render.triangles }); else requestAnimationFrame(step); }; requestAnimationFrame(step); })); };
 try {
-  const step = { begin: 0, stand: 0, choir: 0, snow: 2, train: 5 }[part];
+  const step = { begin: 0, stand: 0, choir: 0, car: 2, snow: 2, train: 5 }[part];
   await page.addInitScript((s) => { if (s) localStorage.setItem("bcm_ticket_tale_v1", JSON.stringify({ step: s, told: 0 })); }, step);
   await page.goto(url + (url.includes("?") ? "&" : "?") + "bcm_qa_warp_nodamage=1&bcm_qa_tower_final_drop=1", { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.locator(".bcm-mini-sim-start").first().click({ timeout: 20000 });
@@ -66,6 +66,20 @@ try {
     await page.waitForFunction(() => !window.BCMTales.ticket.live().state.shot, null, { timeout: 90000 }); await page.waitForTimeout(1000); const l = await page.evaluate(() => { clearInterval(window.__songOf); return window.__song; }), h = l.filter((x) => x.heard), lag = Math.max(...h.map((x) => Math.abs(x.song - x.heard))), m = h.map((x) => x.mouth);
     report.song = { heardTo: Math.max(0, ...h.map((x) => x.heard)), lag: +lag.toFixed(2), mouth: [Math.min(...m), Math.max(...m)], music: l.filter((x) => "music" in x).map((x) => x.music), childrenHereAt: h.find((x) => x.here)?.heard, faces: h.find((x) => x.shot === "faces")?.heard, act: await tale("t.state.act") };
     if (report.song.heardTo < 26) throw Error("the voice is not heard to the end: " + report.song.heardTo);
+  }
+  // The carriage alone: the hours between the scenes are counted without pictures, each scene is looked at in the real game.
+  if (part === "car") {
+    await page.evaluate(() => { const t = window.BCMTales.ticket.live(); t.carriage.load(); }); await page.waitForFunction(() => window.BCMTales.ticket.live().carriage.state.ready, null, { timeout: 60000 });
+    const skip = (until, x, z) => page.evaluate(([u, x, z]) => { const t = window.BCMTales.ticket.live().train, end = new Function("s", "return " + u); for (let i = 0; i < 6000 && !end(t.state); i += 1) t.step(1 / 30, x, z, 0); return end(t.state); }, [until, x, z]);
+    const stand = (x, z, tx, tz) => page.evaluate(([x, z, tx, tz]) => { const t = window.BCMTales.ticket.live(), f = t.site.feet, n = t.carPoint(tx, tz); f.n.copy(t.carPoint(x, z)); f.v.set(0, 0, 0); f.face.copy(n).addScaledVector(f.n, -f.n.dot(n)).normalize(); f.pitch = -0.05; t.state.wasAt = { x, z }; }, [x, z, tx, tz]);
+    const shut = () => page.evaluate(() => { const s = window.BCMTales.ticket.live().state; if (s.shot) s.shot.t = 99; });
+    await page.evaluate(() => window.BCMTales.ticket.live().board()); await page.waitForTimeout(2500); await picture("car-window"); await shut(); await until("!t.state.shot", 9); await stand(0, 9.6, 0, 0); await page.waitForTimeout(900); await picture("car-aisle"); await cost("carriage");
+    report.steps = {}; report.steps.question = await skip("s.act==='question'", 0, 9.6); await page.waitForTimeout(900); await picture("car-inspectors"); report.steps.shown = await page.evaluate(() => { const t = window.BCMTales.ticket.live().train; for (let i = 0; i < 30; i += 1) t.step(1 / 30, 0, 9.6, 0); return t.show(); }); await page.waitForTimeout(700); await picture("car-ticket");
+    await stand(0, -7.5, 0, -12); report.steps.moroz = await skip("s.act==='after'&&s.t>2.2", 0, 9.6); await page.waitForTimeout(300); await picture("car-moroz");
+    await stand(0, 10.4, 0, 0); report.steps.beasts = await skip("s.act==='beasts'&&s.t>2&&s.beasts[1].z>5&&s.beasts[1].way>0", 0, 10.6); await page.waitForTimeout(500); await picture("car-beast"); await cost("dark");
+    await stand(0.95, 3.6, -0.3, 1.6); report.steps.hidden = await skip("s.beasts[1].z<2.6&&s.beasts[1].z>1.6&&s.beasts[1].way>0", 0.95, 3.6); await page.waitForTimeout(500); await picture("car-hiding");
+    await stand(0, -9.6, 0, -12); await page.waitForTimeout(3500); report.steps.hare = await tale("t.state.act"); await picture("car-hare"); await shut(); await until("!t.state.shot", 9); await page.waitForTimeout(600); await picture("car-sack");
+    await stand(0.62, -10.8, 1, -11); await until("t.state.act==='tumble'", 20); await until("t.state.shot&&t.state.shot.name==='carry'&&t.state.shot.t>4", 20); await picture("car-carried"); report.steps.voice = await tale("t.story&&t.story.line()");
   }
   if (part === "begin" || part === "stand") {
     await page.waitForFunction(() => window.BCMTales.ticket.live().stand.ready(), null, { timeout: 40000 }); await until("t.state.shot&&t.state.shot.t>5", 20); await picture("wide"); await until("!t.state.shot", 20); await page.waitForTimeout(700); await picture("way"); await cost("way");

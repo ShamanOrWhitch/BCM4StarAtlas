@@ -21,7 +21,7 @@ function page(saved = {}) {
   w.window = w; w.self = w;
   // The same tale every time: the ray and the song of the snowmen come from this row (TALE_SEED for another one).
   let seed = Number(process.env.TALE_SEED) || 7; w.nextRandom = () => (seed = seed * 16807 % 2147483647) / 2147483647; vm.runInContext("Math.random = nextRandom", w);
-  for (const f of ["three.min.js", "spring-core.js", "galia-lore.js", "sage-map-core.js", "sector-kinds.js", "star-base.js", "sector-look.js", "tale-paper.js", "tale-voice.js", "tale-kids.js", "tale-stand.js", "tale-ticket.js", "sector-space.js"]) vm.runInContext(read(f), w, { filename: f });
+  for (const f of ["three.min.js", "spring-core.js", "galia-lore.js", "sage-map-core.js", "sector-kinds.js", "star-base.js", "sector-look.js", "tale-paper.js", "tale-voice.js", "tale-kids.js", "tale-stand.js", "tale-car.js", "tale-train.js", "tale-ticket.js", "sector-space.js"]) vm.runInContext(read(f), w, { filename: f });
   const T = w.THREE;
   w.BCMShipDamage = { hit() {}, effects: () => ({ hull: 100 }), addToolkits(n) { w.kits += n; } };
   w.ship = { position: new T.Vector3(), velocity: new T.Vector3(), quaternion: new T.Quaternion(), maxSpeed: 22 };
@@ -69,6 +69,17 @@ function walker(w) {
   };
   return { w, S, tale, site, tick, run, go, said, state: tale.state, save: tale.save };
 }
+// Through the dark carriage as a careful person goes: along the aisle while nobody looks this way, else between the seats and still.
+function sneak(g, seconds = 150) {
+  const { tale, state, go, tick } = g, T = tale.train; let side = 1;
+  for (let k = 0; k < seconds * 6 && state.act === "beasts"; k += 1) {
+    const at = tale.inCar(), hidden = T.inGap(at.x), z = T.bayZ(T.bayOf(at.z));
+    if (hidden || at.z > 9.8) { if (tale.watched(1.8)) { for (let i = 0; i < 6; i += 1) tick(); continue; } }
+    if (hidden) go(() => tale.carPoint(0, z), 0.3, 3, () => state.act !== "beasts");
+    const next = Math.max(T.LAST, (at.z > 9.8 ? T.bayZ(8) : z - 2.4)); go(() => tale.carPoint(0, next), 0.22, 4, () => state.act !== "beasts" || !T.inGap(tale.inCar().x) && tale.watched(0));
+    if (state.act === "beasts") { const here = T.hide(tale.inCar().z); go(() => tale.carPoint(0, here.z), 0.22, 3, () => state.act !== "beasts"); go(() => tale.carPoint(here.x * side, here.z), 0.2, 3, () => state.act !== "beasts"); }
+  }
+}
 // The whole way. stopAt: the step of the tale to stop at.
 function play(g, stopAt = 7) {
   const { tale, state, save, run, go } = g, W = g.w.BCMTales.ticket.WORDS, steps = [];
@@ -79,10 +90,10 @@ function play(g, stopAt = 7) {
   assert.ok(run(30, () => state.act === "stands"), "the train never comes");
   go(() => tale.goal(), 1, 60, () => save.step === 2); assert.equal(save.step, 2, "nobody gets into the carriage"); if (stopAt === 2) return steps;
   assert.ok(g.S.canBoard() === false, "the ship can be boarded from the carriage");
-  assert.ok(run(40, () => state.act === "beasts"), "the inspectors never come back as beasts");
+  assert.ok(run(55, () => state.act === "beasts"), "the inspectors never come back as beasts");
   assert.ok(g.said.has(W.question) && g.said.has(W.smile), "the inspectors asked nothing");
-  go(() => tale.goal(), 1, 60, () => state.act === "tumble", () => tale.watched()); assert.equal(state.act, "tumble", "the hare is out of reach"); assert.equal(state.seen, 0, "standing still is not enough");
-  assert.equal(save.step, 4); assert.ok(run(12, () => state.act === "song"), "the sack does not open"); if (stopAt === 4) return steps;
+  sneak(g); assert.equal(state.act, "hare", "the far wall is out of reach"); assert.equal(state.seen, 0, "hiding between the seats is not enough"); run(9, () => !state.shot && state.act === "hare"); run(7); go(() => tale.goal(), 0.3, 30, () => state.act === "tumble"); assert.equal(state.act, "tumble", "the sack is out of reach");
+  assert.equal(save.step, 4); assert.ok(run(40, () => state.act === "song"), "the sack does not open"); if (stopAt === 4) return steps;
   for (let round = 0; round < 3; round += 1) {
     assert.ok(run(20, () => state.song.at === 0 && state.song.round === round), "the snowmen do not hum round " + round);
     for (const i of [...state.song.way]) { const before = state.song.at; assert.ok(go(() => tale.man(i), 0.1, 14, () => state.act !== "song" || state.song.at !== before), "a snowman is out of reach"); go(() => tale.middle(), 1, 8, () => state.act !== "song" || state.song.at < 0); }
@@ -106,7 +117,7 @@ test("Free Harbors can be landed on, its star base stays clear of the planet, an
 
 test("the whole tale is walked from the newspaper to the golden train and round the planet; the gift comes once", () => {
   const saved = {}, g = land(saved); play(g);
-  const W = g.w.BCMTales.ticket.WORDS; for (const k of ["paper", "contest", "ticket", "papers", "question", "beasts", "sack", "cold", "warm", "song", "crystal", "golden", "ride1", "ride2", "ride3"]) assert.ok(g.said.has(W[k]), "never said: " + k);
+  const W = g.w.BCMTales.ticket.WORDS; for (const k of ["paper", "contest", "ticket", "papers", "question", "beasts", "low", "hare", "sack", "inside", "cold", "warm", "song", "crystal", "golden", "ride1", "ride2", "ride3"]) assert.ok(g.said.has(W[k]), "never said: " + k);
   assert.equal(g.w.kits, 2); assert.equal(JSON.parse(saved[KEY]).told, 1); assert.ok(g.w.BCMTales.ticket.live(), "the tale is gone");
   // The golden train stays: step away and into it once more, a round, no second gift.
   assert.ok(g.run(3, () => false) === false); g.go(() => g.tale.girl(), 6, 20); g.go(() => g.tale.door(), 0.5, 30, () => g.state.act === "ride"); assert.equal(g.state.act, "ride", "the golden train is only a picture");
@@ -114,17 +125,29 @@ test("the whole tale is walked from the newspaper to the golden train and round 
   assert.ok(g.go(() => g.tale.ship(), 12, 40)); assert.equal(g.S.canBoard(), true, "one cannot go back to the ship"); assert.ok(g.S.board());
 });
 
-test("moving under the eyes only sends one back to the door; a wrong snowman only makes them hum again", () => {
+test("who stands in the light of the eyes only begins again from the seats; a wrong snowman only makes them hum again", () => {
   const g = land({ [KEY]: JSON.stringify({ step: 2, told: 0 }) }), { state } = g;
-  assert.ok(g.run(30, () => state.act === "stands")); g.go(() => g.tale.goal(), 1, 60, () => state.act === "papers"); assert.ok(g.run(40, () => state.act === "beasts"));
-  for (let i = 0; i < 600 && !state.seen; i += 1) g.tick({ side: i % 40 < 20 ? 1 : -1 }); assert.equal(state.seen, 1); assert.equal(state.act, "beasts");
-  g.go(() => g.tale.goal(), 1, 60, () => state.act === "tumble", () => g.tale.watched()); g.run(12, () => state.act === "song"); g.run(20, () => state.song.at === 0);
+  assert.ok(g.run(30, () => state.act === "stands")); g.go(() => g.tale.goal(), 1, 60, () => state.act === "papers"); assert.ok(g.run(55, () => state.act === "beasts"));
+  g.go(() => g.tale.carPoint(0, 0), 0.3, 30, () => state.seen > 0); assert.equal(state.seen, 1); assert.equal(state.act, "beasts"); assert.ok(g.said.has(g.w.BCMTales.ticket.WORDS.seen) || g.run(1, () => g.said.has(g.w.BCMTales.ticket.WORDS.seen)));
+  sneak(g); g.run(12, () => !state.shot && g.tale.train.state.t > 9); g.go(() => g.tale.goal(), 0.3, 30, () => state.act === "tumble"); g.run(40, () => state.act === "song"); g.run(20, () => state.song.at === 0);
   const wrong = [0, 1, 2, 3].find((i) => i !== state.song.way[0]); g.go(() => g.tale.man(wrong), 0.1, 14, () => state.song.at < 0); assert.ok(g.said.has(g.w.BCMTales.ticket.WORDS.again) || g.run(1, () => g.said.has(g.w.BCMTales.ticket.WORDS.again))); assert.equal(state.act, "song"); assert.equal(state.song.round, 0);
 });
 
 test("whoever left at the snowmen goes back to them through the sack by the platform", () => {
   const g = land({ [KEY]: JSON.stringify({ step: 5, told: 0 }) });
-  g.go(() => g.tale.goal(), 0.5, 60, () => g.state.act === "tumble"); assert.equal(g.state.act, "tumble"); assert.ok(g.run(12, () => g.state.act === "path"), "the path is forgotten");
+  g.go(() => g.tale.goal(), 0.5, 60, () => g.state.act === "tumble"); assert.equal(g.state.act, "tumble"); assert.ok(g.run(24, () => g.state.act === "path"), "the path is forgotten");
+});
+
+// Owner 29.12.2026: "в вагоне должна быть игра в стиле хоррора… надо прятаться или там показывать билет".
+test("the carriage: the ticket is shown to people, from the beasts one hides between the seats, and running beside them is heard", () => {
+  const w = { Math, console }; w.window = w; vm.runInContext(read("tale-train.js"), vm.createContext(w)); const said = [], make = () => { const t = w.BCMTaleTrain.build({ say: (n) => said.push(n) }); t.enter(); return t; }, D = 1 / 30;
+  const run = (t, s, x, z, v = 0, until = () => false) => { for (let i = 0; i < s * 30; i += 1) { const d = t.step(D, x, z, v); if (d) return d; if (until()) return null; } return null; };
+  let t = make(); run(t, 40, 0, 10.6, 0, () => t.state.act === "question"); assert.equal(t.state.act, "question"); assert.equal(t.show(), false, "shown before it is asked"); run(t, 1, 0, 10.6); assert.equal(t.show(), true); assert.ok(said.includes("smile"));
+  run(t, 30, 0, 10.6, 0, () => t.state.act === "beasts"); assert.equal(t.state.act, "beasts"); assert.ok(t.state.dim < 0.2, "the lamps burn"); assert.ok(t.state.sat, "nobody with a sack has come");
+  assert.equal(run(t, 60, 0.95, 1.2, 0), null, "found though hidden and still"); assert.ok(t.state.heart > 0, "nobody passed"); const found = run(t, 60, 0, 1.2, 0); assert.ok(found && found.back && t.inGap(found.back.x), "the aisle is safe"); assert.equal(t.state.act, "beasts");
+  assert.ok(run(t, 60, 0.95, 1.2, 3)?.back, "running beside a beast is not heard");
+  t = make(); run(t, 60, 0, 10.6, 0, () => t.state.act === "beasts"); assert.equal(run(t, 60, 0, 10.6, 0), null, "the door is not safe"); assert.ok(run(t, 2, 0, -10, 0).hare); assert.equal(run(t, 2, 0.62, -10.8), null); assert.ok(run(t, 3, 0.62, -10.8).sack);
+  const p = t.walls(0.9, 2.4, { x: 0, z: 2.4 }); assert.ok(Math.abs(p.x) <= 0.5, "one walks through a seat"); assert.ok(t.walls(0.9, 1.2, { x: 0, z: 1.2 }).x > 0.8, "no way between the seats");
 });
 
 // Owner 27.12.2026: "через Тауэр пройти и спуститься, и там начнётся".
@@ -141,7 +164,7 @@ test("Tower knows that the ground of the tale lies below it, and only there; the
 
 test("the page loads the tale before the ground that carries it; every line has both languages", () => {
   const php = readFileSync(new URL("../mini-sim/bcm-mini-sim.php", import.meta.url), "utf8"), shell = readFileSync(new URL("../tools/minisim-qa/standalone-shell.html", import.meta.url), "utf8");
-  for (const page of [php, shell]) assert.ok(page.indexOf("tale-ticket.js") > 0 && page.indexOf("tale-ticket.js") < page.indexOf("sector-space.js") && page.indexOf("tale-voice.js") > 0 && page.indexOf("tale-voice.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-kids.js") > 0 && page.indexOf("tale-kids.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-paper.js") > 0 && page.indexOf("tale-paper.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-stand.js") > 0 && page.indexOf("tale-stand.js") < page.indexOf("tale-ticket.js"));
+  for (const page of [php, shell]) assert.ok(page.indexOf("tale-car.js") > 0 && page.indexOf("tale-car.js") < page.indexOf("tale-ticket.js") && page.indexOf("tale-train.js") > 0 && page.indexOf("tale-train.js") < page.indexOf("tale-ticket.js")); for (const page of [php, shell]) assert.ok(page.indexOf("tale-ticket.js") > 0 && page.indexOf("tale-ticket.js") < page.indexOf("sector-space.js") && page.indexOf("tale-voice.js") > 0 && page.indexOf("tale-voice.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-kids.js") > 0 && page.indexOf("tale-kids.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-paper.js") > 0 && page.indexOf("tale-paper.js") < page.indexOf("tale-stand.js") && page.indexOf("tale-stand.js") > 0 && page.indexOf("tale-stand.js") < page.indexOf("tale-ticket.js"));
   for (const [k, v] of Object.entries(page0())) { assert.equal(v.length, 4, k); assert.ok(v.every((s) => s && !/—/.test(s)), k); }
   function page0() { const w = {}; w.window = w; vm.runInContext(read("tale-ticket.js"), vm.createContext(w)); return w.BCMTales.ticket.WORDS; }
 });
