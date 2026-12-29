@@ -279,6 +279,37 @@
           "bytes": 1644
         }
       ]
+    },
+    {
+      "theme": "loft",
+      "total": 44617,
+      "files": [
+        {
+          "file": "floor.png",
+          "px": "512×512",
+          "bytes": 16120
+        },
+        {
+          "file": "wall.png",
+          "px": "512×512",
+          "bytes": 11363
+        },
+        {
+          "file": "mat.png",
+          "px": "512×512",
+          "bytes": 2637
+        },
+        {
+          "file": "stickers.png",
+          "px": "1024×512",
+          "bytes": 12876
+        },
+        {
+          "file": "theme.json",
+          "px": "—",
+          "bytes": 1621
+        }
+      ]
     }
   ]
 }

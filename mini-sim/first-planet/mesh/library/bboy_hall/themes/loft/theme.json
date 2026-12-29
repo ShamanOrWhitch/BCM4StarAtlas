@@ -1,0 +1,81 @@
+{
+  "id": "loft",
+  "seed": "0x2803",
+  "description": "Dark loft with brass barre, steel lockers and ivy.",
+  "units": "1 UV repeat = 1 metre on floor and wall; mat.png covers the complete 6×6 m dance mat.",
+  "materials": {
+    "floor": {
+      "map": "floor.png"
+    },
+    "mat": {
+      "map": "mat.png"
+    },
+    "wall": {
+      "map": "wall.png"
+    },
+    "trim": {
+      "color": "#403c39"
+    },
+    "wood": {
+      "color": "#79513a"
+    },
+    "led": {
+      "color": "#f9edda",
+      "emissive": "#f9edda",
+      "intensity": 1.8
+    },
+    "ceiling": {
+      "color": "#302d30"
+    },
+    "stickers": {
+      "map": "stickers.png",
+      "alpha": true
+    }
+  },
+  "colors": {
+    "floor": "#79513a",
+    "wall": "#583835",
+    "mat": "#302e31",
+    "trim": "#403c39",
+    "wood": "#79513a",
+    "ceiling": "#302d30",
+    "led": "#f9edda",
+    "stickers": "#b4884b"
+  },
+  "lighting": {
+    "ambient": "#fff4ed",
+    "ambientIntensity": 1.42,
+    "directional": "#ffe8cd",
+    "directionalIntensity": 1.6
+  },
+  "fog": {
+    "color": "#583835",
+    "near": 18,
+    "far": 35
+  },
+  "roomBackground": "#403c39",
+  "worldPalette": null,
+  "textureFormat": "PNG RGBA, generated deterministically; WebP omitted because built-in Node has no encoder.",
+  "files": [
+    {
+      "file": "floor.png",
+      "px": "512×512",
+      "bytes": 16120
+    },
+    {
+      "file": "wall.png",
+      "px": "512×512",
+      "bytes": 11363
+    },
+    {
+      "file": "mat.png",
+      "px": "512×512",
+      "bytes": 2637
+    },
+    {
+      "file": "stickers.png",
+      "px": "1024×512",
+      "bytes": 12876
+    }
+  ]
+}

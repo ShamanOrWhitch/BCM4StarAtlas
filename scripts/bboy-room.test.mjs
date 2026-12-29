@@ -73,3 +73,10 @@ test("Solo on ioki opens street with four bounded maps and keeps the battle hall
   assert.equal(danceTheme("ioki","battle"),"ioki");
   await checkStudio("street");
 });
+
+test("Solo on akenat opens loft with four bounded maps and keeps the battle hall", async () => {
+  const {danceTheme} = await import("../mini-sim/first-planet/src/game/bboy/room.ts");
+  assert.equal(danceTheme("akenat","solo"),"loft");
+  assert.equal(danceTheme("akenat","battle"),"akenat");
+  await checkStudio("loft");
+});

@@ -28,6 +28,12 @@ THEMES['street'] = {
  lighting:{ambient:'#fff4ed',ambientIntensity:1.42,directional:'#ffe8cd',directionalIntensity:1.6},
  fog:{color:'#714541',near:18,far:35},roomBackground:'#393537',worldPalette:null,studio:true
 };
+THEMES['loft'] = {
+ seed:0x2803,description:'Dark loft with brass barre, steel lockers and ivy.',
+ colors:{floor:'#79513a',wall:'#583835',mat:'#302e31',trim:'#403c39',wood:'#79513a',ceiling:'#302d30',led:'#f9edda',stickers:'#b4884b'},
+ lighting:{ambient:'#fff4ed',ambientIntensity:1.42,directional:'#ffe8cd',directionalIntensity:1.6},
+ fog:{color:'#583835',near:18,far:35},roomBackground:'#403c39',worldPalette:null,studio:true
+};
 function rgba(hex,a=255){const s=hex.replace('#','');return [parseInt(s.slice(0,2),16),parseInt(s.slice(2,4),16),parseInt(s.slice(4,6),16),a];}
 function parse(hex){return rgba(hex);}
 function blend(a,b,t){return a.map((x,i)=>Math.round(x*(1-t)+b[i]*t));}
