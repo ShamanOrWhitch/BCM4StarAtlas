@@ -16,6 +16,26 @@ export function roomCameraPosition(yaw: number, pitch: number, radius: number) {
 export function roomFov(aspect:number){
   return clamp(360/Math.PI*Math.atan(.54/Math.max(.01,aspect)),58,106);
 }
+// The authored ceiling uses metre UVs. Give its underside indirect light
+// without adding point lights or hiding the trusses at steep camera angles.
+function ceilingPanels(material:THREE.MeshStandardMaterial){
+  const canvas=document.createElement("canvas");
+  canvas.width=canvas.height=128;
+  const g=canvas.getContext("2d")!;
+  g.fillStyle="#393736";g.fillRect(0,0,128,128);
+  const wash=g.createLinearGradient(0,0,0,128);
+  wash.addColorStop(0,"#b6a88d");wash.addColorStop(1,"#817d75");
+  g.fillStyle=wash;g.fillRect(2,2,124,124);
+  g.fillStyle="#534f47";
+  for(let x=8;x<128;x+=8)for(let y=8;y<128;y+=8)g.fillRect(x,y,2,2);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  material.emissiveMap=map;
+  material.emissive.set(0xffffff);
+  material.emissiveIntensity=.66;
+}
+
 const PALETTES: Record<string,[number,number,number,number]> = {
   studio:[0xe5bd89,0xb56848,0x989796,0xffe5b0],
   street:[0x967252,0x714541,0x282429,0xff344a],
@@ -172,6 +192,7 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
           const name=m.name,standard=m as THREE.MeshStandardMaterial;
           const color=manifest.colors?.[name];
           if(typeof color==="string"&&/^#[0-9a-f]{6}$/i.test(color))standard.color?.set(color);
+          if(studio && name==="ceiling")ceilingPanels(standard);
           if(name==="led"){standard.emissive?.set(ledColor);standard.emissiveIntensity=1;}
           if(!["floor","wall","mat","stickers"].includes(name))return;
           const file=manifest.materials?.[name]?.map??manifest.textures?.[name];

@@ -76,3 +76,10 @@ main[data-dancing] [data-bcm-training-dj] { max-height: 34dvh; overflow-y: auto;
   }
   main[data-dancing] [data-bcm-touch-button="Space"] { grid-column: 3; grid-row: 2; }
 }
+
+@media (orientation: landscape) and (min-width: 760px) {
+  .dance-hud { font-size: 16px; line-height: 1.2; }
+  .dance-hud [data-dance-score] { font-weight: 600; }
+  .dance-hud [data-tutting-grid], .dance-hud [data-dance-more] summary { font-size: 15px; }
+  .dance-hud [data-beat-bar] > div { width: clamp(86px, 11vw, 156px); }
+}
