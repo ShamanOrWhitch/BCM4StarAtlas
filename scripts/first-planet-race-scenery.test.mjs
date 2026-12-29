@@ -244,3 +244,13 @@ test("Ioki's rust basin uses the island soil and dry industrial landmarks",async
   assert.notDeepEqual(look.road,scenery.raceSceneryFor("pearce").road);
   assert.notDeepEqual(look.rails,scenery.raceSceneryFor("pearce").rails);
 });
+
+test("Ioki landmarks use their authored height and clear the road even between samples", () => {
+  const track={halfWidth:4,samples:[{x:0,z:0},{x:40,z:0},{x:40,z:40}]};
+  assert.equal(scenery.basinScale(track,{x:20,z:-13},6,8),1);
+  assert.equal(scenery.basinScale(track,{x:20,z:-9},6,8),0.6);
+  assert.equal(scenery.basinScale(track,{x:20,z:22},6,8),0);
+  const t=buildTrack(7,"ioki",1);
+  const props=scenery.sceneryProps(t,scenery.raceSceneryFor("ioki"),7);
+  assert.deepEqual(scenery.raceLegacyPropPlan("ioki",t,props).map(p=>p.height),[10,8,3.4,7,3.3,3.2]);
+});

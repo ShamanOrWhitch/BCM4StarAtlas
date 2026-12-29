@@ -13,7 +13,7 @@ import { aimNose, bake } from "./island/bake";
 import { libraryUrl, propUrl } from "./mesh-url";
 import { seatGatePlate, standGateEmblem } from "./race-gate-sign";
 import { planetLook } from "./island/planet";
-import { raceSceneryFor, sceneryProps, raceDecorPlan, raceLegacyPropPlan, raceShorePlan, coastFinishPlan, LAP_SHORE, type RaceScenery, type SceneryProp } from "./race-scenery";
+import { basinScale, raceSceneryFor, sceneryProps, raceDecorPlan, raceLegacyPropPlan, raceShorePlan, coastFinishPlan, LAP_SHORE, type RaceScenery, type SceneryProp } from "./race-scenery";
 
 export type Phase = "gate" | "race" | "pause" | "finish";
 
@@ -1551,7 +1551,9 @@ export function createWorld(canvas: HTMLCanvasElement, grid?: Pick<Race,"cars" |
           void attach(spec.file,spec.height,mesh=>{
             mesh.geometry.computeBoundingBox();
             const size=mesh.geometry.boundingBox!.getSize(new THREE.Vector3());
-            const scale=Math.min(prop.scale,2.2/Math.max(.001,size.x,size.z));
+            const scale = sceneryPlanet === "ioki" && variants.includes(spec)
+              ? basinScale(track, prop, size.x, size.z)
+              : Math.min(prop.scale,2.2/Math.max(.001,size.x,size.z));
             mesh.scale.setScalar(scale);
             mesh.position.copy(fallback.position);
             mesh.rotation.copy(fallback.rotation);

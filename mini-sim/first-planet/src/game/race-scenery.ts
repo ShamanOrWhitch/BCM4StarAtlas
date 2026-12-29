@@ -284,16 +284,31 @@ export function raceShorePlan(planet: string | undefined, track: Track) {
 // planet-specific T14 slots stay reserved; no new placements or map-road props.
 const LEGACY_RACE_PROPS: Partial<Record<SceneryId, Array<{kind:PropKind;file:string;height:number}>>> = {
   ioki: [
-    { kind: "mesa", file: "desert_next_stage/models/red_rock_spires.glb", height: 4 },
-    { kind: "relay", file: "desert_next_stage/models/ruined_watchtower.glb", height: 4 },
-    { kind: "rock", file: "desert_pack01/sandstone_boulders.glb", height: 1.4 },
-    { kind: "mesa", file: "desert_pack01/sandstone_column.glb", height: 3.7 },
-    { kind: "rock", file: "desert_details/rocks_sandstone.glb", height: 1.5 },
-    { kind: "rock", file: "desert_details/rocks_gray.glb", height: 1.25 },
+    { kind: "mesa", file: "desert_next_stage/models/red_rock_spires.glb", height: 10 },
+    { kind: "relay", file: "desert_next_stage/models/ruined_watchtower.glb", height: 8 },
+    { kind: "rock", file: "desert_pack01/sandstone_boulders.glb", height: 3.4 },
+    { kind: "mesa", file: "desert_pack01/sandstone_column.glb", height: 7 },
+    { kind: "rock", file: "desert_details/rocks_sandstone.glb", height: 3.3 },
+    { kind: "rock", file: "desert_details/rocks_gray.glb", height: 3.2 },
   ],
   coast: [{kind:"palm",file:"coastal_environment/coastal_environment/palm_tree.glb",height:3.6},{kind:"buoy",file:"coastal_environment/coastal_environment/navigation_buoy_red.glb",height:2.45},{kind:"rock",file:"coastal_pack02/coastal_pack02/rock_cluster.glb",height:1.3},{kind:"buoy",file:"coastal_pack02/coastal_pack02/buoy_green.glb",height:2.45},{kind:"buoy",file:"coastal_pack02/coastal_pack02/buoy_yellow.glb",height:2.45},{kind:"rock",file:"coastal_pack02/coastal_pack02/shore_rocks.glb",height:1.3}],
   desert: [{kind:"cactus",file:"desert_details/cactus_barrel_tall.glb",height:3.2},{kind:"pyramid",file:"desert_pack01/desert_pyramid.glb",height:5},{kind:"cactus",file:"desert_pack01/barrel_cactus_flower.glb",height:2},{kind:"pyramid",file:"desert_pack01/stepped_desert_temple.glb",height:5},{kind:"obelisk",file:"desert_pack01/sandstone_column.glb",height:4.2}],
 };
+// A landmark can turn around its base. Reserve the entire footprint, even
+// between samples and across the closing segment. Run only on GLB attachment.
+export function basinScale(track: Track, prop: SceneryProp, width: number, depth: number) {
+  let clearance = 6;
+  let a = track.samples[track.samples.length - 1];
+  for (const b of track.samples) {
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const x = prop.x - a.x, z = prop.z - a.z;
+    const t = Math.max(0, Math.min(1, (x * dx + z * dz) / (dx * dx + dz * dz || 1)));
+    clearance = Math.min(clearance, Math.hypot(x - dx * t, z - dz * t) - track.halfWidth - 2);
+    a = b;
+  }
+  return Math.max(0, Math.min(1, 2 * clearance / Math.max(.001, Math.hypot(width, depth))));
+}
+
 export function raceLegacyPropPlan(planet:string|undefined,track:Track,props:SceneryProp[]) {
   if(track.heightAt) return [];
   const reserved=new Set(raceDecorPlan(planet,track,props)?.props.map(p=>p.slot)??[]);
