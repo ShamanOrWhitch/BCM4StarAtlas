@@ -118,12 +118,15 @@ type Family = {
 const FAMILIES: Record<string, Family> = {
   first: { lobes: 3, lobeSpan: 2, base: 102, baseSpan: 16, amp: 18, ampSpan: 12, squash: 0.7, squashSpan: 0.12, harmonic: 0.28 },
   fable: { lobes: 4, lobeSpan: 1, base: 68, baseSpan: 10, amp: 16, ampSpan: 10, squash: 0.92, squashSpan: 0.06, harmonic: 0.72 },
+  // Pearce runs long and low along the shore. Ioki winds around a compact basin.
+  pearce: { lobes: 2, lobeSpan: 1, base: 117, baseSpan: 9, amp: 12, ampSpan: 6, squash: 0.59, squashSpan: 0.07, harmonic: 0.16 },
+  ioki: { lobes: 5, lobeSpan: 1, base: 72, baseSpan: 7, amp: 8, ampSpan: 5, squash: 0.91, squashSpan: 0.06, harmonic: 0.31 },
   coast: { lobes: 5, lobeSpan: 2, base: 84, baseSpan: 12, amp: 8, ampSpan: 8, squash: 0.86, squashSpan: 0.08, harmonic: 0.22 },
 };
 
 function familyFor(planet?: string): Family {
   if (planet === "akenat") return FAMILIES.fable;
-  if (planet === "fable" || planet === "first") return FAMILIES[planet];
+  if (planet === "fable" || planet === "first" || planet === "ioki" || planet === "pearce") return FAMILIES[planet];
   return FAMILIES.coast;
 }
 

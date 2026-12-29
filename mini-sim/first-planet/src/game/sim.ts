@@ -390,6 +390,13 @@ function layoutGates(track: Track, seed: number, mode: RaceMode): Gate[] {
   return gates;
 }
 
+function insideLane(track:Track, s:number, straightSide:number) {
+  const a=sampleAt(track,s-5), b=sampleAt(track,s+5);
+  // Left normal is (-tz, tx). The sign of the turn selects the inner kerb.
+  const turn=a.tx*b.tz-a.tz*b.tx;
+  return Math.abs(turn)<.015 ? straightSide : Math.sign(turn);
+}
+
 /** Traps sit on the road. Mobs walk across it. Both come from the seed, the planet and the level. */
 function layoutHazards(track: Track, seed: number, planet: string | undefined, level: number) {
   const random = createSeededRandom(seed, "shoal-race-hazards-" + (planet || "coast"));
@@ -400,7 +407,13 @@ function layoutHazards(track: Track, seed: number, planet: string | undefined, l
   for (let i = 0; i < trapCount; i++) {
     const s = ((i + 0.65) / (trapCount + 1)) * track.length;
     const p = sampleAt(track, s);
-    const lat = (random() < 0.5 ? -1 : 1) * (0.6 + random() * track.halfWidth * 0.4);
+    // Pearce: alternate chicanes. Ioki: rocks on the inside of each turn,
+    // leaving the outside free. Keep the same RNG budget on every planet.
+    const side = random() < 0.5 ? -1 : 1;
+    const offset = random();
+    const lat = planet === "pearce" ? (i % 2 ? -1 : 1) * track.halfWidth * (.25 + offset * .12)
+      : planet === "ioki" ? insideLane(track, s, side) * track.halfWidth * (.46 + offset * .1)
+      : side * (0.6 + offset * track.halfWidth * 0.4);
     traps.push({ s, x: p.x + p.nx * lat, z: p.z + p.nz * lat });
   }
   const mobs: Mob[] = [];

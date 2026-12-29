@@ -84,3 +84,26 @@ test("Opus keeps reverse bends on each mountain layout without introducing hairp
   }
   assert.equal(signatures.size,3);
 });
+
+test("BUG-029: Pearce alternates lanes on a longer lap, Ioki guards the inside kerb",()=>{
+  for(const seed of [1,7,11,625]) for(const level of [1,2,3]){
+    const coast=sim.createRace(seed,"pearce",level,"laps");
+    const basin=sim.createRace(seed,"ioki",level,"laps");
+    assert.ok(coast.track.length>basin.track.length);
+    for(const race of [coast,basin]){
+      assert.ok(Math.max(...race.track.samples.map(p=>Math.abs(p.curvature)))<1/12);
+      assert.equal(race.traps.length,level+2);
+      for(const [i,trap] of race.traps.entries()){
+        const p=track.sampleAt(race.track,trap.s);
+        const lane=((trap.x-p.x)*p.nx+(trap.z-p.z)*p.nz)/race.track.halfWidth;
+        assert.ok(Math.abs(lane)<.6);
+        if(race===coast)assert.equal(Math.sign(lane),i%2?-1:1);
+        else{
+          const a=track.sampleAt(race.track,trap.s-5),b=track.sampleAt(race.track,trap.s+5);
+          const turn=a.tx*b.tz-a.tz*b.tx;
+          if(Math.abs(turn)>=.015)assert.ok(turn*lane>0);
+        }
+      }
+    }
+  }
+});
