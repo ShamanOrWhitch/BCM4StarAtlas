@@ -12,6 +12,7 @@ import { ROAD_Y, sampleAt, type Track } from "./track";
 import { aimNose, bake } from "./island/bake";
 import { libraryUrl, propUrl } from "./mesh-url";
 import { seatGatePlate, standGateEmblem } from "./race-gate-sign";
+import { planetLook } from "./island/planet";
 import { raceSceneryFor, sceneryProps, raceDecorPlan, raceLegacyPropPlan, raceShorePlan, coastFinishPlan, LAP_SHORE, type RaceScenery, type SceneryProp } from "./race-scenery";
 
 export type Phase = "gate" | "race" | "pause" | "finish";
@@ -171,6 +172,18 @@ function makeKart(color: number): Kart {
   }
   group.add(body, nose, cabin);
   return { group, wheels, shell };
+}
+
+// The visible rose disc is Pearce's only sun. Keep the key light on that axis.
+export function raceLighting(id: RaceScenery["id"]) {
+  const day = id === "pearce" ? planetLook(id) : null;
+  return {
+    disc: day?.sunSprite.color ?? "#ff6a4a",
+    size: day?.sunSprite.size ?? RACE_SUNS.rose.size,
+    ambient: day?.hemi.intensity ?? 1.15,
+    gold: day ? { color: day.fill, intensity: .34 } : null,
+    rose: day?.sun ?? { color: 0xffb089, intensity: .34 },
+  };
 }
 
 function glow(color: string) {
@@ -333,7 +346,7 @@ export function createWorld(canvas: HTMLCanvasElement, grid?: Pick<Race,"cars" |
   goldSun.position.copy(skySunAt(camera.position, "gold"));
   goldSun.scale.setScalar(skySunScale("gold"));
   const roseSun = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: glow("#ff6a4a"), transparent: true, depthWrite: false, fog: false }),
+    new THREE.SpriteMaterial({ map: glow("#ffffff"), transparent: true, depthWrite: false, fog: false }),
   );
   roseSun.position.copy(skySunAt(camera.position, "rose"));
   roseSun.scale.setScalar(skySunScale("rose"));
@@ -546,7 +559,10 @@ export function createWorld(canvas: HTMLCanvasElement, grid?: Pick<Race,"cars" |
     (scene.fog as THREE.Fog).color.set(next.fog);
     hemi.color.set(next.hemi[0]);
     hemi.groundColor.set(next.hemi[1]);
-    sun.color.set(next.sun);
+    const light = raceLighting(next.id);
+    hemi.intensity = light.ambient;
+    sun.color.set(light.gold?.color ?? next.sun);
+    sun.intensity = light.gold?.intensity ?? 1.45;
     const sea = material(water.material as THREE.Material);
     sea.color.set(next.water);
     const dryBasin = next.id === "ioki";
@@ -564,8 +580,11 @@ export function createWorld(canvas: HTMLCanvasElement, grid?: Pick<Race,"cars" |
     tintLandmark(next);
     const lava = next.id === "lava";
     goldSun.visible = !lava && next.id !== "pearce" && !dryBasin;
-    coral.color.set(next.id === "pearce" ? 0xbcd6ff : 0xffb089);
-    roseSun.material.color.set(lava ? 0xff5a2a : 0xffffff);
+    coral.color.set(light.rose.color);
+    coral.intensity = light.rose.intensity;
+    roseSun.scale.setScalar(skySunScale("rose") * light.size / RACE_SUNS.rose.size);
+    roseSun.material.color.set(light.disc);
+    if (lava) roseSun.material.color.multiply(new THREE.Color(0xff5a2a));
   }
   function ensureScenery(race: Race) {
     const key = (race.planet || "") + ":" + race.seed;
@@ -2317,20 +2336,22 @@ export function paintMap(board: HTMLCanvasElement, race: Race) {
   ctx.beginPath();
   ctx.arc(cx, cy, Math.min(w, h) * 0.48, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#146e86";
+  const terrain = raceSceneryFor(race.planet);
+  const hex = (color: number) => "#" + color.toString(16).padStart(6, "0");
+  ctx.fillStyle = hex(terrain.water);
   ctx.beginPath();
   ctx.arc(cx, cy, 136 * scale, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#e6d3a3";
+  ctx.fillStyle = hex(terrain.ground);
   ctx.beginPath();
   ctx.arc(cx, cy, 136 * scale, 0, Math.PI * 2);
   ctx.arc(cx, cy, 48 * scale, 0, Math.PI * 2, true);
   ctx.fill();
-  ctx.fillStyle = "#6f9a5c";
+  ctx.fillStyle = hex(terrain.grass);
   ctx.beginPath();
   ctx.arc(cx, cy, 22 * scale, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = "#3a414b";
+  ctx.strokeStyle = terrain.id === "ioki" ? "#ffcc70" : "#263141";
   ctx.lineWidth = Math.max(3, race.track.halfWidth * scale * 1.7);
   ctx.lineJoin = "round";
   ctx.beginPath();

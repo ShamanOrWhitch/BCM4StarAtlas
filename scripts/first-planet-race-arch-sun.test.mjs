@@ -45,3 +45,30 @@ test("each sun is seen exactly where its light comes from, wherever the camera i
   assert.match(src, /goldSun\.position\.copy\(skySunAt\(camera\.position, "gold"\)\)/, "the gold sun does not follow the sky");
   assert.match(src, /roseSun\.position\.copy\(skySunAt\(camera\.position, "rose"\)\)/, "the rose sun does not follow the sky");
 });
+
+test("Pearce's single visible disc casts the island daylight, other laps restore their two light settings",async()=>{
+  const {planetLook}=await import("../mini-sim/first-planet/src/game/island/planet.ts");
+  const home=planetLook("pearce"), day=world.raceLighting("pearce");
+  assert.equal(day.disc,home.sunSprite.color);
+  assert.equal(day.size,home.sunSprite.size);
+  assert.equal(day.ambient,home.hemi.intensity);
+  assert.deepEqual(day.rose,home.sun);
+  assert.equal(day.gold.color,home.fill);
+  for(const id of ["ioki","desert","coast"]){
+    const light=world.raceLighting(id);
+    assert.equal(light.disc,"#ff6a4a");
+    assert.equal(light.gold,null);
+    assert.equal(light.rose.intensity,.34);
+  }
+});
+
+test("the classic minimap paints the racing planet's ground, basin and centre",async()=>{
+  const {raceSceneryFor}=await import("../mini-sim/first-planet/src/game/race-scenery.ts");
+  for(const planet of ["pearce","ioki"]){
+    const fills=[];
+    const ctx={clearRect(){},beginPath(){},arc(){},fill(){fills.push(this.fillStyle)},closePath(){},stroke(){}};
+    world.paintMap({width:160,height:160,getContext:()=>ctx},{planet,track:{samples:[],halfWidth:7},cars:[]});
+    const s=raceSceneryFor(planet);
+    assert.deepEqual(fills.slice(1),[s.water,s.ground,s.grass].map(n=>"#"+n.toString(16).padStart(6,"0")));
+  }
+});
