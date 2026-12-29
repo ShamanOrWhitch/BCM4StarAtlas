@@ -105,7 +105,29 @@ export function recordRaceWin(planet?: string) {
 
 const PLANET_NAMES: Record<string, string> = { first: "Twinsun", fable: "Fable", opus: "Opus", pearce: "Pearce", ioki: "Ioki" };
 
+const localCourses: Record<string, {map:string; region:string; route:string}> = {
+  pearce: {
+    map: "Зелёный мыс Pearce", region: "MUD · Pearce",
+    route: "Длинная дуга вдоль синего моря. Мины чередуются слева и справа — меняй полосу заранее.",
+  },
+};
+
 export function raceModeFor(planet?: string, level?: number, kind?: RaceKind): RaceMode {
+  const mode = baseMode(planet, level, kind);
+  const course = planet && localCourses[planet];
+  if (!course) return mode;
+  const goal = {
+    laps: "Пройди три круга с дрифтом и предметами.",
+    derby: "Тарань соперников носом, чтобы продлить заезд.",
+    elimination: "После каждого круга последний выбывает.",
+    slalom: "Проходи все ворота. За пропуск получишь штраф ко времени.",
+  };
+  return { ...mode, title: course.map, map: course.map,
+    kicker: course.region + " · " + KIND_NAMES[mode.kind],
+    blurb: course.route + " " + goal[mode.kind] };
+}
+
+function baseMode(planet?: string, level?: number, kind?: RaceKind): RaceMode {
   const lv = clampLevel(level ?? 1);
   const up = lv - 1;
   const want: RaceKind = kind && RACE_KINDS.includes(kind) ? kind : defaultKindFor(planet);

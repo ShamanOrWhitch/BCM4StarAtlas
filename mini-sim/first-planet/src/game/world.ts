@@ -558,7 +558,8 @@ export function createWorld(canvas: HTMLCanvasElement, grid?: Pick<Race,"cars" |
     roofMat.color.set(next.tower[1]);
     tintLandmark(next);
     const lava = next.id === "lava";
-    goldSun.visible = !lava;
+    goldSun.visible = !lava && next.id !== "pearce";
+    coral.color.set(next.id === "pearce" ? 0xbcd6ff : 0xffb089);
     roseSun.material.color.set(lava ? 0xff5a2a : 0xffffff);
   }
   function ensureScenery(race: Race) {
@@ -618,6 +619,11 @@ export function createWorld(canvas: HTMLCanvasElement, grid?: Pick<Race,"cars" |
       return mesh;
     };
     switch (prop.kind) {
+      case "oak":
+        add(propGeo.trunk, propMat(0x644a35), 0, 1.55, 0, 1.4, 1, 1.4);
+        add(propGeo.crown, mat, 0, 3.35, 0, 1.7, 1.5, 1.6);
+        add(propGeo.crown, propMat(0x589442), .94, 3.14, .45, 1.2, 1, 1.1);
+        break;
       case "palm":
         add(propGeo.trunk, propMat(0x6b4a32), 0, 1.55, 0);
         add(propGeo.crown, mat, 0, 3.3, 0, 1.3, 0.42, 1.3);
@@ -1271,7 +1277,7 @@ export function createWorld(canvas: HTMLCanvasElement, grid?: Pick<Race,"cars" |
     const roadLook = track.heightAt
       ? { surface: [0.2, 0.21, 0.23] as [number, number, number], kerb: [0.5, 0.49, 0.46] as [number, number, number], line: [0.95, 0.94, 0.88] as [number, number, number] }
       : scenery.road;
-    const skin = trackSkin && (scenery.id === "lava" || track.heightAt)
+    const skin = trackSkin && (scenery.id === "lava" || scenery.id === "pearce" || track.heightAt)
       ? { ...trackSkin, surface: lin(roadLook.surface), kerb: lin(roadLook.kerb), line: trackSkin.line ? lin(roadLook.line) : null }
       : trackSkin;
     asphalt.setRGB(...roadLook.surface, THREE.SRGBColorSpace);

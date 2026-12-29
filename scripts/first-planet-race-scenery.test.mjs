@@ -206,3 +206,30 @@ test("Dec09 coastal dock assets: correct authored up axis, low geometry and no i
   assert.equal(d.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0),triangles);
  }
 });
+
+async function checkHomeCourse(id, name, signature) {
+  const {planetLook}=await import(SRC+"game/island/planet.ts");
+  const home=planetLook(id), look=scenery.raceSceneryFor(id);
+  assert.equal(look.id,id);
+  assert.deepEqual(look.sky,[home.sky.top,home.sky.mid,home.sky.low]);
+  assert.equal(look.fog,home.fog.color);
+  assert.equal(look.water,home.sea.color);
+  assert.equal(look.barriers,false);
+  assert.ok(!look.props.some(p=>p.kind==="palm" || p.kind==="buoy"));
+  for(const kind of ["laps","derby","elimination","slalom"]){
+    const race=sim.createRace(11,id,1,kind);
+    assert.equal(race.hud().map,name);
+    assert.equal(race.mode.kind,kind);
+    assert.match(race.mode.kicker,new RegExp(id,"i"));
+    assert.doesNotMatch(race.mode.blurb,/Цитадели|Башн|Fable|Opus|ONI/);
+    const props=scenery.sceneryProps(race.track,look,race.seed);
+    assert.ok(props.some(p=>p.kind===signature));
+    assert.ok(props.every(p=>race.track.samples.every(s=>Math.hypot(p.x-s.x,p.z-s.z)>race.track.halfWidth+2+p.scale)));
+  }
+}
+
+test("Pearce races under the island sky on grass beside blue water",async()=>{
+  await checkHomeCourse("pearce","Зелёный мыс Pearce","oak");
+  const {planetLook}=await import(SRC+"game/island/planet.ts");
+  assert.equal(scenery.raceSceneryFor("pearce").ground,planetLook("pearce").ground.grass);
+});
