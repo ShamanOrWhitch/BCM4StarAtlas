@@ -1,6 +1,6 @@
 import type { Volume } from "./chart";
 /**
- * The remote control of the owner's own Trobot. It lives on the owner's computer (http://127.0.0.1:8377) together with its
+ * The remote control of the owner's own Trobot. It lives on the owner's computer (localhost: every computer calls itself so, nobody can come in by it from outside) together with its
  * key; the site never sees the key and cannot reach the server. A small window of the Trobot itself, opened from here and
  * allowed by the owner there, passes on the few deeds of its own list (ui/pult.js in ShamanOrWhitch/TRoBot).
  */
@@ -35,7 +35,24 @@ export type CanalNow = { low: number; high: number; part: number; bars: number; 
 export type Trial = { up: PlanStep; down: PlanStep; year: { times: number; swaps: number } | null; was: { times: number; swaps: number } | null };
 type Answer = { trobot: "answer"; id: number; data?: PultView; error?: string; wait?: "allow" | "door" };
 
-export const PULT = "http://127.0.0.1:8377";
+export const PULT = "http://localhost:8377";
+/** The desk for everybody lives on the site: play money, live prices. */
+export const DESK = "https://walkingyog.com/trobot/";
+const HOME = "galia-trobot-home";
+/**
+ * The way to a Trobot of one's own computer is shown only in the browser of its owner (29.12.2026: "it shows my address to
+ * everyone it meets"). The address of the page with ?trobot=home switches it on and is remembered, ?trobot=off takes it away.
+ */
+export function atHome(): boolean {
+  try {
+    const asked = new URLSearchParams(window.location.search).get("trobot");
+    if (asked === "home") localStorage.setItem(HOME, "1");
+    if (asked === "off") localStorage.removeItem(HOME);
+    return localStorage.getItem(HOME) === "1";
+  } catch {
+    return false;
+  }
+}
 
 export class Pult {
   private win: Window | null = null;

@@ -9,7 +9,7 @@ import { MINTS } from "@/lib/trobot/core/pair.js";
 import { orcaPositions, type OrcaPosition } from "@/lib/trobot/orca";
 import { hasPhantom, phantomAddress, signRecord } from "@/lib/trobot/phantom";
 import { count, dollars, FIRST_WAY, oddsOf, rememberedWay, watchPair, wayName, wayOf, type ChosenWay, type PairData } from "@/lib/trobot/pair";
-import { Pult, type PlanStep, type PultView, type RobotDeal, type RobotView, type Trial } from "@/lib/trobot/pult";
+import { atHome, DESK, Pult, type PlanStep, type PultView, type RobotDeal, type RobotView, type Trial } from "@/lib/trobot/pult";
 
 const BOT_KEY = "galia-trobot-address";
 const KIND: Record<string, string> = { in: "ты дал Троботу", test: "вернул для проверки", out: "ты забрал", back: "вернул всё", give: "прислал излишек", close: "закрыт, вернул всё" };
@@ -63,6 +63,8 @@ export function TrobotDeal({ owner }: { owner: string }) {
   const [link, setLink] = useState<"none" | "opening" | "allow" | "door" | "on" | "lost">("none");
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
   const [working, setWorking] = useState(false);
+  const [home, setHome] = useState(false);
+  useEffect(() => setHome(atHome()), []);
   const borders = useMemo(() => bordersOf(positions), [positions]);
   const pult = useRef<Pult | null>(null);
   const was = useRef<RobotView["purse"]>(null);
@@ -241,6 +243,13 @@ export function TrobotDeal({ owner }: { owner: string }) {
       <div className="flex flex-col gap-3 rounded-lg border border-line bg-bg p-3">
         {robot && live ? (
           <RobotPanel robot={robot} view={view} pair={pair} working={working} mine={mine} act={act} peek={peek} say={setMessage} />
+        ) : !home ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <a href={DESK} className="inline-flex h-12 items-center rounded-lg border border-brass bg-surface-2 px-4 font-display text-base text-fg">
+              Открыть Тробота
+            </a>
+            <p className="min-w-0 flex-1 text-sm text-muted">Учебный пульт прямо на сайте: деньги игрушечные, цены настоящие. Ставить ничего не нужно.</p>
+          </div>
         ) : (
           <div className="flex flex-wrap items-center gap-3">
             <button
