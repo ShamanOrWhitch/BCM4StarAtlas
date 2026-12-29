@@ -119,11 +119,17 @@ try {
   await metric("charge").filter({ hasText: "3 / 3" }).waitFor();
   await action("fire").click();
   await deck.locator("[data-voyage-contact]").waitFor({ state: "hidden" });
+  // Opus uses up one ore every MARKET.useTicks: on a slow computer such a moment may fall between the two sales.
+  const voyageTicks = () => page.evaluate(() => JSON.parse(localStorage.getItem("bcm-calico-ship-1:calico-evac")).ticks);
+  const soldFrom = await voyageTicks();
   await action("sell").click();
   await action("sell").click();
   assert.equal(await metric("ore").textContent(), "0 / 4");
   assert.equal(await metric("credits").textContent(), "20");
-  assert.match(await market.textContent(), /Opus: \S+ 6 /, "two deliveries take one credit off the Opus price");
+  const [, opusPrice, opusStock] = (await market.textContent()).match(/Opus: \S+ (\d+) · \S+ \S+ (\d+)/).map(Number), soldTo = await voyageTicks();
+  const { useTicks, usedAtMost } = await page.evaluate(([from, to]) => { const n = window.BCMCalicoVoyageCore.MARKET.useTicks; return { useTicks: n, usedAtMost: Math.floor((to + 1) / n) - Math.floor(from / n) }; }, [soldFrom, soldTo]);
+  assert.ok(opusStock <= 2 && opusStock >= 2 - usedAtMost, "both deliveries are in the Opus store: " + JSON.stringify({ opusStock, soldFrom, soldTo, useTicks }));
+  assert.equal(opusPrice, 7 - Math.floor(opusStock / 2), "two deliveries in the store take one credit off the Opus price");
   if (process.env.CALICO_QA_MARKET) await page.screenshot({ path: process.env.CALICO_QA_MARKET + "-opus.png" });
 
   console.log("[calico-voyage] Turn salvaged scrap into a filter through crew work");

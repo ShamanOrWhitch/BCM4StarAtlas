@@ -53,6 +53,8 @@ try{
  await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();await metric.filter({hasText:damaged.hp+" / "+damaged.max}).waitFor();
  const gunner=deck.locator('[data-voyage-select="weapons-1"]');
  await gunner.click();assert.equal(await gunner.getAttribute("aria-pressed"),"true");
+ // The clock is read before the order: on a slow computer the gunner is already there when the click returns.
+ const asked=await snapshot();assert.notEqual(asked.gunner?.at,"workshop");
  await deck.locator('[data-voyage-room="workshop"]').click();
  const ordered=await snapshot();
  console.log("[calico-parity] order",ordered);
@@ -60,7 +62,7 @@ try{
  await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.voyage.crew["weapons-1"].at==="workshop",key,{timeout:15000});
  await deck.locator('[data-voyage-room="workshop"][data-staffed="true"]').waitFor({timeout:15000});
  const staffed=await snapshot();
- assert.ok(staffed.ticks>ordered.ticks,"voyage clock did not advance");
+ assert.ok(staffed.ticks>asked.ticks,"voyage clock did not advance");
  assert.equal(staffed.gunner.at,"workshop");
  assert.equal(staffed.clockActive,false,"flight must remain paused while the deck is open");
  console.log("[calico-parity] staffed",staffed);

@@ -90,14 +90,21 @@ const day = () => L.create({ stations: L.PLACES.plain, crew: [{ id: "a", x: -2, 
 
 test("the day of a full crew passes the server's check and fits one message at any hour", () => {
   const crew = Array.from({ length: 14 }, (_, i) => ({ id: "c" + i, x: i - 6, profile: null }));
-  const life = L.create({ stations: L.PLACES.plain, crew });
+  // With the machines of the ship, so the round of duties runs too.
+  const machines = { engine: 2.6, gun: -2.7, radar: -4.4, shields: 0.5, life: 3 }, did = new Set();
+  const life = L.create({ stations: { ...L.PLACES.plain, ...L.dutyPlaces((id) => machines[id]) }, crew });
   for (let i = 0; i < 6000; i += 1) {
     life.step(0.1);
     if (i % 20) continue;
     const wired = wire(L.picture(life, "plain", () => ({ card: 1011784, species: "Profound Punaab", name: "Щщщщщщщщщщщщщщщщщ Фамилия" })));
     assert.ok(isHoldLife(wired), JSON.stringify(wired));
+    for (const row of wired.crew) did.add(row[7]);
     assert.ok(new TextEncoder().encode(JSON.stringify({ type: "hold:life", live: true, life: wired })).length < 2048);
   }
+  assert.ok(Object.keys(L.DUTIES).some((kind) => did.has(kind)), "the round of duties was on the wire");
+  // A new work in the game must be known to the server, or the guest loses the whole Crew.
+  const row = wire(L.picture(life, "plain", () => ({ card: 1 })));
+  for (const kind of Object.keys(L.WORK)) { row.crew[0][7] = kind; row.crew[0][8] = kind; assert.ok(isHoldLife(row), kind); }
 });
 
 test("a link, a script or an unknown word does not pass for a Crew", () => {

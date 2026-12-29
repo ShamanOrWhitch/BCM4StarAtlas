@@ -20,7 +20,8 @@ export function isHoldState(state) {
 const text = (value, most) => word(value, most) && !/[\u0000-\u001f<>]/.test(value);
 const CARD = (n) => Number.isInteger(n) && n >= 0 && n < 1e8;
 const TRADES = new Set(["", "Command", "Flight", "Operator", "Engineering", "Medical", "Science", "Fitness", "Hospitality"]);
-const DOINGS = new Set(["", "walk", "idle", "alarm", "wait", "toilet", "food", "rest", "plant", "water", "harvest", "clean", "mend", "unclog", "cook", "heal"]);
+const DOINGS = new Set(["", "walk", "idle", "alarm", "wait", "toilet", "food", "rest", "plant", "water", "harvest", "clean", "mend", "unclog", "cook", "heal",
+  "fuel", "load", "tune", "shield", "vent", "stow", "kit", "check", "help", "chat"]);   // the same words as WORK in hold-life.js
 const ALARMS = new Set(["", "idle", "fire", "repair", "pump", "run"]);
 const isCrewRow = (row) => Array.isArray(row) && row.length === 12 && CARD(row[0]) && text(row[1], 24) && text(row[2], 14) && TRADES.has(row[3]) &&
   numbers(row.slice(4, 7), 3) && DOINGS.has(row[7]) && DOINGS.has(row[8]) && numbers(row.slice(9, 11), 2) &&
