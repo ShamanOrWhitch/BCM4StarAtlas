@@ -12,6 +12,8 @@ export function roomCameraPosition(yaw: number, pitch: number, radius: number) {
   return [clamp(Math.sin(yaw)*Math.cos(p)*r,-5.7,5.7),clamp(1.15+Math.sin(p)*r,.3,4.2),clamp(Math.cos(yaw)*Math.cos(p)*r,-4.7,4.7)] as const;
 }
 const PALETTES: Record<string,[number,number,number,number]> = {
+  studio:[0xe5bd89,0xb56848,0x989796,0xffe5b0],
+  street:[0x967252,0x714541,0x282429,0xff344a],
   base:[0x46545d,0x313a43,0x1c303f,0x58d6ff],
   first:[0xb69a73,0x8a654b,0x554037,0xf9ac51],
   akenat:[0x574568,0x35243d,0x294b58,0x64eddb],
@@ -58,6 +60,14 @@ export const RETRO_ROOM_PROPS = [
   { file: "retro_props/video_rental_stand.glb", x: 5, z: .8, yaw: -Math.PI/2, height: 1.7 },
 ] as const;
 export type DanceRoom = ReturnType<typeof createDanceRoom>;
+const STUDIOS: Record<string,string> = {
+  ioki: "street",
+  opus: "studio",
+};
+export function danceTheme(planet:string,mode:Battle["mode"]){
+  return mode==="solo" && Object.hasOwn(STUDIOS,planet) ? STUDIOS[planet] : planet;
+}
+
 export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:GLTFLoader) {
   const theme = Object.prototype.hasOwnProperty.call(PALETTES,planet) ? planet : "base";
   const [floorColor,wallColor,matColor,ledColor]=PALETTES[theme];
@@ -94,7 +104,7 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
   const appliedMaps=new Map<string,{name:string;width:number;height:number;repeat:boolean;alpha:boolean}>();
   function release(root:THREE.Object3D){
     const mats=new Set<THREE.Material>(),geos=new Set<THREE.BufferGeometry>(),textures=new Set<THREE.Texture>();
-    root.traverse(o=>{const m=o as THREE.Mesh;if(!m.isMesh)return;geos.add(m.geometry);for(const x of Array.isArray(m.material)?m.material:[m.material])mats.add(x);});
+    root.traverse(o=>{const m=o as THREE.Mesh;if(!m.isMesh)return;if(m instanceof THREE.InstancedMesh)m.dispose();geos.add(m.geometry);for(const x of Array.isArray(m.material)?m.material:[m.material])mats.add(x);});
     geos.forEach(g=>g.dispose());mats.forEach(m=>{for(const v of Object.values(m))if(v instanceof THREE.Texture)textures.add(v);m.dispose();});textures.forEach(t=>t.dispose());
   }
   // Two concentric floor marks coincide at the scoring window.
@@ -106,7 +116,12 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
   const goal=ring(.94,0xffbd54),beat=ring(.94,0x71e5ff);
   beat.position.y=.048;
   const retro = new THREE.Group(); retro.name="retro-room-props"; scene.add(retro);
-  for (const spec of RETRO_ROOM_PROPS) {
+  const studio=Object.values(STUDIOS).includes(theme);
+  if(studio) {
+    furnishStudio(retro,theme);
+    if(theme==="street")paintStreetWalls(retro);
+  }
+  else for (const spec of RETRO_ROOM_PROPS) {
     void loader.loadAsync(libraryUrl(spec.file)).then(gltf => {
       const source=gltf.scene;
       if(!alive){release(source);return;}
@@ -158,6 +173,7 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
               if(!alive)return;
               const tex=roomTexture(name,source);
               if(!tex)return;
+              if(studio)standard.color.set(0xffffff);
               standard.map=tex;
               if(name==="stickers"&&manifest.materials?.stickers?.alpha){
                 standard.alphaTest=.25;
@@ -172,6 +188,7 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
       }
     }catch{/* optional theme */}
     if(!alive){release(candidate);return;}
+    if(studio){const props=candidate.getObjectByName("props");if(props)props.visible=false;}
     model=candidate;scene.add(candidate);fallback.visible=false;
   }).catch(()=>{/* local fallback stays */});
   function position(){camera.position.set(...roomCameraPosition(yaw,pitch,radius));camera.lookAt(0,1.15,0);}
@@ -212,4 +229,99 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
     },
     dispose(){alive=false;active=false;pointers.clear();canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerup",up);canvas.removeEventListener("pointercancel",up);canvas.removeEventListener("lostpointercapture",up);canvas.removeEventListener("wheel",wheel);release(cues);release(fallback);if(model)release(model);release(retro);}
   };
+}
+
+// One batch for the furniture. The GLB's mirror posts stay in place.
+export function furnishStudio(group:THREE.Group,theme:string){
+  const frames:THREE.Matrix4[]=[], colors:THREE.Color[]=[];
+  const part=(x:number,y:number,z:number,w:number,h:number,d:number,color:number,tilt=0)=>{
+    frames.push(new THREE.Matrix4().makeRotationZ(tilt).scale(new THREE.Vector3(w,h,d)).setPosition(x,y,z));
+    colors.push(new THREE.Color(color));
+  };
+  const underground=theme==="street";
+  const metal=0x29272a, wood=underground?0x29262b:0xd29a64, fabric=underground?0x352c32:0x575862;
+  // Sectioned glass, reflected ceiling strips and double practice rail.
+  for(let i=-2;i<=2;i++){
+    const x=i*1.75;
+    part(x,2.15,-4.84,1.73,2.16,.02,0x9eacaf);
+    part(x,1.38,-4.82,1.73,.62,.02,0x828e91);
+    part(x,2.96,-4.81,1.59,.045,.02,0xffefd0);
+  }
+  for(const y of [.91,1.32])part(0,y,-4.1,8,.065,.07,wood);
+  // Cushion seats facing the floor along the left wall.
+  part(-5.43,.62,-1.4,.25,1.06,2.64,fabric);
+  part(-5,.24,-1.4,.98,.38,2.64,metal);
+  for(const z of [-2.2,-1.4,-.6]){
+    part(-4.95,.49,z,.89,.25,.77,fabric);
+    part(-5.22,.85,z,.22,.54,.77,0x74747b);
+  }
+  for(const z of [-2.67,-.13])part(-5,.61,z,1,.42,.19,fabric);
+  if(underground){
+    // Plywood turntable case, two decks, red latches and paired bass bins.
+    part(5,.48,-1.35,1,.96,2.4,0xb5845a);
+    for(const y of [.12,.9])part(4.49,y,-1.35,.04,.075,2.4,metal);
+    for(const z of [-2,-.7]){
+      part(5,1,z,.78,.12,.82,metal);
+      part(5,1.08,z,.45,.04,.45,0x615957);
+      part(4.45,.8,z,.07,.18,.12,0xfb4338);
+    }
+    for(const x of [-5,5]){
+      part(x,.81,-3.85,.86,1.62,.74,0x242125);
+      for(const y of [.43,1.18]){
+        part(x,y,-3.46,.52,.52,.06,0x595456,Math.PI/4);
+        part(x,y,-3.41,.34,.34,.055,0x191821,Math.PI/4);
+      }
+    }
+  }else{
+    for(const z of [-2.65,-.35]){
+      part(5,.94,z,.06,1.88,.06,metal);
+      part(5,.05,z,.85,.08,.08,metal);
+    }
+    part(5,1.86,-1.5,.07,.07,2.38,metal);
+    for(const [i,color] of [0x354454,0xc76b43,0x525454].entries()){
+      const z=-2.34+i*.49;
+      part(5,1.74,z,.035,.2,.035,metal);
+      part(5,1.18,z,.46,.99,.23,color);
+      for(const s of [-1,1])part(5+s*.28,1.31,z,.135,.68,.19,color,s*.18);
+    }
+    for(const x of [-4.95,4.95]){
+      part(x,.29,-3.7,.55,.58,.55,metal);
+      for(let i=-3;i<=3;i++)part(x+i*.11,1.02-Math.abs(i)*.065,-3.7+.11*(i%2),.16,1.2,.13,i%2?0x548452:0x306545,-i*.28);
+    }
+  }
+  const batch=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial(),frames.length);
+  frames.forEach((frame,i)=>{batch.setMatrixAt(i,frame);batch.setColorAt(i,colors[i]);});
+  group.add(batch);
+}
+
+// A single transparent mural per wall so the lettering never tiles with the bricks.
+function paintStreetWalls(group:THREE.Group){
+  const canvas=document.createElement("canvas");
+  canvas.width=512; canvas.height=256;
+  const g=canvas.getContext("2d")!;
+  g.lineJoin="round";
+  g.lineCap="round";
+  const strokes=[
+    "M36 177 L112 54 L63 197 M88 120 L20 143 L150 89",
+    "M115 197 L179 52 L186 158 L254 40 M143 151 L226 80",
+    "M199 199 L315 79 L267 194 L353 110 M238 144 L333 97",
+    "M308 175 L428 48 L387 151 L483 77 M332 214 L476 139"
+  ].map(d=>new Path2D(d));
+  for(const [i,path] of strokes.entries()){
+    for(const [width,color] of [[42,"#101120"],[31,i%2?"#fd485f":"#18cbd7"],[5,"#ffecb4"]] as const){
+      g.strokeStyle=color;g.lineWidth=width;g.stroke(path);
+    }
+    g.fillStyle=i%2?"#fc4467":"#18cbd7";
+    for(let j=0;j<3;j++)g.fillRect(51+i*96+j*7,174,3,28+((i+j)*17)%48);
+  }
+  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+  const paint=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false});
+  const neon=new THREE.MeshBasicMaterial({color:0xff2652});
+  for(const sign of [-1,1]){
+    const mural=new THREE.Mesh(new THREE.PlaneGeometry(4.4,2.22),paint);
+    mural.rotation.y=-sign*Math.PI/2;mural.position.set(sign*5.86,2.03,-2.32);
+    const tube=new THREE.Mesh(new THREE.BoxGeometry(.065,3.56,.065),neon);
+    tube.position.set(sign*5.68,2.15,-4.72);
+    group.add(mural,tube);
+  }
 }

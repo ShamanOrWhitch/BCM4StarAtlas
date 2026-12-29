@@ -16,6 +16,18 @@ const THEMES={
  pearce:{seed:0x0EA2CE,description:'Earth-like Pearce gym: spring wood floor, white brick, blue mat, sea teal LED and outdoor graffiti.',colors:{floor:'#ae814d',wall:'#e7e9e7',mat:'#145fa8',trim:'#5a747e',wood:'#a87845',ceiling:'#35444d',led:'#36d7cf',stickers:'#1e64a1'},lighting:{ambient:'#d4e8ff',ambientIntensity:.92,directional:'#fff1d6',directionalIntensity:1.3},fog:{color:'#b4d0e4',near:60,far:240},roomBackground:'#8dbde6',worldPalette:{sky:{top:'#173a7a',mid:'#6aa6e6',low:'#dcebf5'},ground:{sand:'#dac89c',wet:'#9c8c6a',rock:'#707066',grass:'#4c8a3a'}}},
  ioki:{seed:0x10A1,description:'Ioki under Tufa invasion: ribbed steel floor, rust plates and rivets, hazard yellow/black, black rubber mat and orange LED.',colors:{floor:'#57433a',wall:'#784637',mat:'#171719',trim:'#d3952e',wood:'#765340',ceiling:'#30221d',led:'#ff7a25',stickers:'#e7a03b'},lighting:{ambient:'#f0c9a2',ambientIntensity:.86,directional:'#ffe0b4',directionalIntensity:1.22},fog:{color:'#b37249',near:34,far:160},roomBackground:'#c4875a',worldPalette:{sky:{top:'#2a1a20',mid:'#c4875a',low:'#e9c79c'},ground:{sand:'#b4552f',wet:'#7a3322',rock:'#5a2a20',grass:'#8a5c3c'}}},
 };
+THEMES['studio'] = {
+ seed:0x2701,description:'Warm brick rehearsal studio, bamboo boards and soft grey linoleum.',
+ colors:{floor:'#e5bd89',wall:'#b56848',mat:'#989796',trim:'#362e2a',wood:'#e5bd89',ceiling:'#302d30',led:'#ffe5b0',stickers:'#ffbe70'},
+ lighting:{ambient:'#fff4ed',ambientIntensity:1.42,directional:'#ffe8cd',directionalIntensity:1.6},
+ fog:{color:'#b56848',near:18,far:35},roomBackground:'#362e2a',worldPalette:null,studio:true
+};
+THEMES['street'] = {
+ seed:0x2805,description:'Ioki underground, painted brick, scratched floor and red corner lights.',
+ colors:{floor:'#967252',wall:'#714541',mat:'#282429',trim:'#393537',wood:'#967252',ceiling:'#302d30',led:'#ff344a',stickers:'#5eead6'},
+ lighting:{ambient:'#fff4ed',ambientIntensity:1.42,directional:'#ffe8cd',directionalIntensity:1.6},
+ fog:{color:'#714541',near:18,far:35},roomBackground:'#393537',worldPalette:null,studio:true
+};
 function rgba(hex,a=255){const s=hex.replace('#','');return [parseInt(s.slice(0,2),16),parseInt(s.slice(2,4),16),parseInt(s.slice(4,6),16),a];}
 function parse(hex){return rgba(hex);}
 function blend(a,b,t){return a.map((x,i)=>Math.round(x*(1-t)+b[i]*t));}
@@ -34,7 +46,16 @@ function tileTex(t,kind){const w=512,h=512,p=newPix(w,h,parse(t.colors[kind]));c
  if(t.id==='fable'&&kind==='floor')tile=40;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   let c=base.slice(),u=x%tile,v=y%tile;
-  if(t.id==='fable'&&kind==='floor'){const plank=(Math.floor(y/40)+Math.floor(x/128))%2;c=blend(base,plank?[122,83,48,255]:[245,225,174,255],.26);if(v<3)c=dark;else if(u<2)c=dark;const grain=(Math.sin(x*.16+Math.floor(y/40)*1.7)+Math.sin(x*.038+y*.31))*.025;c=blend(c,grain>0?light:dark,Math.abs(grain));}
+  if(t.studio){
+   // One metre. Stagger board ends and alternate brick courses at the tile edge.
+   const floor=kind==='floor', row=y>>6, col=(x+row*128)%(floor?512:256);
+   const tone=(((row*7+Math.floor((x+row*128)/256)%2*3)%11)-5)*3;
+   const grain=floor?Math.round(3*Math.sin(y*1.7+Math.sin(TAU*x/512)*2)):0;
+   const light=floor?0:Math.round(21*Math.sin(Math.PI*x/512)**4*Math.sin(Math.PI*y/512)**2);
+   const delta=col<4||y%64<4?(floor?-45:43):tone+grain+light;
+   c=base.map((v,k)=>k===3?255:Math.max(0,Math.min(255,v+delta)));
+  }
+  else if(t.id==='fable'&&kind==='floor'){const plank=(Math.floor(y/40)+Math.floor(x/128))%2;c=blend(base,plank?[122,83,48,255]:[245,225,174,255],.26);if(v<3)c=dark;else if(u<2)c=dark;const grain=(Math.sin(x*.16+Math.floor(y/40)*1.7)+Math.sin(x*.038+y*.31))*.025;c=blend(c,grain>0?light:dark,Math.abs(grain));}
   else if(t.id==='fable'&&kind==='wall'){const col=Math.floor(x/128)%4,book=[parse('#d8d0ab'),parse('#c7d8d7'),parse('#d9c9ac'),parse('#c7d5bd')][col],uu=x%128,vv=y%256;c=blend(base,book,.38);if(uu<4||vv<4||vv>251)c=dark;else if(uu<8||uu>119)c=parse(t.colors.trim);const spine=(uu<17||uu>110);if(spine)c=blend(book,parse(t.colors.wood),.25);const vineX=64+12*Math.sin(vv*.018+col*1.3),dx=uu-vineX,phase=vv%52,leaf=(Math.abs(Math.abs(dx)-8)<7&&Math.abs(phase-26)<4);if(vv>20&&vv<238&&Math.abs(dx)<1.7)c=parse(t.colors.led);else if(vv>20&&vv<238&&leaf)c=parse('#5e9270');else if(Math.abs(dx)<2&&phase<2)c=parse(t.colors.trim);}
   else if(t.id==='pearce'&&kind==='floor'){const plank=Math.floor(y/tile)%2;c=blend(base,plank?[115,75,42,255]:[244,211,152,255],.26);if(v<4)c=dark;if((x+Math.floor(y/tile)*32)%tile<2)c=dark;const grain=(Math.sin(x*.09+y*.04)+Math.sin(x*.035+y*.19))*.035;c=blend(c,grain>0?light:dark,Math.abs(grain));}
   else if(t.id==='ioki'&&kind==='floor'){const rib=(x%32);if(rib<4)c=dark;else if(rib<8)c=blend(base,light,.22);const panelx=x%128,panely=y%128;if(panelx<3||panely<3)c=dark;if((panelx<8&&panely<8)||((127-panelx)<8&&panely<8))circle(p,w,h,x,y,2,parse(t.colors.trim));}
@@ -52,6 +73,16 @@ function tileTex(t,kind){const w=512,h=512,p=newPix(w,h,parse(t.colors[kind]));c
  if(t.id==='ioki'&&kind==='floor')for(let y=tile-16;y<tile;y++)for(let x=0;x<tile;x++)if((x%24)<11)set(p,w,x,y,parse('#e8ae37'));
  seal(p,w,h);return png(w,h,p);}
 function matTex(t){const w=512,h=512,p=newPix(w,h,parse(t.colors.mat)),base=parse(t.colors.mat),accent=parse(t.colors.led),trim=parse(t.colors.trim),rngf=rng(t.seed+7);const s=8;
+ if(t.studio){
+  for(let i=0;i<50;i++){
+   const x=25+randInt(432),y=24+randInt(464);
+   line(p,w,h,x,y,x+randInt(25),y+2,blend(base,accent,.09),1);
+  }
+  function randInt(n){return Math.floor(rngf()*n);}
+  for(const x of [12,498])rect(p,w,h,x,12,x+2,500,trim);
+  for(const y of [12,498])rect(p,w,h,12,y,500,y+2,trim);
+  return png(w,h,p);
+ }
  // Inner border, octagonal corner marks, central ring, crosshair and four quadrant marks.
  rect(p,w,h,18,18,494,24,trim);rect(p,w,h,18,488,494,494,trim);rect(p,w,h,18,24,24,488,trim);rect(p,w,h,488,24,494,488,trim);
  const cx=256,cy=256;for(const r of [170,174])for(let a=0;a<2048;a++){const ang=TAU*a/2048;circle(p,w,h,cx+Math.cos(ang)*r,cy+Math.sin(ang)*r,2,accent);}

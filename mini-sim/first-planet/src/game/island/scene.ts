@@ -24,7 +24,7 @@ import { buildHullProxy, proxyGeometries, syncHullProxy } from "./hull-proxy";
 import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose, showcaseShip, islandBerthShip } from "@/game/ships";
 import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
 import { activeKeys } from "../input";
-import { createDanceRoom, type DanceRoom } from "../bboy/room";
+import { danceTheme, createDanceRoom, type DanceRoom } from "../bboy/room";
 import { createSim, type Sim, type SurfaceSurvival } from "./sim";
 import { escortPosition } from "./escort";
 import { CRAB_RULES, crabAct } from "./crab";
@@ -2431,8 +2431,10 @@ export function createIsland(
     // State: scripts/bboy-hall.test.mjs; real render/camera: scripts/bboy-room-probe.mjs.
     const hall = sim.dance;
     if (hall) {
-      if (!danceRoom) {
-        danceRoom = createDanceRoom(canvas, planet.id, loader);
+      const theme = danceTheme(planet.id, hall.mode);
+      if (!danceRoom || (!wasDancing && danceRoom.themeStats().theme !== theme)) {
+        danceRoom?.dispose();
+        danceRoom = createDanceRoom(canvas, theme, loader);
         danceRoom.resize(host.clientWidth || 1, host.clientHeight || 1);
       }
       if (!wasDancing) {

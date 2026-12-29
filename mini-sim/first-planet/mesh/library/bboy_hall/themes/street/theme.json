@@ -1,0 +1,81 @@
+{
+  "id": "street",
+  "seed": "0x2805",
+  "description": "Ioki underground, painted brick, scratched floor and red corner lights.",
+  "units": "1 UV repeat = 1 metre on floor and wall; mat.png covers the complete 6×6 m dance mat.",
+  "materials": {
+    "floor": {
+      "map": "floor.png"
+    },
+    "mat": {
+      "map": "mat.png"
+    },
+    "wall": {
+      "map": "wall.png"
+    },
+    "trim": {
+      "color": "#393537"
+    },
+    "wood": {
+      "color": "#967252"
+    },
+    "led": {
+      "color": "#ff344a",
+      "emissive": "#ff344a",
+      "intensity": 1.8
+    },
+    "ceiling": {
+      "color": "#302d30"
+    },
+    "stickers": {
+      "map": "stickers.png",
+      "alpha": true
+    }
+  },
+  "colors": {
+    "floor": "#967252",
+    "wall": "#714541",
+    "mat": "#282429",
+    "trim": "#393537",
+    "wood": "#967252",
+    "ceiling": "#302d30",
+    "led": "#ff344a",
+    "stickers": "#5eead6"
+  },
+  "lighting": {
+    "ambient": "#fff4ed",
+    "ambientIntensity": 1.42,
+    "directional": "#ffe8cd",
+    "directionalIntensity": 1.6
+  },
+  "fog": {
+    "color": "#714541",
+    "near": 18,
+    "far": 35
+  },
+  "roomBackground": "#393537",
+  "worldPalette": null,
+  "textureFormat": "PNG RGBA, generated deterministically; WebP omitted because built-in Node has no encoder.",
+  "files": [
+    {
+      "file": "floor.png",
+      "px": "512×512",
+      "bytes": 16126
+    },
+    {
+      "file": "wall.png",
+      "px": "512×512",
+      "bytes": 11376
+    },
+    {
+      "file": "mat.png",
+      "px": "512×512",
+      "bytes": 2632
+    },
+    {
+      "file": "stickers.png",
+      "px": "1024×512",
+      "bytes": 12874
+    }
+  ]
+}
