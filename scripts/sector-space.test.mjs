@@ -636,3 +636,13 @@ test("distant Feist wrecks reuse exact parent faces, restore near geometry and l
   const damaged=full.clone();damaged.index.setX(1,999);
   assert.equal(detail(new THREE.Mesh(damaged),20,cache),null);
 });
+
+test("BUG-051: the incoming shot names the damaged plate and current repair controls", () => {
+  const notice = page().BCMSectorSpace.hitNotice;
+  assert.equal(notice("ЖАНЖАК", { room: 0, plate: "nose-low" }, 96.7, "pointer", false),
+    "ЖАНЖАК · Корпус 97% · нос, низ · U трюм → F чинить");
+  assert.match(notice("TUFA", { room: 2, plate: "stern-high" }, 88, "touch", false),
+    /88% · корма, верх · Внутрь корабля → ✚ чинить/);
+  assert.match(notice("TUFA", { room: 1, plate: "hold-low" }, 65, "pad", true),
+    /Hull 65% · midship, bottom · R3 hold → A repair/);
+});

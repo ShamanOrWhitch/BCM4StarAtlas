@@ -84,6 +84,7 @@ export function ShoalRace({
   const raceSeed = Number(seed) >>> 0;
   // Each planet has its own form of the race and its own level (race-modes.ts).
   const [level, setLevel] = useState(() => loadRaceLevel(planet));
+  const [crewReward, setCrewReward] = useState(false);
   const [unlocked, setUnlocked] = useState(0);
   // Owner 20.11.2026 (#143): any mode on any planet, picked before the start; 29.11.2026: Fable's default is the derby.
   const [kind, setKind] = useState<RaceKind>(() => loadRaceKind(planet));
@@ -236,14 +237,15 @@ export function ShoalRace({
         // A first place opens the next level on this planet.
         const you = race.cars[0];
         // The first clean victory counts even on the last unlocked track.
-        if (you.place === 1 && !you.out && !you.wrecked) {
-          window.BCMCalicoVoyageCore?.recordFirstWin?.("shoal");
-        }
+        const firstWin = you.place === 1 && !you.out && !you.wrecked &&
+          window.BCMCalicoVoyageCore?.recordFirstWin?.("shoal") === true;
         if (you.place === 1 && !you.out && race.level < MAX_RACE_LEVEL) {
           const next = recordRaceWin(planet);
           setLevel(next);
           setUnlocked(next);
         } else setUnlocked(0);
+        setCrewReward(firstWin);
+        window.BCMDialogue?.hideControlsFor?.("race");
         phaseRef.current = "finish";
         setPhase("finish");
         setHud(race.hud());
@@ -319,6 +321,7 @@ export function ShoalRace({
     onStartAudio?.();
     const race = raceRef.current;
     if (!race) return;
+    setCrewReward(false);
     race.reset(kind,course);
     viewRef.current = 0;
     setHud(race.hud());
@@ -643,20 +646,27 @@ export function ShoalRace({
       ) : null}
 
       {phase === "finish" ? (
-        <section data-gamepad-menu className="absolute inset-0 z-20 grid place-items-center bg-bg/55 p-4">
+        <section data-gamepad-menu data-race-finish className="absolute inset-0 z-20 grid place-items-center overflow-y-auto bg-bg/55 p-3">
           <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-5 text-fg">
-            <p className="text-xs tracking-widest text-primary uppercase">Финиш</p>
-            <h2 className="font-display mt-1 text-4xl leading-none">
-              {hud.result === "wrecked" ? "Разгром!" : hud.result === "timeout" ? "Время вышло" : hud.result === "lost" ? "Разбит" : hud.out ? "Выбыл" : `${hud.place} место`}
-            </h2>
-            <p className="mt-2 text-sm text-muted">
-              Время {formatTime(hud.time)} · лучший круг{" "}
-              {hud.bestLap > 0 ? formatTime(hud.bestLap) : "—"}
-              {hud.mode === "slalom" ? ` · штраф +${hud.penalty} с` : ""}
-            </p>
-            {unlocked ? (
-              <p className="mt-2 text-sm font-medium text-primary">Открыт уровень {unlocked}</p>
-            ) : null}
+            <div>
+              <p className="text-xs tracking-widest text-primary uppercase">Финиш</p>
+              <h2 className="font-display mt-1 text-4xl leading-none">
+                {hud.result === "wrecked" ? "Разгром!" : hud.result === "timeout" ? "Время вышло" : hud.result === "lost" ? "Разбит" : hud.out ? "Выбыл" : `${hud.place} место`}
+              </h2>
+              <p className="mt-2 text-sm text-muted">
+                Время {formatTime(hud.time)} · лучший круг{" "}
+                {hud.bestLap > 0 ? formatTime(hud.bestLap) : "—"}
+                {hud.mode === "slalom" ? ` · штраф +${hud.penalty} с` : ""}
+              </p>
+              {unlocked ? (
+                <p className="mt-2 text-sm font-medium text-primary">Открыт уровень {unlocked}</p>
+              ) : null}
+              {crewReward ? (
+                <p data-crew-reward className="mt-2 text-sm font-medium text-fg">
+                  Первая победа! Забери 2 кредита для команды на палубе Calico.
+                </p>
+              ) : null}
+            </div>
             <ol className="mt-4 space-y-2">
               {hud.rows.map((row) => (
                 <li
@@ -679,7 +689,7 @@ export function ShoalRace({
                 className="flex h-12 items-center justify-center gap-2 rounded-xl bg-primary font-medium text-bg"
               >
                 <RotateCcw className="size-4" />
-                Ещё круг
+                {unlocked ? `Уровень ${unlocked}` : "Новый заезд"}
               </button>
               <button
                 type="button"
@@ -805,6 +815,7 @@ function Overlay({
 }
 declare global {
   interface Window {
+    BCMDialogue?: { hideControlsFor?: (level: string) => void };
     BCMCalicoVoyageCore?: { recordFirstWin: (id: "shoal") => boolean };
     __controlsTest?: {
       getYaw: () => number;

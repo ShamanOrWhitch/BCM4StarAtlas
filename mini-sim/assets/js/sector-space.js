@@ -972,6 +972,8 @@
     }
     var cam = live.runtime && live.runtime.camera;
     if (cam && live.prev && live.prev.far && cam.far !== live.prev.far) { cam.far = live.prev.far; cam.updateProjectionMatrix(); }
+    clearTimeout(live.hitTimer);
+    live.hitBanner?.remove();
     var retiring=live;
     live=null;
     var seen=releaseSectorTree(retiring.group,false);
@@ -1312,8 +1314,8 @@
   }
   function lurkerHurts(D) {
     if (!D) return;
-    D.hit({ z: Math.random() < 0.5 ? -1 : 1, x: 0, power: 8 });
-    say("TUFA СТРЕЛЯЕТ · корпус " + Math.round(D.effects().hull) + "%");
+    var impact = D.hit({ z: Math.random() < 0.5 ? -1 : 1, x: 0, power: 8 });
+    reportHit("TUFA", impact, D);
   }
   function removeLurker(lk) {
     lk.hp = 0;
@@ -1333,6 +1335,34 @@
   function shipInfo() {
     var D = root.BCMShipDamage;
     return D && D.shipInfo ? D.shipInfo() : {};
+  }
+  function hitNotice(attacker, impact, hull, kind, en) {
+    var room = (en ? ["bow", "midship", "stern"] : ["нос", "центр", "корма"])[impact?.room];
+    var side = /-high$/.test(impact?.plate) ? (en ? "top" : "верх") : (en ? "bottom" : "низ");
+    var where = room ? " · " + room + ", " + side : "";
+    var enter = kind === "touch" ? (en ? "Inside ship" : "Внутрь корабля") :
+      (kind === "pad" ? "R3" : "U") + (en ? " hold" : " трюм");
+    var fix = kind === "touch" ? "✚" : kind === "pad" ? "A" : "F";
+    return attacker + (en ? " · Hull " : " · Корпус ") + Math.round(hull) + "%" + where +
+      " · " + enter + " → " + fix + (en ? " repair" : " чинить");
+  }
+  function reportHit(attacker, impact, damage) {
+    var text = hitNotice(attacker, impact, damage.effects().hull, root.BCMInputDevice?.kind, root.BCMDialogue?.language === "en");
+    say(text);
+    // The compact flight HUD can hide the entire status line.
+    var host = root.document?.querySelector(".bcm-mini-sim");
+    if (!host || !live) return;
+    if (!live.hitBanner) {
+      var note = live.hitBanner = root.document.createElement("div");
+      note.setAttribute("role", "status");
+      note.style.cssText = "position:absolute;z-index:16;top:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:56%;padding:6px 10px;border:1px solid #f89b59;border-radius:8px;background:#201210ee;color:#ffdfac;font:600 14px/1.35 system-ui;text-align:center;pointer-events:none";
+      host.appendChild(note);
+    }
+    var banner = live.hitBanner;
+    banner.textContent = text;
+    banner.hidden = false;
+    clearTimeout(live.hitTimer);
+    live.hitTimer = setTimeout(function () { banner.hidden = true; }, 4500);
   }
   function say(text) {
     // Held on the line by mini-sim.js (bcm:pilot-notice); written here too for a page without it.
@@ -2924,9 +2954,9 @@
       if(state==="hit"&&D){
         var local=new THREE.Vector3(-b.dx,-b.dy,-b.dz);
         if(ship.quaternion)local.applyQuaternion(ship.quaternion.clone().invert());
-        D.hit({z:local.z,x:local.x,side:local.y>0?"high":"low",power:9});
+        var impact = D.hit({z:local.z,x:local.x,side:local.y>0?"high":"low",power:9});
         root.BCMHullRepairState?.sync?.();
-        say("ЖАНЖАК · ПОПАДАНИЕ · корпус "+Math.round(D.effects().hull)+"%");
+        reportHit(root.BCMDialogue?.language === "en" ? "JEAN-JACQUES" : "ЖАНЖАК", impact, D);
       }
       return false;
     });
@@ -3238,6 +3268,7 @@
     netFrame: netFrame,
     netEvent: netEvent,
     pirateHeading: pirateHeading,
+    hitNotice: hitNotice,
     advancePirateShot: advancePirateShot,
     planSalvage: planSalvage,
     salvageStep: salvageStep,

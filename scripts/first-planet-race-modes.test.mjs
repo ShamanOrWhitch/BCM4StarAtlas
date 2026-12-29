@@ -147,6 +147,15 @@ test("Shoal pays the crew only for a live first place, including the final level
   assert.deepEqual(wins,[]);
   play({});
   assert.deepEqual(wins,["shoal"]);
+  const show = Function("window","live","race",block+"\nreturn firstWin;}");
+  const race={level:modes.MAX_RACE_LEVEL,cars:[{place:1,finished:true,out:false,wrecked:false}]};
+  let ready=false;
+  const core={recordFirstWin:()=>{if(ready)return false;ready=true;return true;}};
+  assert.equal(show({BCMCalicoVoyageCore:core},true,race),true);
+  assert.equal(show({BCMCalicoVoyageCore:core},true,race),false);
+  assert.equal(show({},true,race),false);
+  assert.match(source,/setCrewReward\(firstWin\)/);
+  assert.match(source,/crewReward &&|crewReward \?/);
 });
 
 test("Opus rivals complete a lap and eliminate the stationary player on each layout", () => {
