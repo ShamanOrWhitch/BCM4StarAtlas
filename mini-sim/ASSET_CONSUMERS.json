@@ -821,7 +821,7 @@
     {
       "id": "IDEA-075-HALL",
       "status": "consumer",
-      "reason": "0.17.42 #316: existing room + 28 theme maps now have explicit bounded GPU consumer (256px surfaces, 512x256 atlas); proper repeat/alpha and authored lighting; seven themes tested, browser proof pending.",
+      "reason": "0.17.42 #316: existing room and theme maps now have explicit bounded GPU consumer (256px surfaces, 512x256 atlas); proper repeat/alpha and authored lighting; planet and solo themes are rebuilt by tools/bboy-hall/textures.mjs.",
       "files": [
         "mini-sim/first-planet/mesh/library/bboy_hall/bboy_room.glb",
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/akenat/floor.png",
@@ -848,6 +848,10 @@
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/opus/mat.png",
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/opus/stickers.png",
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/opus/wall.png",
+        "mini-sim/first-planet/mesh/library/bboy_hall/themes/studio/floor.png",
+        "mini-sim/first-planet/mesh/library/bboy_hall/themes/studio/mat.png",
+        "mini-sim/first-planet/mesh/library/bboy_hall/themes/studio/stickers.png",
+        "mini-sim/first-planet/mesh/library/bboy_hall/themes/studio/wall.png",
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/pearce/floor.png",
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/pearce/mat.png",
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/pearce/stickers.png",

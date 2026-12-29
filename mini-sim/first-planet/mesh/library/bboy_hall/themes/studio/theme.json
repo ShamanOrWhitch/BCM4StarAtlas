@@ -1,0 +1,81 @@
+{
+  "id": "studio",
+  "seed": "0x2701",
+  "description": "Warm brick rehearsal studio, bamboo boards and soft grey linoleum.",
+  "units": "1 UV repeat = 1 metre on floor and wall; mat.png covers the complete 6×6 m dance mat.",
+  "materials": {
+    "floor": {
+      "map": "floor.png"
+    },
+    "mat": {
+      "map": "mat.png"
+    },
+    "wall": {
+      "map": "wall.png"
+    },
+    "trim": {
+      "color": "#362e2a"
+    },
+    "wood": {
+      "color": "#e5bd89"
+    },
+    "led": {
+      "color": "#ffe5b0",
+      "emissive": "#ffe5b0",
+      "intensity": 1.8
+    },
+    "ceiling": {
+      "color": "#302d30"
+    },
+    "stickers": {
+      "map": "stickers.png",
+      "alpha": true
+    }
+  },
+  "colors": {
+    "floor": "#e5bd89",
+    "wall": "#b56848",
+    "mat": "#989796",
+    "trim": "#362e2a",
+    "wood": "#e5bd89",
+    "ceiling": "#302d30",
+    "led": "#ffe5b0",
+    "stickers": "#ffbe70"
+  },
+  "lighting": {
+    "ambient": "#fff4ed",
+    "ambientIntensity": 1.42,
+    "directional": "#ffe8cd",
+    "directionalIntensity": 1.6
+  },
+  "fog": {
+    "color": "#b56848",
+    "near": 18,
+    "far": 35
+  },
+  "roomBackground": "#362e2a",
+  "worldPalette": null,
+  "textureFormat": "PNG RGBA, generated deterministically; WebP omitted because built-in Node has no encoder.",
+  "files": [
+    {
+      "file": "floor.png",
+      "px": "512×512",
+      "bytes": 16132
+    },
+    {
+      "file": "wall.png",
+      "px": "512×512",
+      "bytes": 11404
+    },
+    {
+      "file": "mat.png",
+      "px": "512×512",
+      "bytes": 2607
+    },
+    {
+      "file": "stickers.png",
+      "px": "1024×512",
+      "bytes": 12866
+    }
+  ]
+}

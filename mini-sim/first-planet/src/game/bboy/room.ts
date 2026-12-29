@@ -12,6 +12,7 @@ export function roomCameraPosition(yaw: number, pitch: number, radius: number) {
   return [clamp(Math.sin(yaw)*Math.cos(p)*r,-5.7,5.7),clamp(1.15+Math.sin(p)*r,.3,4.2),clamp(Math.cos(yaw)*Math.cos(p)*r,-4.7,4.7)] as const;
 }
 const PALETTES: Record<string,[number,number,number,number]> = {
+  studio:[0xe5bd89,0xb56848,0x989796,0xffe5b0],
   base:[0x46545d,0x313a43,0x1c303f,0x58d6ff],
   first:[0xb69a73,0x8a654b,0x554037,0xf9ac51],
   akenat:[0x574568,0x35243d,0x294b58,0x64eddb],
@@ -58,6 +59,13 @@ export const RETRO_ROOM_PROPS = [
   { file: "retro_props/video_rental_stand.glb", x: 5, z: .8, yaw: -Math.PI/2, height: 1.7 },
 ] as const;
 export type DanceRoom = ReturnType<typeof createDanceRoom>;
+const STUDIOS: Record<string,string> = {
+  opus: "studio",
+};
+export function danceTheme(planet:string,mode:Battle["mode"]){
+  return mode==="solo" && Object.hasOwn(STUDIOS,planet) ? STUDIOS[planet] : planet;
+}
+
 export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:GLTFLoader) {
   const theme = Object.prototype.hasOwnProperty.call(PALETTES,planet) ? planet : "base";
   const [floorColor,wallColor,matColor,ledColor]=PALETTES[theme];
@@ -94,7 +102,7 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
   const appliedMaps=new Map<string,{name:string;width:number;height:number;repeat:boolean;alpha:boolean}>();
   function release(root:THREE.Object3D){
     const mats=new Set<THREE.Material>(),geos=new Set<THREE.BufferGeometry>(),textures=new Set<THREE.Texture>();
-    root.traverse(o=>{const m=o as THREE.Mesh;if(!m.isMesh)return;geos.add(m.geometry);for(const x of Array.isArray(m.material)?m.material:[m.material])mats.add(x);});
+    root.traverse(o=>{const m=o as THREE.Mesh;if(!m.isMesh)return;if(m instanceof THREE.InstancedMesh)m.dispose();geos.add(m.geometry);for(const x of Array.isArray(m.material)?m.material:[m.material])mats.add(x);});
     geos.forEach(g=>g.dispose());mats.forEach(m=>{for(const v of Object.values(m))if(v instanceof THREE.Texture)textures.add(v);m.dispose();});textures.forEach(t=>t.dispose());
   }
   // Two concentric floor marks coincide at the scoring window.
@@ -106,7 +114,9 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
   const goal=ring(.94,0xffbd54),beat=ring(.94,0x71e5ff);
   beat.position.y=.048;
   const retro = new THREE.Group(); retro.name="retro-room-props"; scene.add(retro);
-  for (const spec of RETRO_ROOM_PROPS) {
+  const studio=Object.values(STUDIOS).includes(theme);
+  if(studio) furnishStudio(retro,theme);
+  else for (const spec of RETRO_ROOM_PROPS) {
     void loader.loadAsync(libraryUrl(spec.file)).then(gltf => {
       const source=gltf.scene;
       if(!alive){release(source);return;}
@@ -158,6 +168,7 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
               if(!alive)return;
               const tex=roomTexture(name,source);
               if(!tex)return;
+              if(studio)standard.color.set(0xffffff);
               standard.map=tex;
               if(name==="stickers"&&manifest.materials?.stickers?.alpha){
                 standard.alphaTest=.25;
@@ -172,6 +183,7 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
       }
     }catch{/* optional theme */}
     if(!alive){release(candidate);return;}
+    if(studio){const props=candidate.getObjectByName("props");if(props)props.visible=false;}
     model=candidate;scene.add(candidate);fallback.visible=false;
   }).catch(()=>{/* local fallback stays */});
   function position(){camera.position.set(...roomCameraPosition(yaw,pitch,radius));camera.lookAt(0,1.15,0);}
@@ -212,4 +224,48 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
     },
     dispose(){alive=false;active=false;pointers.clear();canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerup",up);canvas.removeEventListener("pointercancel",up);canvas.removeEventListener("lostpointercapture",up);canvas.removeEventListener("wheel",wheel);release(cues);release(fallback);if(model)release(model);release(retro);}
   };
+}
+
+// One batch for the furniture. The GLB's mirror posts stay in place.
+export function furnishStudio(group:THREE.Group,theme:string){
+  const frames:THREE.Matrix4[]=[], colors:THREE.Color[]=[];
+  const part=(x:number,y:number,z:number,w:number,h:number,d:number,color:number,tilt=0)=>{
+    frames.push(new THREE.Matrix4().makeRotationZ(tilt).scale(new THREE.Vector3(w,h,d)).setPosition(x,y,z));
+    colors.push(new THREE.Color(color));
+  };
+  const metal=0x29272a, wood=0xd29a64, fabric=0x575862;
+  // Sectioned glass, reflected ceiling strips and double practice rail.
+  for(let i=-2;i<=2;i++){
+    const x=i*1.75;
+    part(x,2.15,-4.84,1.73,2.16,.02,0x9eacaf);
+    part(x,1.38,-4.82,1.73,.62,.02,0x828e91);
+    part(x,2.96,-4.81,1.59,.045,.02,0xffefd0);
+  }
+  for(const y of [.91,1.32])part(0,y,-4.1,8,.065,.07,wood);
+  // Cushion seats facing the floor along the left wall.
+  part(-5.43,.62,-1.4,.25,1.06,2.64,fabric);
+  part(-5,.24,-1.4,.98,.38,2.64,metal);
+  for(const z of [-2.2,-1.4,-.6]){
+    part(-4.95,.49,z,.89,.25,.77,fabric);
+    part(-5.22,.85,z,.22,.54,.77,0x74747b);
+  }
+  for(const z of [-2.67,-.13])part(-5,.61,z,1,.42,.19,fabric);
+  for(const z of [-2.65,-.35]){
+    part(5,.94,z,.06,1.88,.06,metal);
+    part(5,.05,z,.85,.08,.08,metal);
+  }
+  part(5,1.86,-1.5,.07,.07,2.38,metal);
+  for(const [i,color] of [0x354454,0xc76b43,0x525454].entries()){
+    const z=-2.34+i*.49;
+    part(5,1.74,z,.035,.2,.035,metal);
+    part(5,1.18,z,.46,.99,.23,color);
+    for(const s of [-1,1])part(5+s*.28,1.31,z,.135,.68,.19,color,s*.18);
+  }
+  for(const x of [-4.95,4.95]){
+    part(x,.29,-3.7,.55,.58,.55,metal);
+    for(let i=-3;i<=3;i++)part(x+i*.11,1.02-Math.abs(i)*.065,-3.7+.11*(i%2),.16,1.2,.13,i%2?0x548452:0x306545,-i*.28);
+  }
+  const batch=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial(),frames.length);
+  frames.forEach((frame,i)=>{batch.setMatrixAt(i,frame);batch.setColorAt(i,colors[i]);});
+  group.add(batch);
 }

@@ -38,3 +38,31 @@ test("seven authored hall themes fit the GPU texture budget and reference real m
     assert.equal(manifest.materials.stickers.alpha,true);
   }
 });
+
+test("Solo on opus opens studio with four bounded maps and keeps the battle hall", async () => {
+  const {danceTheme} = await import("../mini-sim/first-planet/src/game/bboy/room.ts");
+  assert.equal(danceTheme("opus","solo"),"studio");
+  assert.equal(danceTheme("opus","battle"),"opus");
+  await checkStudio("studio");
+});
+
+async function checkStudio(id){
+  const {furnishStudio}=await import("../mini-sim/first-planet/src/game/bboy/room.ts");
+  const {Group,Box3,Matrix4,Vector3}=await import("../mini-sim/first-planet/node_modules/three/build/three.module.js");
+  const group=new Group();
+  furnishStudio(group,id);
+  const batch=group.children[0];
+  assert.ok(batch.isInstancedMesh && batch.count>30);
+  for(let i=0;i<batch.count;i++){
+    const matrix=new Matrix4();
+    batch.getMatrixAt(i,matrix);
+    const bounds=new Box3(new Vector3(-.5,-.5,-.5),new Vector3(.5,.5,.5)).applyMatrix4(matrix);
+    assert.ok(bounds.max.x<=-3||bounds.min.x>=3||bounds.max.z<=-3||bounds.min.z>=3,"furniture inside mat");
+  }
+  const base=new URL("../mini-sim/first-planet/mesh/library/bboy_hall/themes/"+id+"/",import.meta.url);
+  const manifest=JSON.parse(readFileSync(new URL("theme.json",base),"utf8"));
+  for(const role of ["floor","wall","mat","stickers"]){
+    const png=readFileSync(new URL(manifest.materials[role].map,base));
+    assert.deepEqual(roomTextureSize(role,png.readUInt32BE(16),png.readUInt32BE(20)),role==="stickers"?[512,256]:[256,256]);
+  }
+}

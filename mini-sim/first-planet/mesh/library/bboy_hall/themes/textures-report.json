@@ -217,6 +217,37 @@
           "bytes": 1908
         }
       ]
+    },
+    {
+      "theme": "studio",
+      "total": 44648,
+      "files": [
+        {
+          "file": "floor.png",
+          "px": "512×512",
+          "bytes": 16132
+        },
+        {
+          "file": "wall.png",
+          "px": "512×512",
+          "bytes": 11404
+        },
+        {
+          "file": "mat.png",
+          "px": "512×512",
+          "bytes": 2607
+        },
+        {
+          "file": "stickers.png",
+          "px": "1024×512",
+          "bytes": 12866
+        },
+        {
+          "file": "theme.json",
+          "px": "—",
+          "bytes": 1639
+        }
+      ]
     }
   ]
 }
