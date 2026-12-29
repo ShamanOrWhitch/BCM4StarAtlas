@@ -91,3 +91,14 @@ test("Solo on pearce opens gallery with four bounded maps and keeps the battle h
   assert.equal(danceTheme("pearce","battle"),"pearce");
   await checkStudio("gallery");
 });
+
+test("portrait keeps the teacher and mirror in frame without changing the landscape lens",async()=>{
+  const {roomFov}=await import("../mini-sim/first-planet/src/game/bboy/room.ts");
+  assert.equal(roomFov(812/375),58);
+  const aspect=375/812, halfWidth=aspect*Math.tan(roomFov(aspect)*Math.PI/360);
+  const [,y,z]=roomCameraPosition(0,.24,5);
+  for(const [x,height,depth] of [[-2.45,1.9,-2.2],[4.39,3.26,-4.7],[-4.39,3.26,-4.7]]){
+    const pitch=Math.atan2(y-1.15,z);
+    assert.ok(((z-depth)*Math.cos(pitch)+(y-height)*Math.sin(pitch))*halfWidth>Math.abs(x));
+  }
+});

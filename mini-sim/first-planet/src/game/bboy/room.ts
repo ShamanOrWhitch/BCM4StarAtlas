@@ -11,6 +11,11 @@ export function roomCameraPosition(yaw: number, pitch: number, radius: number) {
   const p = clamp(pitch, -.25, 1.3), r = clamp(radius, 2, 9);
   return [clamp(Math.sin(yaw)*Math.cos(p)*r,-5.7,5.7),clamp(1.15+Math.sin(p)*r,.3,4.2),clamp(Math.cos(yaw)*Math.cos(p)*r,-4.7,4.7)] as const;
 }
+// Keep the teacher at x=-2.45 and the ends of the barre in the portrait frame.
+// Widen the lens instead of moving the camera through the rear wall.
+export function roomFov(aspect:number){
+  return clamp(360/Math.PI*Math.atan(.54/Math.max(.01,aspect)),58,106);
+}
 const PALETTES: Record<string,[number,number,number,number]> = {
   studio:[0xe5bd89,0xb56848,0x989796,0xffe5b0],
   street:[0x967252,0x714541,0x282429,0xff344a],
@@ -209,7 +214,7 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
   canvas.addEventListener("pointerdown",down);canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerup",up);canvas.addEventListener("pointercancel",up);canvas.addEventListener("lostpointercapture",up);canvas.addEventListener("wheel",wheel,{passive:false});
   return{
     scene,camera,
-    resize(w:number,h:number){camera.aspect=w/Math.max(1,h);camera.updateProjectionMatrix();},
+    resize(w:number,h:number){camera.aspect=w/Math.max(1,h);camera.fov=roomFov(camera.aspect);camera.updateProjectionMatrix();},
     enter(){active=true;yaw=0;pitch=.24;radius=5;preset=0;cPrev=false;position();},
     leave(){active=false;pointers.clear();},
     distance:()=>radius,

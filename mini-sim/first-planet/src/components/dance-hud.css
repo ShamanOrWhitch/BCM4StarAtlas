@@ -1,0 +1,78 @@
+.dance-hud {
+  position: fixed;
+  inset: max(4px, env(safe-area-inset-top)) 60px auto;
+  margin: auto;
+  width: fit-content;
+  max-width: calc(100vw - 120px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: #f4f9fb;
+  background: #081820ed;
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.dance-hud [data-dance-score] { color: #ffd580; white-space: nowrap; }
+.dance-hud [data-tutting-grid] { display: flex; gap: 12px; align-items: center; margin: 0; }
+.dance-hud [data-beat-bar] > div { width: clamp(88px, 16vw, 190px); }
+.dance-hud [data-dance-more] > summary { color: #a7e4fc; }
+.dance-hud [data-dance-more][open] {
+  position: fixed;
+  top: 4px;
+  z-index: 30;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, 90vw);
+  padding: 12px;
+  background: #091c27;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.dance-hud [data-bcm-dance-help] { flex-basis: 100%; color: #d5edf8; }
+.dance-hud [data-bcm-teacher-lessons] summary {
+  line-height: 36px;
+  font-size: 14px;
+  color: #fff0cb;
+}
+.dance-hud [data-bcm-teacher-lessons] button { min-height: 40px; }
+.dance-hud [data-dance-more] summary { font-size: 13px; }
+.dance-hud [data-dance-note] { max-width: 32ch; }
+main[data-dancing] [data-bcm-training-dj] { max-height: 34dvh; overflow-y: auto; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .dance-hud { left: 6px; right: 68px; max-width: calc(100vw - 74px); gap: 1px 10px; }
+  .dance-hud [data-bcm-teacher-lessons] { left: 6px; top: 62px; bottom: auto; max-width: 24vw; }
+  main[data-dancing] [data-bcm-training-dj] { top: 66px; bottom: auto; right: 6px; max-width: 24vw; }
+}
+@media (orientation: portrait) {
+  .dance-hud { left: 6px; right: 64px; max-width: calc(100vw - 70px); gap: 2px 6px; padding: 5px; }
+  .dance-hud [data-dance-note] { width: 100%; }
+  .dance-hud [data-bcm-teacher-lessons], main[data-dancing] [data-bcm-training-dj] {
+    top: calc(142px + env(safe-area-inset-top));
+    bottom: auto;
+    max-width: 46vw;
+  }
+  .dance-hud [data-bcm-teacher-lessons] { left: 6px; }
+  main[data-dancing] [data-bcm-training-dj] { right: 6px; }
+}
+@media (max-width: 490px) {
+  main[data-dancing] [data-bcm-touch-pad] { padding-inline: 8px; }
+  main[data-dancing] [data-bcm-touch-stick] { flex-shrink: 0; }
+  main[data-dancing] [data-bcm-touch-pad] > div:last-child > div:last-child {
+    display: grid;
+    grid-template-columns: repeat(3, 50px);
+    gap: 7px;
+  }
+  main[data-dancing] [data-bcm-touch-pad] > div:last-child > div:last-child > div { display: contents; }
+  main[data-dancing] [data-bcm-touch-button] {
+    width: 50px !important;
+    height: 50px !important;
+    font-size: 12px;
+  }
+  main[data-dancing] [data-bcm-touch-button="Space"] { grid-column: 3; grid-row: 2; }
+}

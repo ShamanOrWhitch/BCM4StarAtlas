@@ -1,3 +1,4 @@
+import "./dance-hud.css";
 import { useEffect, useRef, useState } from "react";
 import { Compass, Gauge, Pause, RotateCcw } from "lucide-react";
 import { bindKeyboard, setForced, tiltEnabled, toggleTilt } from "@/game/input";
@@ -10,7 +11,7 @@ import type { IslandHud } from "@/game/island/sim";
 import {analyzeRhythm,type RhythmChart} from "@/game/bboy/rhythm";
 import {captureIslandReturn,restoreIslandReturn,type IslandRaceReturn} from "@/game/island/race-return";
 import { TouchPad, useTouchDevice } from "./touch-pad";
-import { danceTouchButtons, islandTouchActions, islandControlText, islandPromptText, islandHallLabel, islandCameraText, islandDanceText, requestPandaControls, islandIntroContext, type IslandInputKind } from "@/game/island/control-hints";
+import { danceTouchButtons, islandTouchActions, islandControlText, islandPromptText, islandHallLabel, islandCameraText, hallActions, requestPandaControls, islandIntroContext, type IslandInputKind } from "@/game/island/control-hints";
 
 import { useInputKind } from "./use-input-kind";
 
@@ -322,7 +323,7 @@ export function DesertIsland({
   const lastPage = talk ? talk.i >= talk.pages.length - 1 : false;
 
   return (
-    <main data-island-input={inputKind} data-island-planet={look.id} data-island-phase={phase} data-island-ready={ready && !!worldRef.current && live ? "true" : "false"} className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
+    <main data-dancing={hud.dance?.mode} data-island-input={inputKind} data-island-planet={look.id} data-island-phase={phase} data-island-ready={ready && !!worldRef.current && live ? "true" : "false"} className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       {error ? (
         <p className="absolute inset-x-4 top-6 z-20 rounded-xl bg-surface p-4 text-sm">{error}</p>
@@ -611,15 +612,13 @@ export function DesertIsland({
               </div>
             ) : null}
             {hud.dance && phase === "play" ? (
-              <div data-bcm-bboy={hud.dance.mode} data-bcm-bow={hud.dance.bow ?? undefined} className="fixed inset-x-0 top-2 z-20 mx-auto w-max max-w-[92vw] rounded-xl bg-surface/75 px-3 py-1 text-center text-sm text-text">
-                <p className="font-medium text-primary">
-                  {hud.dance.mode === "solo" ? "Соло" : `Баттл · раунд ${Math.min(hud.dance.round, hud.dance.rounds)}/${hud.dance.rounds} · ход игрока ${hud.dance.player}`}
+              <div data-bcm-bboy={hud.dance.mode} data-bcm-bow={hud.dance.bow ?? undefined} data-finished={hud.dance.over || undefined} className="dance-hud">
+                <p data-dance-score>
+                  <strong>{hud.dance.mode === "solo" ? "Соло" : `Раунд ${Math.min(hud.dance.round, hud.dance.rounds)}/${hud.dance.rounds} · И${hud.dance.player}`}</strong>
                   {hud.dance.over || hud.dance.bow ? "" : ` · ${hud.dance.timeLeft} с`}
+                  {hud.dance.mode === "solo" ? ` · ${hud.dance.scores[0]} очк.` : ` · ${hud.dance.scores.join(" : ")}`}
                 </p>
-                <p>
-                  {hud.dance.mode === "solo" ? `Очки ${hud.dance.scores[0]}` : `Игрок 1 — ${hud.dance.scores[0]} · Игрок 2 — ${hud.dance.scores[1]}`}
-                </p>
-                <p className="text-muted">{hud.dance.swap ? "Смена танцора…" : hud.dance.note}</p>
+                <p data-dance-note>{hud.dance.swap ? "Смена танцора…" : hud.dance.note.startsWith("Соло:") ? "Повторяй за JahMan в такт" : hud.dance.note}</p>
                 {hud.dance.over&&<p className="text-xs" data-tutting-result>{hud.dance.tutTotals.map((s,i)=>i===1&&hud.dance?.mode==="solo"?null:`Игрок ${i+1}: Tutting ${s.hits}/${s.attempts} · Toprock ${hud.dance!.toprockTotals[i].hits}/${hud.dance!.toprockTotals[i].attempts}`).filter(Boolean).join(" · ")}</p>}
                 {!hud.dance.over&&!hud.dance.swap&&!hud.dance.bow&&<div data-tutting-grid className="mt-1 text-xs">
                   <div className="flex items-center justify-center gap-2" data-beat-bar><b className="text-amber-400">шаг</b><div className="relative my-1 h-3 w-48 rounded bg-bg">
@@ -641,20 +640,18 @@ export function DesertIsland({
                   }}>Пропустить поклон {inputKind === "pad" ? "(A / Start)" : inputKind === "pointer" ? "(Space / Esc)" : ""}</button>
                 ) : null}
                 {hud.dance.mode === "solo" && !hud.dance.over && !hud.dance.bow ? (
-                  <div data-bcm-teacher-lessons className={`pointer-events-auto fixed left-3 z-20 w-max max-w-[46vw] rounded-lg bg-surface/80 px-2 py-1 text-left text-xs ${touchDevice ? "top-16" : "bottom-3"}`}>
-                    <p className="text-muted">JahMan, покажи:</p>
+                  <details data-bcm-teacher-lessons className={`pointer-events-auto fixed left-3 z-20 w-max max-w-[46vw] rounded-lg bg-surface/80 px-2 py-1 text-left text-xs ${touchDevice ? "top-16" : "bottom-3"}`}>
+                    <summary className="cursor-pointer">Показ JahMan</summary>
                     <div className="flex flex-wrap gap-1">
                       {lessonMoves.map(move => <button key={move} type="button" data-teacher-move={move} className="rounded border border-line px-2 py-1" onClick={() => requestLesson(move)}>{move === "freeze" ? "Freeze" : move === "toprock" ? "Toprock" : "99"}</button>)}
                       <button type="button" className="rounded border border-line px-2 py-1" onClick={() => {worldRef.current?.stopTeacherDemo();setLessonStatus("");}}>Стоп</button>
                     </div>
-                    {inputKind === "pad" ? <p>R3 · следующий учебный показ</p> : null}
                     {lessonStatus ? <p data-teacher-status role="status">{lessonStatus}</p> : null}
-                  </div>
+                  </details>
                 ) : null}
-                <p className="text-xs text-muted">
-                  {hud.dance.mode === "solo" ? "" : (hud.dance.controls === "keyboard" ? (inputKind === "touch" ? "Касание" : "Клавиатура") : hud.dance.controls === "pad1" ? "Геймпад 1" : "Геймпад 2") + " · Игрок " + hud.dance.player + ": "}
-                  {hud.dance.bow ? "Приветствие" : islandDanceText(hud.dance.controls, inputKind, hud.dance.over, hud.dance.mode === "solo").replace(/^Соло: [^·]*· /, "")}
-                </p>
+                {!hud.dance.bow && <p data-bcm-dance-help>
+                  {hallActions(hud.dance.controls, inputKind, hud.dance.mode === "solo", hud.dance.over)}
+                </p>}
               </div>
             ) : null}
             {hud.hallReady && phase === "play" && !talk && !hud.dance ? (
