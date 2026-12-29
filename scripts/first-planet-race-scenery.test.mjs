@@ -116,11 +116,12 @@ test("stock lap variants replace compatible free slots, with bounded texture-fre
       const props=scenery.sceneryProps(track,scenery.raceSceneryFor(planet),seed);
       const plan=scenery.raceLegacyPropPlan(planet,track,props);
       assert.ok(plan.length<=6);
+      if (planet === "ioki" && seed === 7) assert.equal(plan.length,6);
       const reserved=new Set(scenery.raceDecorPlan(planet,track,props)?.props.map(p=>p.slot)??[]);
       for(const s of plan){
         assert.ok(!reserved.has(s.slot));reserved.add(s.slot);
         const kind=props[s.slot].kind;
-        assert.ok(({palm:["palm_tree"],buoy:["navigation_buoy_red","buoy_green","buoy_yellow"],rock:["rock_cluster","shore_rocks"],cactus:["cactus_barrel_tall","barrel_cactus_flower"],pyramid:["desert_pyramid","stepped_desert_temple"],obelisk:["sandstone_column"],deadtree:["dead_desert_tree"]})[kind].includes(s.file.split("/").pop().replace(".glb","")));
+        assert.ok(({palm:["palm_tree"],buoy:["navigation_buoy_red","buoy_green","buoy_yellow"],mesa:["red_rock_spires","sandstone_column"],relay:["ruined_watchtower"],rock:["rock_cluster","shore_rocks","sandstone_boulders","rocks_sandstone","rocks_gray"],cactus:["cactus_barrel_tall","barrel_cactus_flower"],pyramid:["desert_pyramid","stepped_desert_temple"],obelisk:["sandstone_column"],deadtree:["dead_desert_tree"]})[kind].includes(s.file.split("/").pop().replace(".glb","")));
         assert.ok(track.samples.every(t=>Math.hypot(t.x-props[s.slot].x,t.z-props[s.slot].z)>track.halfWidth+2));
         if(seen.has(s.file))continue;seen.add(s.file);
         const glb=readFileSync(new URL("mini-sim/first-planet/mesh/library/"+s.file,ROOT));
@@ -133,7 +134,7 @@ test("stock lap variants replace compatible free slots, with bounded texture-fre
       assert.deepEqual(scenery.raceLegacyPropPlan(planet,track,props),plan);
     }
   }
-  assert.equal(seen.size,11);
+  assert.equal(seen.size,16); // Six on Ioki, sandstone_column shared with Twinsun.
 });
 
 
