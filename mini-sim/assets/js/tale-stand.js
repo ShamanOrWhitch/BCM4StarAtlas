@@ -139,10 +139,12 @@
     // The children who sing come out of the papers of this stand (tale-kids.js).
     var choir = root.BCMTaleKids ? root.BCMTaleKids.choir(T, { group: group, bend: place.bend, turn: place.turn, load: place.load, papers: PAGES, voice: root.BCMTaleVoice ? root.BCMTaleVoice.build((root.BCMMiniSimConfig || {}).taleVoiceUrl || "") : null }) : null;
 
+    var said = root.BCMTaleVoice && root.BCMTaleVoice.teller ? root.BCMTaleVoice.teller((root.BCMMiniSimConfig || {}).taleTellerUrl || "", root.BCMTaleVoice.ZERO.lines, root.BCMTaleVoice.ZERO.from) : null;
+
     // ── Life ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     var goldTo = 0, look = 0, lookTo = 0, nod = 0, nodTo = 0, nextLook = 2, nextBlink = 1.5, watch = null, gone = false;
     function step(dt) {
-      time.value += dt; var t = time.value; sail(t); if (choir) choir.step(dt); var sung = !!choir && choir.state.t >= 0 && choir.state.t < 60; if (screen) screen.step(dt);
+      time.value += dt; var t = time.value; sail(t); if (choir) choir.step(dt); if (said) said.step(dt); var sung = !!choir && choir.state.t >= 0 && choir.state.t < 60; if (screen) screen.step(dt);
       if (paper) paper.step(dt); var warm = Math.max(goldTo * (paper && paper.state.act >= 0 ? 0 : 1), paper ? paper.gold() : 0); film.value += ((warm > 0.3 ? 0.05 : sung ? 0.12 : 0.34) * (0.94 + 0.06 * Math.sin(t * 3.7)) - film.value) * Math.min(1, dt * 4);
       gold.value += (warm * (0.86 + 0.14 * Math.sin(t * 9.1) * Math.sin(t * 5.3)) - gold.value) * Math.min(1, dt * 4);
       nextBlink -= dt; if (nextBlink < -0.16) nextBlink = 1.6 + 3.2 * Math.abs(Math.sin(t * 7.7)); blink.value = nextBlink < 0 ? Math.sin(Math.min(1, -nextBlink / 0.16) * Math.PI) : 0;
@@ -162,7 +164,7 @@
       watch: function (at) { watch = at; if (!at) { lookTo = nodTo = 0; } },
       // The leaf is turned to and fro and the ticket torn out of it; say(name) tells when: contest, ticket, tear, mine, kept.
       tear: function (say) { if (paper) paper.tear(say); return !!paper; }, paper: function () { return paper; },
-      choir: choir,
+      choir: choir, teller: said,
       gone: function (on) { gone = on; if (paper) paper.gone(on); },
       // The Bitboat over the water looks on and shows what it feels.
       mood: function (name) { if (screen) screen.mood(name); }, screen: screen,

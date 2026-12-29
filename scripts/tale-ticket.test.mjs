@@ -156,7 +156,7 @@ test("the pages turn to and fro, the ticket leaves the leaf, goes into the pocke
   assert.deepEqual([page("left"), page("right"), part("leaf").visible], [0, 0, false]); p.tear((b) => beats.push(b)); run(1); assert.ok(part("leaf").visible, "the first leaf does not turn");
   run(1.2); assert.equal(p.state.spread, 1, "the contest is not open"); assert.ok(p.gaze.turn > 0); run(2.6); assert.equal(p.state.spread, 2, "the back with the ticket is not open"); assert.ok(p.gaze.turn < 0); run(1.6); assert.equal(p.state.spread, 1, "she does not look at the other side again"); run(1.2); assert.equal(p.state.spread, 2);
   run(1.2); assert.ok(part("ticket").visible && part("left").material.uniforms.hole.value === 1, "the leaf stays whole"); assert.ok(p.hands[0].length() > 0.02, "the hand does nothing"); run(3); assert.ok(part("ticket").visible && finite()); run(4.6);
-  assert.deepEqual(beats, ["contest", "ticket", "tear", "mine", "kept"]); assert.equal(part("ticket").visible, false, "the ticket is not in the pocket"); assert.equal(p.state.spread, 0); assert.ok(p.hands[0].length() < 1e-6);
+  assert.deepEqual(beats, ["contest", "ticket", "back", "tear", "mine", "kept"]); assert.equal(part("ticket").visible, false, "the ticket is not in the pocket"); assert.equal(p.state.spread, 0); assert.ok(p.hands[0].length() < 1e-6);
   let shown = 0; for (let t = 0; t < 90; t += 1 / 30) { p.step(1 / 30); if (part("ticket").visible) shown += 1 / 30; } assert.ok(shown > 3 && shown < 25, "shown for " + shown.toFixed(1) + " s of 90"); assert.ok(finite());
   p.reset(); assert.equal(p.state.gone, false); assert.equal(part("left").material.uniforms.hole.value, 0);
 });

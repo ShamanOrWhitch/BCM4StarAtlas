@@ -30,5 +30,22 @@
       dispose: function () { end(); a = null; }
     };
   }
-  root.BCMTaleVoice = { build: build, FILE: FILE, FROM: FROM, LASTS: LASTS };
+  // The teller: one record of the owner's story, and in it the seconds of every line (heard and written down 29.12.2026, tools/voice-cut).
+  function teller(url, lines, base, make) {
+    var a = null, S = { name: null, to: 0, last: -1, still: 0 };
+    function audio() { if (a || !url) return a; try { a = make ? make() : new root.Audio(); a.preload = "auto"; a.src = url; if (root.BCMGameAudio && root.BCMGameAudio.register) root.BCMGameAudio.register(a, "tale-teller"); } catch (e) { a = null; } return a; }
+    function hush(x) { if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent("bcm:tape-near", { detail: x })); }
+    function stop() { if (!S.name) return; S.name = null; try { a.pause(); } catch (e) { /* no matter */ } hush(0); }
+    return {
+      ready: function () { return !!url; }, load: function () { return !!audio(); }, stop: stop, line: function () { return S.name; },
+      say: function (name) {
+        var l = lines[name]; if (!l || !audio()) return false; var g = root.BCMGameAudio, x = g && g.volume ? Number(g.volume()) : NaN;
+        try { a.volume = isFinite(x) ? Math.min(1, x * 1.6) : 0.9; if (g && g.isMuted) a.muted = !!g.isMuted(a); a.currentTime = l[0] - base; S.name = name; S.to = l[1] - base; S.last = -1; S.still = 0; var p = a.play(); if (p && p.catch) p.catch(function () { if (S.name === name) stop(); }); } catch (e) { S.name = null; return false; } hush(0.8); return true;
+      },
+      step: function (dt) { if (!S.name) return; var t = a.currentTime; if (t >= S.to || a.ended) { stop(); return; } S.still = t !== S.last ? 0 : S.still + dt; S.last = t; if (S.still > 4) stop(); }
+    };
+  }
+  // Chapter zero, "0 глава", the voice without music.
+  var ZERO = { file: "tale-teller.mp3", from: 93.4, to: 142.8, lines: { lamp: [93.5, 97.5], paper: [97.5, 102.5], search: [102.5, 107.4], ray1: [107.4, 110], ray2: [110, 113], ticket: [121.1, 123.4], contest: [129, 131.5], torn: [131.5, 134.7], mine: [134.7, 136.9], perron: [136.9, 142.6] } };
+  root.BCMTaleVoice = { teller: teller, ZERO: ZERO, build: build, FILE: FILE, FROM: FROM, LASTS: LASTS };
 })(typeof window !== "undefined" ? window : globalThis);

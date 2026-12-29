@@ -9,7 +9,7 @@
   var CARD = [111 / 512, 84 / 704, 401 / 512, 596 / 704], PICS = [[22, 103, 490, 328], [22, 126, 490, 393], [22, 103, 490, 298], [0, 0, 0, 0], [0, 0, 0, 0], [22, 103, 490, 252]].map(function (r) { return [r[0] / 512, r[1] / 704, r[2] / 512, r[3] / 704]; });
   var WIDE = 0.196 * (CARD[2] - CARD[0]), HIGH = 0.27 * (CARD[3] - CARD[1]), COLS = 12, ROWS = 14;
   // What happens in the great scene, second by second.
-  var ACT = [[0.5, "turn", 1, 0.9], [1.4, "say", "contest"], [3.4, "turn", 2, 0.9], [4.1, "say", "ticket"], [5.5, "turn", 1, 0.6], [6.6, "turn", 2, 0.6], [7.6, "tear"], [8.0, "say", "tear"], [10.5, "say", "mine"], [14.2, "say", "kept"], [14.7, "turn", 0, 1.1]], ACT_ENDS = 15.6;
+  var ACT = [[0.5, "turn", 1, 0.9], [1.4, "say", "contest"], [3.4, "turn", 2, 0.9], [4.1, "say", "ticket"], [5.5, "turn", 1, 0.6], [6.4, "say", "back"], [6.6, "turn", 2, 0.6], [7.6, "tear"], [8.9, "say", "tear"], [12.1, "say", "mine"], [14.2, "say", "kept"], [14.7, "turn", 0, 1.1]], ACT_ENDS = 15.6;
   function clamp(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
   function ease(x) { x = clamp(x); return x * x * (3 - 2 * x); }
 

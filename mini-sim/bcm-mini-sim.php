@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.17.887
+ * Version: 0.17.888
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.17.887');
+define('BCM_MINI_SIM_VERSION', '0.17.888');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
@@ -949,6 +949,7 @@ function bcm_mini_sim_enqueue_assets()
         'musicUrl' => bcm_mini_sim_pick_asset($assets, array('starbase ost.mp3', 'starbase-ost.mp3', 'ost.mp3'), 'audio'),
         // The owner's voice in the tale of the golden ticket; empty while the file is not there.
         'taleVoiceUrl' => bcm_mini_sim_pick_asset($assets, array('tale-choir.mp3'), 'audio'),
+        'taleTellerUrl' => bcm_mini_sim_pick_asset($assets, array('tale-teller.mp3'), 'audio'),
         // Warp soundtrack plays only after the user presses START WARP.
         'warpMusicUrl' => bcm_mini_sim_pick_asset($assets, array('warp.mp3'), 'audio'),
         'spaceVideoZones' => array(
@@ -1006,7 +1007,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.887</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.888</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>
