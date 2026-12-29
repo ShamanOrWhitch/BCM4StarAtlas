@@ -2,8 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const code=readFileSync(new URL("../mini-sim/assets/js/ring-platformer.js",import.meta.url),"utf8");
+// The climb itself is Crew Core's own code, not a stand-in.
+const game={console};game.window=game;runInNewContext(readFileSync(new URL("../mini-sim/assets/js/crew-core.js",import.meta.url),"utf8"),game);
+const {mantleCrewSolid}=game.BCMCrewCore;
 const animate=Function("window",code.slice(code.indexOf("function animateRingPilot("),code.indexOf("function makePlayerSprite("))+";return animateRingPilot")({
-  BCMCrewCore:{crewBeamWeaponProfile:()=>null,poseCrewSolid(){}},
+  BCMCrewCore:{mantleCrewSolid,crewBeamWeaponProfile:()=>null,poseCrewSolid(){}},
   BCMCrewRig:{stepPhase:()=>0,walkPose:()=>({bob:0,hipL:0,hipR:0,kneeL:0,kneeR:0,armL:0,armR:0,footL:0,footR:0})}
 });
 test("Ring Crew extends both legs before touchdown without changing physics",()=>{
@@ -24,7 +27,7 @@ test("Ring Crew extends both legs before touchdown without changing physics",()=
 test("the 3D firing arm recoils and returns for both facings",()=>{
   let back=0;
   const move=Function("window",code.slice(code.indexOf("function animateRingPilot("),code.indexOf("function makePlayerSprite("))+";return animateRingPilot")({
-    BCMCrewCore:{crewBeamWeaponProfile:()=>({}),crewHeldWeaponPose:()=>({back,support:1}),poseCrewSolid(){}},
+    BCMCrewCore:{mantleCrewSolid,crewBeamWeaponProfile:()=>({}),crewHeldWeaponPose:()=>({back,support:1}),poseCrewSolid(){}},
     BCMCrewRig:{stepPhase:()=>0,walkPose:()=>({bob:0})}
   });
   for(const facing of [-1,1]){
@@ -46,6 +49,14 @@ test("Ring 3D wrists meet the lip for both facings and body scales",()=>{
     for(const side of ["L","R"]){
       let parent=model;
       for(const [part,y] of [["upper_arm",1.38],["forearm",-.29],["hand",-.245]]){
+        const bone=joints[part+"_"+side]=new THREE.Group();
+        parent.add(bone);bone.position.y=y;parent=bone;
+      }
+    }
+    for(const [name,y] of [["torso",.93],["head",1.55]]){joints[name]=new THREE.Group();model.add(joints[name]);joints[name].position.y=y;}
+    for(const side of ["L","R"]){
+      let parent=model;
+      for(const [part,y] of [["thigh",.93],["shin",-.43],["foot",-.32]]){
         const bone=joints[part+"_"+side]=new THREE.Group();
         parent.add(bone);bone.position.y=y;parent=bone;
       }

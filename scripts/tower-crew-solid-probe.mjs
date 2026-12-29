@@ -2,7 +2,7 @@
 import { qaBrowser } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const { chromium } = createRequire(new URL("../tools/minisim-qa/package.json", import.meta.url))("playwright");
@@ -55,6 +55,43 @@ try {
     for (const [along, up] of hang.wrists) assert.ok(Math.hypot(along, up) < 0.2, "the wrists are on the lip: " + [along, up]);
     await page.keyboard.press("KeyS"); await page.waitForTimeout(500);
   }
+  // BUG-032: the whole pull-up, eight moments of it on one sheet (climb.png): a 3D figure with a knee and a foot on the slab.
+  let climb = null;
+  // A gull may knock the pilot off the edge, as in the game: then once more.
+  for (let turn = 0; turn < 4 && !(climb && !climb.seen.some((p) => p.knocked)); turn++) {
+  await page.waitForFunction(() => !window.BCMTowerAPI.crewEvidence()[0].knocked);
+  await page.keyboard.down("KeyD");
+  assert.ok(await look(1), "a slab with a free edge");
+  climb = await page.evaluate(async () => {
+    const canvas = document.querySelector(".bcm-tower canvas"), sheet = document.createElement("canvas"), W = 320, H = 340, seen = [], marks = [0, .15, .35, .5, .62, .74, .88, 2], from = performance.now();
+    sheet.width = W * 4; sheet.height = H * 2;
+    const ctx = sheet.getContext("2d");
+    let hung = false, shots = 0;
+    await new Promise((done) => {
+      const look = () => {
+        const [p] = window.BCMTowerAPI.crewEvidence(), now = performance.now(), at = p.hang ? p.progress : hung ? 2 : -1;
+        hung = hung || p.hang;
+        if (hung) seen.push({ hang: p.hang, pulling: p.pulling, grounded: p.grounded, solid: p.solid, flat: p.flat, knee: p.knee, y: p.y, progress: p.progress, knocked: p.knocked });
+        if (shots < 8 && at >= marks[shots]) {
+          const h = canvas.height * .62, w = Math.min(canvas.width / 2, h * W / H);
+          ctx.drawImage(canvas, canvas.width / 4 - w / 2, canvas.height * .16, w, h, (shots % 4) * W, Math.floor(shots / 4) * H, W, H); shots++;
+        }
+        if (hung && p.grounded && shots >= 8 || now - from > 20000) return done();
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    return { seen, sheet: sheet.toDataURL("image/png") };
+  });
+  await page.keyboard.up("KeyD");
+  }
+  await writeFile(new URL("climb.png", out), Buffer.from(climb.sheet.split(",")[1], "base64"));
+  assert.ok(climb.seen.every((p) => p.solid && !p.flat), "the 3D figure climbs, not the flat card");
+  assert.ok(climb.seen.some((p) => p.pulling), "the pilot pulls up");
+  assert.ok(climb.seen.some((p) => (p.pulling || p.grounded) && p.knee > 1.2), "a knee bends to get onto the slab");
+  const last = climb.seen.at(-1), held = climb.seen.find((p) => p.hang);
+  console.log(JSON.stringify({ held, last, knocked: climb.seen.filter((p) => p.knocked).length }));
+  assert.ok(last.grounded && last.y > held.y + 1, "and stands on it");
   assert.deepEqual(errors, []);
   console.log("tower crew solid: ok");
 } finally {

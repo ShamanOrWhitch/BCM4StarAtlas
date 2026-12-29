@@ -3503,18 +3503,11 @@
         set("upper_arm", hang ? -2.85 : air ? (lead ? 0.6 : -0.8) : -pose["arm" + s]);
         set("forearm", hang ? -0.22 : -0.18 - 0.24 * body.stride);
       }
-      // Both hands on the lip: the two links of the arm are solved from the figure's own joints.
-      if (hang) for (const s of ["R", "L"]) {
-        const shoulder = joints["upper_arm_" + s], elbow = joints["forearm_" + s], hand = joints["hand_" + s];
-        if (!shoulder || !elbow || !hand) continue;
-        const y = (hang.top - model.position.y) / model.scale.y - shoulder.position.y;
-        const z = dir * (hang.edgeX - p.angle * playerWallRadius) / model.scale.z - shoulder.position.z;
-        const a = elbow.position, b = hand.position, upper = Math.hypot(a.y, a.z), lower = Math.hypot(b.y, b.z);
-        if (!Number.isFinite(y + z) || upper * lower < 1e-6) continue;
-        const cosine = (y * y + z * z - upper * upper - lower * lower) / (2 * upper * lower);
-        const flex = -Math.acos(Math.max(-1, Math.min(1, cosine)));
-        shoulder.rotation.x = Math.atan2(z, y) - Math.atan2(lower * Math.sin(flex), upper + lower * Math.cos(flex)) - Math.atan2(a.z, a.y);
-        elbow.rotation.x = flex + Math.atan2(a.z, a.y) - Math.atan2(b.z, b.y);
+      // BUG-032: on a ledge Crew Core moves the whole body: hands on the lip, a foot onto the slab, up from the knee.
+      const mantle = window.BCMCrewCore.mantleCrewSolid(body, { hang, grounded: !!p.grounded, along: p.angle * playerWallRadius, y: feet.y }, dt);
+      if (mantle) {
+        model.position.y = mantle.y + (model.position.y - feet.y) * mantle.stand;
+        if (!hang) body.turn = model.rotation.y = p.angle + dir * (Math.PI / 2 + (side - Math.PI / 2) * mantle.stand);
       }
       window.BCMCrewCore.poseCrewSolid(model);
     }
@@ -4996,7 +4989,7 @@
         }
         return [0, 1].map((i) => {
           const p = players[i], body = playerSolids[i]?.body, model = body?.model;
-          const out = { card: playerSolids[i]?.card || "", solid: !!model?.visible, flat: !!playerSprites[i]?.visible, grounded: p.grounded, hang: !!p.hang, pulling: !!p.hang?.pulling };
+          const out = { card: playerSolids[i]?.card || "", solid: !!model?.visible, flat: !!playerSprites[i]?.visible, grounded: p.grounded, hang: !!p.hang, pulling: !!p.hang?.pulling, progress: p.hang?.progress || 0, y: p.y, knocked: performance.now() < (p.knockUntil || 0) };
           if (!model) return out;
           model.updateMatrixWorld(true);
           const box = new THREE.Box3().setFromObject(model);

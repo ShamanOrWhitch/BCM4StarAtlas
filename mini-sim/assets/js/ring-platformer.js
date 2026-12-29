@@ -3277,22 +3277,11 @@
           turn("upper_arm",hang?-2.85:armed?(lead?-1:-1.27):attack&&lead?-1.48:air?(lead?.6:-.8):-pose["arm"+side]);
           turn("forearm",hang?-.22:armed?(lead?-.94:-.47):-.18-.24*body.stride);
         }
-        // With the pilot side-on the local YZ plane is the room's vertical plane.
-        // Solve the two arm links from the actual card pivots. During the pull
-        // the hands release naturally once the lip goes out of reach.
-        if(hang)for(const side of ["R","L"]){
-          const shoulder=joints["upper_arm_"+side],elbow=joints["forearm_"+side],hand=joints["hand_"+side];
-          if(!shoulder||!elbow||!hand)continue;
-          const y=(player.hang.top-model.position.y)/model.scale.y-shoulder.position.y;
-          const z=dir*(player.hang.edgeX-model.position.x)/model.scale.z-shoulder.position.z;
-          const a=elbow.position,b=hand.position;
-          const upper=Math.hypot(a.y,a.z),lower=Math.hypot(b.y,b.z);
-          if(!Number.isFinite(y+z)||upper*lower<1e-6)continue;
-          const cosine=(y*y+z*z-upper*upper-lower*lower)/(2*upper*lower);
-          const flex=-Math.acos(Math.max(-1,Math.min(1,cosine)));
-          const angle=Math.atan2(z,y)-Math.atan2(lower*Math.sin(flex),upper+lower*Math.cos(flex));
-          shoulder.rotation.x=angle-Math.atan2(a.z,a.y);
-          elbow.rotation.x=flex+Math.atan2(a.z,a.y)-Math.atan2(b.z,b.y);
+        // BUG-032: on a ledge Crew Core moves the whole body: hands on the lip, a foot onto the slab, up from the knee.
+        const mantle=window.BCMCrewCore.mantleCrewSolid(body,{hang:player.hang,grounded:!!player.grounded,along:player.worldX,y:player.worldY},dt);
+        if(mantle){
+          model.position.y=mantle.y+(model.position.y-player.worldY)*mantle.stand;
+          model.rotation.y=dir*Math.PI/2+(model.rotation.y-dir*Math.PI/2)*mantle.stand;
         }
         // Measure the real wrist displacement so recoil never shifts the next shot's origin.
         body.recoilX=0;

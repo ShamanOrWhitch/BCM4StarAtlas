@@ -116,6 +116,7 @@ jobs:
               scripts/ring-panels.test.mjs
               scripts/ring-stuck.test.mjs
               scripts/crew-mantle.test.mjs
+              scripts/crew-solid-mantle.test.mjs
               scripts/ring-wall-jump.test.mjs
               scripts/ring-wall-pose.test.mjs
               scripts/ring-solid-motion.test.mjs

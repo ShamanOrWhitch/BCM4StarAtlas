@@ -607,7 +607,7 @@
      drop: how far the drawn feet are under the physical ones; lean: the body tips in;
      lead / trail: the shins, back = the foot goes away from the slab; the lead knee goes up and in;
      over: the hands walk from the lip to the front of the knee; off: they leave the slab. */
-  const MANTLE_STAND_SECONDS = .2;
+  const MANTLE_STAND_SECONDS = .2, TAU = Math.PI * 2;
   function crewMantlePose(mantle, hasShins) {
     const ease = (v) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
     const mix = (a, b, t) => a + (b - a) * t;
@@ -624,6 +624,94 @@
       over: over,
       off: stood
     };
+  }
+
+  /* BUG-032 — the same pull-up for a 3D figure (crewSolidModel): the wrists on the lip, the elbows bend, a foot goes
+     onto the slab, the other knee follows, the pilot stands up. The level sets the walk first and calls this after it.
+     body: { model, joints }; actor: { hang, grounded, along, y }, along = the coordinate hang.edgeX is in, y = the feet.
+     Returns null, or { y: where the model stands, stand: 0 (side-on) … 1 (the walk again) }. */
+  function mantleCrewSolid(body, actor, dt) {
+    const J = body.joints, model = body.model, hang = actor.hang || null, last = body.mantle || null, seconds = Math.max(0, Math.min(.1, Number(dt) || 0));
+    if (hang) body.mantle = { dir: hang.dir < 0 ? -1 : 1, scale: Number(hang.scale) || 1, top: hang.top, edgeX: hang.edgeX,
+      progress: hang.pulling ? Number(hang.progress) || 0 : 0, age: (last && !last.stand ? last.age : 0) + seconds, stand: 0 };
+    else {
+      const stand = last && actor.grounded && (last.stand || last.progress > .7) ? (last.stand || 0) + seconds / (MANTLE_STAND_SECONDS * 1.5) : 1;
+      body.mantle = stand < 1 ? { ...last, progress: 1, stand: Math.max(stand, .001) } : null;
+    }
+    const s = body.mantle, upper = [J.head, J.upper_arm_R, J.upper_arm_L];
+    if (!J.torso || !J.thigh_R || !J.thigh_L || !J.shin_R || !J.shin_L || upper.some((q) => !q)) return null;
+    const rest = body.mantleRest || (body.mantleRest = upper.map((q) => q.position.clone()));
+    const hip = (J.thigh_R.position.y + J.thigh_L.position.y) / 2, k = model.scale.y;
+    // The head and the arms are not children of the torso: they go with its lean here.
+    const bow = (a) => {
+      J.torso.rotation.x = a;
+      upper.forEach((q, i) => { const y = rest[i].y - hip, z = rest[i].z; q.position.set(rest[i].x, hip + y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)); });
+    };
+    if (!s) { if (body.bowed) { bow(0); for (const q of [J.head, J.hand_R, J.hand_L]) if (q) q.rotation.x = 0; body.bowed = false; } return null; }
+    const ease = (v) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
+    const m = crewMantlePose(s, true), t = s.progress, up = ease(t / .76), over = m.over, stood = m.off;
+    const far = (q) => Math.hypot(q.position.y, q.position.z), wrap = (a, low) => a - TAU * Math.floor((a - low) / TAU);
+    // Two links from the joint `a` to a point (y, z) beside it; bend +1 is a knee, -1 an elbow. Out of reach they only point there.
+    const links = (a, b, y, z, bend) => {
+      const p = far(a), q = far(b), flex = bend * Math.acos(Math.max(-1, Math.min(.985, (y * y + z * z - p * p - q * q) / (2 * p * q))));
+      const line = Math.atan2(z, y) - Math.atan2(q * Math.sin(flex), p + q * Math.cos(flex)), ra = Math.atan2(a.position.z, a.position.y);
+      return [wrap(line - ra, -Math.PI * 1.5), wrap(flex + ra - Math.atan2(b.position.z, b.position.y), bend > 0 ? -Math.PI / 2 : -Math.PI * 1.5)];
+    };
+    const lead = s.dir > 0 ? "R" : "L", trail = lead === "R" ? "L" : "R", walk = {};
+    for (const S of ["R", "L"]) for (const n of ["thigh_", "shin_", "foot_", "upper_arm_", "forearm_"]) walk[n + S] = J[n + S] ? J[n + S].rotation.x : 0;
+    const put = (n, x) => { if (J[n]) J[n].rotation.x = mix(x, walk[n], stood); };
+    bow(m.lean); body.bowed = true;
+    J.head.rotation.x = (-.32 * (1 - up) + .1 * over) * (1 - stood);
+
+    // Hanging, the body sinks until the arms are nearly straight, as far as these arms reach; at the end it kneels.
+    const gap = s.dir * (s.edgeX - actor.along) / k, arm = Math.min(...["R", "L"].map((S) => far(J["forearm_" + S]) + far(J["hand_" + S])));
+    const shoulder = Math.min(rest[1].y, rest[2].y), reach = shoulder + Math.sqrt(Math.max(0, (arm * .97) ** 2 - gap * gap));
+    const slack = Math.max(0, reach - (s.top - actor.y) / k) * k, thigh = far(J["shin_" + trail]);
+    const caught = Math.min(.42 * s.scale, hang && !hang.pulling ? slack : body.mantleSunk ?? slack) * ease(s.age / .1);
+    if (hang && !hang.pulling) body.mantleSunk = caught;
+    let y = actor.y - mix(caught, Math.max(0, hip - thigh - .08) * k, up);
+
+    const swing = Math.exp(-s.age * 5) * Math.sin(s.age * 15) * .4 * (1 - up);
+    const ankle = (S) => J["thigh_" + S].position.y + J["shin_" + S].position.y + (J["foot_" + S] ? J["foot_" + S].position.y : 0);
+    // The lead foot: from under the body onto the slab, then ahead of the pilot.
+    const ground = s.stand ? actor.y : s.top, foot = J["foot_" + lead];
+    let sole, thighLead = -.35 + swing - .3 * up, shinLead = .7 + .7 * up;
+    // It starts when the hips come up to the slab: first up outside of it, and only then over the lip.
+    const step = Math.max(0, Math.min(1, ((y - s.top) / k + hip - .03) / (thigh + .05)));
+    if (foot && step) {
+      const n = J["shin_" + lead].position, q = foot.position, b0 = thighLead + shinLead, h = J["thigh_" + lead].position.y;
+      const y0 = n.y * Math.cos(thighLead) - n.z * Math.sin(thighLead) + q.y * Math.cos(b0) - q.z * Math.sin(b0), z0 = n.y * Math.sin(thighLead) + n.z * Math.cos(thighLead) + q.y * Math.sin(b0) + q.z * Math.cos(b0);
+      const at = mix(Math.min(gap + .2, .34), .24, over), rise = (ground - y) / k + ankle(lead) - h + .07 * (1 - over);
+      [thighLead, shinLead] = links(J["shin_" + lead], foot, mix(y0, rise, ease(step / .6)), mix(z0, at, ease((step - .5) / .5)), 1);
+    }
+    sole = mix(.35, -(thighLead + shinLead), ease(step));
+    // A short leg folds almost at once: no joint of it turns faster than a quick kick.
+    if (last && last.leg && last.dir === s.dir) { const most = 30 * seconds, near = (a, b) => b + Math.max(-most, Math.min(most, a - b)); thighLead = near(thighLead, last.leg[0]); shinLead = near(shinLead, last.leg[1]); sole = near(sole, last.leg[2]); }
+    s.leg = [thighLead, shinLead, sole];
+    put("thigh_" + lead, thighLead); put("shin_" + lead, shinLead); put("foot_" + lead, sole);
+    put("thigh_" + trail, mix(-.1 + swing * .7, .06, up)); put("shin_" + trail, mix(.4, 1.55, up)); put("foot_" + trail, mix(.35, 1, up));
+
+    // From the kneeling on, the lowest of the soles and knees stands on the slab: nothing sinks into it or floats.
+    if (over) {
+      let low = 9;
+      for (const S of ["R", "L"]) {
+        const h = J["thigh_" + S], n = J["shin_" + S], f = J["foot_" + S], a = h.rotation.x, b = a + n.rotation.x;
+        const knee = h.position.y + n.position.y * Math.cos(a) - n.position.z * Math.sin(a);
+        low = Math.min(low, knee - .08, f ? knee + f.position.y * Math.cos(b) - f.position.z * Math.sin(b) - ankle(S) * Math.max(.45, Math.cos(b + f.rotation.x)) : 9);
+      }
+      y = mix(y, ground - low * k, over);
+    }
+
+    // The hands: on the lip while the arms reach it, then pressed down beside the lead knee.
+    const push = ease((t - .34) / .4);
+    for (const S of ["R", "L"]) {
+      const a = J["upper_arm_" + S], e = J["forearm_" + S], h = J["hand_" + S]; if (!e || !h) continue;
+      const ly = (s.top - y) / k, [p, q] = links(e, h, mix(ly, ly + .3 * over, push) - a.position.y, mix(gap, .3, push) - a.position.z, -1);
+      put("upper_arm_" + S, p); put("forearm_" + S, q);
+      // The palm lies on the slab, the fingers ahead.
+      h.rotation.x = (-1.4 - p - q) * ease(s.age / .1) * (1 - stood);
+    }
+    return { y, stand: stood };
   }
 
   /* Two bones from the shoulder to the hand; the elbow bends to the side of `bend` (+1 / -1).
@@ -2979,6 +3067,7 @@
     prepareCrewSolids: prepareCrewSolids,
     crewSolidModel: crewSolidModel,
     poseCrewSolid: poseCrewSolid,
+    mantleCrewSolid: mantleCrewSolid,
     disposeCrewSolid: disposeCrewSolid,
     requestCrewTexture: requestCrewTexture,
     loadCrewTexture: loadCrewTexture
