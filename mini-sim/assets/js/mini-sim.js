@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.915",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.916",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.915",
+      title: "SPACE LABYRINTH — 0.17.916",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -1170,7 +1170,7 @@
   document.addEventListener("mousedown", (event) => {
     if (event.button !== 0 || !document.pointerLockElement || !root.contains(document.pointerLockElement)) return;
     if (event.target && event.target.closest && event.target.closest("#bcm-hull-dive")) return;
-    if (typeof window.BCMiniSimPilotShot === "function") window.BCMiniSimPilotShot();
+    if (typeof window.BCMiniSimPilotTrigger === "function") window.BCMiniSimPilotTrigger();
   });
   document.addEventListener("mousedown", (event) => {
     if (event.button !== 1 || !root.contains(event.target)) return;
@@ -5294,7 +5294,9 @@
     (below && below.dataset?.calicoRepair !== undefined ? edge : fly)(3, () => { if (typeof window.BCMDeepSpaceWarpToggle === "function") window.BCMDeepSpaceWarpToggle(); else tryPortal(); });
     fly(10, () => { if (!tryTransferDock()) tryPortal(); });
     // A on the open Warp map is START WARP (deep-space-warp.js), not a shot.
-    if ((btn(7) || (btn(0) && !root.classList.contains("bcm-warp-open"))) && !below) pilotShot(); // shared 0.35 s cooldown
+    const fire = (btn(7) || (btn(0) && !root.classList.contains("bcm-warp-open"))) && !below;
+    if (fire) (pad.fire ? pilotShot : pilotTrigger)(); // shared 0.35 s cooldown; a new press during it is remembered
+    pad.fire = fire;
     edge(9, toggleSettings);
     fly(8, resetCurrentRoom);
   }
@@ -6065,7 +6067,24 @@
     pilotShotCd = 0.35;
     return !!shipBolt({ yaw: 0, pitch: 0 }, guns, 0xffd27a, "ship-pilot-bolt");
   }
+  // BUG-128: one press is one shot. A press while the gun rests waits for it, up to these seconds of flight time.
+  // The hold keeps its own wait (hull-dive.js fireTaps), so it calls pilotShot, not this.
+  let pilotShotWait = 0;
+  function pilotTrigger() {
+    const fired = pilotShot();
+    pilotShotWait = !fired && pilotShotCd > 0 && !holdHasFlight() ? 0.45 : 0;
+    return fired;
+  }
+  function stepPilotGun(dt) {
+    pilotShotCd = Math.max(0, pilotShotCd - dt);
+    if (pilotShotWait <= 0) return;
+    pilotShotWait = Math.max(0, pilotShotWait - dt);
+    // The press belongs to the flight it was made in: the hold, the Warp map or strategy opened since then drop it.
+    if (holdHasFlight() || tactics.active || root.classList.contains("bcm-warp-open")) pilotShotWait = 0;
+    else if (pilotShotCd <= 0) { pilotShotWait = 0; pilotShot(); }
+  }
   window.BCMiniSimPilotShot = pilotShot;
+  window.BCMiniSimPilotTrigger = pilotTrigger;
   let shipClassShared = "";
   // The hold owns the damage clock while it pauses flight. Render the current
   // shield state independently of physics, including the exterior behind it.
@@ -6099,7 +6118,7 @@
   }
   function updateShipPosts(dt) {
     const D = bindVoyageDamage();
-    pilotShotCd = Math.max(0, pilotShotCd - dt);
+    stepPilotGun(dt);
     // Bind identity before ticking; Hull Dive owns its own tick when open.
     if (D && !document.getElementById("bcm-hull-dive")) D.step(dt, "space");
     for (let i = gunBolts.length - 1; i >= 0; i -= 1) {
@@ -7966,7 +7985,7 @@
         return;
       }
       if (e.code === "KeyG") { e.preventDefault(); tryPortal(); }
-      if (e.code === "KeyT" && !inTower && !e.repeat) { e.preventDefault(); pilotShot(); }
+      if (e.code === "KeyT" && !inTower && !e.repeat) { e.preventDefault(); pilotTrigger(); }
       if (e.code === "KeyF" && !inTower) { e.preventDefault(); toggleCinemaFocus(); }
       if (e.code === "KeyX" && cinema.focus && !document.getElementById("bcm-hull-dive") &&
           !document.getElementById("bcm-ring-platformer") && !document.getElementById("bcm-ring-transition")) {
@@ -9477,7 +9496,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.915") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.916") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

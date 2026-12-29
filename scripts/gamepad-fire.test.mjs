@@ -87,3 +87,33 @@ test("strategy owns A/RT and a held trigger after returning to pilot is consumed
  `);
  assert.deepEqual(run(),{strategy:0,portal:0,held:0,resumed:1});
 });
+
+// BUG-128: T, the mouse and a pad tap made while the gun rests give their shot once it is ready.
+test("a press during the cooldown waits for the gun, once, and is dropped by the hold, the map and strategy", () => {
+  const poll = src.slice(src.indexOf("  function holdHasFlight() {"), src.indexOf("  function tiltLook()"));
+  const gun = src.slice(src.indexOf("  let pilotShotCd = 0;"), src.indexOf("  window.BCMiniSimPilotShot = pilotShot;"));
+  const run = new Function(`
+    let shots = 0, hold = false, warpOpen = false;
+    const pad = {index:-1, prev:[]}, running = true, tactics = {active:false,padBlocked:false};
+    const buttons = Array.from({length:17},()=>({pressed:false,value:0}));
+    const navigator = {getGamepads:()=>[{axes:[0,0,0,0],buttons}]}, window = {};
+    const document = {getElementById:()=>hold?{}:null}, root = {classList:{contains:()=>warpOpen}};
+    const dz = x=>x, shipBolt=()=>{shots++; return true;};
+    const openDoor=()=>{},toggleCinemaFocus=()=>{},tryPortal=()=>{},tryTransferDock=()=>false,toggleSettings=()=>{},resetCurrentRoom=()=>{};
+    ` + poll + gun + `
+    const rest = (n) => { for (let i=0;i<n;i+=1) stepPilotGun(0.033); };
+    const count = (work) => { rest(60); shots = 0; work(); return shots; };
+    return {
+      single: count(()=>{pilotTrigger();rest(60);}),
+      twoTaps: count(()=>{pilotTrigger();rest(2);pilotTrigger();rest(60);}),
+      manyTaps: count(()=>{pilotTrigger();for(let i=0;i<4;i+=1)pilotTrigger();rest(60);}),
+      early: count(()=>{pilotTrigger();pilotTrigger();rest(9);}),
+      padTap: count(()=>{pilotTrigger();buttons[7].value=1;readPad();buttons[7].value=0;readPad();rest(60);}),
+      padHeld: count(()=>{buttons[7].value=1;for(let i=0;i<5;i+=1){rest(1);readPad();}buttons[7].value=0;readPad();rest(60);}),
+      hold: count(()=>{pilotTrigger();pilotTrigger();hold=true;rest(60);hold=false;}),
+      map: count(()=>{pilotTrigger();pilotTrigger();warpOpen=true;rest(60);warpOpen=false;}),
+      strategy: count(()=>{pilotTrigger();pilotTrigger();tactics.active=true;rest(60);tactics.active=false;})
+    };
+  `);
+  assert.deepEqual(run(), {single:1, twoTaps:2, manyTaps:2, early:1, padTap:2, padHeld:1, hold:1, map:1, strategy:1});
+});

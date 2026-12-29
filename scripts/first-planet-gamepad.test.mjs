@@ -137,7 +137,7 @@ test("Orbis pad flies like the ship in space: left stick thrust and slip, right 
   assert.match(space, /strafe:[^\n]*\+ pad\.lx,/);
   assert.match(space, /yaw:[^\n]*pad\.rx \*/);
   assert.match(space, /pad\.vert = [^\n]*btn\(6\)/);
-  assert.match(space, /if \(\(btn\(7\) \|\|[^\n]*pilotShot\(\)/);
+  assert.match(space, /const fire = \(btn\(7\) \|\|[^\n]*\n\s*if \(fire\) \(pad\.fire \? pilotShot : pilotTrigger\)\(\)/);
   const keys = (state) => [...pad.padKeys(gp(state), "orbis")];
   assert.deepEqual(keys({axes:[-.8,0,0,0]}), ["KeyQ"], "left stick left slips");
   assert.deepEqual(keys({axes:[.8,0,0,0]}), ["KeyE"], "left stick right slips");

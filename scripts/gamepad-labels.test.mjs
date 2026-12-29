@@ -97,7 +97,7 @@ test("flight: the settings line and the poll agree", () => {
     const pad = {index:-1, prev:[]}, running = true, tactics = {active:false,padBlocked:false}, dz = (x) => x;
     const navigator = {getGamepads:() => [pressed]}, document = {getElementById:() => null}, root = {classList:{contains:() => false}};
     const window = {BCMDeepSpaceWarpToggle:say("warp")};
-    const openDoor=say("door"),toggleCinemaFocus=say("screen"),tryTransferDock=say("swap"),tryPortal=say("portal"),pilotShot=say("fire"),toggleSettings=say("menu"),resetCurrentRoom=say("again");
+    const openDoor=say("door"),toggleCinemaFocus=say("screen"),tryTransferDock=say("swap"),tryPortal=say("portal"),pilotShot=say("fire"),pilotTrigger=pilotShot,toggleSettings=say("menu"),resetCurrentRoom=say("again");
     ${cut(mini, "  function holdHasFlight() {", "  function tiltLook()")}
     readPad(); if (pad.roll) did.push("roll"); if (pad.vert > 0) did.push("up"); if (pad.vert < 0) did.push("down"); return did;`);
   const shown = labels(/controlsGamepad: "(Геймпад:[^"]+)"/.exec(mini)[1]);

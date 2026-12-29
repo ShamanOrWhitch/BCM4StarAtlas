@@ -141,6 +141,24 @@ try {
   await page.waitForTimeout(1500);
   check("released RT stops firing", await page.evaluate(() => window.__qaShots) === shots, shots);
   await page.screenshot({ path: resolve(out, "2-rt-shot.png") });
+  // BUG-128: two presses inside one frame are two shots, by T and by the left button with the cursor captured.
+  for (const how of ["T", "mouse"]) {
+    const before = await page.evaluate((how) => {
+      window.__qaPadActive = false;
+      const was = window.__qaShots, canvas = document.querySelector(".bcm-mini-sim canvas");
+      if (how === "mouse") Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => canvas });
+      for (let i = 0; i < 2; i += 1) {
+        if (how === "mouse") canvas.dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: true }));
+        else for (const type of ["keydown", "keyup"]) canvas.dispatchEvent(new KeyboardEvent(type, { code: "KeyT", key: "t", bubbles: true }));
+      }
+      if (how === "mouse") delete document.pointerLockElement;
+      return { was, atOnce: window.__qaShots - was };
+    }, how);
+    await page.waitForFunction((n) => window.__qaShots >= n, before.was + 2, { timeout: 15000, polling: 50 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    const total = await page.evaluate((n) => window.__qaShots - n, before.was);
+    check(how + ": a second press while the gun rests is not lost", before.atOnce === 1 && total === 2, { atOnce: before.atOnce, total });
+  }
   check("no uncaught browser errors", report.errors.length === 0, report.errors);
   report.status = "PASS";
 } catch (error) {

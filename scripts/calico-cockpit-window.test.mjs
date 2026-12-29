@@ -11,7 +11,7 @@ test("in a game for two the window leaves the ship to the first player and takes
   const pads = [{ axes: [.9, 0, 0, 0], buttons: [] }, { axes: [0, -.9, 0, 0], buttons: [] }];
   const poll = (seat, el, start = -1) => new Function("navigator", "window", "document", `
     let shots=0;const pad={index:${start},prev:[]},running=true,tactics={active:false},root={classList:{contains:()=>false}};
-    const openDoor=()=>{},toggleCinemaFocus=openDoor,tryPortal=openDoor,tryTransferDock=openDoor,toggleSettings=openDoor,resetCurrentRoom=openDoor,pilotShot=()=>shots++;
+    const openDoor=()=>{},toggleCinemaFocus=openDoor,tryPortal=openDoor,tryTransferDock=openDoor,toggleSettings=openDoor,resetCurrentRoom=openDoor,pilotShot=()=>shots++,pilotTrigger=pilotShot;
     ${cut(sim, "  function dz(v, d) {", "  /** The open hold")}${cut(sim, "  function holdHasFlight() {", "  function tiltLook()")}
     readPad();return {pad,flight:!!holdHasFlight()};`)({ getGamepads: () => pads }, { BCMHoldSeat: seat }, { getElementById: () => el });
   assert.equal(poll(null, null).pad.index, 0);
@@ -72,7 +72,7 @@ test("a pad button pressed in the open hold is spent there and does not work the
     const did=[],say=x=>()=>{did.push(x);return true;},pad={index:0,prev:[]},running=true,tactics={active:false},root={classList:{contains:()=>false}};
     const buttons=Array.from({length:17},()=>({pressed:false,value:0})),window={BCMDeepSpaceWarpToggle:say("warp")};
     const navigator={getGamepads:()=>[{axes:[0,0,0,0],buttons}]},page={hold},document={getElementById:()=>page.hold};
-    const openDoor=say("door"),toggleCinemaFocus=say("screen"),tryPortal=say("portal"),tryTransferDock=say("swap"),toggleSettings=say("menu"),resetCurrentRoom=say("again"),pilotShot=say("fire");
+    const openDoor=say("door"),toggleCinemaFocus=say("screen"),tryPortal=say("portal"),tryTransferDock=say("swap"),toggleSettings=say("menu"),resetCurrentRoom=say("again"),pilotShot=say("fire"),pilotTrigger=pilotShot;
     ${cut(sim, "  function dz(v, d) {", "  /** The open hold")}${cut(sim, "  function holdHasFlight() {", "  function tiltLook()")}
     buttons[n]={pressed:true,value:1};readPad();page.hold=null;if(n&&n!==7)readPad();return did;`)(hold, n);
   const plain = { dataset: { hullInset: "" } }, calico = { dataset: { hullInset: "", calicoRepair: "" } }, second = { dataset: { hullSeat: "companion" } };
