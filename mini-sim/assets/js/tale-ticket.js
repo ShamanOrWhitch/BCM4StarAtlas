@@ -441,7 +441,7 @@
     live = {
       state: S, save: save, words: words, site: site,
       // Where things are, as directions from the middle of the planet: for the tests and the probe.
-      goal: function () { return aim; }, ray: function () { return toN(quay, PAGES[S.ray][0], PAGES[S.ray][2]); }, man: function (i) { return toN(snow, ways[i].x, ways[i].z); }, middle: function () { return toN(snow, 0, 0); },
+      goal: function () { return aim; }, sing: function () { sing(callTrain); }, ray: function () { return toN(quay, PAGES[S.ray][0], PAGES[S.ray][2]); }, man: function (i) { return toN(snow, ways[i].x, ways[i].z); }, middle: function () { return toN(snow, 0, 0); },
       girl: function () { return toN(quay, 0, 2.2); }, stand: stand, quay: function (x, z) { return toN(quay, x, z); }, door: function () { return toN(yard, doorAt.x, doorAt.z); }, ship: function () { return yard.n; },
       watched: function () { return S.act === "beasts" && S.look > 0 && S.look % 3.6 > 1.2; },
       stepOut: function () { start(); },
