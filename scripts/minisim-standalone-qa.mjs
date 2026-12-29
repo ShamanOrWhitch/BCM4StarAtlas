@@ -139,6 +139,7 @@ async function serveFixture(req, res) {
         transition: pick(["tower.mp4"], "video", allAssets),
         planetTransition: pick(["onicss.mp4"], "video", allAssets),
         planetTransitions: {
+          first: pick(["landing-twinsun.mp4"], "video", allAssets),
           fable: pick(["landing-fable.mp4"], "video", allAssets),
           opus: pick(["landing-opus.mp4"], "video", allAssets),
           pearce: pick(["landing-pearce.mp4"], "video", allAssets),

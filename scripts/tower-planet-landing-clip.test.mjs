@@ -2,8 +2,8 @@
 // bridge to the planet, like the ONI CSS landing". The Tower → planet bridge
 // plays the clip of the planet the ship lands on. Owner 19.11.2026: the
 // hurricane Earth clip is Fable's (landing-fable.mp4; since 30.11.2026 Fable's own sector [-39, 31]),
-// the snowy-mountain clip is Opus's (landing-opus.mp4); every other planet,
-// Pearce included, keeps onicss.mp4.
+// Opus, Pearce and Twinsun also have their own films. CONFIG below deliberately
+// models the older deployment, before Twinsun received its film.
 // The ascent back to space plays the same clip reversed, and First Planet
 // receives the same planet, so the clip and the island always match.
 import { test } from "node:test";
@@ -179,4 +179,23 @@ test("Tower takes the backdrop of the planet it leads to", () => {
     "Tower does not choose its backdrop by planet with the old one as fallback");
   const enter = tower.slice(tower.indexOf("window.BCMTowerAPI.enter = "), tower.indexOf("window.BCMTowerAPI.mount"));
   assert.ok((enter.match(/applyPlanetBackground\(\)/g) || []).length >= 2, "entering or ascending Tower does not set the planet's backdrop");
+});
+
+test("BUG-031: the Twinsun sector loads its own silent descent in WP and standalone",()=>{
+  const film="landing-twinsun.mp4";
+  const php=read("mini-sim/tower/bcm-tower.php");
+  assert.match(php,/'planetTransitions'\s*=>[^;]{0,150}'first'\s*=>\s*bcm_tower_pick_asset\(\$assets, array\('landing-twinsun\.mp4'\), 'video'\)/);
+  assert.match(read("scripts/minisim-standalone-qa.mjs"),/planetTransitions:\s*\{\s*first: pick\(\["landing-twinsun\.mp4"\], "video", allAssets\)/);
+  const bytes=readFileSync(new URL("mini-sim/assets/"+film,ROOT));
+  assert.ok(bytes.length>1024 && bytes.length<1024*1024);
+  assert.equal(bytes.toString("ascii",4,8),"ftyp");
+  assert.ok(bytes.includes("avc1") && bytes.includes("vide") && !bytes.includes("soun"));
+  assert.ok(bytes.indexOf("moov")>0 && bytes.indexOf("moov")<bytes.indexOf("mdat"));
+  const w=page(),landing=w.BCMPlanetLanding;
+  const config={...CONFIG,planetTransitions:{...CONFIG.planetTransitions,first:"assets/"+film}};
+  const id=landing.planetId({sector:{x:-40,y:31},core:w.BCMSageMapCore});
+  assert.equal(id,"first");
+  assert.equal(landing.clipFor(config,id),"assets/"+film);
+  assert.equal(landing.clipFor(config,"akenat"),CONFIG.planetTransition);
+  assert.equal(landing.clipFor(CONFIG,id),CONFIG.planetTransition);
 });

@@ -183,6 +183,7 @@ function bcm_tower_get_client_config($assets = null) {
         'planetTransition' => bcm_tower_pick_asset($assets, array('onicss.mp4'), 'video'),
         // Own landing clip per planet; a planet without one keeps onicss.mp4.
         'planetTransitions' => array_filter(array(
+            'first' => bcm_tower_pick_asset($assets, array('landing-twinsun.mp4'), 'video'),
             'fable' => bcm_tower_pick_asset($assets, array('landing-fable.mp4'), 'video'),
             'opus' => bcm_tower_pick_asset($assets, array('landing-opus.mp4'), 'video'),
             // Owner 24.11.2026: Pearce stands at MUD CSS; its own landing in Galia at MUD.
