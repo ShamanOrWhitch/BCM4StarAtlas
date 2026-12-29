@@ -4678,7 +4678,7 @@
         const chase = {
           boss, rules, group, geoms, mats, camera, jetjet, jetProxy, runner, runnerProxy, windowRing, tellStrips, laser, mood: "calm",
           dashes, streaks, obstacleMeshes: new Map(), out: null, lastCue: "", cueHeldUntil: 0, laserLife: 0,
-          shotReadyAt: [0, 0], hitCount: 0, shotCount: 0, landedCount: 0, boardedAt: now,
+          shotReadyAt: [0, 0], pressWait: 0, hitCount: 0, shotCount: 0, landedCount: 0, boardedAt: now,
           models: { flight: false, parked: false, runner: false }, parts: {}
         };
         worldState.chase = chase;
@@ -4765,7 +4765,10 @@
         }
         // Laser: only in the window and within range lands.
         const shooter = p2 ? 1 : 0;
-        if (gunner.fire && out.phase === "chase" && now >= chase.shotReadyAt[shooter]) {
+        // BUG-128: a press between two shots waits for the next one, as on foot (crew-core.js crewBeamTrigger).
+        chase.pressWait = out.phase !== "chase" ? 0 : gunner.fireEdge ? 0.45 : Math.max(0, chase.pressWait - dt);
+        if ((gunner.fire || chase.pressWait > 0) && out.phase === "chase" && now >= chase.shotReadyAt[shooter]) {
+          chase.pressWait = 0;
           chase.shotReadyAt[shooter] = now + 260;
           chase.shotCount += 1;
           chase.laserLife = 0.1;
@@ -5521,7 +5524,7 @@
           const combatDodge = !!(player.combat && player.combat.dodgeRemaining > 0);
           const motionDt = combatFrozen ? 0 : dt;
           const playerInput = combatFrozen || combatStunned || combatDodge
-            ? { ...input, moveX: 0, moveY: 0, jump: false, jumpEdge: false, fire: false, reloadEdge: false, activate: false, floor: false, dash: false, meleeEdge: false }
+            ? { ...input, moveX: 0, moveY: 0, jump: false, jumpEdge: false, fire: false, fireEdge: combatFrozen && !!input.fireEdge, reloadEdge: false, activate: false, floor: false, dash: false, meleeEdge: false }
             : input;
           const moveX = playerInput.moveX;
           const attackMoveScale = player.combat ? Number(player.combat.attackMoveScale) || 1 : 1;
@@ -5955,12 +5958,14 @@
             combat.vy = player.vy;
             combat.grounded = player.grounded;
             combat.facing = player.facing;
+            if (player.hang) combat.beamPressWait = 0; // both hands are on the ledge
             window.BCMCrewCore.crewStepCombat(combat, {
               moveX: playerInput.moveX,
               moveY: flightPanel ? 0 : playerInput.moveY,
               meleeEdge: !player.hang && playerInput.meleeEdge,
               dodgeEdge: !player.hang && playerInput.dash,
               fire: !player.hang && playerInput.fire,
+              fireEdge: !player.hang && playerInput.fireEdge,
               reloadEdge: !player.hang && playerInput.reloadEdge
             }, dt, {
               bodyScale: Math.max(0.5, Math.min(1.5,

@@ -204,6 +204,7 @@ jobs:
               scripts/first-planet-opus-glb.test.mjs
               scripts/lore-quests.test.mjs
               scripts/ring-mobs.test.mjs
+              scripts/crew-fire-press.test.mjs
               scripts/ring-gore.test.mjs
               scripts/ship-core.test.mjs
               scripts/bboy-room.test.mjs

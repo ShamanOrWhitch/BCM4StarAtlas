@@ -1736,7 +1736,7 @@
     const playerIndex = Math.max(0, Math.floor(Number(opts.playerIndex) || 0));
     const states = { keyboard: {}, touch: {}, gamepad: {} };
     const keyboardHeld = new Set();
-    const edges = { jump: false, dash: false, activate: false, floor: false };
+    const edges = { jump: false, fire: false, dash: false, activate: false, floor: false };
     const bindings = playerIndex === 0
       ? {
           ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
@@ -1874,7 +1874,9 @@
         hintKind: controlHintKind(),
         jump,
         jumpEdge: !!edges.jump,
-        fire: held("fire"),
+        // BUG-128: a press released before this frame is still a shot.
+        fire: held("fire") || !!edges.fire,
+        fireEdge: !!edges.fire,
         dash: !!edges.dash,
         activate: !!edges.activate,
         floor: !!edges.floor
@@ -1882,7 +1884,7 @@
       extraNames.forEach((name) => {
         const config = extraActions[name] || {};
         const output = String(config.output || (config.edge === false ? name : name + "Edge"));
-        result[output] = config.edge === false ? held(name) : !!edges[name];
+        result[output] = config.edge === false ? held(name) || !!edges[name] : !!edges[name];
       });
       Object.keys(edges).forEach((action) => { edges[action] = false; });
       return result;
@@ -2310,6 +2312,7 @@
       state.reloadUntil = 0;
     }
     state.nextShotAt = 0;
+    player.beamPressWait = 0;
     player.beamVisualImpulse=null;
     return profile;
   }
@@ -2338,6 +2341,21 @@
   // A physical reaction outranks weapon actions in both combat adapters.
   function crewCanAct(player) {
     return player.hp > 0 && player.hitstunRemaining <= 0 && player.dodgeRemaining <= 0;
+  }
+
+  // BUG-128: one press is one shot. A press while the weapon cools waits for it, up to these seconds of game time.
+  const BEAM_PRESS_WAIT = 0.45;
+  function crewBeamTrigger(player, intent, delta) {
+    if (!crewCanAct(player)) { player.beamPressWait = 0; return false; }
+    player.beamPressWait = Math.max(0, (Number(player.beamPressWait) || 0) - delta);
+    if (crewFireBeamWeapon(player, { fire: intent.fire || intent.fireEdge || player.beamPressWait > 0 })) {
+      player.beamPressWait = 0;
+      return true;
+    }
+    // A reload takes longer than a press lives.
+    if (crewBeamWeaponState(player).reloadUntil > player.time) player.beamPressWait = 0;
+    else if (intent.fireEdge) player.beamPressWait = BEAM_PRESS_WAIT;
+    return false;
   }
 
   function crewFireBeamWeapon(player, input) {
@@ -2563,6 +2581,7 @@
 
     if (player.hitstopRemaining > 0) {
       if (intent.meleeEdge) bufferComboInput(player);
+      if (intent.fireEdge) player.beamPressWait = BEAM_PRESS_WAIT;
       player.hitstopRemaining = Math.max(0, player.hitstopRemaining - delta);
       updateState(player, 0);
       return player;
@@ -2599,8 +2618,8 @@
     player.aimY = crewCombatClamp(intent.moveY, -1, 1);
     if (crewCanAct(player)) {
       if (intent.reloadEdge) crewStartBeamReload(player, true);
-      if (intent.fire && crewFireBeamWeapon(player, intent)) player.weaponPoseRemaining = 0.12;
     }
+    if (crewBeamTrigger(player, intent, delta)) player.weaponPoseRemaining = 0.12;
     if (!player.grounded && player.vy < -0.35 && player.aimY > 0.55 &&
         crewCanAct(player) && !player.downwardActive && player.time >= player.downwardReadyAt) {
       player.downwardActive = true;
