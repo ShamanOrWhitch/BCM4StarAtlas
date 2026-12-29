@@ -144,10 +144,20 @@ try {
   // A tap shorter than a frame of a slow machine: the key is up again before the hold draws. It is still a shot.
   // The gun rests 0.35 s of game time after a shot: 20 frames of a fast machine are 0.33 s, and a slow one counts at most a part of its frame.
   await page.evaluate(() => new Promise((done) => { const from = performance.now(); let n = 30; const next = () => (n -= 1) > 0 || performance.now() - from < 600 ? requestAnimationFrame(next) : done(); next(); }));
+  // CI 5b7415aa lost this tap once and the report could not say where: did the hold ask for a shot, and what did the ship answer?
+  await page.evaluate(() => {
+    const log = window.__qaTap = { calls: [], blurs: 0, frames: 0 }, fire = window.BCMiniSimPilotShot;
+    window.addEventListener("blur", () => { log.blurs += 1; });
+    window.BCMiniSimPilotShot = () => { const fired = fire(); log.calls.push({ at: Math.round(performance.now()), fired }); return fired; };
+    const count = () => { log.frames += 1; requestAnimationFrame(count); };
+    requestAnimationFrame(count);
+  });
   const tapBolt = await shoot("ship-pilot-bolt", () => page.evaluate(() => {
     for (const type of ["keydown", "keyup"]) window.dispatchEvent(new KeyboardEvent(type, { code: "Space", key: " ", bubbles: true, cancelable: true }));
   }));
   report.pilot = { ...await look(), pilotBolt, tapBolt };
+  report.tap = await page.evaluate(() => ({ ...window.__qaTap, hidden: document.hidden, focused: document.hasFocus(), holdOpen: !!document.getElementById("bcm-hull-dive"),
+    footReady: !!window.BCMSectorSpace?.footReady?.(), guns: window.BCMShipDamage.effects().guns, power: window.BCMShipDamage.electricalPower?.() ?? null }));
   report.checks = {
     helmAtStart: report.start.posts.helm === 0,
     abilitiesReachThePosts: [["helm", report.start], ["shields", report.atShields], ["gun", report.atGun]].every(([id, seen]) => seen.told[id] === seen.talent[id]),
