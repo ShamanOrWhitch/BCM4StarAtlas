@@ -16,9 +16,13 @@
   var CAR = { x: 1.55, z: 12, start: 10.6, sack: -10.4 }, SNOW = { reach: 34, ring: 7 }, SONG = [2, 3, 4];
   var PATH = [[9, 3], [13, 8], [18, 5], [21, -2], [26, -6], [32, 0]];
   var WORDS = {
-    inside: ["СКАЗКА", "Девочка юркнула внутрь. И мир стал тёплым и круглым. Сначала его подняли, потом понесли. Мешок мягко ударялся о бока вагона, как сердце. А потом кувырок, когда верх становится низом, а низ вдруг смеётся.", "TALE", "The girl slipped inside. And the world grew warm and round. First it was lifted, then carried. The sack knocked softly at the walls, like a heart. And then a somersault, when up turns down and down begins to laugh."],
-    hare: ["СКАЗКА", "Он сидел у самой стены. Совсем не дрожа. А смотрел так, будто знал: сейчас будет интересно. Зайчик кивнул, не спеша.", "TALE", "He sat by the very wall, not trembling at all. He looked as if he knew: now it will be interesting. The hare nodded, unhurried."],
-    low: ["СКАЗКА", "Девочка почувствовала их раньше, чем увидела. Наклонилась, будто завязать шнурки, а на самом деле чтобы стать ниже, тише, ближе к полу вагона. Прячься между сиденьями и замри.", "TALE", "The girl felt them before she saw them. She bent as if to tie her laces, but truly to be lower, quieter, nearer to the floor. Hide between the seats and keep still."],
+    stop: ["СКАЗКА", "Пустая остановка. До следующего поезда минута.", "TALE", "An empty stop. A minute to the next train."],
+    passed: ["СКАЗКА", "Прошёл мимо.", "TALE", "He has passed by."],
+    strict: ["ПРОВЕРЯЮЩИЙ", "Билет из вчерашних новостей? Всё, приплыли. Выходи.", "INSPECTOR", "A ticket out of yesterday's news? That's it, end of the line. Out you go."],
+    easy: ["ПРОВЕРЯЮЩИЙ", "О, золотой билет. Ну ладно, едь дальше.", "INSPECTOR", "Oh, a golden ticket. All right, ride on."],
+    inside: ["СКАЗКА", "Девочка юркнула внутрь. Мешок замкнулся, и мир стал тёплым и круглым.", "TALE", "The girl slipped inside. The sack closed, and the world grew warm and round."],
+    hare: ["СКАЗКА", "И тут она заметила зайчика. Сейчас будет интересно.", "TALE", "And then she noticed the hare. Now it will be interesting."],
+    low: ["СКАЗКА", "Девочка наклонилась, будто завязать шнурки, а на самом деле чтобы стать ниже, тише, ближе к полу вагона.", "TALE", "The girl bent as if to tie her laces, but truly to be lower, quieter, nearer to the floor."],
     cut: ["СКАЗКА", "Она вырезала билет из вчерашних новостей, чтобы однажды уехать в завтрашний день.", "TALE", "She cut the ticket out of yesterday's news, to leave one day for tomorrow."],
     torn: ["СКАЗКА", "Взяла и осторожно вырезала объявление.", "TALE", "She took it and carefully cut the notice out."],
     lamp: ["СКАЗКА", "Жила девчонка, верившая в свет, что Джа однажды даст ей золотой билет.", "TALE", "There lived a girl who believed in the light, that Jah would one day give her a golden ticket."],
@@ -36,8 +40,8 @@
     papers: ["СКАЗКА", "В вагоне сидели люди. Они меняли бумажки на другие бумажки и очень старались выглядеть занятыми.", "TALE", "People sat in the carriage. They changed papers for other papers and tried hard to look busy."],
     question: ["ПРОВЕРЯЮЩИЙ", "Ты едешь туда, куда хочешь?", "INSPECTOR", "Are you going where you want to go?"],
     smile: ["СКАЗКА", "Она молча показала билет. Проверяющий улыбнулся не широко, а по-настоящему. И пошёл дальше.", "TALE", "She showed the ticket without a word. The inspector smiled, not widely, but truly. And went on."],
-    beasts: ["СКАЗКА", "Проверяющие шли снова. Но теперь не людьми, а большими осторожными зверями, такими, от которых зайцы не убегают в панике, а замирают слушать землю.", "TALE", "The inspectors came again. Not as people now, but as big careful beasts, such that hares do not run from them in panic, but stand still and listen to the ground."],
-    seen: ["ЗАЙЧИК", "Заметили. Начни от тех же сидений и пережди, пока пройдут. Ничего не потеряно.", "HARE", "They saw you. Begin from the same seats and wait till they pass. Nothing is lost."],
+    beasts: ["СКАЗКА", "Проверяющие шли снова. Но теперь не людьми, а большими осторожными зверями.", "TALE", "The inspectors came again. Not as people now, but as big careful beasts."],
+    seen: ["ЗАЙЧИК", "Заметили. Пережди и попробуй ещё раз.", "HARE", "They saw you. Wait and try again."],
     sack: ["СКАЗКА", "Рядом оказался мешок. Обычный, холщовый, пахнущий дорогой и зерном.", "TALE", "There was a sack beside. A plain one, of canvas, smelling of the road and of grain."],
     carries: ["СКАЗКА", "Поезд уже не едет. Он несёт.", "TALE", "The train goes no more. It carries."],
     cold: ["СНЕГОВИК С ФОНАРЁМ", "Тебе холодно?", "SNOWMAN WITH THE LANTERN", "Are you cold?"],
@@ -217,8 +221,8 @@
       faces: [16.6, [-2.35, 1.06, 1.75], [0.55, 0.98, 2.35], [-1.62, 0.98, -0.1], [0.42, 0.84, 0.35], 34, 36],
       // In the metres of the carriage: the window of the girl, the hare who points, Ded Moroz who carries the sack away.
       train: [9.5, [0.46, 1.42, 6.34], [0.40, 1.34, 6.04], [-1.50, 1.22, 5.74], [-1.55, 1.14, 5.62], 58, 50, 1, "car"],
-      hare: [7.5, [0.40, 1.02, -8.75], [0.16, 0.86, -9.45], [-0.92, 0.66, -10.78], [0.10, 0.58, -10.86], 50, 46, 1, "car"],
-      carry: [10.6, [-0.44, 1.30, -5.6], [-0.42, 1.18, -1.1], [0.10, 1.05, -10.4], [0.12, 0.98, -5.2], 50, 46, 1, "car"]
+      hare: [8.5, [-0.88, 0.50, -5.92], [-0.22, 0.30, -6.36], [0.70, 0.10, -6.90], [0.70, 0.20, -6.95], 52, 40, 1.5, "car"],
+      carry: [12.0, [-0.44, 1.30, -1.2], [-0.42, 1.18, 4.9], [0.10, 1.05, -6.0], [0.12, 0.98, 0.4], 50, 46, 1, "car"]
     };
     function reached(feet, metres) { return !!aim && Math.acos(Math.min(1, feet.n.dot(aim))) * R <= (metres || NEAR); }
 
@@ -268,9 +272,18 @@
     var holdAt = new T.Object3D(), bodyCar = root.BCMTaleCar && kit.load ? root.BCMTaleCar.build(T, { group: inside, half: CAR.z, load: kit.load, bend: carBend, turn: function (x, z) { return put(holdAt, car, x, z, 0).quaternion.clone(); } }) : null;
     function carBend(x, h, z) { return mid.clone().addScaledVector(toN(car, x, z), R + h); }
     var train = root.BCMTaleTrain.build({ car: bodyCar, calm: kit.calm, spin: function (x, y, z) { return new T.Quaternion().setFromEuler(new T.Euler(x, y, z)); }, loud: root.BCMTaleKids ? root.BCMTaleKids.voiceAt : null, kids: function () { return stand && stand.choir ? stand.choir.kids.map(function (o) { return o.geo; }).filter(Boolean) : []; },
-      say: function (name) { if (name === "seen") { words.cut("seen"); veil.set("#05060c", 1); S.dark = 1.5; } else speak(name); } }), noise = root.BCMTaleTrain.sounds();
-    var story = root.BCMTaleVoice && root.BCMTaleVoice.teller ? root.BCMTaleVoice.teller((root.BCMMiniSimConfig || {}).taleTrainUrl || "", root.BCMTaleVoice.TRAIN.lines, root.BCMTaleVoice.TRAIN.from) : null;
-    function speak(name) { words.cut(name); if (story) story.say(name); }
+      say: function (name) { if (name === "seen") { words.cut("seen"); veil.set("#05060c", 1); S.dark = 1.5; } else if (name === "hide") kit.say(en() ? "This one likes no tickets. Hide between the seats and keep still" : "Этому билет не нужен. Спрячься между сиденьями и замри"); else speak(name); },
+      bed: function (name) { if (story) story.bed(name); } }), noise = root.BCMTaleTrain.sounds();
+    var story = root.BCMTaleVoice && root.BCMTaleVoice.narrator ? root.BCMTaleVoice.narrator((root.BCMMiniSimConfig || {}).taleRideUrl || "", root.BCMTaleVoice.RIDE.lines, root.BCMTaleVoice.RIDE.beds) : null;
+    function speak(name) { var told = story && story.say(name); S.told = told ? name : null; S.toldAt = S.time; if (told) words.cut(); else words.cut(name); }
+    // An empty stop somewhere in space: planks, a lamp, a bench, a board with no trains on it. It hangs high over the ground, so nothing else is near.
+    var HIGH = 46, stop = (function () {
+      var o = new T.Group(), sky = own(new T.Mesh(new T.SphereGeometry(34, 32, 20), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: { time: { value: 0 } }, vertexShader: "varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}", fragmentShader: "varying vec3 d;uniform float time;float h(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}float n(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}void main(){vec3 v=normalize(d);vec3 c=vec3(.004,.006,.016);float b=n(v*2.2+3.)*.6+n(v*5.1)*.4;c+=vec3(.05,.03,.10)*pow(b,3.)+vec3(.01,.05,.07)*pow(n(v*3.+9.),4.);for(int k=0;k<2;k++){float z=k==0?46.:90.;vec3 p=v*z,i=floor(p),f=fract(p)-.5;float r=h(i);c+=mix(vec3(.7,.8,1.),vec3(1.,.85,.6),h(i+5.))*step(.985,r)*smoothstep(.34,.0,length(f))*(.55+.45*sin(time*1.7+r*900.))*(k==0?1.:.6);}gl_FragColor=vec4(sqrt(c),1.);}" })), "tale-stop-sky"); sky.renderOrder = -5; o.add(sky);
+      var list = [], i; for (i = -5; i <= 5; i += 1) list.push([box, i % 2 ? "#4a3a2c" : "#54422f", i * 0.62, -0.06, 0, 0, 0, 0, 0.58, 0.12, 3.2]); [-2.6, 0, 2.6].forEach(function (x) { list.push([box, "#2c2620", x, -0.9, 0, 0, 0, 0, 0.18, 1.6, 0.18]); }); list.push([box, "#2c2620", 0, -0.2, 1.3, 0, 0, 0, 7, 0.16, 0.16], [box, "#2c2620", 0, -0.2, -1.3, 0, 0, 0, 7, 0.16, 0.16]);
+      list.push([box, "#6a4a32", 0.9, 0.44, 1.1, 0, 0, 0, 1.7, 0.07, 0.42], [box, "#6a4a32", 0.9, 0.78, 1.32, 0.12, 0, 0, 1.7, 0.30, 0.05], [box, "#26282e", 0.2, 0.22, 1.1, 0, 0, 0, 0.06, 0.44, 0.36], [box, "#26282e", 1.6, 0.22, 1.1, 0, 0, 0, 0.06, 0.44, 0.36], [tube, "#26282e", -1.5, 1.4, 1.1, 0, 0, 0, 0.09, 2.8, 0.09], [box, "#26282e", -1.5, 2.78, 0.86, 0, 0, 0, 0.07, 0.07, 0.6], [tube, "#26282e", 2.7, 1.0, 1.1, 0, 0, 0, 0.07, 2.0, 0.07], [box, "#1d2733", 2.7, 1.95, 1.06, 0, 0, 0, 1.0, 0.5, 0.06]); o.add(thing(list, "tale-stop-planks"));
+      o.add(thing([[ball, "#ffd98a", -1.5, 2.64, 0.60, 0, 0, 0, 0.24]], "tale-stop-lamp", lit)); o.halo = own(new T.Mesh(new T.ConeGeometry(1.25, 2.6, 24, 1, true), glow("#ffcf7a", 0.10)), "tale-stop-light"); o.halo.position.set(-1.5, 1.34, 0.60); o.add(o.halo); o.train = own(new T.Mesh(new T.SphereGeometry(0.5, 16, 12), glow("#fff0c0", 0.95)), "tale-stop-train"); o.beam = own(new T.Mesh(new T.SphereGeometry(1.7, 16, 12), glow("#ffcf7a", 0.22)), "tale-stop-beam"); o.add(o.train, o.beam);
+      o.sky = sky; o.visible = false; inside.parent.add(put(o, car, 0, 0, HIGH)); return o;
+    })();
     function hareFigure() { return thing([[ball, "#f1ede6", 0, 0.28, 0.05, 0, 0, 0, 0.42, 0.5, 0.5], [ball, "#f1ede6", 0, 0.64, -0.12, 0, 0, 0, 0.34], [ball, "#f1ede6", -0.08, 0.98, -0.08, 0.1, 0, 0.12, 0.1, 0.5, 0.08], [ball, "#f1ede6", 0.08, 0.98, -0.08, 0.1, 0, -0.12, 0.1, 0.5, 0.08], [ball, "#ffb7b7", 0, 0.62, -0.29, 0, 0, 0, 0.05], [ball, "#20161a", -0.09, 0.69, -0.26, 0, 0, 0, 0.05], [ball, "#20161a", 0.09, 0.69, -0.26, 0, 0, 0, 0.05], [ball, "#ffffff", 0, 0.24, 0.32, 0, 0, 0, 0.17]], "tale-hare"); }
     function sackThing() { return thing([[ball, "#a88454", 0, 0.55, 0, 0, 0, 0, 1.25, 1.2, 1.25], [cone, "#a88454", 0, 1.2, 0, 0, 0, 0, 0.8, 0.7, 0.8], [ring, "#6e4f2c", 0, 1.22, 0, Math.PI / 2, 0, 0, 0.5], [cone, "#c09a66", 0, 1.55, 0, Math.PI, 0, 0, 0.7, 0.45, 0.7]], "tale-sack"); }
     // The same two wait by the platform for whoever has been to the snow before.
@@ -302,7 +315,7 @@
     // ── The course of the tale ─────────────────────────────────────────────────────────────────────────────────────────────────
     var harbour = pour("harbour"), wood = pour("snow");
     // Only what can be seen from here is drawn; from the golden train everything can.
-    function scenery() { var all = S.act === "ride"; harbour.visible = all || S.place === yard; wood.visible = all || S.place === snow; if (inside.visible !== (S.place === car) || S.room === undefined) { S.room = S.place === car; if (root.document && root.document.body && root.document.body.classList) root.document.body.classList.toggle("bcm-tale-car", S.room); } inside.visible = S.place === car; if (bodyCar) bodyCar.show(inside.visible); men.forEach(function (m) { m.visible = wood.visible; }); girl2.visible = wood.visible; if (stand) stand.show(harbour.visible); }
+    function scenery() { var all = S.act === "ride"; harbour.visible = all || S.place === yard; wood.visible = all || S.place === snow; if (inside.visible !== (S.place === car) || S.room === undefined) { S.room = S.place === car; if (root.document && root.document.body && root.document.body.classList) root.document.body.classList.toggle("bcm-tale-car", S.room); } inside.visible = S.place === car && S.act !== "stop"; stop.visible = S.place === car && S.act === "stop"; if (bodyCar) bodyCar.show(inside.visible); men.forEach(function (m) { m.visible = wood.visible; }); girl2.visible = wood.visible; if (stand) stand.show(harbour.visible); }
     var S = { place: yard, time: 0, ray: 0, rayLeft: 0, caught: 0, met: false, act: "", wait: 0, still: 0, look: 0, goZ: undefined, away: false, song: null, light: 0, ride: null, roll: 0, seen: 0, shot: null, held: 0, given: 0, felt: 0 }, last = new T.Vector3(), eye = new T.Vector3();
     function go(z, x, y, tx, ty) { S.place = z; kit.feet(toN(z, x, y), toN(z, tx, ty)); last.copy(site.feet.n); }
     function en() { return !!(root.BCMDialogue && root.BCMDialogue.language === "en"); }
@@ -367,24 +380,32 @@
     }
     function enterCar() {
       S.act = "papers"; S.wait = 0; S.seen = 0; S.dark = 0; next(2); setGoal(null); train.enter(); if (stand && stand.teller) stand.teller.stop(); if (bodyCar) bodyCar.load();
-      go(car, 0, train.START, 0, 0); S.wasAt = { x: 0, z: train.START }; if (bodyCar && bodyCar.state.ready) { shoot("train", function () { words.tell("papers"); }); tell("cut"); } else words.cut("papers");
+      go(car, 0, train.START, 0, 0); S.wasAt = { x: 0, z: train.START }; S.asked = false; stop.visible = false; if (S.again) { S.again = false; kit.say(en() ? "In the train again" : "Снова в поезде"); } else if (bodyCar && bodyCar.state.ready) { shoot("train"); tell("cut"); if (stand && stand.teller && stand.teller.line && stand.teller.line()) words.cut(); } else words.cut("papers");
     }
     function inCar(dt) {
       var feet = site.feet, at = local(car, feet.n), moved = feet.n.distanceTo(last) * R / Math.max(dt, 1e-3), did = train.step(dt, at.x, at.z, moved); S.act = train.state.act; S.seen = train.state.seen; S.wait += dt;
-      if (S.act === "question" && !S.asked) { S.asked = true; kit.say(en() ? "Show the ticket: E, or touch the screen" : "Покажи билет: E или нажми на экран"); } if (train.state.shown && S.act === "question" && S.asked !== 2) { S.asked = 2; S.held = 3.4; }
-      if (S.act === "after") S.asked = false; if (S.dark > 0) { S.dark -= dt; veil.set("#05060c", Math.max(0, Math.min(1, S.dark))); } else if (S.act === "beasts") veil.set("#1a0606", train.state.danger * 0.34);
+      if (S.act === "question" && !S.asked) { S.asked = true; kit.say(en() ? "Show the ticket: E, or touch the screen" : "Покажи билет: E или нажми на экран"); } if (S.act === "question" && train.state.shown && S.asked !== 2) { S.asked = 2; S.held = 3.4; }
+      if (S.told && story && !story.heard() && S.time - S.toldAt > 0.6 && S.time - S.toldAt < 3) { words.cut(S.told); S.told = null; }
+      if (did && did.off) { toStop(); return; }
+      if (S.act === "papers") S.asked = false; if (S.dark > 0) { S.dark -= dt; veil.set("#05060c", Math.max(0, Math.min(1, S.dark))); } else if (S.act === "beasts") veil.set("#1a0606", train.state.danger * 0.34);
       if (did && did.back) { S.wasAt = did.back; go(car, did.back.x, did.back.z, did.back.x > 0 ? -0.6 : 0, did.back.z - (did.back.x > 0 ? 0.2 : 2)); return; }
-      if (did && did.hare) { S.dark = 0; veil.set("#05060c", 0); shoot("hare", function () { S.sackLine = 6.2; }); }
-      if (S.sackLine > 0 && (S.sackLine -= dt) <= 0 && S.act === "hare") speak("sack");
+      if (did && did.hare) { S.dark = 0; veil.set("#05060c", 0); S.sackLine = 19; shoot("hare"); }
+      if (S.sackLine > 0 && S.act === "hare" && ((S.sackLine -= dt) <= 0 || story && story.line() === null && story.heard())) { S.sackLine = 0; speak("sack"); }
       if (did && did.sack) { tumble(); return; } var to = train.goal(); if (to) setGoal(car, to.x, to.z); else setGoal(null);
     }
+    // "Приплыли": put off the train where nobody is. After a while another train comes by.
+    function toStop() { S.act = "stop"; S.wait = 0; S.held = 0; setGoal(null); go(car, 0, 0.2, 1, -3); S.wasAt = { x: 0, z: 0.2 }; stop.visible = true; S.dark = 1.6; words.cut("stop"); }
+    function atStop(dt) {
+      S.wait += dt; var t = S.wait, near = Math.max(0, Math.min(1, (t - 9) / 5)), far = 1 - near; stop.sky.material.uniforms.time.value = t; stop.halo.material.opacity = Math.sin(t * 31) * Math.sin(t * 7.3) > 0.72 ? 0.02 : 0.10; stop.train.visible = stop.beam.visible = t > 9; stop.train.position.set(-30 * far * far - 0.5, 0.9 + far * 3, -3.4 - far * 5); stop.beam.position.copy(stop.train.position); stop.beam.scale.setScalar(0.5 + near * 1.8);
+      if (S.dark > 0) { S.dark -= dt; veil.set("#02030a", Math.max(0, Math.min(1, S.dark))); } else veil.set("#fff0c0", Math.max(0, (t - 13) / 1.4)); if (t > 14.4) { veil.set("#fff0c0", 0); stop.visible = false; S.again = true; enterCar(); }
+    }
     // The owner's record is one breath here: she slips in, the sack is lifted and carried, it knocks at the walls like a heart, and then a somersault.
-    var LIFT = 1.1, OUT = 11.8, ROLL = 19.6, WAKE = 32.8;
+    var SHUT = 2.2, LIFT = 7.1, OUT = 19.2, ROLL = 19.7, WAKE = 32.3;
     function tumble() { S.act = "tumble"; S.wait = 0; S.roll = 0; S.carry = false; setGoal(null); var far = S.place !== car; if (save.step < 4) next(4); if (far) { S.wait = ROLL - 1.2; words.cut("sack", "carries"); } else speak("inside"); site.feet.v.set(0, 0, 0); }
     function inTumble(dt, want) {
       S.wait += dt; if (story && story.line() === "inside" && S.place === car) S.wait = Math.max(S.wait, story.at()); if (want && want.jump && S.wait > 2 && S.wait < WAKE - 0.5) { S.wait = WAKE - 0.4; if (story) story.stop(); S.shot = null; screen(false); }
       var t = S.wait, calm = kit.calm, k = Math.min(1, Math.max(0, (t - ROLL) / 9)), knock = t > OUT && t < ROLL ? Math.pow(Math.max(0, Math.sin(t * Math.PI * 0.74)), 8) : 0; S.roll = calm ? 0 : Math.PI * 4 * k * k * (3 - 2 * k); S.knock = calm ? 0 : knock;
-      if (S.place === car && t > LIFT && t < OUT && !S.carry) { S.carry = true; train.carried(); shoot("carry"); } if (t < OUT) veil.set("#120b06", t < LIFT ? Math.min(1, t / 0.9) : Math.max(0, 1 - (t - LIFT) / 0.8, 1 - (OUT - t) / 0.8)); else if (t < WAKE) veil.set("#1a120a", calm ? 1 : 0.88 + 0.06 * Math.sin(t * 2.3) - knock * 0.10);
+      if (S.place === car && t > LIFT && t < OUT && !S.carry) { S.carry = true; train.carried(); shoot("carry"); } if (t < OUT) veil.set("#120b06", t < LIFT ? Math.max(0, Math.min(1, (t - SHUT) / 2)) : Math.max(0, 1 - (t - LIFT) / 0.8, 1 - (OUT - t) / 0.8)); else if (t < WAKE) veil.set("#1a120a", calm ? 1 : 0.88 + 0.06 * Math.sin(t * 2.3) - knock * 0.10);
       if (S.shot && S.shot.name === "carry") S.shot.t = Math.max(S.shot.t, t - LIFT); if (t < WAKE) return; if (S.place !== snow) { S.roll = S.knock = 0; S.shot = null; screen(false); go(snow, 0, 3.4, 0, -4); fall.visible = true; }
       veil.set("#ffffff", Math.max(0, 1 - (t - WAKE) / 1.6)); if (t > WAKE + 1.6) { veil.set("#ffffff", 0); toSnow(); }
     }
@@ -441,9 +462,9 @@
         if (stand) { stand.step(dt); if (site.feet) lead(site.feet); else stand.ray(null); }
         if (S.act === "coming" && plain.shown) { var a = plain.angle * Math.exp(-dt * 0.75); if (a > -0.004) { a = 0; S.act = "stands"; } plain.at(a); }
         scenery(); if (!site.feet) return;
-        if (inside.visible) train.draw(dt); if (story) story.step(dt); noise.step(dt, inside.visible, train.state.heart, train.state.act === "beasts" ? train.state.heart : 0);
+        if (inside.visible) train.draw(dt); if (story) story.step(dt); noise.step(dt, inside.visible, train.state.heart, train.state.tread || 0);
       },
-      leave: function () { if (stand && stand.choir) stand.choir.hush(); if (stand && stand.teller) stand.teller.stop(); if (story) story.stop(); noise.stop(); S.act = ""; S.ride = null; S.roll = S.knock = S.dark = S.sackLine = 0; S.place = yard; veil.set("#000", 0); fall.visible = false; S.held = S.given = 0; S.shot = null; screen(false); setGoal(null); words.cut(); if (stand) { stand.ray(null); stand.gold(0); stand.watch(null); stand.mood(null); } plain.show(false); },
+      leave: function () { if (stand && stand.choir) stand.choir.hush(); if (stand && stand.teller) stand.teller.stop(); if (story) story.stop(); noise.stop(); S.again = S.asked = false; S.act = ""; S.ride = null; S.roll = S.knock = S.dark = S.sackLine = 0; S.place = yard; veil.set("#000", 0); fall.visible = false; S.held = S.given = 0; S.shot = null; screen(false); setGoal(null); words.cut(); if (stand) { stand.ray(null); stand.gold(0); stand.watch(null); stand.mood(null); } plain.show(false); },
       // turn, tilt: what the hands ask for, radians per second. Returns true when the legs are held.
       hold: function (dt, turn, tilt, want) {
         if (S.shot) { if (S.act === "tumble") inTumble(dt, want); inShot(dt, want); if (site.feet) site.feet.v.set(0, 0, 0); return true; }
@@ -453,10 +474,11 @@
       // After the legs have gone: the walls of this place and what happens here.
       walk: function (dt) {
         var feet = site.feet, z = S.place, at = local(z, feet.n), x = at.x, y = at.z;
-        if (z === car) { var free = train.walls(x, y, S.wasAt); x = free.x; y = free.z; S.wasAt = free; }
+        if (z === car && S.act === "stop") { x = Math.max(-3.1, Math.min(3.1, x)); y = Math.max(-1.35, Math.min(0.75, y)); atStop(dt); if (S.act !== "stop") return; }
+        else if (z === car) { var was = S.wasAt || { x: x, z: y }, far0 = Math.hypot(x - was.x, y - was.z), most0 = 2.5 * dt; if (far0 > most0) { x = was.x + (x - was.x) * most0 / far0; y = was.z + (y - was.z) * most0 / far0; } var free = train.walls(x, y, S.wasAt); x = free.x; y = free.z; S.wasAt = free; }
         else { var far = Math.hypot(x, y), most = z === snow ? SNOW.reach + 14 : 70; if (far > most) { x *= most / far; y *= most / far; } }
         if (x !== at.x || y !== at.z) feet.n.copy(toN(z, x, y));
-        if (z === yard) inYard(dt); else if (z === car) inCar(dt); else if (S.act === "song") inSong(dt); else if (S.act === "path") inPath(); else if (S.act === "golden") inGolden();
+        if (z === yard) inYard(dt); else if (z === car && S.act !== "stop") inCar(dt); else if (S.act === "song") inSong(dt); else if (S.act === "path") inPath(); else if (S.act === "golden") inGolden();
         if (site.feet) last.copy(site.feet.n);
       },
       // The eye. After the common view of the walker; the ride has an eye of its own.
@@ -467,7 +489,8 @@
           camera.position.copy(from); camera.up.copy(from).sub(mid).normalize(); camera.lookAt(to); camera.up.set(0, 1, 0); angle(camera, d[5] + (d[6] - d[5]) * e);
         } else angle(camera, 0);
         // Down between the seats, quiet; and the fear of being found shakes the picture a little.
-        if (S.place === car && !S.shot) { var down = train.state.low * 0.62, tremble = kit.calm ? 0 : train.state.danger * 0.012; seat.copy(camera.position).sub(mid).normalize(); camera.position.addScaledVector(seat, -down + Math.sin(S.time * 41) * tremble + (S.knock || 0) * 0.05); }
+        if (S.place === car && !S.shot) { var down = train.state.low * 1.22, tremble = kit.calm ? 0 : train.state.danger * 0.012; seat.copy(camera.position).sub(mid).normalize(); camera.position.addScaledVector(seat, -down + Math.sin(S.time * 41) * tremble + (S.knock || 0) * 0.05); }
+        if (S.act === "stop") { seat.copy(camera.position).sub(mid).normalize(); camera.position.addScaledVector(seat, HIGH); }
         if (stand) stand.view(camera); if (bodyCar && inside.visible) bodyCar.view(camera);
         if (S.act === "ride") {
           var c = golden.cars[2]; seat.set(-3, 5.4, 6.5).applyQuaternion(c.quaternion).add(c.position); camera.position.copy(seat);

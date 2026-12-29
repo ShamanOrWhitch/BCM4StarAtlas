@@ -47,7 +47,33 @@
   }
   // Chapter zero, "0 глава", the voice without music.
   var ZERO = { file: "tale-teller.mp3", from: 93.4, to: 160.4, lines: { cut: [142.4, 160.2], lamp: [93.5, 97.5], paper: [97.5, 102.5], search: [102.5, 107.4], ray1: [107.4, 110], ray2: [110, 113], ticket: [121.1, 123.4], contest: [129, 131.5], torn: [131.5, 134.7], mine: [134.7, 136.9], perron: [136.9, 142.6] } };
-  // "девочка dub story": the carriage, the beasts, the hare, the sack.
-  var TRAIN = { file: "tale-train.mp3", from: 35, to: 150.4, lines: { beasts: [35.5, 50], low: [52.4, 66.3], hare: [70.4, 83.9], sack: [84.3, 92.3], inside: [92.3, 125], carries: [146.2, 150.2] } };
-  root.BCMTaleVoice = { TRAIN: TRAIN, teller: teller, ZERO: ZERO, build: build, FILE: FILE, FROM: FROM, LASTS: LASTS };
+  /** A whole record of the owner, voice and music together, that leads the scene: a line is asked for and sounds when its hour has come, and
+   *  while the player is late the music without words goes round. Two players of one file, so that a change is a soft one.
+   *  lines: name → [from, to] seconds of the record, beds: name → [from, to]. */
+  function narrator(url, lines, beds, make) {
+    var two = [], S = { name: null, bed: null, from: 0, to: 0, on: 0, last: -1, still: 0, dead: false }, g = root.BCMGameAudio;
+    function pair() { if (two.length || !url) return two.length; try { for (var i = 0; i < 2; i += 1) { var a = make ? make() : new root.Audio(); a.preload = "auto"; a.src = url; a.volume = 0; if (g && g.register) g.register(a, "tale-ride-" + i); two.push({ a: a, v: 0, want: 0 }); } } catch (e) { two = []; } return two.length; }
+    function hush(x) { if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent("bcm:tape-near", { detail: x })); }
+    function open(from, to) {
+      if (!pair() || S.dead) return false; var now = two[S.on], here = !now.a.paused && now.want ? now.a.currentTime : -9; S.from = from; S.to = to; S.last = -1; S.still = 0; if (Math.abs(here - from) < 0.7) return true;
+      now.want = 0; S.on = 1 - S.on; var n = two[S.on]; n.want = 1; try { n.a.currentTime = from; if (g && g.isMuted) n.a.muted = !!g.isMuted(n.a); var p = n.a.play(); if (p && p.catch) p.catch(function () { S.dead = true; stop(); }); } catch (e) { S.dead = true; return false; } hush(1); return true;
+    }
+    function stop() { S.name = S.bed = null; two.forEach(function (x) { x.want = 0; }); hush(0); }
+    return {
+      state: S, stop: stop, line: function () { return S.name; }, at: function () { return S.name && two.length ? two[S.on].a.currentTime - S.from : 0; },
+      // Is it really heard? Then nothing has to be written over the picture.
+      heard: function () { return !!(two.length && !S.dead && (S.name || S.bed) && !(g && g.isMuted && g.isMuted(two[S.on].a)) && !(g && g.volume && Number(g.volume()) === 0)); },
+      say: function (name) { var l = lines[name]; if (!l || !open(l[0], l[1])) return false; S.name = name; S.bed = S.next = null; return true; },
+      bed: function (name) { var b = beds[name]; if (S.bed === name && !S.name || !b) return; if (S.name) { S.next = name; return; } if (open(b[0], b[1])) S.bed = name; },
+      step: function (dt) {
+        if (!two.length) return; var x = g && g.volume ? Number(g.volume()) : NaN, v = isFinite(x) ? Math.min(1, x * 1.6) : 0.9;
+        two.forEach(function (p) { p.v += Math.max(-dt * 1.4, Math.min(dt * 2.2, p.want - p.v)); try { p.a.volume = Math.max(0, Math.min(1, p.v * v)); if (!p.want && p.v <= 0.001 && !p.a.paused) p.a.pause(); } catch (e) { /* gone */ } });
+        if (!S.name && !S.bed) return; var t = two[S.on].a.currentTime; S.still = t !== S.last ? 0 : S.still + dt; S.last = t; if (S.still > 6) { S.dead = true; stop(); return; }
+        if (t < S.to - 0.05 && !two[S.on].a.ended) return; if (S.name) { S.name = null; var b = S.next || "dark"; S.bed = S.next = null; if (beds[b] && open(beds[b][0], beds[b][1])) S.bed = b; } else { var l = beds[S.bed]; two[S.on].want = 0; S.from = -99; open(l[0], l[1]); }
+      }
+    };
+  }
+  // "девочка dub story, нормальной дорогой пахнет": the last of the owner's versions, whole. The events of the carriage go by its seconds.
+  var RIDE = { file: "tale-ride.mp3", beds: { calm: [168, 203.5], dark: [1.5, 20.4] }, lines: { beasts: [20.4, 44.4], low: [44.4, 60.6], hare: [60.6, 79.7], sack: [79.7, 86.7], inside: [86.7, 118.9] } };
+  root.BCMTaleVoice = { RIDE: RIDE, narrator: narrator, teller: teller, ZERO: ZERO, build: build, FILE: FILE, FROM: FROM, LASTS: LASTS };
 })(typeof window !== "undefined" ? window : globalThis);
