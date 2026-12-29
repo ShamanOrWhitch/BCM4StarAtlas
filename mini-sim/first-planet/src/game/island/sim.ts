@@ -392,6 +392,7 @@ export function createSim(seed = 0, planet?: string) {
     ejectPrev: false,
     board: null as null | (() => boolean),
     hasNearbyParkedShip: null as null | (() => boolean),
+    carpetFlown: false,
     boardHintText: "",
     boardHintFor: 0,
     respawnPrev: false,
@@ -772,7 +773,7 @@ export function createSim(seed = 0, planet?: string) {
       else if (hit(SKY_NOTE.x, SKY_NOTE.z, 3) && this.y > 10) this.prompt = "E — плита трассы";
       else if (hit(TOWER_GATE.x, TOWER_GATE.z, TOWER_GATE.radius)) this.prompt = "E — маяк · подъём в Tower";
       else if (hit(RING.x, RING.z, 3.4)) this.prompt = "E — берег цитадели, гонка";
-      else if (this.mode === "foot" && this.boardHintFor > 0) this.prompt = this.boardHintText;
+      else if (this.mode === "foot" && (this.boardHintFor > 0 || (this.carpet && !this.carpetFlown && this.boardHintText))) this.prompt = this.boardHintText;
       else if (this.mode === "foot" && this.body && this.body.noteFor > 0) this.prompt = this.body.note;
       // Owner 16.11.2026: "быстро сказал управление и всё" — the keys are said
       // once when the ride or its mode changes, then the hint leaves the screen.
@@ -1134,8 +1135,9 @@ export function createSim(seed = 0, planet?: string) {
       this.jumpPrev = keys.has("Space");
       // IDEA-006: the crabs walk their own way while the player walks theirs.
       this.herd.step(dt, this.x, this.z);
+      if (this.mode === "bike" && this.carpet) this.carpetFlown = true;
       const boardHint = this.mode !== "foot" ? "" :
-        Math.hypot(this.x - this.bikeX, this.z - this.bikeZ) < 3.8 ? "F — сесть на байк" :
+        Math.hypot(this.x - this.bikeX, this.z - this.bikeZ) < 3.8 ? (this.carpet ? "F — корабль · Magic Carpet" : "F — сесть на байк") :
         this.hasNearbyParkedShip?.() ? "F — пересесть" : "";
       if (boardHint !== this.boardHintText) {
         this.boardHintText = boardHint;

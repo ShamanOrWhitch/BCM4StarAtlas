@@ -275,3 +275,18 @@ test("Opus step 3: a raider flies at a captured node and takes it back unless sh
   assert.equal(c.raider, null, "the raider is shot down");
   assert.equal(node.owner, "ship", "the node stays ours");
 });
+
+test("Opus identifies Magic Carpet at spawn until first boarding, only in reach", () => {
+  const sim = opusSim();
+  fly(sim, [], 6);
+  assert.match(sim.prompt, /F — корабль · Magic Carpet/);
+  sim.x = terrain.BIKE_PARK.x - 5;
+  fly(sim, [], .1);
+  assert.doesNotMatch(sim.prompt, /Magic Carpet/);
+  boardShip(sim);
+  assert.equal(sim.mode, "bike");
+  assert.doesNotMatch(sim.prompt, /F — корабль/);
+  sim.mode = "foot";
+  fly(sim, [], 6);
+  assert.doesNotMatch(sim.prompt, /Magic Carpet/);
+});

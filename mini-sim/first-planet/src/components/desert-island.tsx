@@ -338,8 +338,9 @@ export function DesertIsland({
           <h1 className="font-display mt-2 text-4xl leading-none font-medium" data-bcm-planet={look.id}>{look.title}</h1>
           {look.blurb ? <p className="mt-2 text-sm text-muted">{look.blurb}</p> : null}
           <p className="mt-3 text-sm text-muted">
+            {look.id === "opus" ? <>Magic Carpet · Сядь в корабль справа от посадочной. Он сам держится над рельефом. Собирай искры на бреющем полёте и вези их на базу.</> : <>
             Корабль выбирается в меню экипажа до старта — в космосе на нём летишь из кабины.
-            Здесь камера сзади и корпус виден целиком. Персонаж идёт спиной, раса как у выбранного Crew.
+            Здесь камера сзади и корпус виден целиком. Персонаж идёт спиной, раса как у выбранного Crew.</>}
           </p>
           <button
             type="button"
@@ -375,7 +376,7 @@ export function DesertIsland({
               <dd className="font-medium">{planetContent(context.planet).people}</dd>
             </div>
           </dl>
-          <p data-island-control-hint className="mt-4 text-sm text-muted">{islandControlText(inputKind)}</p>
+          <p data-island-control-hint className="mt-4 text-sm text-muted">{look.id === "opus" ? islandPromptText("F — в корабль", inputKind) + " · " + islandPromptText("Space — выше · Q — ниже · X — огонь", inputKind, true, true, true) : islandControlText(inputKind)}</p>
           <p className="mt-2 text-xs text-muted">{ready ? "Меши на острове." : "Байк и жители ещё садятся…"}</p>
         </section>
       ) : null}
@@ -391,7 +392,7 @@ export function DesertIsland({
                 {hud.region}
               </p>
               <p className="font-display text-2xl leading-none">
-                {hud.mode === "bike" ? (hud.carpet ? "Корабль" : "Байк") : moodName(hud.mood)}
+                {hud.mode === "bike" ? (hud.carpet ? "Magic Carpet" : "Байк") : moodName(hud.mood)}
               </p>
               <p className="mt-1 flex items-center gap-1 text-sm">
                 <Gauge className="size-4 text-primary" aria-hidden />
