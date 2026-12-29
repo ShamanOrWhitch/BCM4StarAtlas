@@ -2389,3 +2389,26 @@ body:has([data-bcm-touch-pad]) .bcm-comic-dialog-operator[data-controls-level="d
     right: 6px;
   }
 }
+
+/* Shoal: the bottom right belongs to the lap clock and the item list. */
+body:not(:has([data-bcm-touch-pad])) .bcm-comic-dialog-operator[data-controls-level="race"] {
+  top: max(10px, env(safe-area-inset-top));
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: min(480px, 38vw);
+  min-width: 0;
+  padding: 8px 32px 8px 10px;
+  gap: 8px;
+  & .bcm-comic-dialog-copy p { font-size: 15px; line-height: 1.3; }
+  & .bcm-comic-dialog-avatar { width: 32px; height: 32px; flex-basis: 32px; }
+  & .bcm-comic-dialog-choices:empty { display: none; }
+  @media (max-width: 740px) { top: 185px; width: calc(100vw - 24px); }
+}
+@media (orientation: portrait) {
+  body:has([data-bcm-touch-pad]) .bcm-comic-dialog-operator[data-controls-level="race"] {
+    /* Below the map and the fourth (ghost delta) line of touch stats. */
+    top: max(196px, calc(180px + env(safe-area-inset-top)));
+  }
+}

@@ -116,6 +116,13 @@ try{
   assert.equal(report.ready.time,0);
   stage("start-race");
   await start.click({timeout:15000});
+  const lapClock = host.getByText("Время круга",{exact:true}).locator("..");
+  await lapClock.waitFor({state:"visible",timeout:5000});
+  const [clock,panda] = await Promise.all([lapClock.boundingBox(),
+    page.locator('[data-dialog-box="operator"][data-controls-level="race"]').boundingBox()]);
+  assert.ok(clock && panda, "both Panda and lap clock must be visible on first start");
+  assert.ok(clock.x >= panda.x+panda.width || panda.x >= clock.x+clock.width ||
+    clock.y >= panda.y+panda.height || panda.y >= clock.y+clock.height,"Panda obscures the lap clock");
   await page.waitForFunction(()=>window.__controlsTest.getFleet().time>.1,null,{timeout:15000});
   report.started=await page.evaluate(()=>window.__controlsTest.getFleet());
   assert.equal(report.started.visibleShips,4);
