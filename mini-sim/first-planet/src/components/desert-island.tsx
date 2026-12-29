@@ -323,7 +323,7 @@ export function DesertIsland({
   const lastPage = talk ? talk.i >= talk.pages.length - 1 : false;
 
   return (
-    <main data-island-input={inputKind} data-island-planet={look.id} data-island-phase={phase} data-island-ready={ready && !!worldRef.current && live ? "true" : "false"} className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
+    <main data-dancing={hud.dance?.mode} data-island-input={inputKind} data-island-planet={look.id} data-island-phase={phase} data-island-ready={ready && !!worldRef.current && live ? "true" : "false"} className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       {error ? (
         <p className="absolute inset-x-4 top-6 z-20 rounded-xl bg-surface p-4 text-sm">{error}</p>
@@ -640,14 +640,14 @@ export function DesertIsland({
                   }}>Пропустить поклон {inputKind === "pad" ? "(A / Start)" : inputKind === "pointer" ? "(Space / Esc)" : ""}</button>
                 ) : null}
                 {hud.dance.mode === "solo" && !hud.dance.over && !hud.dance.bow ? (
-                  <div data-bcm-teacher-lessons className={`pointer-events-auto fixed left-3 z-20 w-max max-w-[46vw] rounded-lg bg-surface/80 px-2 py-1 text-left text-xs ${touchDevice ? "top-16" : "bottom-3"}`}>
-                    <p className="text-muted">JahMan, покажи:</p>
+                  <details data-bcm-teacher-lessons className={`pointer-events-auto fixed left-3 z-20 w-max max-w-[46vw] rounded-lg bg-surface/80 px-2 py-1 text-left text-xs ${touchDevice ? "top-16" : "bottom-3"}`}>
+                    <summary className="cursor-pointer">Показ JahMan</summary>
                     <div className="flex flex-wrap gap-1">
                       {lessonMoves.map(move => <button key={move} type="button" data-teacher-move={move} className="rounded border border-line px-2 py-1" onClick={() => requestLesson(move)}>{move === "freeze" ? "Freeze" : move === "toprock" ? "Toprock" : "99"}</button>)}
                       <button type="button" className="rounded border border-line px-2 py-1" onClick={() => {worldRef.current?.stopTeacherDemo();setLessonStatus("");}}>Стоп</button>
                     </div>
                     {lessonStatus ? <p data-teacher-status role="status">{lessonStatus}</p> : null}
-                  </div>
+                  </details>
                 ) : null}
                 {!hud.dance.bow && <p data-bcm-dance-help>
                   {hallActions(hud.dance.controls, inputKind, hud.dance.mode === "solo", hud.dance.over)}

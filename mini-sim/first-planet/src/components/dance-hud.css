@@ -35,3 +35,44 @@
   font-size: 14px;
 }
 .dance-hud [data-bcm-dance-help] { flex-basis: 100%; color: #d5edf8; }
+.dance-hud [data-bcm-teacher-lessons] summary {
+  line-height: 36px;
+  font-size: 14px;
+  color: #fff0cb;
+}
+.dance-hud [data-bcm-teacher-lessons] button { min-height: 40px; }
+.dance-hud [data-dance-more] summary { font-size: 13px; }
+.dance-hud [data-dance-note] { max-width: 32ch; }
+main[data-dancing] [data-bcm-training-dj] { max-height: 34dvh; overflow-y: auto; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .dance-hud { left: 6px; right: 68px; max-width: calc(100vw - 74px); gap: 1px 10px; }
+  .dance-hud [data-bcm-teacher-lessons] { left: 6px; top: 62px; bottom: auto; max-width: 24vw; }
+  main[data-dancing] [data-bcm-training-dj] { top: 66px; bottom: auto; right: 6px; max-width: 24vw; }
+}
+@media (orientation: portrait) {
+  .dance-hud { left: 6px; right: 64px; max-width: calc(100vw - 70px); gap: 2px 6px; padding: 5px; }
+  .dance-hud [data-dance-note] { width: 100%; }
+  .dance-hud [data-bcm-teacher-lessons], main[data-dancing] [data-bcm-training-dj] {
+    top: calc(142px + env(safe-area-inset-top));
+    bottom: auto;
+    max-width: 46vw;
+  }
+  .dance-hud [data-bcm-teacher-lessons] { left: 6px; }
+  main[data-dancing] [data-bcm-training-dj] { right: 6px; }
+}
+@media (max-width: 490px) {
+  main[data-dancing] [data-bcm-touch-pad] { padding-inline: 8px; }
+  main[data-dancing] [data-bcm-touch-stick] { flex-shrink: 0; }
+  main[data-dancing] [data-bcm-touch-pad] > div:last-child > div:last-child {
+    display: grid;
+    grid-template-columns: repeat(3, 50px);
+    gap: 7px;
+  }
+  main[data-dancing] [data-bcm-touch-pad] > div:last-child > div:last-child > div { display: contents; }
+  main[data-dancing] [data-bcm-touch-button] {
+    width: 50px !important;
+    height: 50px !important;
+    font-size: 12px;
+  }
+  main[data-dancing] [data-bcm-touch-button="Space"] { grid-column: 3; grid-row: 2; }
+}
