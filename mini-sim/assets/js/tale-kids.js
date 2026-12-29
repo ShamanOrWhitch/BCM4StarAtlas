@@ -7,8 +7,11 @@
   "use strict";
   var NAMES = ["ryzhik", "zara", "mishka", "dreda"], FILE = "tale/kids.glb";
   var LAMPS = [[[-2.6, 3.0, -3.3], [1.0, 0.52, 0.22], 1.5], [[2.4, 2.6, 3.4], [1.0, 0.70, 0.46], 1.25], [[1.35, 1.7, -0.4], [1.0, 0.55, 0.24], 0.9]];
-  var VERTEX = "const float REACH=1.6;attribute vec4 tint;attribute vec4 made_;uniform float open;uniform float wide;uniform float bend;uniform float lean;varying vec4 vC;varying vec3 vN;varying vec3 vL;varying vec3 vW;varying vec3 vP;varying float vK;varying float vD;" +
+  var VERTEX = "const float REACH=1.6;attribute vec4 tint;attribute vec4 made_;uniform float open;uniform float wide;uniform float bend;uniform float lean;uniform float rig;uniform float gait;uniform float amp;varying vec4 vC;varying vec3 vN;varying vec3 vL;varying vec3 vW;varying vec3 vP;varying float vK;varying float vD;" +
     "void main(){vec3 p=position*REACH;vec4 made=vec4(floor(made_.x*255.+.5),made_.yzw);float shut=1.-open;p.y+=made.y*shut*.0315;p.z+=made.y*shut*.004;p.y-=made.z*shut*.0035*(1.-made.y);p.x*=1.+made.z*(wide*.30-open*.04);p.x+=lean*made.w*made.w;p.z+=bend*made.w*made.w;" +
+    // A step. Two legs: they swing by turns, the arms the other way, the shoulders turn a little. Four legs: each at its own quarter, the back rolls.
+    "if(rig>1.5){float r=step(0.,p.x)*3.1416+(1.-smoothstep(-.40,-.20,p.z))*1.6,w=smoothstep(.80,.25,p.y),a=gait+r;p.z+=sin(a)*amp*.18*w;p.y+=max(0.,cos(a))*amp*.11*smoothstep(.50,.08,p.y)+smoothstep(.35,.85,p.y)*amp*(sin(gait*2.+p.z*2.4)*.020+sin(gait+(p.z>-.3?0.:1.6))*sign(p.x)*min(1.,abs(p.x)*5.)*.026);p.x+=smoothstep(.3,.9,p.y)*sin(gait+p.z*1.8)*amp*.030;}" +
+    "else if(rig>.5){float s=clamp(p.x/.06,-1.,1.),w=smoothstep(.56,.16,p.y),arm=smoothstep(.15,.23,abs(p.x))*smoothstep(.96,.62,p.y)*step(.40,p.y);p.z+=s*sin(gait)*amp*.17*w;p.y+=max(0.,s*cos(gait))*amp*.075*w;p.z-=s*sin(gait)*amp*.12*arm;p.z-=sin(gait)*amp*p.x*.16*smoothstep(.5,.9,p.y);}" +
     "vC=tint;vK=made.x;vP=position*REACH;vL=normal;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vec4 e=viewMatrix*w;vD=length(e.xyz);gl_Position=projectionMatrix*e;}";
   var FRAGMENT = "vec3 lin(vec3 c){return c*c;}uniform vec3 lampAt[3];uniform vec3 lampIs[3];uniform vec3 sky;uniform vec3 below;uniform vec3 up;uniform vec3 page;uniform vec3 pageAt;uniform vec3 iris;uniform vec3 skin;uniform vec2 gaze;uniform float blink;uniform vec3 haze;uniform float fog_;uniform float glow;uniform float holo;uniform float time;varying vec4 vC;varying vec3 vN;varying vec3 vL;varying vec3 vW;varying vec3 vP;varying float vK;varying float vD;" +
     "float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}" +
@@ -28,8 +31,8 @@
     return { lampAt: { value: LAMPS.map(function (l) { return new T.Vector3(l[0][0], l[0][1], l[0][2]); }) }, lampIs: { value: LAMPS.map(function (l) { return new T.Vector3(l[1][0], l[1][1], l[1][2]).multiplyScalar(l[2]); }) }, sky: { value: new T.Vector3(0.20, 0.26, 0.42) }, below: { value: new T.Vector3(0.13, 0.085, 0.07) }, up: { value: new T.Vector3(0, 1, 0) }, page: { value: new T.Vector3(0, 0, 0) }, pageAt: { value: new T.Vector3(0, 1, 1) }, haze: { value: new T.Vector3(0.051, 0.074, 0.137) }, fog_: { value: 1 }, time: { value: 0 } };
   }
   function child(T, spec, head, body, light) {
-    var own = { open: { value: 0 }, wide: { value: 0 }, bend: { value: 0 }, lean: { value: 0 }, gaze: { value: new T.Vector2() }, blink: { value: 0 }, glow: { value: 0 }, holo: { value: 0 }, iris: { value: new T.Vector3(spec.iris[0], spec.iris[1], spec.iris[2]) }, skin: { value: new T.Vector3(spec.skin[0], spec.skin[1], spec.skin[2]) } };
-    var material = new T.ShaderMaterial({ uniforms: Object.assign({}, own, light), vertexShader: VERTEX, fragmentShader: FRAGMENT }), group = new T.Group(), neck = new T.Group(), b = new T.Mesh(body, material), h = new T.Mesh(head, material);
+    var own = { open: { value: 0 }, wide: { value: 0 }, bend: { value: 0 }, lean: { value: 0 }, gaze: { value: new T.Vector2() }, blink: { value: 0 }, gait: { value: 0 }, amp: { value: 0 }, rig: { value: 0 }, glow: { value: 0 }, holo: { value: 0 }, iris: { value: new T.Vector3(spec.iris[0], spec.iris[1], spec.iris[2]) }, skin: { value: new T.Vector3(spec.skin[0], spec.skin[1], spec.skin[2]) } };
+    var material = new T.ShaderMaterial({ uniforms: Object.assign({}, own, light), vertexShader: VERTEX, fragmentShader: FRAGMENT }), group = new T.Group(), neck = new T.Group(), legs = new T.ShaderMaterial({ uniforms: Object.assign({}, own, light, { rig: { value: spec.rig || 0 } }), vertexShader: VERTEX, fragmentShader: FRAGMENT }), b = new T.Mesh(body, legs), h = new T.Mesh(head, material);
     group.name = "tale-kid-" + spec.name; b.name = group.name + "-body"; h.name = group.name + "-head"; b.userData.own = h.userData.own = true; neck.add(h); group.add(b, neck); group.scale.setScalar(spec.tall);
     var S = { spec: spec, name: spec.name, group: group, neck: neck, uniforms: own, open: 0, voice: 0, t: spec.phase || 0, tempo: 1, next: 1.5 + (spec.phase || 0), turn: 0, nod: 0, turnTo: 0, nodTo: 0, joy: 1 };
     S.pose = function (p) {
@@ -42,7 +45,7 @@
       S.turn += (S.turnTo - S.turn) * Math.min(1, dt * 2.4); S.nod += (S.nodTo - S.nod) * Math.min(1, dt * 2.4); own.glow.value = 0.5 + 0.5 * Math.sin(beat * 2);
       S.pose({ open: S.open, wide: 0.5 + 0.5 * Math.sin(S.t * 2.3) - S.open * 0.6, blink: S.next < 0 ? Math.sin(Math.min(1, -S.next / 0.15) * Math.PI) : 0.10 * S.open, sway: Math.sin(beat) * 0.030 * k, bend: Math.sin(beat * 2) * 0.006 * k, tilt: Math.sin(beat + 0.7) * 0.05 * k, turn: S.turn + Math.sin(S.t * 0.6) * 0.06, nod: S.nod - S.open * 0.08 + Math.sin(beat * 2) * 0.025 * k, gazeX: S.turnTo * 0.3 - S.turn * 0.2 + Math.sin(S.t * 0.9) * 0.06, gazeY: 0.02, hop: Math.max(0, Math.sin(beat * 2)) * 0.010 * k });
     };
-    S.dispose = function () { head.dispose(); body.dispose(); material.dispose(); }; S.pose({}); return S;
+    S.dispose = function () { head.dispose(); body.dispose(); material.dispose(); legs.dispose(); }; S.pose({}); return S;
   }
   var REACH = 1.6;
   // Places in sixteen bits, the rest in eight: one row of 20 bytes for a point.

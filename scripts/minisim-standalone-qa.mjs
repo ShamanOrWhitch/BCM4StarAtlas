@@ -103,6 +103,9 @@ async function serveFixture(req, res) {
         musicUrl: transitionsOnly ? "" : pick(["starbase ost.mp3", "starbase-ost.mp3", "ost.mp3"], "audio"),
         taleVoiceUrl: transitionsOnly ? "" : pick(["tale-choir.mp3"], "audio"),
         taleTellerUrl: transitionsOnly ? "" : pick(["tale-teller.mp3"], "audio"),
+        taleRideLowUrl: transitionsOnly ? "" : pick(["tale-ride-low.mp3"], "audio"),
+        taleRideBeatUrl: transitionsOnly ? "" : pick(["tale-ride-beat.mp3"], "audio"),
+        taleRideAirUrl: transitionsOnly ? "" : pick(["tale-ride-air.mp3"], "audio"),
         taleRideUrl: transitionsOnly ? "" : pick(["tale-ride.mp3"], "audio"),
         warpMusicUrl: transitionsOnly ? "" : pick(["warp.mp3"], "audio"),
         spaceVideoZones: [

@@ -220,7 +220,7 @@
       choir: [10.6, [0.10, 1.22, 2.9], [-0.75, 1.30, 4.3], [0.15, 1.15, -0.4], [-0.45, 0.82, -0.1], 38, 36, 2.4],
       faces: [16.6, [-2.35, 1.06, 1.75], [0.55, 0.98, 2.35], [-1.62, 0.98, -0.1], [0.42, 0.84, 0.35], 34, 36],
       // In the metres of the carriage: the window of the girl, the hare who points, Ded Moroz who carries the sack away.
-      train: [9.5, [0.46, 1.42, 6.34], [0.40, 1.34, 6.04], [-1.50, 1.22, 5.74], [-1.55, 1.14, 5.62], 58, 50, 1, "car"],
+      train: [9.5, [0.46, 1.56, 6.44], [0.40, 1.48, 6.14], [-1.40, 1.42, 5.70], [-1.40, 1.38, 5.46], 58, 50, 1, "car"],
       hare: [8.5, [-0.88, 0.50, -5.92], [-0.22, 0.30, -6.36], [0.70, 0.10, -6.90], [0.70, 0.20, -6.95], 52, 40, 1.5, "car"],
       carry: [12.0, [-0.44, 1.30, -1.2], [-0.42, 1.18, 4.9], [0.10, 1.05, -6.0], [0.12, 0.98, 0.4], 50, 46, 1, "car"]
     };
@@ -275,6 +275,7 @@
       say: function (name) { if (name === "seen") { words.cut("seen"); veil.set("#05060c", 1); S.dark = 1.5; } else if (name === "hide") kit.say(en() ? "This one likes no tickets. Hide between the seats and keep still" : "Этому билет не нужен. Спрячься между сиденьями и замри"); else speak(name); },
       bed: function (name) { if (story) story.bed(name); } }), noise = root.BCMTaleTrain.sounds();
     var story = root.BCMTaleVoice && root.BCMTaleVoice.narrator ? root.BCMTaleVoice.narrator((root.BCMMiniSimConfig || {}).taleRideUrl || "", root.BCMTaleVoice.RIDE.lines, root.BCMTaleVoice.RIDE.beds) : null;
+    var cfg = root.BCMMiniSimConfig || {}, LAYERS = [cfg.taleRideLowUrl, cfg.taleRideBeatUrl, cfg.taleRideAirUrl].filter(Boolean); if (LAYERS.length < 3) LAYERS = null;
     function speak(name) { var told = story && story.say(name); S.told = told ? name : null; S.toldAt = S.time; if (told) words.cut(); else words.cut(name); }
     // An empty stop somewhere in space: planks, a lamp, a bench, a board with no trains on it. It hangs high over the ground, so nothing else is near.
     var HIGH = 46, stop = (function () {
@@ -389,7 +390,7 @@
       if (did && did.off) { toStop(); return; }
       if (S.act === "papers") S.asked = false; if (S.dark > 0) { S.dark -= dt; veil.set("#05060c", Math.max(0, Math.min(1, S.dark))); } else if (S.act === "beasts") veil.set("#1a0606", train.state.danger * 0.34);
       if (did && did.back) { S.wasAt = did.back; go(car, did.back.x, did.back.z, did.back.x > 0 ? -0.6 : 0, did.back.z - (did.back.x > 0 ? 0.2 : 2)); return; }
-      if (did && did.hare) { S.dark = 0; veil.set("#05060c", 0); S.sackLine = 19; shoot("hare"); }
+      if (did && did.hare) { S.dark = 0; veil.set("#05060c", 0); S.sackLine = 14.5; shoot("hare"); }
       if (S.sackLine > 0 && S.act === "hare" && ((S.sackLine -= dt) <= 0 || story && story.line() === null && story.heard())) { S.sackLine = 0; speak("sack"); }
       if (did && did.sack) { tumble(); return; } var to = train.goal(); if (to) setGoal(car, to.x, to.z); else setGoal(null);
     }
@@ -400,7 +401,7 @@
       if (S.dark > 0) { S.dark -= dt; veil.set("#02030a", Math.max(0, Math.min(1, S.dark))); } else veil.set("#fff0c0", Math.max(0, (t - 13) / 1.4)); if (t > 14.4) { veil.set("#fff0c0", 0); stop.visible = false; S.again = true; enterCar(); }
     }
     // The owner's record is one breath here: she slips in, the sack is lifted and carried, it knocks at the walls like a heart, and then a somersault.
-    var SHUT = 2.2, LIFT = 7.1, OUT = 19.2, ROLL = 19.7, WAKE = 32.3;
+    var SHUT = 1.4, LIFT = 6.9, OUT = 18.8, ROLL = 19.6, WAKE = 32.6;
     function tumble() { S.act = "tumble"; S.wait = 0; S.roll = 0; S.carry = false; setGoal(null); var far = S.place !== car; if (save.step < 4) next(4); if (far) { S.wait = ROLL - 1.2; words.cut("sack", "carries"); } else speak("inside"); site.feet.v.set(0, 0, 0); }
     function inTumble(dt, want) {
       S.wait += dt; if (story && story.line() === "inside" && S.place === car) S.wait = Math.max(S.wait, story.at()); if (want && want.jump && S.wait > 2 && S.wait < WAKE - 0.5) { S.wait = WAKE - 0.4; if (story) story.stop(); S.shot = null; screen(false); }
@@ -462,7 +463,7 @@
         if (stand) { stand.step(dt); if (site.feet) lead(site.feet); else stand.ray(null); }
         if (S.act === "coming" && plain.shown) { var a = plain.angle * Math.exp(-dt * 0.75); if (a > -0.004) { a = 0; S.act = "stands"; } plain.at(a); }
         scenery(); if (!site.feet) return;
-        if (inside.visible) train.draw(dt); if (story) story.step(dt); noise.step(dt, inside.visible, train.state.heart, train.state.tread || 0);
+        if (inside.visible) train.draw(dt); if (story) story.step(dt); var rides = S.place === car && S.act !== "", ts = train.state, mood = S.act === "stop" ? "space" : S.act === "tumble" ? "bag" : S.act === "beasts" ? (ts.heart > 0.45 ? "near" : "dark") : S.act === "hare" ? "hopa" : ts.act === "strict" || ts.guard && ts.guard.kind === "strict" && !ts.guard.passed ? "fear" : ts.act === "question" ? "ask" : "calm"; if (rides !== !!S.hushed) { S.hushed = rides; if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent("bcm:tape-near", { detail: rides ? 1 : 0 })); } noise.step(dt, rides, ts.heart, inside.visible ? ts.tread || 0 : 0, mood, !!(story && story.line()), LAYERS);
       },
       leave: function () { if (stand && stand.choir) stand.choir.hush(); if (stand && stand.teller) stand.teller.stop(); if (story) story.stop(); noise.stop(); S.again = S.asked = false; S.act = ""; S.ride = null; S.roll = S.knock = S.dark = S.sackLine = 0; S.place = yard; veil.set("#000", 0); fall.visible = false; S.held = S.given = 0; S.shot = null; screen(false); setGoal(null); words.cut(); if (stand) { stand.ray(null); stand.gold(0); stand.watch(null); stand.mood(null); } plain.show(false); },
       // turn, tilt: what the hands ask for, radians per second. Returns true when the legs are held.
@@ -489,7 +490,7 @@
           camera.position.copy(from); camera.up.copy(from).sub(mid).normalize(); camera.lookAt(to); camera.up.set(0, 1, 0); angle(camera, d[5] + (d[6] - d[5]) * e);
         } else angle(camera, 0);
         // Down between the seats, quiet; and the fear of being found shakes the picture a little.
-        if (S.place === car && !S.shot) { var down = train.state.low * 1.22, tremble = kit.calm ? 0 : train.state.danger * 0.012; seat.copy(camera.position).sub(mid).normalize(); camera.position.addScaledVector(seat, -down + Math.sin(S.time * 41) * tremble + (S.knock || 0) * 0.05); }
+        if (S.place === car && !S.shot) { var down = train.state.low * 1.18 + (train.state.under || 0) * 0.13, tremble = kit.calm ? 0 : train.state.danger * 0.012; seat.copy(camera.position).sub(mid).normalize(); camera.position.addScaledVector(seat, -down + Math.sin(S.time * 41) * tremble + (S.knock || 0) * 0.05); }
         if (S.act === "stop") { seat.copy(camera.position).sub(mid).normalize(); camera.position.addScaledVector(seat, HIGH); }
         if (stand) stand.view(camera); if (bodyCar && inside.visible) bodyCar.view(camera);
         if (S.act === "ride") {

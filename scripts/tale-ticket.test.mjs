@@ -161,13 +161,15 @@ test("put off at the empty stop in space, one is taken by the next train", () =>
 });
 
 test("the narrator leads by the whole record: lines in their order need no jump, and while the player is late the music goes round", () => {
-  const w = { Math, Number, isFinite, Date }; w.window = w; vm.runInContext(read("tale-voice.js"), vm.createContext(w)); const V = w.BCMTaleVoice, all = [];
+  const w = { Math, Number, isFinite, Date }; w.window = w; vm.runInContext(read("tale-voice.js"), vm.createContext(w)); const V = w.BCMTaleVoice, all = [], lines = { beasts: [20.4, 44.4], low: [44.4, 60.6], hare: [60.6, 79.7], sack: [79.7, 86.7], inside: [86.7, 118.9] }, beds = { calm: [168, 203.5], dark: [1.5, 20.4] };
   class Sound { constructor() { this.paused = true; this.currentTime = 0; this.jumps = 0; all.push(this); } play() { this.paused = false; this.jumps += 1; return Promise.resolve(); } pause() { this.paused = true; } }
-  const n = V.narrator("x.mp3", V.RIDE.lines, V.RIDE.beds, () => new Sound()), run = (s) => { for (let i = 0; i < s * 10; i += 1) { for (const a of all) if (!a.paused) a.currentTime += 0.1; n.step(0.1); } };
+  const n = V.narrator("x.mp3", lines, beds, () => new Sound()), run = (s) => { for (let i = 0; i < s * 10; i += 1) { for (const a of all) if (!a.paused) a.currentTime += 0.1; n.step(0.1); } };
   n.bed("calm"); run(60); assert.equal(n.state.bed, "calm"); const now = () => all.filter((a) => !a.paused && a.volume > 0.5); assert.equal(now().length, 1); assert.ok(now()[0].currentTime >= 167 && now()[0].currentTime < 204);
   n.say("beasts"); run(3); assert.ok(now()[0].currentTime > 20.4 && now()[0].currentTime < 24); run(20); const jumps = all[0].jumps + all[1].jumps; n.say("low"); assert.equal(n.line(), "low"); run(5); run(30); assert.equal(n.line(), null); assert.equal(n.state.bed, "dark"); assert.ok(now()[0].currentTime < 20.6);
   n.say("hare"); run(18.8); n.say("sack"); run(6.7); n.say("inside"); run(10); assert.ok(Math.abs(n.at() - 10) < 1.2, "the scene goes by another clock: " + n.at()); n.stop(); run(3); assert.equal(now().length, 0);
-  const b = readFileSync(new URL("../mini-sim/assets/tale-ride.mp3", import.meta.url)); assert.ok(b.length < 3e6 && b[0] === 0xff);
+  // The voice alone: after a phrase it is still, and the music of the owner goes on under it, three layers of one length.
+  all.length = 0; const m = V.narrator("y.mp3", V.RIDE.lines, V.RIDE.beds, () => new Sound()); for (const [k, [a, b]] of Object.entries(V.RIDE.lines)) { assert.ok(a >= 0 && b > a && b <= V.RIDE.to - V.RIDE.from, k); assert.ok(m.say(k)); for (let i = 0; i < (b - a + 2) * 10; i += 1) { for (const x of all) if (!x.paused) x.currentTime += 0.1; m.step(0.1); } assert.equal(m.line(), null, k + " has no end"); assert.equal(all.filter((x) => !x.paused).length, 0, "it goes on talking after " + k); }
+  for (const [n, most] of [["", 13e5], ["-low", 3e5], ["-beat", 32e4], ["-air", 32e4]]) { const b = readFileSync(new URL("../mini-sim/assets/tale-ride" + n + ".mp3", import.meta.url)); assert.ok(b.length < most && b.length > 1e5 && b[0] === 0xff, n + " " + b.length); }
 });
 
 // Owner 27.12.2026: "через Тауэр пройти и спуститься, и там начнётся".
