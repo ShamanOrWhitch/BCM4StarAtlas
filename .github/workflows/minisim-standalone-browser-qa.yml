@@ -43,6 +43,7 @@ on:
       - "scripts/hold-posts-probe.mjs"
       - "scripts/hold-kits-probe.mjs"
       - "scripts/sector-space-probe.mjs"
+      - "scripts/sirius-radio-probe.mjs"
       - "scripts/ring-boss-transition-order-probe.mjs"
       - "scripts/ring-shockwave-probe.mjs"
       - "scripts/ring-warp-course-probe.mjs"
@@ -517,6 +518,11 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/sector-space-probe.mjs
+      - name: Run Sirius landing radio beside the way out on PC and phone (BUG-085)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/sirius-radio-probe.mjs
       - name: Run ONI CSS home not drawn in other sectors (BUG-055)
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs

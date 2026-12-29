@@ -439,6 +439,8 @@ test("routine arrivals show who speaks and do not overwrite a control/story-choi
  const faces=[];const run=new Function("faceFor","prepareOperatorAvatar","operatorDialog","operatorChoices","operatorSpeaker","operatorAvatarVideo","operatorAvatarFallback","hideOperatorDialog","renderOperatorCopy","window","textForLanguage", "let activeControlsLevel=null,operatorTextOnly=false,operatorDialogTimer=0;"+mini.slice(start,end)+";return showTransitNotice;")((x)=>x+".mp4",(x)=>faces.push(x),dialog,choices,speaker,video,fallback,()=>{hidden++;dialog.hidden=true;},()=>rendered++,{setTimeout(fn,ms){timer=ms;return 1;}},()=> "Operator");
  assert.equal(run("Radio","Arrived"),false);assert.equal(hidden,0);assert.equal(rendered,0);
  choices.childElementCount=0;assert.equal(run("Radio","Arrived"),true);assert.deepEqual(faces,["Radio.mp4"],"the speaker has no face");assert.equal(dialog.hidden,false);assert.equal(timer,3000);
+ // BUG-085: a line of 118 signs went away in the same 3 s as one word.
+ run("Radio","x".repeat(118));assert.equal(timer,118*65);run("Radio","x".repeat(900));assert.equal(timer,9000);
  assert.match(warp,/arrivalRadio\(atmosphere \? "atmosphere" : "planet"/);assert.match(warp,/arrivalRadio\("helm"\)/);assert.match(warp,/arrivalRadio\("station", "ONI \/ NEUNO"\)/);
 });
 

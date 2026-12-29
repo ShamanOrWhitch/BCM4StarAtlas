@@ -1034,7 +1034,12 @@ test("BUG-085: landing radio follows the saved lesson cycle and the current exit
     const w=page({bcm_sirius_lesson_v1:JSON.stringify({done})}), messages=[];
     w.BCMInputDevice={kind};
     w.BCMDialogue={language,transit:(_,line)=>messages.push(line)};
-    landed(w);
-    assert.ok(messages.some(m=>expected.test(m)),messages.join(" | "));
+    w.enter({ x: -39, y: 34 });
+    flyToPad(w, 31);
+    assert.ok(!messages.some(m=>expected.test(m)),"the way out is told while the ship still settles");
+    const S=w.BCMSectorSpace;
+    for (let i=0;i<60*6;i+=1) S.update(1/60,w.ship.position.clone());
+    assert.equal(S.footReady(),true);
+    assert.equal(messages.filter(m=>expected.test(m)).length,1,messages.join(" | "));
   }
 });

@@ -2542,7 +2542,14 @@
     if (ship.quaternion) { site.pose = levelPose(THREE, site, ship.quaternion); site.turn = SITE.level; }
     var en = root.BCMDialogue && root.BCMDialogue.language === "en", name = live.info.planet.name;
     say(en ? "LANDED · " + name.toUpperCase() + " · THRUST TO LIFT OFF" : "ПОСАДКА · " + name.toUpperCase() + " · ТЯГА — ВЗЛЁТ");
-    if (!quiet && root.BCMDialogue && root.BCMDialogue.transit) {
+    site.radio = !quiet;
+  }
+  // BUG-085: the way out is told when the pilot can leave, not while the ship still settles and the button is not there.
+  function siteRadio(site) {
+    if (!site.radio || !footReady()) return;
+    site.radio = false;
+    var en = root.BCMDialogue && root.BCMDialogue.language === "en", name = live.info.planet.name;
+    if (root.BCMDialogue && root.BCMDialogue.transit) {
       root.BCMDialogue.transit(en ? "RADIO" : "РАДИО", name + " · " + (site.tale ? (en ? "The ship is down. Step out: a girl waits at the newspaper stand." : "Корабль стоит на площадке. Выходите: у газетного киоска ждёт девочка.")
         : schoolRadio(site.hall?.done ?? 0, root.BCMInputDevice?.kind, en)));
     }
@@ -2721,6 +2728,7 @@
       site.lift.time -= dt;
       if (!(site.lift.time > 0)) site.lift = null;
     }
+    siteRadio(site);
     if (!(site.turn > 0) || !ship.quaternion) return;
     ship.quaternion.slerp(site.pose, Math.min(1, dt / site.turn));
     site.turn -= dt;
