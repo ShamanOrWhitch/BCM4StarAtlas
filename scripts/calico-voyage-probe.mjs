@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { qaBrowser, openWarpNeighbours } from "../tools/qa-browser.mjs";
+import { qaBrowser, openDeckFromFlight, openWarpNeighbours } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
@@ -51,7 +51,7 @@ try {
   await action("helm").click();
   await page.locator("[data-crew-start]").first().click();
   await page.waitForFunction(() => window.BCMiniSimAPI?.getRuntime().running === true);
-  await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();
+  await openDeckFromFlight(page);await page.locator("[data-calico-living-menu]").click();
   await deck.locator("[data-voyage-sector]").filter({ hasText: /ONI CSS/ }).waitFor();
   await page.evaluate(() => { window.__calicoQaShip = window.BCMiniSimAPI.getRuntime().ship; });
   const crewRows=deck.locator("[data-voyage-select]");
@@ -111,7 +111,7 @@ try {
     const p = window.BCMDeepSpaceWarpGetReturnSnapshot?.()?.current;
     return p?.x === -41 && p?.y === 30 && document.querySelector(".bcm-warp-overlay")?.hidden;
   }, null, { timeout: 145_000 });
-  await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();
+  await openDeckFromFlight(page);await page.locator("[data-calico-living-menu]").click();
   await deck.locator("[data-voyage-contact]").waitFor();
   assert.equal(await metric("ore").textContent(), "2 / 4");
   assert.ok(await action("sell").isDisabled());
@@ -148,7 +148,7 @@ try {
   await action("helm").click();
   await deck.waitFor({ state: "hidden" });
   assert.ok(await page.evaluate(() => window.BCMiniSimAPI.getRuntime().ship === window.__calicoQaShip));
-  await page.keyboard.press("k");
+  await openDeckFromFlight(page);
   await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2);
   assert.deepEqual(await page.evaluate(() => window.BCMCalicoLivingQA().selected), localRoles,
     "The same two independent crew assignments survive the real Warp and reboarding");

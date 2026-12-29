@@ -33,9 +33,10 @@ export async function openWarpNeighbours(page) {
 
 // Owner 27.12.2026 (0.17.841): K in flight opens the deck, which turns into the section by itself; the second K is the deck again.
 // A probe that needs the deck goes the same way: a click in the 0.9 s before the turn is a matter of luck on a slow machine.
-export async function openDeckFromFlight(page) {
+// open: another way in that ends the same (the "flight" button).
+export async function openDeckFromFlight(page, open = () => page.keyboard.press("k")) {
   const section = page.locator("#bcm-hull-dive");
-  await page.keyboard.press("k");
+  await open();
   await section.waitFor();
   await page.waitForTimeout(300);
   await page.keyboard.press("k");

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // IDEA-037: cockpit damage and repairs appear in the same Calico hull UI.
-import { qaBrowser } from "../tools/qa-browser.mjs";
+import { qaBrowser, openDeckFromFlight } from "../tools/qa-browser.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 const {chromium}=createRequire(new URL("../tools/minisim-qa/package.json",import.meta.url))("playwright");
@@ -18,7 +18,7 @@ try{
  await deck.locator('[data-voyage-action="helm"]').click();
  await page.locator("[data-crew-start]").first().click();
  await page.waitForFunction(()=>window.BCMiniSimAPI?.getRuntime().running && window.BCMShipDamage?.shipInfo().id==="calico-evac");
- await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();await deck.locator("[data-voyage-sector]").filter({hasText:/ONI CSS/}).waitFor();
+ await openDeckFromFlight(page);await page.locator("[data-calico-living-menu]").click();await deck.locator("[data-voyage-sector]").filter({hasText:/ONI CSS/}).waitFor();
  const key="bcm-calico-ship-1:calico-evac";
  const snapshot=()=>page.evaluate(k=>{
    const d=document.querySelector("dialog[data-calico-deck]");
@@ -33,10 +33,10 @@ try{
  try {
  // Real native dialog: close and reopen via the actual entry in the same task,
  // so the queued close event must not deactivate the newly opened view.
- await page.evaluate(()=>{
+ await openDeckFromFlight(page,()=>page.evaluate(()=>{
    document.querySelector("dialog[data-calico-deck] [data-calico-close]").click();
    document.querySelector('[data-calico-entry="flight"]').click();
- });
+ }));
  await page.waitForFunction(()=>document.querySelector("dialog[data-calico-deck]")?.open);
  await page.locator("[data-calico-living-menu]").click();
  const reopen=await snapshot();
@@ -50,7 +50,7 @@ try{
  const before=await hp();
  await page.evaluate(()=>{window.BCMShipDamage.setPartySource?.(null);window.BCMShipDamage.hit({z:-1,power:40,side:"high"});});
  const damaged=await hp();assert.ok(damaged.hp<before.hp);
- await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();await metric.filter({hasText:damaged.hp+" / "+damaged.max}).waitFor();
+ await openDeckFromFlight(page);await page.locator("[data-calico-living-menu]").click();await metric.filter({hasText:damaged.hp+" / "+damaged.max}).waitFor();
  const gunner=deck.locator('[data-voyage-select="weapons-1"]');
  await gunner.click();assert.equal(await gunner.getAttribute("aria-pressed"),"true");
  // The clock is read before the order: on a slow computer the gunner is already there when the click returns.
