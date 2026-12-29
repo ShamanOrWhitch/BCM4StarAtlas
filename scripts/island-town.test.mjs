@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "../mini-sim/first-planet/node_modules/three/build/three.module.js";
-import {townBoxes} from "../mini-sim/first-planet/src/game/island/town-boxes.ts";
+import {dressFacade,townBoxes} from "../mini-sim/first-planet/src/game/island/town-boxes.ts";
 
 test("town batches keep dimensions, materials and separate doors and release instance buffers",()=>{
   const scene=new THREE.Scene(), wall=new THREE.MeshBasicMaterial(), path=new THREE.MeshBasicMaterial();
@@ -25,4 +25,29 @@ test("town batches keep dimensions, materials and separate doors and release ins
   town.dispose();
   assert.equal(releases,2);
   assert.deepEqual(scene.children,[door]);
+});
+
+test("Fable and Twinsun façades clear the door and roof on every side",()=>{
+  const home={id:"home",x:2,z:4,w:7.4,d:6.6,h:3.2,door:"w"};
+  function panels(house,relief) {
+    const out=[];
+    dressFacade((...args)=>out.push(args),house,0,relief,"wood","shade","glass");
+    return out;
+  }
+  assert.deepEqual(panels(home,"opus"),[]);
+  assert.deepEqual(panels({...home,id:"hall"},"fable"),[]);
+  for(const door of ["n","s","e","w"]){
+    const house={...home,door};
+    const valley=panels(house,"fable"),desert=panels(house,"twinsun");
+    assert.equal(valley.filter(p=>p[6]==="glass").length,2);
+    assert.equal(desert.filter(p=>p[6]==="glass").length,4);
+    for(const [x,y,z,w,h,d] of [...valley,...desert]){
+      const alongX=door==="n"||door==="s";
+      const face={n:z-4,s:4-z,e:x-2,w:2-x}[door];
+      const depth=alongX?house.d:house.w;
+      assert.ok(face>depth/2 && face+(alongX?d:w)/2<=depth/2+.35);
+      assert.ok(y+h/2<=house.h+.001);
+      assert.ok(y-h/2>=2.42 || (alongX?Math.abs(x-2)-w/2:Math.abs(z-4)-d/2)>1);
+    }
+  }
 });

@@ -31,3 +31,43 @@ export function townBoxes(scene: THREE.Scene) {
   }
   return {addBox, build, dispose};
 }
+
+// Shallow façade relief stays within the eaves and outside the doorway.
+// Local u runs along the entrance wall, v points out of the house.
+export function dressFacade(
+  add: ReturnType<typeof townBoxes>["addBox"],
+  house: import("./terrain").House, ground: number, relief: string | undefined,
+  trim: THREE.Material, shade: THREE.Material, glass: THREE.Material,
+) {
+  if (house.id === "hall" || (relief !== "fable" && relief !== "twinsun")) return;
+  const eastWest = house.door === "e" || house.door === "w";
+  const sign = house.door === "e" || house.door === "n" ? 1 : -1;
+  const span = eastWest ? house.d : house.w;
+  const depth = eastWest ? house.w : house.d;
+  function panel(u: number, y: number, w: number, h: number, thickness: number, material: THREE.Material) {
+    const v = sign * (depth / 2 + thickness / 2 - .01);
+    add(house.x + (eastWest ? v : u), ground + y, house.z + (eastWest ? u : v),
+      eastWest ? thickness : w, h, eastWest ? w : thickness, material);
+  }
+  for (const side of [-1, 1]) {
+    const u = side * span * .32;
+    if (relief === "fable") {
+      // Shuttered bays and a drip rail in the wet valley.
+      panel(u, 1.68, 1.45, 1.64, .08, trim);
+      panel(u, 1.68, 1.18, 1.36, .11, glass);
+      for (const offset of [-.34, 0, .34]) panel(u, 1.68 + offset, 1.24, .09, .17, shade);
+      panel(u, .87, 1.62, .13, .28, shade);
+      panel(side * (span / 2 - .1), house.h / 2, .2, house.h, .15, trim);
+    } else {
+      // Twin narrow lights under stepped sandstone sunshades.
+      for (const offset of [-.29, .29]) {
+        panel(u + offset, 1.68, .34, 1.55, .07, trim);
+        panel(u + offset, 1.69, .19, 1.27, .1, glass);
+      }
+      panel(u, 2.54, 1.32, .18, .32, shade);
+      panel(u, 2.71, .82, .17, .19, shade);
+      panel(u, .37, 1.7, .74, .18, shade);
+    }
+  }
+  panel(0, house.h - .12, span, .21, .26, shade);
+}

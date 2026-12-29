@@ -2,7 +2,7 @@ import { mapChanged, onMap } from "./map-marks";
 import { groundWindow } from "./ground-window";
 import { islandLights } from "./light-volume";
 import { islandBudget } from "./island-budget";
-import { townBoxes } from "./town-boxes";
+import { dressFacade, townBoxes } from "./town-boxes";
 import { parkedDetail } from "./parked-detail";
 import { mattePaint } from "./matte-paint";
 import * as THREE from "three";
@@ -605,11 +605,13 @@ export function createIsland(
     else mats.add(mat);
   };
 
-  // Each planet's houses wear its own stone (layout.ts style); the classic town is unchanged.
+  // Reuse town batches for both the trim and masonry.
+  const valley = planet.relief === "fable";
+  const desert = planet.relief === "twinsun";
   const houseStyle = currentLayout().style;
-  const wallMat = new THREE.MeshStandardMaterial({ color: houseStyle.wall, roughness: 0.92 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: valley ? 0xe9dec3 : desert ? 0xe9aa71 : houseStyle.wall, roughness: 0.92 });
   const roofMat = new THREE.MeshStandardMaterial({
-    color: houseStyle.roof,
+    color: valley ? 0x277975 : desert ? 0xa84227 : houseStyle.roof,
     roughness: 0.86,
     polygonOffset: true,
     polygonOffsetFactor: -1,
@@ -634,6 +636,10 @@ export function createIsland(
   });
   for (const m of [wallMat, roofMat, floorMat, stoneMat, pathMat, woodMat, goldMat]) mats.add(m);
 
+  const windowMat = new THREE.MeshStandardMaterial({
+    color: 0x174058, emissive: valley ? 0x175868 : 0x261841, roughness: .32,
+  });
+  mats.add(windowMat);
   const town = townBoxes(scene);
   const { addBox } = town;
 
@@ -845,6 +851,7 @@ export function createIsland(
     const y0 = groundY(house.x, house.z);
     addBox(house.x, y0 + 0.04, house.z, house.w - 1.1, 0.08, house.d - 1.1, floorMat);
     dressDoor(house, y0);
+    dressFacade(addBox, house, y0, planet.relief, woodMat, roofMat, windowMat);
     if (house.id === "archive") {
       const slab = doorSlab(house, y0);
       archiveDoor.mesh = slab;
