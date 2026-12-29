@@ -1147,6 +1147,7 @@ export function createIsland(
   }
   let wasDancing = false;
   let danceRoom: DanceRoom | null = null;
+  let jahmanLabel: THREE.Sprite | null = null;
   let jahmanPivot: THREE.Group | null = null;
   let jahmanModel: THREE.Object3D | null = null;
   let jahmanHome: { position: THREE.Vector3; quaternion: THREE.Quaternion } | null = null;
@@ -1162,6 +1163,7 @@ export function createIsland(
     if (!jahmanPivot || !danceRoom || jahmanHome) return;
     jahmanHome = { position: jahmanPivot.position.clone(), quaternion: jahmanPivot.quaternion.clone() };
     danceRoom.scene.add(jahmanPivot);
+    if (jahmanLabel) jahmanLabel.visible = false;
     // Teacher on the dance mat's edge, not a permanently stationary DJ.
     jahmanPivot.position.set(-2.45, .035, -2.2);
     jahmanPivot.rotation.set(0, 0, 0);
@@ -1182,6 +1184,7 @@ export function createIsland(
     stopTeacherDemo();
     if (!jahmanPivot || !jahmanHome) return;
     scene.add(jahmanPivot);
+    if (jahmanLabel) jahmanLabel.visible = true;
     jahmanPivot.position.copy(jahmanHome.position);
     jahmanPivot.quaternion.copy(jahmanHome.quaternion);
     jahmanHome = null;
@@ -1979,7 +1982,8 @@ export function createIsland(
       fillLight.position.set(0, 1.55, -0.7);
       pivot.add(fillLight);
       man.traverse((obj) => obj.layers.enable(LOCAL));
-      pivot.add(makeLabel(JAHMAN.name));
+      jahmanLabel = makeLabel(JAHMAN.name);
+      pivot.add(jahmanLabel);
       scene.add(pivot);
       npcPivots.push(pivot);
       jahmanPivot = pivot;

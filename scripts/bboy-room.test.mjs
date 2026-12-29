@@ -102,3 +102,10 @@ test("portrait keeps the teacher and mirror in frame without changing the landsc
     assert.ok(((z-depth)*Math.cos(pitch)+(y-height)*Math.sin(pitch))*halfWidth>Math.abs(x));
   }
 });
+
+test("JahMan leaves the outside name tag behind and gets it back after dancing",()=>{
+  const scene=readFileSync(new URL("../mini-sim/first-planet/src/game/island/scene.ts",import.meta.url),"utf8");
+  assert.match(scene,/jahmanLabel = makeLabel\(JAHMAN.name\)/);
+  assert.match(scene,/danceRoom.scene.add\(jahmanPivot\);\s*if \(jahmanLabel\) jahmanLabel.visible = false/);
+  assert.match(scene,/scene.add\(jahmanPivot\);\s*if \(jahmanLabel\) jahmanLabel.visible = true/);
+});
