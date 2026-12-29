@@ -690,9 +690,10 @@
     let helmTogglePending = false;
     let helmToggleRequestedBy = -1;
     // A tap on fire may begin and end between two frames of a slow machine: it counts until the next frame reads it.
-    const fireTaps = [false, false];
+    // A tap while the gun still rests waits for it, up to these seconds of game time: the longest rest is 0.42 s (BUG-128).
+    const fireTapWait = 0.45, fireTaps = [0, 0], shootHeld = [false, false];
     function clearHeldKeys() {
-      fireTaps.fill(false);
+      fireTaps.fill(0);
       stopPumping();pumpDown=false;
       Object.keys(keys).forEach((key) => { keys[key] = false; });
       helmToggleWasDown = [false, false];
@@ -724,8 +725,8 @@
       })[event.code] || String(event.key || "").toLowerCase();
       keys[physicalKey] = down;
       if (event.code === "Space") keys.space = down;
-      if (down && !event.repeat && event.code === "Space") fireTaps[0] = true;
-      if (down && !event.repeat && event.code === "Enter") fireTaps[1] = true;
+      if (down && !event.repeat && event.code === "Space") fireTaps[0] = fireTapWait;
+      if (down && !event.repeat && event.code === "Enter") fireTaps[1] = fireTapWait;
       if (event.code === "Period") keys.period = down;
       if (event.code === "Slash") keys.slash = down;
       if(companion&&down&&!event.repeat){
@@ -772,7 +773,7 @@
         event.preventDefault();
         event.stopPropagation();
         keys[key] = true;
-        if (key === "space") fireTaps[0] = true;
+        if (key === "space") fireTaps[0] = fireTapWait;
         if(button.dataset.hullControl==="cargo")cargoPending=true;
         if (button.dataset.hullControl === "helm") {
           helmTogglePending = true;
@@ -2478,8 +2479,7 @@
     function fireWeapon(player) {
       // The pilot at the helm fires straight ahead (owner 30.11.2026: "пилот корабля имеет простой выстрел перед собой по прямой").
       if (players.indexOf(player) === helmOwner && typeof window.BCMiniSimPilotShot === "function") {
-        window.BCMiniSimPilotShot();
-        return;
+        return window.BCMiniSimPilotShot(); // false while the ship's gun rests
       }
       if (Math.abs(player.x) > 1.35) {
         notifyStatus(say("Орудие и боезапас — в центральном отсеке", "The gun and ammo rack are in the central compartment"), 1800);
@@ -2552,8 +2552,12 @@
       if (!r3Down) padExitArmed = true;
       else if (padExitArmed) { padClosedAt = performance.now(); finish(); return; }
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));
-      fireTaps.forEach((tap, index) => { if (tap && inputs[index]) inputs[index].shoot = true; });
-      fireTaps.fill(false);
+      inputs.forEach((input, index) => {
+        if (input.shoot && !shootHeld[index]) fireTaps[index] = fireTapWait; // a gamepad has no key event of its own
+        shootHeld[index] = !!input.shoot;
+        if (fireTaps[index] > 0) input.shoot = true;
+        fireTaps[index] = Math.max(0, fireTaps[index] - Math.min(dt, 0.033)); // the ship's gun rests by the flight clock, 0.033 s a frame at most
+      });
       const cyclePad=!!assignedPads[0]?.buttons[4]?.pressed;
       if(sharedCargo&&cyclePad&&!cargoCyclePadHeld)cycleCargoTarget();
       cargoCyclePadHeld=cyclePad;
@@ -2682,6 +2686,7 @@
         hintSeat=requestIndex;
         takePost(requestIndex);
         helmTogglePending = false;
+        fireTaps.fill(0); // a tap belongs to the post it was made at
         helmToggleRequestedBy = -1;
       }
       inputs.forEach((input, index) => { helmToggleWasDown[index] = !!input.helm; });
@@ -2720,7 +2725,7 @@
           }
           if(action!=="idle")emergencyActions.push({index,room,action});
         }
-        if (input.shoot && shotCooldown <= 0) fireWeapon(player);
+        if (input.shoot && shotCooldown <= 0 && fireWeapon(player) !== false) fireTaps[index] = 0;
         if (input.reload && Math.abs(player.x) < 1.35) {
           if (ammo < maxAmmo) {
             reloadProgress[index] += dt;

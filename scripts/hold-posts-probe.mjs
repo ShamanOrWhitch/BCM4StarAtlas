@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"))("playwright");
 const url = process.argv[process.argv.indexOf("--url") + 1];
-const out = resolve(root, ".qa-artifacts/hold-posts");
+const out = resolve(root, process.env.BCM_QA_OUT || ".qa-artifacts/hold-posts");
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ ...qaBrowser() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -90,6 +90,8 @@ async function takePost(key, post) {
 }
 
 try {
+  // BCM_QA_CPU=8: the browser's processor eight times slower, for a check of a slow machine.
+  if (Number(process.env.BCM_QA_CPU) > 1) await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.BCM_QA_CPU) });
   await page.goto(url + (url.includes("?") ? "&" : "?") + "bcm_qa_warp_nodamage=1", { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.locator(".bcm-mini-sim-start").first().click({ timeout: 20000 });
   await page.locator("[data-crew-start]").first().click({ timeout: 20000 });
@@ -140,21 +142,42 @@ try {
   await page.waitForTimeout(300);
   report.tookHelm = await takePost("a", "helm");
   await page.waitForTimeout(500);
+  // The game clock counts at most 0.033 s of a frame (mini-sim.js render): how much of it the gun has rested, frame by frame.
+  await page.evaluate(() => {
+    const clock = window.__qaClock = { rest: 0, frames: [] }; let last = performance.now();
+    const step = (now) => { const dt = Math.max(0, (now - last) / 1000); last = now; clock.rest += Math.min(dt, 0.033); clock.frames.push(Math.round(dt * 1000)); requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+    window.addEventListener("bcm:ship-shot", () => { clock.rest = 0; clock.frames = []; });
+  });
   const pilotBolt = await shoot("ship-pilot-bolt");
   // A tap shorter than a frame of a slow machine: the key is up again before the hold draws. It is still a shot.
-  // The gun rests 0.35 s of game time after a shot: 20 frames of a fast machine are 0.33 s, and a slow one counts at most a part of its frame.
-  await page.evaluate(() => new Promise((done) => { const from = performance.now(); let n = 30; const next = () => (n -= 1) > 0 || performance.now() - from < 600 ? requestAnimationFrame(next) : done(); next(); }));
+  // The gun rests 0.35 s of game time after a shot: counted by the game's clock, not by frames (CI e4d1bda6: the ship refused a tap after 30 frames).
+  await page.waitForFunction(() => window.__qaClock.rest > 0.45, null, { timeout: 15000 });
   // CI 5b7415aa lost this tap once and the report could not say where: did the hold ask for a shot, and what did the ship answer?
   await page.evaluate(() => {
     const log = window.__qaTap = { calls: [], blurs: 0, frames: 0 }, fire = window.BCMiniSimPilotShot;
     window.addEventListener("blur", () => { log.blurs += 1; });
-    window.BCMiniSimPilotShot = () => { const fired = fire(); log.calls.push({ at: Math.round(performance.now()), fired }); return fired; };
+    window.BCMiniSimPilotShot = () => { const rest = +window.__qaClock.rest.toFixed(3), frames = window.__qaClock.frames.slice(-40), fired = fire(); log.calls.push({ at: Math.round(performance.now()), fired, rest, frames }); return fired; };
     const count = () => { log.frames += 1; requestAnimationFrame(count); };
     requestAnimationFrame(count);
   });
   const tapBolt = await shoot("ship-pilot-bolt", () => page.evaluate(() => {
     for (const type of ["keydown", "keyup"]) window.dispatchEvent(new KeyboardEvent(type, { code: "Space", key: " ", bubbles: true, cancelable: true }));
   }));
+  // A tap while the gun still rests is not lost: it fires as soon as the gun is ready.
+  await page.waitForFunction(() => window.__qaClock.rest > 0.45, null, { timeout: 15000 });
+  const tap = () => { for (const type of ["keydown", "keyup"]) window.dispatchEvent(new KeyboardEvent(type, { code: "Space", key: " ", bubbles: true, cancelable: true })); };
+  report.earlyTap = await page.evaluate(`(async () => {
+    const tap = ${tap}, at = [];
+    window.addEventListener("bcm:ship-shot", () => { at.push(Math.round(performance.now())); if (at.length === 1) setTimeout(tap, 0); });
+    tap();
+    const from = performance.now();
+    while (at.length < 2 && performance.now() - from < 6000) await new Promise(requestAnimationFrame);
+    const rest = window.__qaClock.rest;
+    // One tap is one shot: nothing more comes by itself.
+    while (window.__qaClock.rest < rest + 0.8 && performance.now() - from < 14000) await new Promise(requestAnimationFrame);
+    return { shots: at.length, apart: at.length > 1 ? at[1] - at[0] : null };
+  })()`);
   report.pilot = { ...await look(), pilotBolt, tapBolt };
   report.tap = await page.evaluate(() => ({ ...window.__qaTap, hidden: document.hidden, focused: document.hasFocus(), holdOpen: !!document.getElementById("bcm-hull-dive"),
     footReady: !!window.BCMSectorSpace?.footReady?.(), guns: window.BCMShipDamage.effects().guns, power: window.BCMShipDamage.electricalPower?.() ?? null }));
@@ -176,6 +199,7 @@ try {
     helmTaken: report.tookHelm,
     pilotStraight: report.pilot.pilotBolt != null && report.pilot.pilotBolt <= 2,
     shortTapFires: report.pilot.tapBolt != null && report.pilot.tapBolt <= 2,
+    tapWhileTheGunRestsFires: report.earlyTap.shots === 2,
   };
   report.status = Object.values(report.checks).every(Boolean) && !report.errors.length ? "PASS" : "FAIL";
 } catch (e) {
