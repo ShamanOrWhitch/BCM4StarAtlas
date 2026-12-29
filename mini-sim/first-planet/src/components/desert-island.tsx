@@ -54,6 +54,7 @@ const EMPTY: IslandHud = {
   tapes: [],
   inventory: [],
   selectedTape: "",
+  watchingTape: false,
   nearTapeDeck: false,
   carpet: null,
   dance: null,
@@ -384,7 +385,7 @@ export function DesertIsland({
           <div className="flex items-start justify-between gap-3">
             {/* Owner 17.12, training hall: the walk status and island quests covered the dance room.
                 invisible (not hidden) keeps the flex layout, so the bag and map stay on the right. */}
-            <div data-island-status className={`pointer-events-auto max-w-56 rounded-2xl border border-line bg-surface/88 px-3 py-2 backdrop-blur-md${hud.dance ? " invisible" : ""}`}>
+            <div data-island-status className={`pointer-events-auto max-w-56 rounded-2xl border border-line bg-surface/88 px-3 py-2 backdrop-blur-md${hud.dance ? " invisible" : ""}`} style={hud.watchingTape ? { visibility: "hidden" } : undefined}>
               <p className="flex items-center gap-1 text-xs tracking-widest text-muted uppercase">
                 <Compass className="size-3.5 text-primary" aria-hidden />
                 {hud.region}
@@ -455,6 +456,7 @@ export function DesertIsland({
               <canvas
                 hidden={!!hud.dance}
                 ref={mapRef}
+                style={hud.watchingTape ? { display: "none" } : undefined}
                 width={180}
                 height={180}
                 className="size-24 rounded-2xl border border-line bg-bg/40 md:size-36"
@@ -547,8 +549,8 @@ export function DesertIsland({
             </section>
           ) : null}
 
-          <div className="flex flex-col items-center gap-2">
-            {phase === "play" && hud.nearTapeDeck && hud.tapes.length > 0 ? (
+          <div className={hud.watchingTape ? "fixed inset-x-0 bottom-4 flex flex-wrap items-center justify-center gap-2 max-md:bottom-36" : "flex flex-col items-center gap-2"}>
+            {phase === "play" && !hud.watchingTape && hud.nearTapeDeck && hud.tapes.length > 0 ? (
               <div className="pointer-events-auto flex max-w-[min(92vw,28rem)] flex-wrap items-center justify-center gap-2 rounded-2xl border border-line bg-surface/92 px-3 py-2 shadow-lg backdrop-blur-md">
                 <span className="px-1 text-xs font-semibold uppercase tracking-wider text-muted">Кассеты</span>
                 {hud.tapes.map((tape) => (
@@ -569,7 +571,7 @@ export function DesertIsland({
                 ))}
               </div>
             ) : null}
-            {hud.prompt.includes("экран") ? (
+            {hud.watchingTape || hud.prompt.includes("экран") ? (
               <button
                 type="button"
                 className="pointer-events-auto rounded-full bg-primary px-4 py-1 text-sm font-medium text-bg"
@@ -675,7 +677,7 @@ export function DesertIsland({
             ) : null}
           </div>
 
-          <ul data-island-quests className={`pointer-events-none max-w-xs space-y-1 self-start${hud.dance ? " invisible" : ""}`}>
+          <ul data-island-quests className={`pointer-events-none max-w-xs space-y-1 self-start${hud.dance ? " invisible" : ""}`} hidden={hud.watchingTape}>
             {hud.escort&&hud.escort.phase!=="safe"&&<li data-island-escort={hud.escort.phase} className="rounded-xl border border-line bg-surface/88 px-3 py-1.5 text-sm"><span className="font-medium">Пропавший геодезист</span><span className="text-muted"> · {hud.escort.status}</span></li>}
             {hud.quests.map((quest) => (
               <li

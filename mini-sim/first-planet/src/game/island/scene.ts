@@ -2523,7 +2523,8 @@ export function createIsland(
     elapsed += dt;
 
     const bob = Math.sin(elapsed * 2.2);
-    pilot.visible = sim.mode === "foot";
+    const watchingTape = phase === "play" && sim.watchingTape();
+    pilot.visible = sim.mode === "foot" && !watchingTape;
     pilot.position.set(sim.x, sim.mode === "foot" ? sim.y : footY(sim.x, sim.z, sim.y), sim.z);
     pilot.rotation.y = sim.yaw;
     crewRig?.setStance(sim.mood==="stealth"?"stealth":"walk");
@@ -2793,6 +2794,15 @@ export function createIsland(
     } else if (phase !== "play") {
       desired.set(14, 7.6, 56);
       look.set(BIKE_PARK.x, 1.3, BIKE_PARK.z - 2);
+    } else if (watchingTape) {
+      // Frame the cabinet's local -Z face, leaving room below for playback controls.
+      const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const distance = Math.max(.72, .46 / (halfHeight * camera.aspect));
+      look.copy(story.position).addScaledVector(camera.up, .76);
+      look.x -= .15;
+      desired.copy(look);
+      desired.x -= distance;
+      look.y -= .055;
     } else {
       let dist = 5.4;
       let height = 2.2;

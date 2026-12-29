@@ -98,6 +98,7 @@ export type IslandHud = {
   tapes: { id: string; title: string }[];
   inventory: { id: string; title: string; kind: "tape" | "crystal" | "key"; count: number }[];
   selectedTape: string;
+  watchingTape: boolean;
   nearTapeDeck: boolean;
   /** Planet Opus flight loop (IDEA-026 step 1); null on other planets. */
   /** Planet rules on foot (planet-rules.ts): heat on Twinsun, breath on Pearce. */
@@ -1147,6 +1148,11 @@ export function createSim(seed = 0, planet?: string) {
         this.persist();
       }
     },
+    watchingTape(): boolean {
+      return this.mode === "foot" && !this.dialogue && !this.dance &&
+        (this.tapePhase === "playing" || this.tapePhase === "paused") &&
+        Math.hypot(this.x - STORY_BOX.x, this.z - STORY_BOX.z) < 1.55;
+    },
     hud(): IslandHud {
       const quests: IslandHud["quests"] = (["sera", "orr", "bulb"] as QuestId[]).map((id) => {
         const r = this.content.residents[id];
@@ -1199,6 +1205,7 @@ export function createSim(seed = 0, planet?: string) {
             : []),
         ],
         selectedTape: this.selectedTape,
+        watchingTape: this.watchingTape(),
         nearTapeDeck: Math.hypot(this.x - STORY_BOX.x, this.z - STORY_BOX.z) < 6.5,
         rules: {
           hint: this.rules.hint,

@@ -89,8 +89,19 @@ test("finishing planet quests earns distinct stories that play at the TV on anot
     assert.ok(sim.selectTape(tape.id));
     tap("KeyE");
     assert.equal(sim.tapePhase, "playing");
+    assert.equal(sim.hud().watchingTape, true);
+    tap("KeyE");
+    assert.equal(sim.tapePhase, "paused");
+    assert.equal(sim.hud().watchingTape, true, "pause holds the close-up");
+    sim.x -= 1.6;
+    assert.equal(sim.hud().watchingTape, false, "walking away restores the camera");
+    at(sim, terrain.STORY_BOX);
+    tap("KeyE");
+    assert.equal(sim.tapePhase, "playing");
     assert.ok(decodeURIComponent(new URL(sim.tapeUrl).pathname).endsWith("/" + file));
   }
+  assert.ok(sim.ejectTape());
+  assert.equal(sim.hud().watchingTape, false);
 });
 
 test("a completed story quest in an old save grants its tape on return", () => {
