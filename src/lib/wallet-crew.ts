@@ -62,11 +62,11 @@ const LOOK_RANK: Record<OfficialRarity, number> = {
 
 function lookOf(traits: WalletTrait[]): OfficialRarity {
   const rows = traits.filter((row) => /rarity/i.test(row.trait) && !/^none$/i.test(row.value));
-  const core = rows.filter((row) => !/background/i.test(row.trait));
-  const pool = core.length ? core : rows;
+  // All the layers, the background too. It was left out on 18.10.2026, and the owner's anomalies turned legendary and the legends epic:
+  // "leave them to me as they were". Do not take a layer away again.
   let best: OfficialRarity = "Common";
   let score = LOOK_RANK.Common;
-  for (const row of pool) {
+  for (const row of rows) {
     const hit = rarityOf(row.value);
     if (LOOK_RANK[hit] < score) {
       best = hit;
@@ -118,7 +118,8 @@ export function walletCrew(items: WalletItem[]): Crew[] {
       species,
       sex,
       official: rarityOf(trait(item.traits, "rarity") || item.rarity),
-      tensorRank: LOOK_RANK[look],
+      // The better of the two: a card never looks weaker than its layers or than its known place on Tensor.
+      tensorRank: Math.min(LOOK_RANK[look], known?.tensorRank ?? Infinity),
       house: known?.house,
       university: known?.university,
       aptitudes,
@@ -128,7 +129,7 @@ export function walletCrew(items: WalletItem[]): Crew[] {
       a: ocean(item.traits, "Agreeableness"),
       n: ocean(item.traits, "Neuroticism"),
       image: item.image || undefined,
-      note: `Цвет Tensor по слоям, кроме фона: ${look}. Background почти не поднимает карту. Алмаз персонажа отдельно.`,
+      note: `Цвет по самому редкому слою карты: ${look}. Алмаз персонажа отдельно.`,
     } satisfies Crew;
   });
 }
