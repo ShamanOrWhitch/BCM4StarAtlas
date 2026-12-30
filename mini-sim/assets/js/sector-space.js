@@ -1918,7 +1918,7 @@
     if (!feet || feet.hall || !game || !game.called) return plate;
     var total = game.lights.length;
     if (game.got === total) return game.rest > HERD.rest - 5
-      ? { step: total, total: total, herd: "home", finished: true } : plate;
+      ? { step: total, total: total, herd: "home", finished: true, kit: !!game.kit } : plate;
     var closest = null, dot = -Infinity;
     for (var light of game.lights) {
       if (light.home) continue;
@@ -1999,7 +1999,11 @@
     game.rest = HERD.rest;
     try { root.localStorage.setItem(HERD.key, JSON.stringify({ wins: game.wins })); } catch (_) {}
     say(en ? "ALL THE LIGHTS ARE HOME" : "ВСЕ ОГОНЬКИ ДОМА");
+    game.kit = false;
     if (game.wins > 1) return;
+    if (root.BCMShipDamage?.addToolkits) {
+      game.kit = root.BCMShipDamage.addToolkits(1, "sirius-herd") > 0;
+    }
     game.prize();
     childrenSay("Все дома! Спасибо! Теперь у сундука светло, а рядом в небе наш новый остров.", "All home! Thank you! Now it is light by the chest, and our new island floats near it.");
     // The world of Sirius comes into its phase of help (planet-phases.js): the map says so.

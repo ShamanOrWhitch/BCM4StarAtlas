@@ -959,7 +959,35 @@ test("on foot: the children's shy lights are driven home by walking round behind
   w.BCMPlanetPhases.visit("sirius");
   const said = [];
   w.BCMDialogue = { language: "ru", transit: (who, text) => said.push(String(text)) };
-  const { S, cam, planet } = landed(w), T = w.THREE, scene = w.runtime.scene;
+  const { S, cam, planet } = landed(w);
+  const { lights, home, start } = bringLightsHome(w, S, cam, planet);
+  assert.equal(w.BCMShipDamage.cargo().toolkits, start + 1);
+  assert.equal(w.BCMShipDamage.cargo().log.filter(e => e.source === "sirius-herd").length, 1);
+  assert.equal(S.yardGuide().kit, true);
+  assert.match(w.status.textContent, /ВСЕ ОГОНЬКИ ДОМА/);
+  assert.ok(said.some((t) => /разбежались/.test(t)) && said.some((t) => /Все дома/.test(t)), "the children say nothing");
+  assert.equal(w.BCMPlanetPhases.read("sirius").phase, 2, "the map does not hear of the help");
+  assert.deepEqual(JSON.parse(saved.bcm_sirius_herd_v1), { wins: 1 });
+  // After a rest they run away again; in the ship they are out of sight; the win is remembered.
+  for (let i = 0; i < 60 * 21; i += 1) S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, 0, 0);
+  assert.equal(S.current().herd.got, 0);
+  S.board(true); S.update(1 / 60, w.ship.position.clone());
+  assert.equal(S.yardGuide(), null);
+  assert.ok(!home.visible && lights.every((l) => !l.visible));
+  w.enter({ x: -39, y: 34 }); assert.equal(S.current().herd.wins, 1);
+  const again = page(saved), next = landed(again);
+  const replay = bringLightsHome(again, next.S, next.cam, next.planet);
+  assert.equal(replay.start, start + 1, "kit survived reload");
+  assert.equal(next.S.current().herd.wins, 2);
+  assert.equal(next.S.yardGuide().kit, false);
+  assert.equal(again.BCMShipDamage.cargo().toolkits, start + 1);
+  assert.equal(again.BCMShipDamage.cargo().log.filter(e => e.source === "sirius-herd").length, 0);
+});
+
+function bringLightsHome(w, S, cam, planet) {
+  const T = w.THREE, scene = w.runtime.scene;
+  vm.runInContext(read("ship-damage-core.js"), w);
+  const start = w.BCMShipDamage.cargo().toolkits;
   const lights = []; scene.traverse((n) => { if (n.name === "sector-school-herd-light") lights.push(n); });
   const home = scene.getObjectByName("sector-school-herd-home"), r = scene.getObjectByName("sector-planet-sirius").geometry.parameters.radius;
   assert.equal(lights.length, 3); assert.ok(lights.every((l) => !l.visible), "the lights show to a ship in flight");
@@ -980,6 +1008,7 @@ test("on foot: the children's shy lights are driven home by walking round behind
   const goal = way(home.position);
   let ran = 0;
   for (let k = 0; k < 3; k += 1) {
+    assert.equal(w.BCMShipDamage.cargo().toolkits, start, "no kit before all three arrive");
     let i = 0;
     for (; i < 60 * 240 && S.current().herd.got === k; i += 1) {
       const n = way(lights[k].position), me = way(cam.position), out = n.clone().addScaledVector(goal, -n.dot(goal)).normalize();
@@ -1010,18 +1039,8 @@ test("on foot: the children's shy lights are driven home by walking round behind
   assert.ok(seenHints.has("circle") && seenHints.has("stray"));
   assert.equal(S.yardGuide().herd, "home");
   assert.equal(S.yardGuide().step, 3);
-  assert.match(w.status.textContent, /ВСЕ ОГОНЬКИ ДОМА/);
-  assert.ok(said.some((t) => /разбежались/.test(t)) && said.some((t) => /Все дома/.test(t)), "the children say nothing");
-  assert.equal(w.BCMPlanetPhases.read("sirius").phase, 2, "the map does not hear of the help");
-  assert.deepEqual(JSON.parse(saved.bcm_sirius_herd_v1), { wins: 1 });
-  // After a rest they run away again; in the ship they are out of sight; the win is remembered.
-  for (let i = 0; i < 60 * 21; i += 1) S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, 0, 0);
-  assert.equal(S.current().herd.got, 0);
-  S.board(true); S.update(1 / 60, w.ship.position.clone());
-  assert.equal(S.yardGuide(), null);
-  assert.ok(!home.visible && lights.every((l) => !l.visible));
-  w.enter({ x: -39, y: 34 }); assert.equal(S.current().herd.wins, 1);
-});
+  return { lights, home, start };
+}
 
 test("a damaged save of the children's lights breaks nothing, and a chased light never leaves the yard", () => {
   const w = page({ bcm_sirius_herd_v1: "null" }), { S, cam, planet } = landed(w), T = w.THREE;
