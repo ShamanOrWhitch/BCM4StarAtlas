@@ -116,3 +116,19 @@ test("BUG-084: changing charge on the open map keeps the target and updates STAR
   h.key("Enter", w.document.body);
   assert.equal(mode(h), "tube");
 });
+
+test("landscape shortcuts use reachable neighbours and the same selection as the pad", () => {
+  const h = createHarness({ record: false });
+  h.openMap();
+  const near = h.ev.query(".bcm-warp-near", overlayOf(h));
+  const buttons = [...near.children];
+  assert.equal(buttons.length, 8);
+  assert.equal(new Set(buttons.map(b => b.dataset.sectorId)).size, 8);
+  const east = buttons.find(b => b.textContent.startsWith("→"));
+  east.click();
+  assert.match(h.ev.query("[data-warp-selected]", null).textContent, /X -39 . Y 30/);
+  assert.equal(mode(h), "map");
+  const next = h.sandbox.BCMDeepSpaceWarpPadStep(0,1);
+  assert.equal(next, buttons.find(b => b.textContent.startsWith("↗")).dataset.sectorId);
+  assert.equal(mode(h), "map");
+});

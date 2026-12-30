@@ -895,7 +895,8 @@
               '<span data-warp-map-zoom-level>ОБЗОР 1×</span>' +
               '<button type="button" data-warp-map-zoom-in aria-label="Приблизить текущий сектор">+</button>' +
             '</div>' +
-            '<canvas class="bcm-warp-galaxy-map" data-warp-galaxy-map tabindex="0" role="application" aria-label="Координатная карта SAGE X/Y. Приближайте карту, чтобы различать соседние секторы; выбирайте доступную точку для прокладки Warp-маршрута."></canvas>' +
+            '<div class="bcm-warp-plot"><div class="bcm-warp-near"></div>' +
+            '<canvas class="bcm-warp-galaxy-map" data-warp-galaxy-map tabindex="0" role="application" aria-label="Координатная карта SAGE X/Y. Приближайте карту, чтобы различать соседние секторы; выбирайте доступную точку для прокладки Warp-маршрута."></canvas></div>' +
             '<div class="bcm-warp-galaxy-legend"><span><i class="is-current"></i> ТЕКУЩИЙ СЕКТОР</span><span><i class="is-link"></i> WARP-ДОСТУПЕН</span><span><i class="is-route"></i> МАРШРУТ</span><span><i class="is-star"></i> ЗВЁЗДЫ</span><span><i class="is-css"></i> ФРАКЦИИ</span><small>Координаты X/Y −50…50. Доступные переходы берутся из адаптера; недостающие секторы не выдумываются.</small></div>' +
             '<div class="bcm-warp-local-area"><div class="bcm-warp-galaxy-heading"><strong>ЛОКАЦИИ ВЫБРАННОГО СЕКТОРА</strong><span data-warp-local-status>Выберите сектор</span></div><div class="bcm-warp-local-locations" data-warp-local-locations></div><div class="bcm-warp-location-kinds"><span><i>◈</i> Астероиды · локальный комплекс</span><span><i>◎</i> Планета · Tower / внутренние мини-игры</span><span><i>✦</i> Deep Space · внешняя зона с отдельной визуальной темой</span></div></div>' +
           '</div>' +
@@ -1395,9 +1396,42 @@
       };
     };
 
+    // One step in SAGE coordinates. Never offer a jump absent from navigation.
+    function nearbyChoices(current, targets) {
+      if (current?.x == null || current.y == null) return [];
+      const directions = [[0,1,"↑"],[-1,1,"↖"],[-1,0,"←"],[-1,-1,"↙"],
+        [1,1,"↗"],[1,0,"→"],[1,-1,"↘"],[0,-1,"↓"]];
+      return directions.flatMap(([dx,dy,arrow],slot) => {
+        const sector = targets.find(t => t.x != null && t.y != null &&
+          t.x - current.x === dx && t.y - current.y === dy);
+        if (!sector) return [];
+        const name = String(sector.name || "").split(" · ")[0].trim();
+        const xy = sector.x + ", " + sector.y;
+        const label = name && !name.startsWith("[") ? name + " · " + xy : xy;
+        return [{ sector, slot, label: arrow + "\uFE0E  " + label }];
+      });
+    }
+    const near = overlay.querySelector(".bcm-warp-near");
+    function listNearby(nodes) {
+      if (!near) return;
+      near.replaceChildren();
+      nearbyChoices(state.nav.current, nodes).forEach(({sector,slot,label}) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.sectorId = sector.id;
+        button.style.gridArea = (slot % 4 + 1) + " / " + (slot < 4 ? 1 : 3);
+        button.textContent = label;
+        button.setAttribute("aria-label", sectorText(sector));
+        button.setAttribute("aria-pressed", "false");
+        button.addEventListener("click", () => selectTarget(sector));
+        near.appendChild(button);
+      });
+    }
+
     function listSectorTargets() {
       listElement.replaceChildren();
       const nodes = state.nav.targets || [];
+      listNearby(nodes);
       nodes.forEach((sector, index) => {
         const button = document.createElement("button");
         button.type = "button";
@@ -1890,6 +1924,10 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const left = (w - side) / 2;
       const top = (h - side) / 2;
       const scale = side / 100;
+      // On short screens the side buttons already name the immediate neighbours.
+      const compact = zoom >= 4 && galaxyMap.previousElementSibling?.offsetWidth > 0;
+      const inCluster = p => compact && Math.abs(p.x - w / 2) < 3 * scale * zoom &&
+        Math.abs(p.y - h / 2) < 3 * scale * zoom;
       const toPoint = (x, y) => ({
         x: left + side / 2 + (Number(x) - centerX) * scale * zoom,
         y: top + side / 2 - (Number(y) - centerY) * scale * zoom
@@ -1966,6 +2004,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
           // (galia-lore.js); a station keeps its own label below.
           const lore = typeof sageCore.loreAt === "function" && !sageCore.cssAt(star.x, star.y)
             ? sageCore.loreAt(star.x, star.y) : null;
+          if (inCluster(p)) return;
           if (lore) {
             g.fillStyle = lore.faction ? sageCore.factionTone(lore.faction) : "rgba(210,232,240,0.9)";
             g.font = (zoom >= 4 ? "600 9px" : "600 8px") + " system-ui,sans-serif";
@@ -1996,7 +2035,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         g.strokeStyle = "#f3f6f9"; g.lineWidth = 1; g.stroke();
         g.fillStyle = css.color; g.font = "600 9px system-ui,sans-serif";
         g.textAlign = css.x > 25 ? "right" : "left"; g.textBaseline = "bottom";
-        if (!(zoom > 1 && current && css.x === Number(current.x) && css.y === Number(current.y))) {
+        if (!inCluster(p) && !(zoom > 1 && current && css.x === Number(current.x) && css.y === Number(current.y))) {
           g.fillText(css.name, p.x + (css.x > 25 ? -6 : 6), p.y - 5);
         }
       });
@@ -2009,7 +2048,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
           g.beginPath(); g.moveTo(p.x, p.y - r); g.lineTo(p.x + r, p.y); g.lineTo(p.x, p.y + r); g.lineTo(p.x - r, p.y); g.closePath();
           g.fillStyle = mark.color || "#b48cff"; g.fill();
           g.strokeStyle = "#f3f6f9"; g.lineWidth = 0.8; g.stroke();
-          if (zoom >= 4 || mark.story) {
+          if (!inCluster(p) && (zoom >= 4 || mark.story)) {
             g.font = "600 9px system-ui,sans-serif"; g.textAlign = "left"; g.textBaseline = "top";
             g.fillText(String(mark.name).split(" · ")[0], p.x + 6, p.y + 3);
           }
@@ -2081,7 +2120,10 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         g.fillStyle = "#f4fbff"; g.font = "700 9px system-ui,sans-serif";
         g.textAlign = galaxyCurrentPoint.x > left + side * 0.72 ? "right" : "left";
         g.textBaseline = "top";
-        g.fillText("YOU · " + String(current.name || current.id || "CURRENT").slice(0, 20),
+        if (compact) {
+          g.textAlign = "center";
+          g.fillText("◉  " + centerX + ", " + centerY, w / 2, h / 2 + 3 * scale * zoom + 2);
+        } else g.fillText("YOU · " + String(current.name || current.id || "CURRENT").slice(0, 20),
           galaxyCurrentPoint.x + (galaxyCurrentPoint.x > left + side * 0.72 ? -7 : 7), galaxyCurrentPoint.y + 7);
       }
       g.restore();
@@ -2225,6 +2267,8 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       gridElement.querySelectorAll(".bcm-warp-grid-cell[data-sector-id]").forEach((button) => {
         button.classList.toggle("is-selected", button.dataset.sectorId === sector.id);
       });
+      near?.querySelectorAll("button").forEach(button =>
+        button.setAttribute("aria-pressed", String(button.dataset.sectorId === sector.id)));
       refreshLaunch(sector);
       renderGalaxyMap();
     }

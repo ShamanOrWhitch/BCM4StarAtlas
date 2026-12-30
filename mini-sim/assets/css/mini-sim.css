@@ -2421,3 +2421,22 @@ body:not(:has([data-bcm-touch-pad])) .bcm-comic-dialog-operator[data-controls-le
 @media (max-width: 760px) and (orientation: portrait) {
   body:has([data-ship-foot]:not([hidden])) .bcm-comic-dialog-operator { bottom: calc(16vh + 84px); }
 }
+
+/* The map leaves two wide margins on a landscape phone. A tap selects, START flies. */
+.bcm-mini-sim .bcm-warp-plot { display: contents }
+.bcm-mini-sim .bcm-warp-near { display: none }
+@media (min-width:640px) and (max-width:899px) and (max-height:480px) {
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-galaxy-panel { display:flex; flex-direction:column }
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-plot { display:block; position:relative; order:-1; margin-bottom:6px }
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-galaxy-map { height:188px }
+  .bcm-mini-sim .bcm-warp-overlay:not(.is-map-only) .bcm-warp-near {
+    display:grid; position:absolute; inset:0; grid-template-columns:1fr 204px 1fr;
+    grid-template-rows:repeat(4,44px); gap:4px; pointer-events:none;
+  }
+  .bcm-mini-sim .bcm-warp-near button {
+    min-width:0; padding:0 10px; text-align:left; border:1px solid #396579; border-radius:4px;
+    background:#0c1e2a; color:#d8eef7; font:600 13px system-ui,sans-serif;
+    overflow:hidden; white-space:nowrap; text-overflow:ellipsis; pointer-events:auto; touch-action:manipulation;
+  }
+  .bcm-mini-sim .bcm-warp-near button[aria-pressed=true] { background:#094438; color:#acffea; border-color:#56f0d0 }
+}
