@@ -280,3 +280,19 @@ test("Twinsun escort: proximity, walking, separation, safe arrival, reward once 
  assert.equal(again.coins,before+ESCORT_REWARD);
  assert.equal(playIsland(783,"pearce").sim.escort,null);
 });
+
+test("A9: the island gate announces the selected course and E still starts departure", async () => {
+  const { raceModeFor, saveRaceKind } = await import(SRC + "game/race-modes.ts");
+  for (const planet of ["first", "pearce", "ioki", "fable", "opus", "akenat"]) {
+    for (const kind of ["laps", "slalom", "derby", "elimination"]) {
+      globalThis.localStorage.clear();
+      saveRaceKind(planet, kind);
+      const { sim, tap } = playIsland(7, planet, { keepSave: true });
+      at(sim, terrain.RING);
+      sim.refreshPrompt();
+      assert.equal(sim.prompt, "E — гонка · " + raceModeFor(planet, 1, kind).map);
+      tap("KeyE");
+      assert.equal(sim.depart, true);
+    }
+  }
+});

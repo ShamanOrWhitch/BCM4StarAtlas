@@ -32,6 +32,7 @@ import { planetQuestCard } from "./quest-card";
 import { battleHud, createBattle, followMusic, stepBattle, type Battle } from "../bboy/battle";
 import type {RhythmChart} from "../bboy/rhythm";
 import { createCargoEvents } from "./events";
+import { loadRaceKind, loadRaceLevel, raceModeFor } from "../race-modes";
 import { pearceSolarSample } from "./planet";
 
 const SAVE_KEY = "desert-island-v1";
@@ -310,6 +311,7 @@ export function createSim(seed = 0, planet?: string) {
   // Each planet has its own residents and its own progress (IDEA-021). Twinsun
   // (the desert, "first") keeps the old save key, so old saves stay.
   const content = planetContent(planet);
+  const course = raceModeFor(planet, loadRaceLevel(planet), loadRaceKind(planet));
   const planetKey = planet && planet !== "first" ? "-" + planet : "";
   const storageKey = (locationSeed ? SAVE_KEY + "-" + locationSeed.toString(16) : SAVE_KEY) + planetKey;
   const save = loadSave(storageKey);
@@ -777,7 +779,7 @@ export function createSim(seed = 0, planet?: string) {
       else if (hit(JOURNAL.x, JOURNAL.z, 1.8)) this.prompt = "E — журнал";
       else if (hit(SKY_NOTE.x, SKY_NOTE.z, 3) && this.y > 10) this.prompt = "E — плита трассы";
       else if (hit(TOWER_GATE.x, TOWER_GATE.z, TOWER_GATE.radius)) this.prompt = "E — маяк · подъём в Tower";
-      else if (hit(RING.x, RING.z, 3.4)) this.prompt = "E — берег цитадели, гонка";
+      else if (hit(RING.x, RING.z, 3.4)) this.prompt = "E — гонка · " + course.map;
       else if (this.mode === "foot" && (this.boardHintFor > 0 || (this.carpet && !this.carpetFlown && this.boardHintText))) this.prompt = this.boardHintText;
       else if (this.mode === "foot" && this.body && this.body.noteFor > 0) this.prompt = this.body.note;
       // Owner 16.11.2026: "быстро сказал управление и всё" — the keys are said

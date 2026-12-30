@@ -632,6 +632,13 @@ export function regionName(x: number, z: number, y: number) {
   if (x < -22 && z < -6) return "Кристальная гряда";
   if (z > 30 && Math.abs(x) < 14) return "Посадочная";
   if (Math.hypot(x - JAHMAN.x, z - JAHMAN.z) < 5) return "Дом Джамана";
+  if (relief === "pearce" || relief === "ioki") {
+    if (Math.hypot(x - RING.x, z - RING.z) < 8) return "Северное кольцо";
+    if (Math.abs(x) < 18 && z > -10 && z < 26 ||
+        HOUSES.some(h => Math.abs(x - h.x) < h.w / 2 + 2 && Math.abs(z - h.z) < h.d / 2 + 2))
+      return relief === "pearce" ? "Станция MUD" : "Поселение Ustur";
+    return relief === "pearce" ? "Холмы Pearce" : "Равнина Ioki";
+  }
   if (Math.abs(x) < 18 && z > -10 && z < 26) return "Дюнный посад";
   if (Math.hypot(x - RING.x, z - RING.z) < 8) return "Северное кольцо";
   return "Дюны";

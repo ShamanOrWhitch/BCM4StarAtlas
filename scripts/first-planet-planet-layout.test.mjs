@@ -154,3 +154,13 @@ test("Ioki: the archive precedes the glyph house, the east lane reaches the hall
   assert.ok(town.npc.orr.z > town.npc.sera.z);
   assert.ok(town.houses.find(h => h.id === "hall").x > 20);
 });
+
+test("the HUD names the local settlement at both entrances and keeps the race landmark", () => {
+  for (const [id, name] of [["pearce", "Станция MUD"], ["ioki", "Поселение Ustur"]]) {
+    const town = placesOf(id);
+    for (const spot of [town.npc.sera, town.npc.orr, town.houses.find(h => h.id === "hall")]) {
+      assert.equal(terrain.regionName(spot.x, spot.z, 1), name);
+    }
+    assert.equal(terrain.regionName(terrain.RING.x, terrain.RING.z, 1), "Северное кольцо");
+  }
+});
