@@ -2312,6 +2312,13 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     }
     window.BCMDeepSpaceWarpPadStep = (dx, dy) => (overlay.hidden || state.mode !== "map" ? null : padStepTarget(Number(dx) || 0, Number(dy) || 0));
 
+    // Reset only on entry. Selecting or previewing a sector must not move a reader.
+    function resetMapScroll() {
+      mapView.scrollTop = 0;
+      const card = overlay.querySelector(".bcm-warp-card");
+      if (card) card.scrollTop = 0;
+    }
+
     function focusInitialMapChoice() {
       const first = listElement.querySelector(".bcm-warp-sector") || manualForm.elements.x || closeButton;
       if (first && typeof first.focus === "function") first.focus({ preventScroll: true });
@@ -2474,6 +2481,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       root.classList.add("bcm-warp-open");
       launchButton.classList.add("is-active");
       overlay.style.pointerEvents = "auto";
+      resetMapScroll();
       resizeBackdrop();
       renderGalaxyMap();
       focusInitialMapChoice();
@@ -3334,6 +3342,8 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       renderSectorGrid();
       selectedElement.textContent = "CURRENT SECTOR · " + sectorText(state.nav && state.nav.current) + " · SELECT NEXT DESTINATION";
       startButton.disabled = true;
+      resetMapScroll();
+      renderGalaxyMap();
       resizeBackdrop();
       startBackdropLoop();
 
@@ -7288,6 +7298,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
       overlay.hidden = false;
       overlay.style.pointerEvents = "auto";
       root.classList.add("bcm-warp-open");
+      resetMapScroll();
       renderGalaxyMap();
       return true;
     };

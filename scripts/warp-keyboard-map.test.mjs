@@ -132,3 +132,20 @@ test("landscape shortcuts use reachable neighbours and the same selection as the
   assert.equal(next, buttons.find(b => b.textContent.startsWith("↗")).dataset.sectorId);
   assert.equal(mode(h), "map");
 });
+
+test("BUG-084: a new Warp visit starts at the chart, not the previous manual-entry fields", () => {
+  const h = createHarness({ record: false });
+  h.openMap();
+  const get = selector => h.ev.query(selector, overlayOf(h));
+  const view = get('[data-warp-view="map"]'), card = get(".bcm-warp-card");
+  view.scrollTop = 2011;
+  card.scrollTop = 630;
+  h.key("ArrowRight");
+  assert.equal(view.scrollTop, 2011, "do not reset the reader on a redraw");
+  get("[data-warp-cancel]").click();
+  assert.equal(mode(h), "closed");
+  h.openMap();
+  assert.equal(view.scrollTop, 0);
+  assert.equal(card.scrollTop, 0);
+  assert.equal(get("[data-warp-start]").disabled, true);
+});
