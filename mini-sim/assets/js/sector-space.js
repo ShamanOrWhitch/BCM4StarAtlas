@@ -2639,7 +2639,7 @@
     site.radio = false;
     var en = root.BCMDialogue && root.BCMDialogue.language === "en", name = live.info.planet.name;
     if (root.BCMDialogue && root.BCMDialogue.transit) {
-      root.BCMDialogue.transit(en ? "RADIO" : "РАДИО", name + " · " + (site.tale ? (en ? "The ship is down. Step out: a girl waits at the newspaper stand." : "Корабль стоит на площадке. Выходите: у газетного киоска ждёт девочка.")
+      root.BCMDialogue.transit(en ? "RADIO" : "РАДИО", name + " · " + (site.tale && site.tale.radio ? site.tale.radio() : site.tale ? (en ? "The ship is down. Step out: a girl waits at the newspaper stand." : "Корабль стоит на площадке. Выходите: у газетного киоска ждёт девочка.")
         : schoolRadio(site.hall?.done ?? 0, root.BCMInputDevice?.kind, en)));
     }
   }
@@ -2789,7 +2789,7 @@
     return true;
   }
   function updateSite(site, ship, dt) {
-    if (site.tale) site.tale.step(dt);
+    if (site.tale) { site.tale.step(dt); if (site.tale.look && live.runtime.camera) site.tale.look(live.runtime.camera); }
     stepLegs(site, dt);
     stepHall(site, dt);
     stepGear(live.runtime.THREE, site, ship, dt);

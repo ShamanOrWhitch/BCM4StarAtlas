@@ -1764,7 +1764,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const storyMark=window.BCMSageMapCore?.storyAt?.(x,y);
       if(storyMark){
         const visited=window.BCMSageMapCore.storyDiscoveries()[storyMark.id]===true;
-        addKnownLocation({
+        if (storyMark.id === "sirius-school") addKnownLocation({
           id:"sirius-route",name:"Сириус · путь в школу",kind:"story",
           detail:(visited?"Сектор посещён. ":"Сектор доступен для перелёта. ")+
             "Сядь на площадку с фонариками. Выйди из корабля и пройди через фиолетовую арку к трём урокам.",
@@ -2277,6 +2277,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
        START WARP goes to the same place the usual way. */
     const READY_SECTORS = [
       [-9, 24, "🎄 Девочка и Новый год", "Free Harbors · сказка, поезд", "🎄 The girl and the New Year", "Free Harbors · the tale, the train", "is-feast"],
+      [-36, 30, "☀ Планета трёх солнц", "живой мир: река, луг, храм", "☀ The planet of three suns", "a living world: river, meadow, temple", "is-feast"],
       [-40, 30, "Старт · ONI", "станция, посадка на Akenat", "Start · ONI", "station, landing on Akenat"],
       [-39, 34, "Сириус", "школа магов, дети", "Sirius", "school of magicians, children"],
       [-39, 31, "Fable", "планета Dr Fable", "Fable", "the planet of Dr Fable"],
@@ -2971,12 +2972,12 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const status = root.querySelector(".bcm-mini-sim-status");
       if(storyMark)window.BCMSageMapCore.discoverStory(sector.x,sector.y);
       arrivalRadio(built && built.pirates ? "danger" : storyLook ? "story" : "open", storyMark?.name || info.title);
-      if (status) status.textContent = storyMark?"ARRIVED · "+storyMark.name.toUpperCase()+(storyLook?" · ПЛАНЕТА ПО КУРСУ · САДИТЕСЬ НА СВЕТ":" · ШКОЛА В РАЗРАБОТКЕ"):"ARRIVED · " + String(info.title).toUpperCase() + (built && built.pirates ? " · ЖАНЖАК РЯДОМ" : "");
+      if (status) status.textContent = storyMark?"ARRIVED · "+storyMark.name.toUpperCase()+(storyLook?" · ПЛАНЕТА ПО КУРСУ":" · ШКОЛА В РАЗРАБОТКЕ"):"ARRIVED · " + String(info.title).toUpperCase() + (built && built.pirates ? " · ЖАНЖАК РЯДОМ" : "");
     }
 
     function storyGround(look, info) {
       const p = look.planet;
-      return Object.assign({}, info, { planet: { name: look.title, x: p.at[0], y: p.at[1], z: p.at[2], r: p.radius, site: p.site } });
+      return Object.assign({}, info, { planet: { name: look.title, x: p.at[0], y: p.at[1], z: p.at[2], r: p.radius, site: p.site, tale: p.tale } });
     }
 
     /* Owner 24.11.2026: "сектора со звёздными базами… прорабатывай сектора" (lore). A named lore

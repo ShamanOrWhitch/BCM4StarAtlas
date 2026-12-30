@@ -170,6 +170,14 @@
         { radius: 6.5, orbit: 138, speed: -0.022, color: "#6fc9b8", island: "#6a5a7e" }
       ],
       light: "#e6ecff", nebula: "#2c2058", stars: "#f2ecff", keepStation: false, suns: 1, sunSize: 16, solid: true
+    },
+    // IDEA-161: its ground, sky and three suns are drawn by three-suns.js; this is only the plain ball under them.
+    "three-suns": {
+      id: "three-suns", title: "Планета трёх солнц",
+      planet: { radius: 150, at: [-70, -40, -590], tilt: 0, spin: 0, site: 13, tale: "suns" },
+      surface: { kind: "continents", base: "#2f7a34", band: "#c8a83a", accent: "#e8f0c8", bands: 0, sea: -0.6, size: [64, 32] },
+      ring: null, atmosphere: "#ffe08a", moons: [],
+      light: "#fff4dc", nebula: "#1e2a18", stars: "#fff6e0", keepStation: false, suns: 0, solid: true
     }
   };
 

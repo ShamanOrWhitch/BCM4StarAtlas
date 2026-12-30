@@ -48,6 +48,15 @@
   });
   const siriusKey=sirius.x+","+sirius.y;
   if(!starByKey.has(siriusKey)&&!cssByKey.has(siriusKey)&&!landmarks.some(m=>m.x===sirius.x&&m.y===sirius.y)&&!loreAt(sirius.x,sirius.y))landmarks.push(sirius);
+  // Owner 30.12.2026 (IDEA-161): "a planet with 3 suns, red, yellow and green… a living planet, overgrown… rivers, meadows, temples". An empty cell, four jumps east of ONI CSS.
+  const threeSuns = Object.freeze({
+    id:"three-suns", taleId:"IDEA-161", x:-36, y:30, name:"Планета трёх солнц", color:"#ffd23a", story:true, look:"three-suns", notice:"живой мир",
+    source:"Идея владельца · 30.12.2026", locations:Object.freeze([
+      {id:"three-suns-valley",name:"Долина трёх солнц",detail:"Красное, жёлтое и зелёное солнце ходят по кругу, и вся долина меняет краски. Река, мост, храм в зарослях.",status:"implemented"}
+    ])
+  });
+  const sunsKey=threeSuns.x+","+threeSuns.y;
+  if(!starByKey.has(sunsKey)&&!cssByKey.has(sunsKey)&&!landmarks.some(m=>m.x===threeSuns.x&&m.y===threeSuns.y)&&!loreAt(threeSuns.x,threeSuns.y))landmarks.push(threeSuns);
   const landmarkByKey = new Map(landmarks.map((mark) => [mark.x + "," + mark.y, mark]));
   const STORY_KEY="bcm-minisim-story-discoveries-v1";
   function storyAt(x,y){const mark=landmarkAt(x,y);return mark?.story?mark:null;}
