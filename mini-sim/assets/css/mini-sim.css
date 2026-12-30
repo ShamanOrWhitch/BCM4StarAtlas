@@ -2458,3 +2458,6 @@ body:not(:has([data-bcm-touch-pad])) .bcm-comic-dialog-operator[data-controls-le
 .bcm-mini-sim .bcm-plate-guide i:not([hidden]) {
   width:17px; height:17px; background:#ffda6b; clip-path:polygon(50% 0,96% 100%,50% 76%,4% 100%);
 }
+
+.bcm-mini-sim .bcm-plate-guide.is-herd:not([hidden]) { border-color:#e99bff; color:#ffe2ff }
+.bcm-mini-sim .bcm-plate-guide.is-herd i:not([hidden]) { background:#e99bff }

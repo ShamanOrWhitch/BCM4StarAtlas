@@ -449,6 +449,10 @@ test("the rim of air shows from the arrival point and is gone over the yard of a
 test("on foot: the children's shining buttons are a timed game that is won by walking, and is kept", () => {
   const saved = {}, w = page(saved), { S, cam } = landed(w), T = w.THREE;
   const hoops = []; w.runtime.scene.traverse((n) => { if (n.name === "sector-school-plate") hoops.push(n); });
+  const sign = w.runtime.scene.getObjectByName("sector-school-plate-sign");
+  assert.equal(sign.visible, false);
+  let released = false;
+  sign.material.map.addEventListener("dispose", () => { released = true; });
   assert.equal(hoops.length, 3); assert.ok(hoops.every((h) => !h.visible), "the circles shine for a ship in flight");
   S.stepOut();
   assert.ok(hoops.every((h) => h.visible)); assert.equal(S.current().plates.next, 0);
@@ -464,6 +468,9 @@ test("on foot: the children's shining buttons are a timed game that is won by wa
   };
   S.footView(cam);
   assert.equal(S.plateGuide(), null, "no HUD on leaving the ship far from the game");
+  assert.equal(sign.visible, true);
+  const local = sign.position.clone().sub(cam.position).applyQuaternion(cam.quaternion.clone().invert());
+  assert.ok(local.x < 0 && local.z < 0, "sign is to the left ahead of the pilot");
   // A dark button does nothing.
   const before = S.current().plates;
   walkTo(hoops[2], {}, 0.1); assert.equal(S.current().plates.step, before.step);
@@ -473,6 +480,7 @@ test("on foot: the children's shining buttons are a timed game that is won by wa
     assert.notEqual(next, last, "the same button shines twice in a row"); last = next;
     assert.deepEqual(hoops.map((h) => h.children[1].visible), hoops.map((h, k) => k === next));
     assert.ok(walkTo(hoops[next]), "button " + i + " cannot be reached on foot");
+    assert.equal(sign.visible, false);
     const guide = S.plateGuide();
     assert.equal(guide.step, i + 1);
     assert.equal(guide.total, 9);
@@ -497,6 +505,7 @@ test("on foot: the children's shining buttons are a timed game that is won by wa
   S.board(true); S.update(1 / 60, w.ship.position.clone());
   assert.ok(hoops.every((h) => !h.visible));
   w.enter({ x: -39, y: 34 }); assert.equal(S.current().plates.wins, 1); assert.equal(S.current().plates.best, won.best);
+  assert.ok(released, "the sign releases its canvas texture on leaving");
 });
 
 test("on foot: fences, trees and lamps of the yard are solid, low things are jumped on, the buttons stay free", async () => {
@@ -950,7 +959,35 @@ test("on foot: the children's shy lights are driven home by walking round behind
   w.BCMPlanetPhases.visit("sirius");
   const said = [];
   w.BCMDialogue = { language: "ru", transit: (who, text) => said.push(String(text)) };
-  const { S, cam, planet } = landed(w), T = w.THREE, scene = w.runtime.scene;
+  const { S, cam, planet } = landed(w);
+  const { lights, home, start } = bringLightsHome(w, S, cam, planet);
+  assert.equal(w.BCMShipDamage.cargo().toolkits, start + 1);
+  assert.equal(w.BCMShipDamage.cargo().log.filter(e => e.source === "sirius-herd").length, 1);
+  assert.equal(S.yardGuide().kit, true);
+  assert.match(w.status.textContent, /ВСЕ ОГОНЬКИ ДОМА/);
+  assert.ok(said.some((t) => /разбежались/.test(t)) && said.some((t) => /Все дома/.test(t)), "the children say nothing");
+  assert.equal(w.BCMPlanetPhases.read("sirius").phase, 2, "the map does not hear of the help");
+  assert.deepEqual(JSON.parse(saved.bcm_sirius_herd_v1), { wins: 1 });
+  // After a rest they run away again; in the ship they are out of sight; the win is remembered.
+  for (let i = 0; i < 60 * 21; i += 1) S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, 0, 0);
+  assert.equal(S.current().herd.got, 0);
+  S.board(true); S.update(1 / 60, w.ship.position.clone());
+  assert.equal(S.yardGuide(), null);
+  assert.ok(!home.visible && lights.every((l) => !l.visible));
+  w.enter({ x: -39, y: 34 }); assert.equal(S.current().herd.wins, 1);
+  const again = page(saved), next = landed(again);
+  const replay = bringLightsHome(again, next.S, next.cam, next.planet);
+  assert.equal(replay.start, start + 1, "kit survived reload");
+  assert.equal(next.S.current().herd.wins, 2);
+  assert.equal(next.S.yardGuide().kit, false);
+  assert.equal(again.BCMShipDamage.cargo().toolkits, start + 1);
+  assert.equal(again.BCMShipDamage.cargo().log.filter(e => e.source === "sirius-herd").length, 0);
+});
+
+function bringLightsHome(w, S, cam, planet) {
+  const T = w.THREE, scene = w.runtime.scene;
+  vm.runInContext(read("ship-damage-core.js"), w);
+  const start = w.BCMShipDamage.cargo().toolkits;
   const lights = []; scene.traverse((n) => { if (n.name === "sector-school-herd-light") lights.push(n); });
   const home = scene.getObjectByName("sector-school-herd-home"), r = scene.getObjectByName("sector-planet-sirius").geometry.parameters.radius;
   assert.equal(lights.length, 3); assert.ok(lights.every((l) => !l.visible), "the lights show to a ship in flight");
@@ -966,9 +1003,12 @@ test("on foot: the children's shy lights are driven home by walking round behind
     const front = dir.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
     S.walk(1 / 60, { ahead: 1, side: 0, jump: false }, front < 0 ? 4 : -5 * dir.dot(right), 0); S.footView(cam);
   };
+  assert.equal(S.yardGuide(), null);
+  const seenHints = new Set();
   const goal = way(home.position);
   let ran = 0;
   for (let k = 0; k < 3; k += 1) {
+    assert.equal(w.BCMShipDamage.cargo().toolkits, start, "no kit before all three arrive");
     let i = 0;
     for (; i < 60 * 240 && S.current().herd.got === k; i += 1) {
       const n = way(lights[k].position), me = way(cam.position), out = n.clone().addScaledVector(goal, -n.dot(goal)).normalize();
@@ -980,22 +1020,27 @@ test("on foot: the children's shy lights are driven home by walking round behind
         behind.copy(n).addScaledVector(side, left * 10 / r).addScaledVector(out, 5 / r).normalize();
       }
       step(behind);
+      const hint = S.yardGuide();
+      if (hint?.herd && !seenHints.has(hint.herd)) {
+        seenHints.add(hint.herd);
+        assert.equal(hint.total, 3);
+        assert.equal(hint.step, S.current().herd.got);
+        if (hint.herd === "circle") {
+          const local = home.position.clone().sub(cam.position).applyQuaternion(cam.quaternion.clone().invert());
+          assert.ok(Math.abs(hint.angle - Math.atan2(local.x, -local.z)) < 0.001);
+          assert.equal(hint.metres, Math.round(far(way(cam.position), goal)));
+        }
+      }
       ran = Math.max(ran, far(way(lights[k].position), rest));
     }
     assert.equal(S.current().herd.got, k + 1, "light " + k + " cannot be driven home");
   }
   assert.ok(ran > 5);
-  assert.match(w.status.textContent, /ВСЕ ОГОНЬКИ ДОМА/);
-  assert.ok(said.some((t) => /разбежались/.test(t)) && said.some((t) => /Все дома/.test(t)), "the children say nothing");
-  assert.equal(w.BCMPlanetPhases.read("sirius").phase, 2, "the map does not hear of the help");
-  assert.deepEqual(JSON.parse(saved.bcm_sirius_herd_v1), { wins: 1 });
-  // After a rest they run away again; in the ship they are out of sight; the win is remembered.
-  for (let i = 0; i < 60 * 21; i += 1) S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, 0, 0);
-  assert.equal(S.current().herd.got, 0);
-  S.board(true); S.update(1 / 60, w.ship.position.clone());
-  assert.ok(!home.visible && lights.every((l) => !l.visible));
-  w.enter({ x: -39, y: 34 }); assert.equal(S.current().herd.wins, 1);
-});
+  assert.ok(seenHints.has("circle") && seenHints.has("stray"));
+  assert.equal(S.yardGuide().herd, "home");
+  assert.equal(S.yardGuide().step, 3);
+  return { lights, home, start };
+}
 
 test("a damaged save of the children's lights breaks nothing, and a chased light never leaves the yard", () => {
   const w = page({ bcm_sirius_herd_v1: "null" }), { S, cam, planet } = landed(w), T = w.THREE;

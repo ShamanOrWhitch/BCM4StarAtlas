@@ -1727,6 +1727,36 @@
      brings lanterns to the playground. The best time is kept on this device. */
   var PLATES = { at: [[-52, 19], [-62, 21], [-57, 24]], r: 1.6, steps: 9, rest: 4, idle: 30, key: "bcm_sirius_plates_v1" };
   var PLATE_PRIZE = [[T3 + "orb_blue.glb", -46, 22, 2, 0, 2.2], [T3 + "orb_blue.glb", -68, 23, 2, 0, 2.2], [T3 + "glowing_bud_plant.glb", -57, 28, 5, 0, 0]];
+  // A one-sided sign at the fork, facing the landing pad. The path stays open.
+  function plateSign(THREE, site, planet, group) {
+    var canvas = root.document?.createElement?.("canvas");
+    if (!canvas) return;
+    canvas.width = canvas.height = 256;
+    var g = canvas.getContext("2d");
+    if (!g) return;
+    g.fillStyle = "#69473d";
+    g.fillRect(122, 78, 16, 178);
+    g.fillStyle = "#ffdf79";
+    g.beginPath();
+    g.moveTo(0, 46); g.lineTo(47, 4); g.lineTo(253, 4);
+    g.lineTo(253, 88); g.lineTo(47, 88); g.closePath(); g.fill();
+    g.fillStyle = "#142139";
+    g.fillRect(48, 11, 198, 70);
+    g.textAlign = "center"; g.textBaseline = "middle"; g.font = "bold 38px sans-serif";
+    g.fillStyle = "#ffedab";
+    g.fillText(root.BCMDialogue?.language === "en" ? "LIGHTS" : "ОГОНЬКИ", 147, 48, 184);
+    var map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    var sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6),
+      new THREE.MeshBasicMaterial({ map: map, alphaTest: 0.5, fog: false }));
+    sign.visible = false;
+    sign.name = "sector-school-plate-sign";
+    sign.userData.own = true;
+    sign.material.addEventListener("dispose", function () { map.dispose(); });
+    yardMatrix(THREE, site, planet, [null, -16, 17, 0, 24, 1.28]).decompose(sign.position, sign.quaternion, sign.scale);
+    group.add(sign);
+    return sign;
+  }
   function buildPlates(THREE, site, planet, group, mine) {
     var save = { wins: 0, best: 0 };
     try {
@@ -1753,12 +1783,14 @@
       game.hoops.push(stand);
       game.ways.push(new THREE.Vector3(stand.position.x - planet.x, stand.position.y - planet.y, stand.position.z - planet.z).normalize());
     });
+    game.sign = plateSign(THREE, site, planet, group);
     site.plates = game;
     if (game.wins) game.prize();
   }
   // next: the button that shines, -1 when none does; shown: the three circles are on the ground.
   function setPlates(game, next, shown) {
     game.next = next;
+    if (game.sign) game.sign.visible = shown && !game.step;
     game.hoops.forEach(function (h, i) {
       h.visible = shown;
       h.children[0].material = i === next ? game.lit : game.dim;
@@ -1877,6 +1909,32 @@
     site.herd = game;
     if (game.wins) game.prize();
   }
+  // A frightened light runs away from the pilot. Point at the corral while
+  // driving, not at the light itself. Once safe, find the next stray.
+  function yardGuide() {
+    var plate = plateGuide();
+    if (plate && plate.step) return plate;
+    var site = live && live.site, feet = site && site.feet, game = site && site.herd;
+    if (!feet || feet.hall || !game || !game.called) return plate;
+    var total = game.lights.length;
+    if (game.got === total) return game.rest > HERD.rest - 5
+      ? { step: total, total: total, herd: "home", finished: true, kit: !!game.kit } : plate;
+    var closest = null, dot = -Infinity;
+    for (var light of game.lights) {
+      if (light.home) continue;
+      var d = feet.n.dot(light.n);
+      if (d > dot) { dot = d; closest = light.n; }
+    }
+    if (!closest) return plate;
+    var radius = live.info.planet.r;
+    var driving = dot >= Math.cos(HERD.call / radius);
+    if (!driving && (!game.got || plate)) return plate;
+    var target = driving ? game.goal : closest;
+    var metres = Math.acos(Math.max(-1, Math.min(1, feet.n.dot(target)))) * radius;
+    var right = feet.face.clone().cross(feet.n);
+    return { herd: driving ? "circle" : "stray", step: game.got, total: total,
+      metres: Math.round(metres), angle: Math.atan2(target.dot(right), target.dot(feet.face)) };
+  }
   function showHerd(game, shown) {
     game.home.visible = shown;
     game.lights.forEach(function (l) { l.mesh.visible = shown; });
@@ -1941,7 +1999,11 @@
     game.rest = HERD.rest;
     try { root.localStorage.setItem(HERD.key, JSON.stringify({ wins: game.wins })); } catch (_) {}
     say(en ? "ALL THE LIGHTS ARE HOME" : "ВСЕ ОГОНЬКИ ДОМА");
+    game.kit = false;
     if (game.wins > 1) return;
+    if (root.BCMShipDamage?.addToolkits) {
+      game.kit = root.BCMShipDamage.addToolkits(1, "sirius-herd") > 0;
+    }
     game.prize();
     childrenSay("Все дома! Спасибо! Теперь у сундука светло, а рядом в небе наш новый остров.", "All home! Thank you! Now it is light by the chest, and our new island floats near it.");
     // The world of Sirius comes into its phase of help (planet-phases.js): the map says so.
@@ -3331,7 +3393,7 @@
       return site ? { x: site.x, y: site.y, z: site.z, landed: !!site.landed, name: live.info.planet.name } : null;
     },
     schoolProgress: function () { return schoolLesson(savedSchoolCount(), false); },
-    plateGuide: plateGuide,
+    plateGuide: plateGuide, yardGuide: yardGuide,
     footReady: footReady,
     onFoot: onFoot,
     stepOut: stepOut,
