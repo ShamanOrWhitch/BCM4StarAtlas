@@ -93,6 +93,7 @@ test("the ship lands on the pad at every speed setting without damage, stands le
       w.BCMSectorSpace.update(1 / 30, before);
     }
     assert.equal(w.BCMSectorSpace.current().landed, false, "the ship cannot leave");
+    assert.equal(w.BCMSectorSpace.landingPad().landed, false);
     assert.ok(s.position.distanceTo(site.position) > 20);
   }
 });
@@ -1042,4 +1043,18 @@ test("BUG-085: landing radio follows the saved lesson cycle and the current exit
     assert.equal(S.footReady(),true);
     assert.equal(messages.filter(m=>expected.test(m)).length,1,messages.join(" | "));
   }
+});
+
+test("BUG-085: flight marker follows the visible Sirius pad through touchdown and sector exit", () => {
+  const w = page(), pad = () => w.BCMSectorSpace.landingPad();
+  assert.equal(pad(), null);
+  w.enter({ x: -39, y: 34 });
+  const start = pad();
+  assert.equal(start.name, "Сириус");
+  assert.equal(start.landed, false);
+  const { site } = flyToPad(w, 31);
+  assert.ok(site.position.distanceTo(start) < 0.01);
+  assert.equal(pad().landed, true);
+  w.BCMSectorSpace.clear();
+  assert.equal(pad(), null);
 });

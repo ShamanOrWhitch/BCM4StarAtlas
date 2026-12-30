@@ -3298,6 +3298,11 @@
     clear: clear,
     update: update,
     landingDip: landingDip,
+    // Flight HUD only. Physical pads do not use the Tower entrance gate.
+    landingPad: function () {
+      var site = live && live.site;
+      return site ? { x: site.x, y: site.y, z: site.z, landed: !!site.landed, name: live.info.planet.name } : null;
+    },
     footReady: footReady,
     onFoot: onFoot,
     stepOut: stepOut,

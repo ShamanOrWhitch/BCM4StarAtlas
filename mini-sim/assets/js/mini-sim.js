@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.920",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.921",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.920",
+      title: "SPACE LABYRINTH — 0.17.921",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -4480,13 +4480,16 @@
     const node = goalMark.node;
     const sector = window.BCMDeepSpaceWarpGetNetFlightSector?.();
     const home = !sector || (sector.x === -40 && sector.y === 30);
-    const goal = flightGoal(window.BCMWorldMission || worldMission, home, window.BCMSectorLook?.landingLabel?.(), interfaceLanguage === "en");
-    if (hide || (goal.at === "landing" && !gate?.mesh)) { node.hidden = true; return; }
+    const pad = window.BCMSectorSpace?.landingPad?.();
+    const goal = flightGoal(window.BCMWorldMission || worldMission, home, pad?.name?.toUpperCase() || window.BCMSectorLook?.landingLabel?.(), interfaceLanguage === "en");
+    if (hide || (goal.at === "landing" && (pad ? pad.landed : !gate?.mesh))) { node.hidden = true; return; }
     const width = root.clientWidth, height = root.clientHeight;
     let place = { x: width / 2, y: Math.min(170, height * 0.3), off: false, turn: 0 }, text = goal.text;
     if (goal.at === "landing") {
       camera.updateMatrixWorld();
-      const point = gate.mesh.getWorldPosition(goalMark.point).applyMatrix4(camera.matrixWorldInverse);
+      const point = pad ? goalMark.point.copy(pad) : gate.mesh.getWorldPosition(goalMark.point);
+      if (pad) distance = point.distanceTo(ship.position);
+      point.applyMatrix4(camera.matrixWorldInverse);
       const behind = point.z >= 0;
       point.applyMatrix4(camera.projectionMatrix);
       place = goalMarkPlace(point.x, point.y, behind, width, height);
@@ -9496,7 +9499,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.920") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.921") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
