@@ -2132,7 +2132,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         : Infinity;
       // Adjacent dots overlap at overview scale. Zoom in or use the sector list
       // rather than accidentally selecting a hidden neighbor under CURRENT.
-      const targetCanBePicked = mapBrowse || galaxyMapZoom >= 4 || currentDistance > 9;
+      // CURRENT has no Warp destination. Give it its own nearest-point region
+      // even when the small landscape map puts a neighbour within 15 px.
+      const targetCanBePicked = mapBrowse || (best < currentDistance && (galaxyMapZoom >= 4 || currentDistance > 9));
       const reach = mapBrowse ? 22 : 15;
       if (nearest && best <= reach && targetCanBePicked) {
         if (mapBrowse) enterSectorFromMap(nearest.sector);
