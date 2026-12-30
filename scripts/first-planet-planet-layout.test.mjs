@@ -148,3 +148,9 @@ test("Pearce has a survey depot off the square and an accessible archive", () =>
   const town = checkTown("pearce");
   assert.ok(town.npc.sera.z > 20 && town.npc.orr.z < -6);
 });
+
+test("Ioki: the archive precedes the glyph house, the east lane reaches the hall", () => {
+  const town = checkTown("ioki");
+  assert.ok(town.npc.orr.z > town.npc.sera.z);
+  assert.ok(town.houses.find(h => h.id === "hall").x > 20);
+});

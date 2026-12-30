@@ -39,7 +39,7 @@ export function dressFacade(
   house: import("./terrain").House, ground: number, relief: string | undefined,
   trim: THREE.Material, shade: THREE.Material, glass: THREE.Material,
 ) {
-  if (house.id === "hall" || (relief !== "fable" && relief !== "twinsun" && relief !== "pearce")) return;
+  if (house.id === "hall" || (relief !== "fable" && relief !== "twinsun" && relief !== "pearce" && relief !== "ioki")) return;
   const eastWest = house.door === "e" || house.door === "w";
   const sign = house.door === "e" || house.door === "n" ? 1 : -1;
   const span = eastWest ? house.d : house.w;
@@ -51,7 +51,14 @@ export function dressFacade(
   }
   for (const side of [-1, 1]) {
     const u = side * span * .32;
-    if (relief === "pearce") {
+    if (relief === "ioki") {
+      // Recessed sensor slots and heat sinks beneath a protective brow.
+      panel(u, 1.78, 1.84, 2.44, .1, trim);
+      panel(u, 2.34, 1.58, .58, .14, glass);
+      panel(u, 2.72, 1.94, .18, .34, shade);
+      for (let row = 0; row < 4; row++) panel(u, .87 + .28 * row, 1.5, .12, .23, shade);
+      panel(side * (span / 2 - .2), house.h / 2, .4, house.h, .28, shade);
+    } else if (relief === "pearce") {
       // Survey stations have a wide observation window under a blue visor.
       panel(u, 1.65, 1.96, 1.58, .09, shade);
       panel(u, 1.65, 1.74, 1.34, .12, glass);

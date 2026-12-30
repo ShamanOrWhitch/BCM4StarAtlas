@@ -38,7 +38,7 @@ type Spot = { x: number; z: number };
 type Npc = Spot & { yaw: number };
 
 export type Layout = {
-  id: "classic" | "opus" | "pearce";
+  id: "classic" | "opus" | "pearce" | "ioki";
   /** The valley town levelled around a square, or null: build on the terraces as they are. */
   town: { x: number; z: number; level: number } | null;
   /** Houses; a house without a level is levelled at the height of the ground under it. */
@@ -169,9 +169,32 @@ const pearce: Layout = {
   style: { wall: 0xe2eced, roof: 0x285674, floor: 0xacc5cc, dome: null },
 };
 
+// Ustur: the archive guards the approach. The west lane ends at the glyph house.
+const ioki: Layout = {
+  ...LAYOUTS.classic, id: "ioki",
+  town: { x: -3, z: 8, level: .78 },
+  houses: [
+    { id: "sera", x: -19, z: 4, w: 9, d: 8, h: 4.15, door: "e", flat: true },
+    { id: "home", x: 11, z: 15, w: 7.4, d: 6.6, h: 3.2, door: "w" },
+    { id: "archive", x: -11, z: 21, w: 10, d: 8, h: 4.6, door: "e", flat: true },
+    { id: "keeper", x: 11, z: 0, w: 8, d: 8, h: 3.75, door: "w", flat: true },
+    { id: "hall", x: 27, z: 8, w: 12, d: 10, h: 4.6, door: "w", flat: true },
+  ],
+  npc: {
+    sera: { x: -12.6, z: 4, yaw: Math.PI / 2 },
+    orr: { x: -4, z: 21, yaw: Math.PI / 2 },
+    bulb: { x: -4, z: 8, yaw: -Math.PI / 2 },
+  },
+  journal: { x: -13, z: 21 }, chest: { x: -8, z: 5 },
+  path: [[0,30],[0,26],[0,22],[0,18],[0,14],[0,10],[0,6],[0,2],[0,-2],[0,-6],
+    [-4,6],[-8,6],[-12,6],[4,8],[8,8],[12,8],[16,8],[20,8]],
+  style: { wall: 0x536072, roof: 0xe08732, floor: 0x79767b, dome: null },
+};
+
 /** Which layout a planet builds. Fable (the start at ONI CSS) keeps the classic town. */
 export function layoutFor(planet: unknown): Layout {
   const id = planetLook(planet).id as PlanetId;
+  if (id === "ioki") return ioki;
   if (id === "pearce") return pearce;
   return id === "opus" ? LAYOUTS.opus : LAYOUTS.classic;
 }
