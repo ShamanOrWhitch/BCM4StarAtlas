@@ -129,3 +129,52 @@ test("amethyst guardian warns, sends two jumpable crystal waves, rests and respe
  }
  assert.ok(fired&&rested);assert.deepEqual([...seen].sort(),[-1,1]);
 });
+
+// IDEA-155, owner 26.12.2026: "чтобы нырнул в лужу с зелёной кислотой с пузыриками".
+test("the toxic pig dives into its acid, swims under the floor and leaps out of a pool that boils first", () => {
+  const M = mobs();
+  const { frames } = play(M, "toxic", { near: true, targetOffset: 2, targetY: 0 });
+  const first = (state) => frames.findIndex((f) => f.state === state);
+  const order = ["dive-tell", "dive", "under", "boil", "leap"].map(first);
+  assert.ok(order.every((at, i) => at > (i ? order[i - 1] : 0)), "the dive is out of order: " + order);
+  assert.ok(order[1] - order[0] >= 28, "no half second to shoot before it is gone");
+  for (const f of frames.slice(order[2], order[4])) {
+    assert.ok(f.box.y1 < 0, "its body sticks out of the floor while it swims");
+    assert.equal(f.hurts, false, "it bites from under the floor");
+  }
+  assert.ok(order[4] - order[3] >= 45, "the pool does not warn long enough");
+  for (const f of frames.slice(order[3], order[4])) assert.ok(f.hazards.some((h) => h.pool && Math.abs((h.x0 + h.x1) / 2 - f.offset) < 0.1), "it boils with no pool above it");
+  assert.ok(Math.abs(frames[order[3]].offset - 2) < 0.1, "it does not come up at the pilot");
+  const after = frames.findIndex((f, i) => i > order[4] && f.state === "walk");
+  assert.ok(after > 0 && frames[after].y < 0.1 && frames[after].sink === 0, "it does not land and walk on");
+});
+
+test("a wound sends the toxic pig under, and nothing hits it there; two quick shots still kill it", () => {
+  const M = mobs(), run = (mob, state, limit = 400) => { for (let i = 0; i < limit; i += 1) if (mob.step(1 / 60, { near: false }).state === state) return true; return false; };
+  const diver = M.create("toxic", { offset: 0, dir: 1 });
+  diver.step(1 / 60, { near: false });
+  diver.hit(-3); assert.equal(diver.hit(-3), false); // the laser takes two
+  assert.ok(run(diver, "under"), "the wounded pig does not dive");
+  assert.equal(diver.hit(-3), false); assert.equal(diver.hp, 2, "a shot reaches it under the floor");
+  assert.ok(run(diver, "walk"), "it never comes back");
+  diver.hit(-3); assert.equal(diver.hit(-3), true);
+  const slow = M.create("toxic", { offset: 0, dir: 1 });
+  slow.step(1 / 60, { near: false }); slow.hit(-3); slow.hit(-3);
+  for (let i = 0; i < 30; i += 1) slow.step(1 / 60, { near: false });
+  slow.hit(-3); assert.equal(slow.hit(-3), true, "the squat is not an opening");
+});
+
+test("the diver does not swim through a wall, and in a purple cell it stays above the floor", () => {
+  const M = mobs(), solidAt = (x, y0, y1) => x >= 1 && x < 1.5 && y0 < 2 && y1 > 0;
+  const mob = M.create("toxic", { offset: -1, dir: 1, chargeLimit: 6.5 });
+  let dived = false;
+  for (let i = 0; i < 1500; i += 1) {
+    if (i === 30) mob.hit(-3);
+    const f = mob.step(1 / 60, { near: true, targetOffset: 3, targetY: 0, solidAt });
+    dived ||= f.state === "under";
+    assert.ok(f.offset < 1, "it came out behind the wall");
+  }
+  assert.ok(dived);
+  const { frames } = play(M, "toxic", { near: true, targetOffset: 2, targetY: 0 }, 12, { astral: true });
+  assert.ok(frames.every((f) => f.sink === 0));
+});

@@ -2895,6 +2895,7 @@
         });
         for(const p of path.poisonFx?.pool||[])p.mesh.visible=p.life>0&&p.node===node;
         path.gore?.draw(node);
+        path.acid?.draw(node);
         if (!nodeOverride) world.inLargeCell = !!node.large;
         world.group.visible = !!node.large;
         path.room.visible = !node.large;
@@ -4251,7 +4252,7 @@
           if (z.kind === "puddle") {
             mesh.position.set(cx, 0.12, 0.7);
             mesh.scale.x=Math.max(.04,z.x1-z.x0);
-            mesh.scale.y=.3*(.88+.12*Math.sin(now*.006+cx));
+            mesh.scale.y=(z.pool?.42:.3)*(.88+.12*Math.sin(now*.006+cx));
             mesh.material.color.setRGB(.48+.08*Math.sin(now*.008+cx),.88+.12*Math.sin(now*.009+cx),.13);
             mesh.material.opacity = z.armed===false?.28+.12*Math.sin(now*.018):0.8 * Math.min(1, (3.2 - (z.age || 0)) / 0.8);
           } else {
@@ -4265,6 +4266,40 @@
           mob.glancePopped = true;
           comicPop(window.BCMDialogue?.language === "en" ? "CLANG!" : "ДЗЫНЬ!", path.homeX + out.offset, out.y + 1.4);
         } else if (out && !out.glance) mob.glancePopped = false;
+      }
+      // IDEA-155: the acid boils. Bubbles swell on every puddle and burst; over a diver they run along the floor.
+      // One instanced mesh for the maze, placed from the clock alone. Visual only.
+      const ACID_BUBBLES = 72;
+      function acidBubbles(path) {
+        if (path.acid) return path.acid;
+        const geometry = new THREE.SphereGeometry(1, 10, 8);
+        const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const mesh = new THREE.InstancedMesh(geometry, material, ACID_BUBBLES);
+        mesh.name = "ring-acid-bubbles"; mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.visible = false;
+        // The colour buffer has to exist before the first compile (r128).
+        const pale = new THREE.Color(0xd8ff8a), deep = new THREE.Color(0x9be82e);
+        for (let i = 0; i < ACID_BUBBLES; i += 1) mesh.setColorAt(i, i % 3 ? deep : pale);
+        path.room.add(mesh);
+        worldState.specialGeometry.push(geometry); worldState.materials.push(material);
+        const at = new THREE.Object3D();
+        const acid = path.acid = { now: 0, cells: new Map() };
+        // Called before each view is rendered: two pilots in two rooms see each their own acid.
+        acid.draw = (node) => {
+          let n = 0;
+          for (const spot of acid.cells.get(node) || []) for (let i = 0; i < spot.count && n < ACID_BUBBLES; i += 1) {
+            const seat = i * .618 + spot.seed, clock = acid.now / 1000 * spot.speed + seat * 3.1;
+            const round = Math.floor(clock), life = clock - round;
+            const across = ((seat + round * .37) % 1 + 1) % 1 * 2 - 1;
+            // It swells on the surface, lets go, rises a little and is gone.
+            const r = spot.size * (.55 + .45 * (((i * .37) % 1))) * Math.sin(Math.PI * Math.min(1, life * 1.08));
+            if (r <= .004) continue;
+            at.position.set(spot.x + across * spot.half * .86, spot.y + .05 + Math.max(0, life - .45) * spot.rise, .82 + (i % 3) * .04);
+            at.scale.setScalar(r); at.updateMatrix();
+            mesh.setMatrixAt(n++, at.matrix);
+          }
+          mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = true;
+        };
+        return acid;
       }
       function hideMobHazards(mob) {
         (mob.hazardMeshes || []).forEach((mesh) => { mesh.visible = false; });
@@ -4303,10 +4338,12 @@
         if(!scale){releaseCellCrab(mob);mob.crabFailed=true;return;}
         // Cancel the billboard's nonuniform scale but retain its horizontal
         // facing. Align feet to collision floor and center the visible body.
-        v.holder.scale.set(1/Math.abs(mob.mesh.scale.x),1/mob.mesh.scale.y,1);
-        v.holder.position.set(((out.box.x0+out.box.x1)/2-out.offset)/mob.mesh.scale.x,(out.box.y0-mob.mesh.position.y)/mob.mesh.scale.y,0);
+        v.holder.scale.set(1/Math.abs(mob.mesh.scale.x),1/out.height,1);
+        v.holder.position.set(((out.box.x0+out.box.x1)/2-out.offset)/mob.mesh.scale.x,out.sink>0?-.5:(out.box.y0-mob.mesh.position.y)/mob.mesh.scale.y,0);
         const pulse=mob.slime?Math.sin(v.clock*1.5)*.07:0;
-        const sx=scale*(1+pulse),sy=scale*(1-pulse),sz=sx;
+        // A slime squats before the dive and stretches as it leaps.
+        const stretch=!mob.slime?0:out.state==="dive-tell"?.26:out.state==="leap"||out.state==="dive"?-.16:0;
+        const sx=scale*(1+pulse+stretch*.5),sy=scale*(1-pulse-stretch),sz=sx;
         v.model.scale.set(sx,sy,sz);
         v.model.position.set(-v.center.x*sx,-v.minY*sy,-v.center.z*sz);
         const speed=Math.abs(mob.offset-v.previous)/Math.max(.001,dt);v.previous=mob.offset;
@@ -4422,7 +4459,7 @@
           }
           done(gore.burns,n);n=0;
           for(const mob of node?.mobs||[]){
-            if(!mob.alive||!mob.wounds?.length||!mob.out)continue;
+            if(!mob.alive||!mob.wounds?.length||!mob.out||mob.out.sink>.2)continue;
             const box=mobWorldBox(mob);
             for(const w of mob.wounds){
               if(n>=24)break;
@@ -4496,6 +4533,7 @@
         for(const node of activeNodes)for(const mob of node.mobs||[])if(mob.alive&&(mob.crabColor||mob.slime))nextCrabs.add(mob);
         for(const mob of path.activeCrabs||[])if(!nextCrabs.has(mob))releaseCellCrab(mob);
         path.activeCrabs=nextCrabs;
+        if(path.acid)path.acid.cells.clear();
         activeNodes.forEach((node) => {
           buildCellPanel(worldState,path,node);
           const solidAt=(x,y0,y1)=>path.solidAt(path.homeX+x,y0,y1);
@@ -4504,7 +4542,7 @@
             if (tex) tex.rotation = (node.wallTurn || 0) * (Math.PI / 2) + now * 0.0004;
           }
           const here = players.filter((player) => player && (player.ringCurrent || path.current) === node);
-          const puddles=[];
+          const puddles=[],acid=[];
           (node.mobs || []).forEach((mob) => {
             if (!mob.mesh) return;
             if (!mob.alive) {
@@ -4533,8 +4571,17 @@
               ? { near: true, targetOffset: target.worldX - path.homeX, targetY: target.worldY,solidAt }
               : { near: false,solidAt });
             mob.offset = out.offset;
+            const wasUnder=(mob.out?.sink||0)>=.5,isUnder=out.sink>=.5;
             mob.out = out;
-            for(const h of out.hazards||[])if(h.kind==="puddle")puddles.push(h);
+            mob.mesh.userData.bcmMobState=out.state;
+            for(const h of out.hazards||[])if(h.kind==="puddle"){
+              puddles.push(h);
+              if(h.age<2.9)acid.push({x:path.homeX+(h.x0+h.x1)/2,y:.1,half:(h.x1-h.x0)/2,seed:Math.abs(h.x0*1.7)%1,
+                count:h.pool?14:5,size:h.pool?.17:.1,speed:h.pool&&h.age<1.2?2.4:1.1,rise:h.pool?.9:.35});
+            }
+            if(out.swimming)acid.push({x:path.homeX+out.offset-out.facing*.35,y:.02,half:.7,seed:.2,count:12,size:.15,speed:2.8,rise:.6});
+            // Going in and coming out throws acid both ways.
+            if(wasUnder!==isUnder)for(const side of [-1,1])poisonEffect(path,node,path.homeX+out.offset+side*.2,.15,side,2.3,false);
             // The art faces left: it turns to where it goes. A hit flashes it, it does not shake.
             mob.mesh.scale.set(out.width * (out.facing > 0 ? -1 : 1), out.height, 1);
             mob.mesh.position.set(path.homeX + out.offset, out.y + out.height / 2, 0.45);
@@ -4543,7 +4590,12 @@
             else if(out.tell)mob.mesh.material.color.setRGB(1.6, .78+.22*Math.sin(now*.022), .42);
             else if(out.recovering||out.stagger>0)mob.mesh.material.color.setRGB(.65,.8,1);
             else mob.mesh.material.color.setScalar(1);
-            mob.mesh.visible = true;
+            // Going down it melts into the pool: the feet stay on the floor, nothing shows under it.
+            if(out.sink>0){
+              const left=Math.max(.02,1-out.sink),feet=out.y+out.sink*(out.height+.15);
+              mob.mesh.scale.y=out.height*left;mob.mesh.position.y=feet+out.height*left/2;
+            }
+            mob.mesh.visible = out.sink<.95;
             if(mob.crabColor||mob.slime)updateCellCrab(mob,out,dt);
             if (mob.thread) {
               const top = path.cellHeight - 0.1, from = out.y + out.height * 0.8;
@@ -4567,6 +4619,7 @@
             if (!out.hurts) return;
             touches(out.box).forEach(victim=>damagePlayer(victim, now,path.homeX+out.offset));
           });
+          if(acid.length)acidBubbles(path).cells.set(node,acid);
           for(const player of here){
             const prev=player.poisonFoot?.node===node?player.poisonFoot:null;
             const step=window.BCMRingMobs.poisonFootstep(prev,player.worldX-path.homeX,player.worldY,player.grounded,puddles,dt);
@@ -4576,6 +4629,7 @@
           if (node.gate && !(node.mobs || []).some((mob) => mob.alive)) node.gateCleared = true;
         });
         for(const player of players)if(!activeNodes.has(player.ringCurrent||path.current))player.poisonFoot=null;
+        if(path.acid)path.acid.now=now;
         updatePoisonEffects(path,dt);
         updateCellGore(path,dt);
       }
