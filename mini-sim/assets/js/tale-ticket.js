@@ -347,6 +347,7 @@
     // ── Chapter zero: the record leads, or, where no sound is allowed, the clock on the wall ─────────────────────────────────────
     function clock() { return root.performance && root.performance.now ? root.performance.now() : 0; }
     function film() {
+      if (bodyCar) bodyCar.load();   // the carriage is on its way while the story is told, or one stepped into an empty place (BUG-139)
       S.act = "film"; S.met = true; S.film = { t: FILM[0][0], next: 0, look: null, wall: clock() }; setGoal(null); words.cut(); if (stand) { stand.watch(null); stand.gold(1); if (stand.teller) stand.teller.say("zero"); }
       kit.say(en() ? "SPACE · FURTHER" : "ПРОБЕЛ · ДАЛЬШЕ"); onFilm(0);
     }
@@ -366,7 +367,7 @@
     // A slow computer draws fewer pictures, but the voice does not wait: while it sounds, it says how far the scene has gone.
     function heard() { return S.act === "choir" && stand && stand.choir && stand.choir.voice ? stand.choir.voice.time() : null; }
     function inShot(dt, want) {
-      var s = S.shot, d = SHOTS[s.name], song = heard(); s.t += dt; if (song !== null) s.t = Math.max(s.t, song - (s.name === "faces" ? SHOTS.choir[0] : 0)); if (want && s.t > 1 && (want.jump || s.name === "wide" && s.t > 2.2 && Math.abs(want.ahead || 0) > 0.5)) s.t = d[0];
+      var s = S.shot, d = SHOTS[s.name], song = heard(), now = clock(); s.t += Math.max(dt, Math.min(0.5, (now - (s.wall || now)) / 1000)); s.wall = now; if (song !== null) s.t = Math.max(s.t, song - (s.name === "faces" ? SHOTS.choir[0] : 0)); if (want && s.t > 1 && (want.jump || s.name === "wide" && s.t > 2.2 && Math.abs(want.ahead || 0) > 0.5)) s.t = d[0];
       if (s.t < d[0]) return; S.shot = null; screen(false); if (s.then) s.then();
     }
     // While the story looks, the buttons of the ship are out of the picture.
@@ -400,7 +401,11 @@
         if (!S.met && reached(feet, 3)) film(); return;
       }
       if (save.step >= 4) { if (reached(feet)) tumble(); return; }
-      if (S.act === "stands" && reached(feet)) enterCar();
+      if (S.act === "stands" && reached(feet)) {
+        // The door opens when the carriage is there; the dark of the doorway lasts no longer than twelve seconds.
+        if (bodyCar && kit.load && !bodyCar.state.ready && !bodyCar.state.failed && (S.door = (S.door || 0) + dt) < 12) { bodyCar.load(); veil.set("#05060c", Math.min(1, S.door * 2)); feet.v.set(0, 0, 0); return; }
+        S.door = 0; veil.set("#05060c", 0); enterCar();
+      }
     }
     function enterCar() {
       S.act = "papers"; S.wait = 0; S.seen = 0; S.dark = 0; next(2); setGoal(null); train.enter(); if (stand && stand.teller) stand.teller.stop(); if (bodyCar) bodyCar.load();

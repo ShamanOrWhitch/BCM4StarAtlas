@@ -60,7 +60,7 @@
     var walls = [];
     function load() {
       if (asked) return asked; asked = Promise.resolve(kit.load(FILE)).then(function (scene) {
-        if (!scene || !kit.group.parent) return false; var m = {}; scene.traverse(function (o) { if (o.isMesh) m[o.name] = o; });
+        if (!scene || !kit.group.parent) { S.failed = true; return false; } var m = {}; scene.traverse(function (o) { if (o.isMesh) m[o.name] = o; });
         function rows(o) { var g = o.geometry; g.setAttribute("tint", g.attributes._tint); g.setAttribute("made_", g.attributes._made); g.deleteAttribute("_tint"); g.deleteAttribute("_made"); g.boundingSphere = new T.Sphere(new T.Vector3(0, 0.5, 0), 3); return g; }
         if (!m["bay-body"] || !m["girl-head"]) return false; var shape = rows(m["bay-body"]), glass = new T.PlaneGeometry(1.66, 0.92), map = m.window && m.window.material.map; if (map) { map.encoding = T.LinearEncoding; map.needsUpdate = true; }
         for (var i = 0; i < bays; i += 1) {

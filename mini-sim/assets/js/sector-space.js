@@ -2795,7 +2795,7 @@
      such a place is there only while the ship stands on it; what floats in orbit is not. */
   function apart(site) {
     var down = !!(site.landed || site.feet); if (site.down === down) return; site.down = down;
-    live.group.children.forEach(function (o) { if (o.name === "tale-ticket" || o.name === "sector-landing-site") o.visible = down; });
+    live.group.children.forEach(function (o) { if (/^tale-/.test(o.name) || o.name === "sector-landing-site") o.visible = down; else if (!o.isLight) o.visible = !down; });
     if (root.BCMSectorLook && root.BCMSectorLook.ground) root.BCMSectorLook.ground(down);
   }
   // Up from the ground: a moment of dark, and the ship is in space as it came, the whole planet before it.

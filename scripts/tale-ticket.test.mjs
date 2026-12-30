@@ -88,7 +88,7 @@ function play(g, stopAt = 7) {
   // Chapter zero goes by itself, in the seconds of the owner's record; nothing is asked of the pilot.
   assert.equal(state.act, "film", "the tale does not begin"); const from = state.time; assert.ok(run(60, () => save.step >= 1), "the first chapter has no end"); assert.ok(Math.abs(state.time - from - 43.5) < 1.5, "as long as the record: " + (state.time - from)); steps.push(1); if (stopAt === 1) return steps;
   assert.ok(run(30, () => state.act === "stands"), "the train never comes");
-  go(() => tale.goal(), 1, 60, () => save.step === 2); assert.equal(save.step, 2, "nobody gets into the carriage"); if (stopAt === 2) return steps;
+  go(() => tale.goal(), 1, 60, () => save.step === 2); run(14, () => save.step === 2); assert.equal(save.step, 2, "nobody gets into the carriage");   // the door waits for the carriage, twelve seconds at most if (stopAt === 2) return steps;
   assert.ok(g.S.canBoard() === false, "the ship can be boarded from the carriage");
   assert.ok(ask(g, 90), "the inspectors never come back as beasts");
   assert.ok(g.said.has(W.easy) && g.said.has(W.question) && g.said.has(W.smile), "the inspectors asked nothing");
