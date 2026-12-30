@@ -463,6 +463,7 @@ test("on foot: the children's shining buttons are a timed game that is won by wa
     return false;
   };
   S.footView(cam);
+  assert.equal(S.plateGuide(), null, "no HUD on leaving the ship far from the game");
   // A dark button does nothing.
   const before = S.current().plates;
   walkTo(hoops[2], {}, 0.1); assert.equal(S.current().plates.step, before.step);
@@ -472,6 +473,14 @@ test("on foot: the children's shining buttons are a timed game that is won by wa
     assert.notEqual(next, last, "the same button shines twice in a row"); last = next;
     assert.deepEqual(hoops.map((h) => h.children[1].visible), hoops.map((h, k) => k === next));
     assert.ok(walkTo(hoops[next]), "button " + i + " cannot be reached on foot");
+    const guide = S.plateGuide();
+    assert.equal(guide.step, i + 1);
+    assert.equal(guide.total, 9);
+    if (i < 8) {
+      const nextWay = hoops[S.current().plates.next].position.clone().sub(cam.position).applyQuaternion(cam.quaternion.clone().invert());
+      assert.ok(Math.abs(guide.angle - Math.atan2(nextWay.x, -nextWay.z)) < 0.001);
+      assert.ok(guide.metres > 0);
+    } else assert.equal(guide.finished, true);
   }
   assert.match(w.status.textContent, /ВСЕ ОГОНЬКИ ПОЙМАНЫ/);
   const won = S.current().plates;
@@ -1073,5 +1082,35 @@ test("Warp reads the school cycle outside Sirius without advancing or overwritin
     assert.equal(lesson.name, name);
     assert.equal(lesson.replay, replay);
     assert.equal(saved.bcm_sirius_lesson_v1, raw);
+  }
+});
+
+test("Б7: nine lights earn a single repair kit, even after a reload and another win", () => {
+  const saved = {};
+  let expected;
+  for (let round = 0; round < 2; round++) {
+    const w = page(saved);
+    const { S, cam } = landed(w), T = w.THREE, cargo = () => w.BCMShipDamage.cargo();
+    vm.runInContext(read("ship-damage-core.js"), w);
+    const hoops = [];
+    w.runtime.scene.traverse(o => { if (o.name === "sector-school-plate") hoops.push(o); });
+    const start = cargo().toolkits;
+    if (!round) expected = start + 1;
+    if (round) assert.equal(start, expected, "kit survived reload");
+    S.stepOut();
+    S.footView(cam);
+    for (let i = 0; i < 9; i++) {
+      assert.equal(cargo().toolkits, start, "no kit before the finish");
+      const target = hoops[S.current().plates.next];
+      for (let frame = 0; frame < 1800 && S.current().plates.step === i; frame++) {
+        const local = target.position.clone().sub(cam.position).normalize().applyQuaternion(cam.quaternion.clone().invert());
+        S.walk(1 / 60, { ahead: 1, side: 0, jump: false }, local.z > 0 ? 4 : -5 * local.x, 0);
+        S.footView(cam);
+      }
+      assert.equal(S.current().plates.step, i + 1);
+    }
+    assert.equal(cargo().toolkits, expected);
+    assert.equal(cargo().log.filter(e => e.source === "sirius-plates").length, round ? 0 : 1);
+    assert.equal(S.plateGuide().kit, !round);
   }
 });

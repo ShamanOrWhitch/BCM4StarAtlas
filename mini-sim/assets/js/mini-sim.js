@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.929",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.931",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.929",
+      title: "SPACE LABYRINTH — 0.17.931",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -7304,8 +7304,33 @@
   },true);
 
   let calicoHelmNote=""; // why Calico does not answer the thrust, for the strategy panel
+  let plateHud;
+  function updatePlateHud() {
+    const info = running && !settings.open && !tactics.active && !transitionBusy && !externalPause &&
+      !root.classList.contains("bcm-warp-open") && window.BCMSectorSpace?.plateGuide?.();
+    if (!info) {
+      if (plateHud) plateHud.hidden = true;
+      return;
+    }
+    if (!plateHud) {
+      plateHud = document.createElement("div");
+      plateHud.className = "bcm-plate-guide";
+      plateHud.innerHTML = '<i aria-hidden="true"></i><span></span>';
+      root.appendChild(plateHud);
+    }
+    const en = interfaceLanguage === "en";
+    const count = info.step + "/" + info.total;
+    const text = info.finished ? count + " · " + info.seconds + (en ? " s" : " с") +
+        (info.kit ? (en ? " · +1 repair kit" : " · +1 ремкомплект") : "")
+      : (en ? "Lights " : "Огоньки ") + count + " · " + info.metres + (en ? " m" : " м");
+    plateHud.hidden = false;
+    plateHud.firstChild.hidden = !!info.finished;
+    if (!info.finished) plateHud.firstChild.style.transform = "rotate(" + info.angle + "rad)";
+    if (plateHud.lastChild.textContent !== text) plateHud.lastChild.textContent = text;
+  }
   function updatePhysics(dt) {
     footButton();
+    updatePlateHud();
     if (transitionBusy || externalPause) return;
     updateDoor(dt);
     updateBacksideDoors(dt, performance.now());
@@ -9499,7 +9524,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.929") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.931") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
