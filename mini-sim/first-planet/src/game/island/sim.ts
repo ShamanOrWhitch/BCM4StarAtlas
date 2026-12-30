@@ -52,7 +52,10 @@ export type Dialogue = { who: string; pages: string[]; i: number; commit: Quest 
 
 export type QuestId = "sera" | "orr" | "bulb";
 
+const HALL_PRIZE = 5;
+
 type Save = {
+  hallPrizePaid?: boolean;
   v: 2;
   crystals: boolean[];
   key: boolean;
@@ -377,6 +380,7 @@ export function createSim(seed = 0, planet?: string) {
       }
     },
     coins: save.coins,
+    hallPrizePaid: save.hallPrizePaid === true,
     chest: save.chest,
     tapes: [...ownedTapes],
     selectedTape: save.selectedTape,
@@ -458,6 +462,7 @@ export function createSim(seed = 0, planet?: string) {
         fires: this.fires,
         quests: this.quests,
         coins: this.coins,
+        hallPrizePaid: this.hallPrizePaid,
         chest: this.chest,
         tapes: this.tapes,
         selectedTape: this.selectedTape,
@@ -801,6 +806,15 @@ export function createSim(seed = 0, planet?: string) {
       if (!hall || this.mode !== "foot") return false;
       return Math.abs(this.x - hall.x) < hall.w / 2 - 1 && Math.abs(this.z - hall.z) < hall.d / 2 - 1;
     },
+    // Both dancers play on the same island. A draw leaves the prize available.
+    settleHallPrize(game: Battle) {
+      if (this.hallPrizePaid || game.mode !== "battle" || !game.over ||
+          (game.winner !== 0 && game.winner !== 1)) return;
+      this.hallPrizePaid = true;
+      this.coins += HALL_PRIZE;
+      game.note += ` · +${HALL_PRIZE} монет острова`;
+      this.persist();
+    },
     stepDance(dt: number, keys: Set<string>) {
       const game = this.dance;
       if (!game) return;
@@ -810,6 +824,7 @@ export function createSim(seed = 0, planet?: string) {
       if (game.bow) {
         stepBattle(game, dt, {power:keys.has("Space"), pass:end, freeze:keys.has("KeyQ"),
           skipBow:keys.has("Escape")});
+        this.settleHallPrize(game);
       } else if ((leave && !this.dancePrev.leave) || (game.over && end && !this.dancePrev.end)) {
         this.dance = null;
         const hall = HOUSES.find(h => h.id === "hall");
@@ -836,6 +851,7 @@ export function createSim(seed = 0, planet?: string) {
     skipDanceBow() {
       if (!this.dance?.bow) return;
       stepBattle(this.dance, 0, {skipBow:true, power:danceKeys(this.dance.player).has("Space")});
+      this.settleHallPrize(this.dance);
     },
     /** Keyboard, pad and touch buttons enter through the same guarded path. */
     rhythmChart:null as RhythmChart|null,

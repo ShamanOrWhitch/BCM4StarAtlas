@@ -583,3 +583,58 @@ test("hall instructions follow the assigned dancer and replace automatic Panda w
     assert.equal(calls.at(-1),"show race");
   }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old;}
 });
+
+test("Б6: one island prize after the final bow, including skip, never for practice, a draw or a replay", () => {
+  const open = seed => {
+    const s = createSim(seed, "fable");
+    const hall = terrain.HOUSES.find(h => h.id === "hall");
+    s.x = hall.x; s.z = hall.z;
+    return s;
+  };
+  const play = (s, winner, skip=false, mode="battle") => {
+    const before=s.coins;
+    assert.ok(s.startDance(mode));
+    const game=s.dance;
+    const idle=new Set(), steps=new Set(["KeyW"]);
+    for(let i=0;i<9000 && !game.over && game.bow!=="final";i++)
+      s.stepDance(DT,game.player===winner?steps:idle);
+    if(mode==="battle"){
+      assert.equal(game.bow,"final");
+      assert.equal(game.over,false);
+      assert.equal(s.coins,before);
+      if(skip)s.skipDanceBow();
+      else for(let i=0;i<180&&!game.over;i++)s.stepDance(DT,idle);
+    }
+    assert.ok(game.over);
+    assert.equal(game.winner,winner);
+    for(let i=0;i<10;i++)s.stepDance(DT,idle);
+    return game.note;
+  };
+  const seed=920;
+  const first=open(seed);
+  first.coins=12;
+  first.persist();
+  const original=JSON.parse(localStorage.getItem(first.journeyKey));
+  delete original.hallPrizePaid;
+  localStorage.setItem(first.journeyKey,JSON.stringify(original));
+  const solo=open(seed);
+  play(solo,0,false,"solo");
+  assert.equal(solo.coins,12);
+  const draw=open(seed);
+  play(draw,-1);
+  assert.equal(draw.coins,12);
+  const left=open(seed);
+  left.startDance("battle"); left.skipDanceBow(); left.stepDance(DT,new Set(["KeyR"]));
+  assert.equal(left.dance,null);
+  assert.equal(left.coins,12);
+  const win=open(seed);
+  assert.match(play(win,1,true),/игрок 2.*\+5 монет/);
+  assert.equal(win.coins,17);
+  const replay=open(seed);
+  assert.equal(replay.coins,17);
+  assert.doesNotMatch(play(replay,0),/\+5 монет/);
+  assert.equal(replay.coins,17);
+  const other=open(seed+1);
+  assert.match(play(other,0),/игрок 1.*\+5 монет/);
+  assert.equal(other.coins,5);
+});
