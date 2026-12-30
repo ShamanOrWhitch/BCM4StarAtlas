@@ -41,7 +41,9 @@ test("Fable and Twinsun façades clear the door and roof on every side",()=>{
     const valley=panels(house,"fable"),desert=panels(house,"twinsun");
     assert.equal(valley.filter(p=>p[6]==="glass").length,2);
     assert.equal(desert.filter(p=>p[6]==="glass").length,4);
-    for(const [x,y,z,w,h,d] of [...valley,...desert]){
+    const coast=panels(house,"pearce");
+    assert.equal(coast.filter(p=>p[6]==="glass").length,2);
+    for(const [x,y,z,w,h,d] of [...valley,...desert,...coast]){
       const alongX=door==="n"||door==="s";
       const face={n:z-4,s:4-z,e:x-2,w:2-x}[door];
       const depth=alongX?house.d:house.w;
