@@ -24,6 +24,3 @@ services:
     envVars:
       - key: RENDER
         value: "true"
-      # The alarm clock of the play robots (server/plugins/trobot-watch.ts). Made up by Render, nobody types it.
-      - key: TROBOT_SEED
-        generateValue: true
