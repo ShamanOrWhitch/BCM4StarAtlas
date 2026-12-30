@@ -8,7 +8,7 @@ import { runsOf } from "@/lib/trobot/core/couple.js";
 import { MINTS } from "@/lib/trobot/core/pair.js";
 import { orcaPositions, type OrcaPosition } from "@/lib/trobot/orca";
 import { hasPhantom, phantomAddress, signRecord } from "@/lib/trobot/phantom";
-import { count, dollars, FIRST_WAY, oddsOf, rememberedWay, watchPair, wayName, wayOf, type ChosenWay, type PairData } from "@/lib/trobot/pair";
+import { count, dollars, FIRST_WAY, oddsOf, rememberedWay, sideOf, watchPair, wayName, wayOf, type ChosenWay, type PairData } from "@/lib/trobot/pair";
 import { atHome, DESK, Pult, rememberHome, type PlanStep, type PultView, type RobotDeal, type RobotView, type Trial } from "@/lib/trobot/pult";
 
 const BOT_KEY = "galia-trobot-address";
@@ -60,7 +60,7 @@ export function TrobotDeal({ owner }: { owner: string }) {
   const [botCells, setBotCells] = useState<DeskCells | null>(null);
   const [error, setError] = useState("");
   const [view, setView] = useState<PultView | null>(null);
-  const [link, setLink] = useState<"none" | "opening" | "allow" | "door" | "on" | "lost">("none");
+  const [link, setLink] = useState<"none" | "opening" | "allow" | "door" | "on" | "lost" | "asks">("none");
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
   const [working, setWorking] = useState(false);
   const [home, setHome] = useState(false);
@@ -122,9 +122,11 @@ export function TrobotDeal({ owner }: { owner: string }) {
   useEffect(() => {
     const remote = new Pult(() => void look());
     pult.current = remote;
+    if (remote.ready) void look();
     const clock = window.setInterval(() => {
       if (document.hidden) return;
-      if (remote.ready) void look();
+      if (remote.waits) setLink("asks");
+      else if (remote.ready) void look();
       else setLink((state) => (state === "on" ? "lost" : state));
     }, 4_000);
     return () => {
@@ -276,7 +278,7 @@ export function TrobotDeal({ owner }: { owner: string }) {
               Подключить моего Тробота
             </button>
             <p className="min-w-0 flex-1 text-sm text-muted">
-              {link === "allow" ? "Нажми «Пустить» в окне Тробота." : link === "door" ? "Войди в кабинет в окне Тробота." : link === "opening" ? "Открываю окно Тробота на этом компьютере…" : link === "lost" ? "Тробот не отвечает. Проверь, что TroBot запущен на этом компьютере и его окно открыто, и нажми ещё раз." : "Настоящий Тробот работает на твоём компьютере, и ключ его кошелька остаётся там. Отсюда им управляют."}
+              {link === "asks" ? "Браузер спрашивает вверху, слева: можно ли сайту обращаться к программам на этом компьютере. Нажми «Разрешить», он спросит один раз." : link === "allow" ? "Нажми «Пустить» в окне Тробота." : link === "door" ? "Войди в кабинет в окне Тробота." : link === "opening" ? "Открываю окно Тробота на этом компьютере…" : link === "lost" ? "Тробот не отвечает. Проверь, что TroBot запущен на этом компьютере, и нажми ещё раз." : "Настоящий Тробот работает на твоём компьютере, и ключ его кошелька остаётся там. Отсюда им управляют."}
               {!live && view && !robot ? " Кошелёк Тробота сначала создаётся в его кабинете." : ""}
             </p>
             <a href={DESK} className="inline-flex h-11 items-center text-sm text-muted underline">Учебный пульт на сайте, это другой робот</a>
@@ -358,7 +360,12 @@ function RobotPanel({ robot, view, pair, working, mine, act, peek, say }: { robo
   const [give, setGive] = useState({ POLIS: "", ATLAS: "" });
   const [take, setTake] = useState({ POLIS: "", ATLAS: "" });
   const [sure, setSure] = useState(false);
-  useEffect(() => setWay(rememberedWay()), []);
+  // What is brought from the Market knows nothing of the extra part: that stays as it stands at the Trobot.
+  useEffect(() => {
+    const brought = rememberedWay();
+    setWay(brought && { ...brought, ...sideOf(config) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (!sure) return;
     const clock = window.setTimeout(() => setSure(false), 8_000);
@@ -480,7 +487,7 @@ function RobotPanel({ robot, view, pair, working, mine, act, peek, say }: { robo
           <Tile key={name} name={name} value={step ? `до ${count(step.ratio, 1)} ATLAS` : "менять не будет"} note={step ? `отдаст ${count(step.amount)} ${step.from}, возьмёт ${step.to}` : undefined} />
         ))}
       </div>
-      <Tuner value={picked} mid={mid} odds={odds} onChange={setWay} note={way && changed ? " (принесена с Рынка или изменена)" : undefined}>
+      <Tuner side value={picked} mid={mid} odds={odds} onChange={setWay} note={way && changed ? " (принесена с Рынка или изменена)" : undefined}>
         <div className="flex flex-wrap gap-2 md:col-span-2">
           <button type="button" className={key} disabled={working} onClick={() => void findBest()}>Подбери сам</button>
           <button type="button" className={key} disabled={working || !changed} onClick={() => setWay(null)}>Как сейчас</button>

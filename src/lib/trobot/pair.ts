@@ -102,8 +102,13 @@ export type Odds = Record<number, Chance | null>;
 export const oddsOf = (candles: PairCandle[]): Odds => Object.fromEntries(BARS.map((bar) => [bar.n, canalOdds(candles, bar.n)]));
 const WAY_KEY = "galia-trobot-way";
 /** least: the smallest exchange as a part of all the tokens; mid: the owner's own middle of the grid; null: the Trobot decides. */
-export type ChosenWay = { mode: string; step: number; shape: string; least: number | null; mid: number | null; canal: number; bars: number };
-export const FIRST_WAY: ChosenWay = { mode: "auto", step: 0.02, shape: "edge", least: null, mid: null, canal: 0, bars: 42 };
+export type ChosenWay = { mode: string; step: number; shape: string; least: number | null; mid: number | null; canal: number; bars: number } & Side;
+/** The extra part beside the grid and what it plays by: the same words and the same numbers as on the desk of the Trobot. */
+export type Side = { extra: number; sight: string; leap: boolean; double: boolean; fade: boolean; bold: boolean };
+export const EXTRAS = [0, 0.1, 0.2, 0.3, 0.5];
+export const SIDE: Side = { extra: 0, sight: "none", leap: true, double: false, fade: false, bold: false };
+export const sideOf = (x: Partial<Side> | null | undefined): Side => ({ extra: EXTRAS.includes(x?.extra ?? -1) ? (x?.extra as number) : 0, sight: ["polis", "atlas"].includes(x?.sight ?? "") ? (x?.sight as string) : "none", leap: x?.leap !== false, double: x?.double === true, fade: x?.fade === true, bold: x?.bold === true });
+export const FIRST_WAY: ChosenWay = { mode: "auto", step: 0.02, shape: "edge", least: null, mid: null, canal: 0, bars: 42, ...SIDE };
 /** What was kept, or came from the Trobot, with every field in its place. */
 export function wayOf(x: unknown, start: ChosenWay = FIRST_WAY): ChosenWay | null {
   const way = x as Partial<ChosenWay> | null;
@@ -117,6 +122,7 @@ export function wayOf(x: unknown, start: ChosenWay = FIRST_WAY): ChosenWay | nul
     mid: mid >= 20 && mid <= 400 ? mid : null,
     canal: CANALS.includes(way.canal ?? -1) ? (way.canal as number) : 0,
     bars: BARS.some((bar) => bar.n === way.bars) ? (way.bars as number) : start.bars,
+    ...sideOf(way),
   };
 }
 /** The knowledge of the pair with the owner's own middle of the grid in it. */
