@@ -1769,6 +1769,19 @@
     game.step = game.time = game.rest = game.idle = 0;
     setPlates(game, 0, true);
   }
+  // In the tangent plane of the yard, straight ahead is zero, right is positive.
+  function plateGuide() {
+    var site = live && live.site, feet = site && site.feet, game = site && site.plates;
+    if (!feet || feet.hall || !game) return null;
+    if (game.next < 0) return game.step === PLATES.steps && game.rest > 0
+      ? { step: game.step, total: PLATES.steps, seconds: game.time.toFixed(1), finished: true } : null;
+    var way = game.ways[game.next];
+    var distance = Math.acos(Math.max(-1, Math.min(1, feet.n.dot(way)))) * live.info.planet.r;
+    if (!game.step && distance > 12) return null;
+    var right = feet.face.clone().cross(feet.n);
+    return { step: game.step, total: PLATES.steps, metres: Math.round(distance),
+      angle: Math.atan2(way.dot(right), way.dot(feet.face)) };
+  }
   function updatePlates(site, planet, dt) {
     var game = site.plates, feet = site.feet;
     if (!game) return;
@@ -3313,6 +3326,7 @@
       return site ? { x: site.x, y: site.y, z: site.z, landed: !!site.landed, name: live.info.planet.name } : null;
     },
     schoolProgress: function () { return schoolLesson(savedSchoolCount(), false); },
+    plateGuide: plateGuide,
     footReady: footReady,
     onFoot: onFoot,
     stepOut: stepOut,

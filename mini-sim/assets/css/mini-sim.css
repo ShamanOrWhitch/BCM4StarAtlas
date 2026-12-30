@@ -2448,3 +2448,13 @@ body:not(:has([data-bcm-touch-pad])) .bcm-comic-dialog-operator[data-controls-le
   }
   .bcm-mini-sim .bcm-warp-near button[aria-pressed=true] { background:#094438; color:#acffea; border-color:#56f0d0 }
 }
+
+.bcm-mini-sim .bcm-plate-guide:not([hidden]) {
+  position:absolute; top:max(12px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; gap:8px; z-index:22; pointer-events:none;
+  background:#071729eb; border:1px solid #ffd86d; color:#fff0b8; border-radius:18px;
+  padding:6px 12px; font:700 14px/1.25 system-ui,sans-serif; font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+.bcm-mini-sim .bcm-plate-guide i:not([hidden]) {
+  width:17px; height:17px; background:#ffda6b; clip-path:polygon(50% 0,96% 100%,50% 76%,4% 100%);
+}

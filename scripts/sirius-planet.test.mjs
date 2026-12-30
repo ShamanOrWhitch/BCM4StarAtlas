@@ -463,6 +463,7 @@ test("on foot: the children's shining buttons are a timed game that is won by wa
     return false;
   };
   S.footView(cam);
+  assert.equal(S.plateGuide(), null, "no HUD on leaving the ship far from the game");
   // A dark button does nothing.
   const before = S.current().plates;
   walkTo(hoops[2], {}, 0.1); assert.equal(S.current().plates.step, before.step);
@@ -472,6 +473,14 @@ test("on foot: the children's shining buttons are a timed game that is won by wa
     assert.notEqual(next, last, "the same button shines twice in a row"); last = next;
     assert.deepEqual(hoops.map((h) => h.children[1].visible), hoops.map((h, k) => k === next));
     assert.ok(walkTo(hoops[next]), "button " + i + " cannot be reached on foot");
+    const guide = S.plateGuide();
+    assert.equal(guide.step, i + 1);
+    assert.equal(guide.total, 9);
+    if (i < 8) {
+      const nextWay = hoops[S.current().plates.next].position.clone().sub(cam.position).applyQuaternion(cam.quaternion.clone().invert());
+      assert.ok(Math.abs(guide.angle - Math.atan2(nextWay.x, -nextWay.z)) < 0.001);
+      assert.ok(guide.metres > 0);
+    } else assert.equal(guide.finished, true);
   }
   assert.match(w.status.textContent, /ВСЕ ОГОНЬКИ ПОЙМАНЫ/);
   const won = S.current().plates;
