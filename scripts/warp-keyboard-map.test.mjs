@@ -93,3 +93,26 @@ test("BUG-102: the list above the cells does not shrink when a preview ends, so 
   send("pointerover", { target: { closest: () => ({ dataset: { sectorId: ids[2] } }) } });
   assert.equal(list.style.minHeight, "150px");
 });
+
+test("BUG-084: changing charge on the open map keeps the target and updates START both ways", () => {
+  const h = createHarness({ record: false }), w = h.sandbox;
+  h.openMap();
+  const start = h.ev.query("[data-warp-start]", overlayOf(h));
+  const selected = h.ev.query("[data-warp-selected]", null);
+  w.BCMDeepSpaceWarpSetFuel(2);
+  assert.equal(start.disabled, true);
+  h.key("ArrowRight");
+  assert.equal(start.disabled, true);
+  w.BCMDeepSpaceWarpRefuel(65);
+  assert.equal(start.disabled, false);
+  assert.match(selected.textContent, /-39.*67%/);
+  w.BCMDeepSpaceWarpSetFuel(9);
+  assert.equal(start.disabled, true);
+  assert.match(selected.textContent, /-39.*9%/);
+  h.key("Enter", w.document.body);
+  assert.equal(mode(h), "map");
+  w.BCMDeepSpaceWarpRefuel(1);
+  assert.equal(start.disabled, false);
+  h.key("Enter", w.document.body);
+  assert.equal(mode(h), "tube");
+});
