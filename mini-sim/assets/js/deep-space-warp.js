@@ -2296,11 +2296,21 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       }
       if (!best) return null;
       selectTarget(best);
+      mapView.querySelectorAll(".bcm-gamepad-focused").forEach((node) => node.classList.remove("bcm-gamepad-focused"));
+      // Stay on the chart when the selected destination already has a visible
+      // shortcut. A second-ring sector still needs the full grid below.
+      const shortcut = near?.offsetParent && Array.from(near.children).find(node =>
+        node.dataset.sectorId === best.id && node.offsetWidth > 0);
+      if (shortcut) {
+        shortcut.classList.add("bcm-gamepad-focused");
+        shortcut.focus({ preventScroll: true });
+        mapView.scrollTop = 0;
+        return best.id;
+      }
       // BUG-111 folded the grid. Directional navigation must reveal its selection.
       const details = listElement.closest?.("details.bcm-warp-more");
       if (details) details.open = true;
       const button = listElement.querySelector('.bcm-warp-sector[data-sector-id="' + CSS.escape(best.id) + '"]');
-      mapView.querySelectorAll(".bcm-gamepad-focused").forEach((node) => node.classList.remove("bcm-gamepad-focused"));
       if (button) {
         button.classList.add("bcm-gamepad-focused");
         try { button.focus({ preventScroll: true }); } catch (e) { button.focus(); }

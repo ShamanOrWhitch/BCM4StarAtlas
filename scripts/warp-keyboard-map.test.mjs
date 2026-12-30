@@ -149,3 +149,34 @@ test("BUG-084: a new Warp visit starts at the chart, not the previous manual-ent
   assert.equal(card.scrollTop, 0);
   assert.equal(get("[data-warp-start]").disabled, true);
 });
+
+test("A8: stick and arrows keep a visible landscape shortcut in focus without unfolding the list", () => {
+  const h = createHarness({ record: false }), w = h.sandbox;
+  h.openMap();
+  const get = s => h.ev.query(s, overlayOf(h));
+  const near = get(".bcm-warp-near"), view = get('[data-warp-view="map"]');
+  const details = { open: false };
+  get("[data-warp-sectors]").closest = () => details;
+  const choices = [...near.children];
+  near.offsetParent = view;
+  let focused = null;
+  for (const button of choices) {
+    button.offsetWidth = 279;
+    button.focus = () => { focused = button; };
+  }
+  view.scrollTop = 995;
+  const fable = w.BCMDeepSpaceWarpPadStep(1,1);
+  assert.equal(focused?.dataset.sectorId, fable);
+  assert.equal(details.open, false);
+  assert.equal(view.scrollTop, 0);
+  assert.equal(mode(h), "map");
+  w.BCMDeepSpaceWarpPadStep(0,1);
+  assert.equal(details.open, true, "second ring still reveals the full list");
+  view.scrollTop = 995;
+  focused = null;
+  h.key("ArrowDown");
+  assert.equal(focused?.dataset.sectorId, fable);
+  assert.equal(view.scrollTop, 0);
+  h.key("Enter", focused);
+  assert.equal(mode(h), "tube");
+});
