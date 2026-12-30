@@ -449,6 +449,10 @@ test("the rim of air shows from the arrival point and is gone over the yard of a
 test("on foot: the children's shining buttons are a timed game that is won by walking, and is kept", () => {
   const saved = {}, w = page(saved), { S, cam } = landed(w), T = w.THREE;
   const hoops = []; w.runtime.scene.traverse((n) => { if (n.name === "sector-school-plate") hoops.push(n); });
+  const sign = w.runtime.scene.getObjectByName("sector-school-plate-sign");
+  assert.equal(sign.visible, false);
+  let released = false;
+  sign.material.map.addEventListener("dispose", () => { released = true; });
   assert.equal(hoops.length, 3); assert.ok(hoops.every((h) => !h.visible), "the circles shine for a ship in flight");
   S.stepOut();
   assert.ok(hoops.every((h) => h.visible)); assert.equal(S.current().plates.next, 0);
@@ -464,6 +468,9 @@ test("on foot: the children's shining buttons are a timed game that is won by wa
   };
   S.footView(cam);
   assert.equal(S.plateGuide(), null, "no HUD on leaving the ship far from the game");
+  assert.equal(sign.visible, true);
+  const local = sign.position.clone().sub(cam.position).applyQuaternion(cam.quaternion.clone().invert());
+  assert.ok(local.x < 0 && local.z < 0, "sign is to the left ahead of the pilot");
   // A dark button does nothing.
   const before = S.current().plates;
   walkTo(hoops[2], {}, 0.1); assert.equal(S.current().plates.step, before.step);
@@ -473,6 +480,7 @@ test("on foot: the children's shining buttons are a timed game that is won by wa
     assert.notEqual(next, last, "the same button shines twice in a row"); last = next;
     assert.deepEqual(hoops.map((h) => h.children[1].visible), hoops.map((h, k) => k === next));
     assert.ok(walkTo(hoops[next]), "button " + i + " cannot be reached on foot");
+    assert.equal(sign.visible, false);
     const guide = S.plateGuide();
     assert.equal(guide.step, i + 1);
     assert.equal(guide.total, 9);
@@ -497,6 +505,7 @@ test("on foot: the children's shining buttons are a timed game that is won by wa
   S.board(true); S.update(1 / 60, w.ship.position.clone());
   assert.ok(hoops.every((h) => !h.visible));
   w.enter({ x: -39, y: 34 }); assert.equal(S.current().plates.wins, 1); assert.equal(S.current().plates.best, won.best);
+  assert.ok(released, "the sign releases its canvas texture on leaving");
 });
 
 test("on foot: fences, trees and lamps of the yard are solid, low things are jumped on, the buttons stay free", async () => {

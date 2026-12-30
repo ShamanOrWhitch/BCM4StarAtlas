@@ -1727,6 +1727,36 @@
      brings lanterns to the playground. The best time is kept on this device. */
   var PLATES = { at: [[-52, 19], [-62, 21], [-57, 24]], r: 1.6, steps: 9, rest: 4, idle: 30, key: "bcm_sirius_plates_v1" };
   var PLATE_PRIZE = [[T3 + "orb_blue.glb", -46, 22, 2, 0, 2.2], [T3 + "orb_blue.glb", -68, 23, 2, 0, 2.2], [T3 + "glowing_bud_plant.glb", -57, 28, 5, 0, 0]];
+  // A one-sided sign at the fork, facing the landing pad. The path stays open.
+  function plateSign(THREE, site, planet, group) {
+    var canvas = root.document?.createElement?.("canvas");
+    if (!canvas) return;
+    canvas.width = canvas.height = 256;
+    var g = canvas.getContext("2d");
+    if (!g) return;
+    g.fillStyle = "#69473d";
+    g.fillRect(122, 78, 16, 178);
+    g.fillStyle = "#ffdf79";
+    g.beginPath();
+    g.moveTo(0, 46); g.lineTo(47, 4); g.lineTo(253, 4);
+    g.lineTo(253, 88); g.lineTo(47, 88); g.closePath(); g.fill();
+    g.fillStyle = "#142139";
+    g.fillRect(48, 11, 198, 70);
+    g.textAlign = "center"; g.textBaseline = "middle"; g.font = "bold 38px sans-serif";
+    g.fillStyle = "#ffedab";
+    g.fillText(root.BCMDialogue?.language === "en" ? "LIGHTS" : "ОГОНЬКИ", 147, 48, 184);
+    var map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    var sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6),
+      new THREE.MeshBasicMaterial({ map: map, alphaTest: 0.5, fog: false }));
+    sign.visible = false;
+    sign.name = "sector-school-plate-sign";
+    sign.userData.own = true;
+    sign.material.addEventListener("dispose", function () { map.dispose(); });
+    yardMatrix(THREE, site, planet, [null, -16, 17, 0, 24, 1.28]).decompose(sign.position, sign.quaternion, sign.scale);
+    group.add(sign);
+    return sign;
+  }
   function buildPlates(THREE, site, planet, group, mine) {
     var save = { wins: 0, best: 0 };
     try {
@@ -1753,12 +1783,14 @@
       game.hoops.push(stand);
       game.ways.push(new THREE.Vector3(stand.position.x - planet.x, stand.position.y - planet.y, stand.position.z - planet.z).normalize());
     });
+    game.sign = plateSign(THREE, site, planet, group);
     site.plates = game;
     if (game.wins) game.prize();
   }
   // next: the button that shines, -1 when none does; shown: the three circles are on the ground.
   function setPlates(game, next, shown) {
     game.next = next;
+    if (game.sign) game.sign.visible = shown && !game.step;
     game.hoops.forEach(function (h, i) {
       h.visible = shown;
       h.children[0].material = i === next ? game.lit : game.dim;
