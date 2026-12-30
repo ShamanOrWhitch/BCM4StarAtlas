@@ -122,3 +122,45 @@ test("Dec09 missing original landmark has a real bounded fallback, rejected geom
  assert.match(scene,/height=originalHeight;\s*mesh=await loadIslandPropWithFallback/);
  assert.doesNotMatch(scene,/libraryUrl\(propPath\) \|\| meshUrl\(previewFile\)/);
 });
+
+function checkTown(id) {
+  const classic = placesOf("fable"), town = placesOf(id);
+  assert.ok(town.houses.filter((h, i) => moved(h, classic.houses[i])).length >= 3);
+  assert.ok(moved(town.chest, classic.chest) && moved(town.journal, classic.journal));
+  const archive = terrain.HOUSES.find(h => h.id === "archive");
+  assert.ok(Math.abs(archive.x - town.journal.x) < archive.w / 2 - 1);
+  assert.ok(Math.abs(archive.z - town.journal.z) < archive.d / 2 - 1);
+  for (const [i, h] of terrain.HOUSES.entries()) {
+    for (const other of terrain.HOUSES.slice(i + 1)) {
+      assert.ok(Math.abs(h.x - other.x) > (h.w + other.w) / 2 + 2 ||
+        Math.abs(h.z - other.z) > (h.d + other.d) / 2 + 2, h.id + " and " + other.id);
+    }
+    for (const p of [...Object.values(town.npc), town.chest, ...town.braziers]) {
+      assert.ok(terrain.footY(p.x, p.z, 0) > -.3);
+      assert.ok(Math.abs(h.x - p.x) > h.w / 2 + 1 || Math.abs(h.z - p.z) > h.d / 2 + 1, h.id);
+    }
+  }
+  assert.deepEqual(placesOf("fable"), classic);
+  return town;
+}
+
+test("Pearce has a survey depot off the square and an accessible archive", () => {
+  const town = checkTown("pearce");
+  assert.ok(town.npc.sera.z > 20 && town.npc.orr.z < -6);
+});
+
+test("Ioki: the archive precedes the glyph house, the east lane reaches the hall", () => {
+  const town = checkTown("ioki");
+  assert.ok(town.npc.orr.z > town.npc.sera.z);
+  assert.ok(town.houses.find(h => h.id === "hall").x > 20);
+});
+
+test("the HUD names the local settlement at both entrances and keeps the race landmark", () => {
+  for (const [id, name] of [["pearce", "Станция MUD"], ["ioki", "Поселение Ustur"]]) {
+    const town = placesOf(id);
+    for (const spot of [town.npc.sera, town.npc.orr, town.houses.find(h => h.id === "hall")]) {
+      assert.equal(terrain.regionName(spot.x, spot.z, 1), name);
+    }
+    assert.equal(terrain.regionName(terrain.RING.x, terrain.RING.z, 1), "Северное кольцо");
+  }
+});

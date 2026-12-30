@@ -2213,7 +2213,8 @@ export function createIsland(
     });
 
     for (let z = 24; z <= 32; z += 2.4) {
-      drop(fence, -5.4, z, Math.PI / 2);
+      // Keep the opening of the west lane clear of the approach fence.
+      if (planet.relief !== "pearce" || z > 28) drop(fence, -5.4, z, Math.PI / 2);
       drop(fence, 5.4, z, Math.PI / 2);
     }
     const segment = 3.05;
