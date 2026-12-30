@@ -71,7 +71,7 @@
     // ── The sky ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
     var air = U.air, dome = add(new T.SphereGeometry(300, 40, 26), shader("varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
       LIGHT + "varying vec3 d;void main(){vec3 D=normalize(d),u=normalize(eye);vec3 c=sky(D,u);float h=dot(D,u);vec3 a=normalize(cross(u,vec3(.31,.2,.93))),b=cross(u,a);vec2 p=vec2(dot(D,a),dot(D,b))/(max(h,0.)+.22);" +
-      "float k=0.,s=.5;vec3 q=vec3(p*1.5+time*.006,time*.011);for(int i=0;i<4;i++){k+=s*n3(q);q=q*2.13+3.1;s*=.5;}float cloud=smoothstep(.46,.78,k)*smoothstep(.0,.22,h);vec3 lit=around(u)*1.25+through(D,u)*.55+beams(u,u,.6)*.22;c=mix(c,lit,cloud*.72);c+=film(k*3.+p.x*.3)*cloud*meet(u)*.05;" +
+      "float k=0.,s=.5;vec3 q=vec3(p*1.5+time*.006,time*.011);if(h>0.)for(int i=0;i<4;i++){k+=s*n3(q);q=q*2.13+3.1;s*=.5;}float cloud=smoothstep(.46,.78,k)*smoothstep(.0,.22,h);vec3 lit=around(u)*1.25+through(D,u)*.55+beams(u,u,.6)*.22;c=mix(c,lit,cloud*.72);c+=film(k*3.+p.x*.3)*cloud*meet(u)*.05;" +
       "for(int i=0;i<3;i++){float x=dot(D,sunD[i]);vec3 own=sunC[i]*sunC[i],face=i==0?vec3(1.05,.035,.020):i==1?vec3(1.35,.80,.050):vec3(.040,.78,.13);float rim=clamp((1.-x)/.00185,0.,1.),grain=n3(D*70.+float(i)*9.+time*.05);face*=(1.25-.55*rim*rim)*(.82+.36*grain);c=mix(c,face,smoothstep(.99800,.99830,x)*(1.-cloud*.40));c+=own*pow(max(x,0.),260.)*1.1*(1.-cloud*.55);}gl_FragColor=vec4(tone(c),air);}", {}, { side: T.BackSide, transparent: true, depthWrite: false }), "sky", -8);
 
     // ── The ground: one net round the whole ball, fine by the pad and coarse on the far side ──────────────────────────────────
@@ -86,8 +86,8 @@
         LIGHT + HAZE + "varying vec3 P;varying vec3 N;varying vec4 K;void main(){vec3 u=normalize(P),n=normalize(N);float a=n3(P*.55),b=n3(P*2.3),c=n3(P*7.1),far=length(P-eye);vec3 g=mix(vec3(.050,.115,.022),vec3(.165,.205,.038),a*.65+b*.35);g=mix(g,vec3(.21,.13,.06),K.z*.35*b);g*=.72+.5*c;" +
           "vec3 sand=mix(vec3(.24,.18,.10),vec3(.36,.30,.19),b)*(.8+.35*c);g=mix(g,sand,K.y*.9);" +
           // Flat stones of the way, grass between them.
-          "vec3 q=P*1.35;vec3 f0=floor(q);float d1=9.,d2=9.;vec3 id=f0;for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){vec3 o=f0+vec3(float(x),float(y),float(z));vec3 c0=o+vec3(h1(o),h1(o+7.3),h1(o+3.1));float d=distance(q,c0);if(d<d1){d2=d1;d1=d;id=o;}else if(d<d2)d2=d;}" +
-          "float stone=max(K.x,K.w)*smoothstep(.05,.13,d2-d1);vec3 st=mix(vec3(.22,.20,.19),vec3(.36,.33,.28),h1(id))*(.75+.4*c);g=mix(g,st,stone);n=normalize(n+(vec3(n3(P*3.),n3(P*3.+9.),n3(P*3.+19.))-.5)*.35);" +
+          "float way=max(K.x,K.w);if(way>.004){vec3 q=P*1.35;vec3 f0=floor(q);float d1=9.,d2=9.;vec3 id=f0;for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){vec3 o=f0+vec3(float(x),float(y),float(z));vec3 c0=o+vec3(h1(o),h1(o+7.3),h1(o+3.1));float d=distance(q,c0);if(d<d1){d2=d1;d1=d;id=o;}else if(d<d2)d2=d;}" +
+          "float stone=way*smoothstep(.05,.13,d2-d1);vec3 st=mix(vec3(.22,.20,.19),vec3(.36,.33,.28),h1(id))*(.75+.4*c);g=mix(g,st,stone);}n=normalize(n+(vec3(n3(P*3.),n3(P*3.+9.),n3(P*3.+19.))-.5)*.35);" +
           "vec3 C=g*(around(u)*1.5+beams(n,u,.35)*1.25);C+=g*film(a*2.+dot(n,normalize(eye-P))*1.2)*meet(u)*.22;gl_FragColor=vec4(tone(hazy(C,P,u)),1.);}"), "land");
     })();
 
@@ -173,7 +173,7 @@
     // ── Grass and flowers grow where the pilot walks: cells round him, each always the same ─────────────────────────────────
     function meadow(geometry, material, name, per, height, tall) {
       var count = SPAN * SPAN * per, A = new Float32Array(count * 3), W = new Float32Array(count * 4), g = geometry, a = new T.InstancedBufferAttribute(A, 3), w = new T.InstancedBufferAttribute(W, 4), own = new Array(SPAN * SPAN), here = null, p = new T.Vector3(); a.usage = w.usage = T.DynamicDrawUsage; g.setAttribute("at", a); g.setAttribute("way", w); g.instanceCount = count; for (var i = 0; i < count; i += 1) A[i * 3 + 1] = 1; var mesh = add(g, material, name);
-      function cell(slot, cx, cz) { var r = rand((Math.imul(cx + 4000, 73856093) ^ Math.imul(cz + 4000, 19349663) ^ Math.imul(per, 83492791)) >>> 0); for (var i = 0; i < per; i += 1) { var x = (cx + r()) * CELL, z = (cz + r()) * CELL, k = slot * per + i, t = r(), s = r(), f = r(), h = height(x, z, r()); at(x, z, land(x, z) - 0.03, p); A.set([p.x, p.y, p.z], k * 3); W.set([t * 6.283, h, s, f], k * 4); } }
+      function cell(slot, cx, cz) { var r = rand((Math.imul(cx + 4000, 73856093) ^ Math.imul(cz + 4000, 19349663) ^ Math.imul(per, 83492791)) >>> 0); for (var i = 0; i < per; i += 1) { var x = (cx + r()) * CELL, z = (cz + r()) * CELL, k = i * SPAN * SPAN + slot, t = r(), s = r(), f = r(), h = height(x, z, r()); at(x, z, land(x, z) - 0.03, p); A.set([p.x, p.y, p.z], k * 3); W.set([t * 6.283, h, s, f], k * 4); } }
       return { mesh: mesh, per: per, move: function (x, z, most) { var cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), done = 0, half = (SPAN - 1) / 2; if (here && here[0] === cx && here[1] === cz && !here[2]) return; var left = 0; for (var i = -half; i <= half; i += 1) for (var j = -half; j <= half; j += 1) { var X = cx + i, Z = cz + j, slot = ((X % SPAN) + SPAN) % SPAN * SPAN + ((Z % SPAN) + SPAN) % SPAN, key = X + "," + Z; if (own[slot] === key) continue; if (done >= most) { left += 1; continue; } own[slot] = key; cell(slot, X, Z); done += 1; } here = [cx, cz, left]; if (done) a.needsUpdate = w.needsUpdate = true; void tall; } };
     }
     var blade = (function () { var g = new T.InstancedBufferGeometry(), p = [], n = [], s = []; [[0, 0, 0, 1], [0.13, 0.05, 2.2, 0.82], [-0.10, 0.11, 4.1, 0.92], [0.04, -0.13, 5.3, 0.7]].forEach(function (b) { var c = Math.cos(b[2]), d = Math.sin(b[2]), q = function (x, y, z) { p.push(b[0] + x * c + z * d, y * b[3], b[1] - x * d + z * c); n.push(d * 0.5, 0.8, c * 0.5); s.push(y * y * 0.55); }; q(-0.028, 0, 0); q(0.028, 0, 0); q(0.022, 0.5, 0.05); q(-0.028, 0, 0); q(0.022, 0.5, 0.05); q(-0.022, 0.5, 0.05); q(-0.022, 0.5, 0.05); q(0.022, 0.5, 0.05); q(0, 1, 0.19); }); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(n, 3)); g.setAttribute("sway", new T.Float32BufferAttribute(s, 1)); return g; })();
@@ -231,23 +231,33 @@
     var ball = null, top = kit.group; while (top.parent) top = top.parent; top.traverse(function (o) { if (!ball && /^sector-planet-/.test(o.name)) ball = o; }); if (ball) ball.scale.setScalar(0.94); var pad = kit.group.getObjectByName("sector-landing-site"); if (pad) pad.traverse(function (o) { if (o.isMesh && o !== site.beam) o.visible = false; });
     var lamps = []; kit.group.traverse(function (o) { if (o.isDirectionalLight || o.isHemisphereLight || o.isAmbientLight) lamps.push({ o: o, c: o.color.clone(), i: o.intensity }); });
 
-    var S = { time: 0, h: 0, slow: 0, ticks: 0, share: 1, low: 0 }, v = new T.Vector3(), v2 = new T.Vector3(), mix = new T.Color();
+    var S = { time: 0, h: 0, share: 1, sharp: 1, seen: 0, from: 0, frames: 0, bad: 0, good: 0, back: 2, low: 0 }, v = new T.Vector3(), v2 = new T.Vector3(), mix = new T.Color();
     // Three roads across the sky, a third of a turn apart: there is always a sun up, often two. The red and the green go low behind the temple, the yellow behind the pilot, so the front of it is lit too.
     function suns(t) { var w = t * Math.PI * 2 / 210; [[0.0, 0.10, 1.0], [2.0944, 0.05, -0.62], [4.1888, 0.16, 0.92]].forEach(function (e, i) { var a = w + e[0] + 0.32 * Math.sin(w * 0.37 + i * 2.1), b = e[1] + 0.16 * Math.sin(w * 0.23 + i); var y = Math.sin(a) * Math.cos(b), z = Math.sin(b), lean = e[2]; U.sunD.value[i].set(Math.cos(a) * Math.cos(b), y * Math.cos(lean) + z * Math.sin(lean), z * Math.cos(lean) - y * Math.sin(lean)).normalize(); }); }
     function place(n) { return where(v2.copy(n).applyQuaternion(back)); }
     function light() { // the ship and the pad stand in the same light
       var n = U.eye.value, l = n.length() || 1, c = [0, 0, 0], all = 0; U.sunD.value.forEach(function (d, i) { var k = smooth(-0.30, 0.26, d.dot(n) / l), s = U.sunC.value[i]; c[0] += s.x * k; c[1] += s.y * k; c[2] += s.z * k; all += k; }); var m = Math.max(c[0], c[1], c[2], 0.01); mix.setRGB(c[0] / m, c[1] / m, c[2] / m); lamps.forEach(function (e) { e.o.color.copy(e.c).lerp(mix, 0.75 * S.low); });
     }
-    suns(26); live = { state: S, feet: function () { return site.feet; }, land: land, floor: floor, river: river, green: green, temple: TEMPLE, bridge: BRIDGE, sun: function (t) { S.time = t; }, suns: U.sunD.value, place: place, at: function (x, z) { return at(x, z, 0).normalize().applyQuaternion(q); }, trunks: trunks, share: function () { return S.share; } };
+    // A slow computer is helped by itself, by the clock and not by the count of frames: first thinner grass, then a softer picture. A pause (a hidden page, a menu) is not slowness.
+    function ease(now) {
+      if (!now || now - S.seen > 700 || !S.from) { S.from = now; S.frames = 0; S.seen = now; return; }
+      S.seen = now; S.frames += 1; var span = now - S.from; if (span < 1000) return; var fps = S.frames * 1000 / span; S.from = now; S.frames = 0;
+      // One slow second is the loading. Smooth for four seconds: the sharpness comes back, twice at most, so that it does not swing.
+      if (fps >= 27) { S.bad = 0; S.good = fps > 48 ? S.good + 1 : 0; if (S.good > 3 && S.sharp < 1 && S.back > 0) { S.good = 0; S.back -= 1; S.sharp = Math.min(1, S.sharp + 0.25); kit.sharp(S.sharp); } return; }
+      S.good = 0; S.bad += 1; if (S.bad < 2) return;
+      var thin = grass.mesh.visible && S.share > 0.16;
+      if (thin) { S.share = Math.max(0.16, S.share * (fps < 15 ? 0.4 : 0.7)); [grass, flowers].forEach(function (g) { g.mesh.geometry.instanceCount = Math.floor(SPAN * SPAN * g.per * S.share); }); }
+      if ((!thin || fps < 15) && kit.sharp && S.sharp > 0.5) { S.sharp = Math.max(0.5, S.sharp - (fps < 15 ? 0.25 : 0.12)); kit.sharp(S.sharp); }
+    }
+    suns(26); live = { state: S, ease: ease, feet: function () { return site.feet; }, land: land, floor: floor, river: river, green: green, temple: TEMPLE, bridge: BRIDGE, sun: function (t) { S.time = t; }, suns: U.sunD.value, place: place, at: function (x, z) { return at(x, z, 0).normalize().applyQuaternion(q); }, trunks: trunks, share: function () { return S.share; } };
     return {
       radio: function () { return kit.en() ? "The ship is down. Three suns stand over this valley: watch how the colours change." : "Корабль на площадке. Над этой долиной ходят три солнца: смотри, как меняются краски."; },
-      far: function () { return false; }, hold: function () { return false; }, leave: function () {}, dispose: function () { if (ball) ball.scale.setScalar(1); lamps.forEach(function (e) { e.o.color.copy(e.c); }); if (sheet.dispose) sheet.dispose(); live = null; },
+      far: function () { return false; }, hold: function () { return false; }, leave: function () {}, dispose: function () { if (kit.sharp) kit.sharp(1); if (ball) ball.scale.setScalar(1); lamps.forEach(function (e) { e.o.color.copy(e.c); }); if (sheet.dispose) sheet.dispose(); live = null; },
       // The pilot comes out on the side of the river and looks over it; what to do there is his own affair.
       stepOut: function () { S.h = NaN; kit.feet(at(0.6, -9.5).normalize().applyQuaternion(q), at(TEMPLE.x, TEMPLE.z).normalize().applyQuaternion(q)); kit.say(kit.en() ? "ON FOOT" : "ПЕШКОМ"); },
       step: function (dt) {
         dt = Math.min(0.1, Math.max(0, dt || 0)); S.time += dt; U.time.value = S.time; suns(S.time + 26); light(); if (seeds.material.uniforms.far) seeds.material.uniforms.far.value = S.low;
-        // A slow computer gets thinner grass, by itself, until it goes smoothly.
-        if (site.feet && dt > 0) { S.slow += (dt - S.slow) * 0.03; S.ticks += 1; if (S.ticks > 90 && S.slow > 0.034 && S.share > 0.25) { S.share = Math.max(0.25, S.share - 0.2); S.ticks = 0; [grass, flowers].forEach(function (g) { g.mesh.geometry.instanceCount = Math.floor(SPAN * SPAN * g.per * S.share); }); } }
+        ease(root.performance ? root.performance.now() : 0);
       },
       // After the legs: trunks, pillars and the ends of the bridge do not let through; in the river one wades.
       walk: function (dt) {

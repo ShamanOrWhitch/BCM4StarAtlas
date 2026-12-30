@@ -53,7 +53,8 @@ test("arriving at Sirius puts a planet in front of the ship, inside the picture"
   assert.ok(r / far > 0.15, "the planet is a dot");
   assert.ok(far - r > 100, "the ship arrives on top of the planet");
   assert.equal(w.runtime.scene.getObjectByName("sector-giant"), undefined);
-  assert.match(w.status.textContent, /СИРИУС.*САДИТЕСЬ НА СВЕТ/);
+  // Owner 30.12.2026: no words that tell where to go.
+  assert.match(w.status.textContent, /СИРИУС.*ПЛАНЕТА ПО КУРСУ/); assert.doesNotMatch(w.status.textContent, /САДИТЕСЬ/);
   assert.deepEqual([...w.radio], ["story"]);
   w.BCMSectorLook.update(1 / 60);
   assert.equal(w.BCMSectorLook.landingLabel(), "", "Sirius offers the Tower gate it does not have");

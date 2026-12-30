@@ -1860,7 +1860,10 @@
   function taleKit(THREE, site, planet, group, mine) {
     var calm = false;
     try { calm = !!(root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (_) {}
-    return { THREE: THREE, site: site, planet: planet, group: group, calm: calm, random: Math.random, say: say,
+    var drawer = mine.runtime && mine.runtime.renderer, full = 0, given = -1;
+    return { THREE: THREE, site: site, planet: planet, group: group, calm: calm,
+      // A softer picture for a slow computer: a share of the usual sharpness, 1 gives it back.
+      sharp: function (share) { if (!drawer || !drawer.getPixelRatio) return; var now = drawer.getPixelRatio(); if (now !== given) full = now; given = full * share; if (given !== now) drawer.setPixelRatio(given); }, random: Math.random, say: say,
       en: function () { return !!(root.BCMDialogue && root.BCMDialogue.language === "en"); },
       matrix: function (item) { return yardMatrix(THREE, site, planet, item); },
       material: function (options) { return groundMaterial(THREE, options); },
