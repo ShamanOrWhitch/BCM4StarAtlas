@@ -76,7 +76,20 @@ try {
     await page.waitForTimeout(500);
     await letGo();
     const to = await at();
-    await page.waitForTimeout(700);
+    // The pilot coasts to a stop: 0.19 s in the air, 1 s on ice, in game time. Tower counts at most 34 ms per frame,
+    // so on a slow runner 700 ms of the wall clock is only a few frames of it (CI on 0.17.923). Wait by game time.
+    const waited = await page.evaluate(async () => {
+      const from = performance.now();
+      let last = from, game = 0, frames = 0;
+      while (game < 1100) {
+        await new Promise(requestAnimationFrame);
+        const now = performance.now();
+        game += Math.min(34, now - last);
+        last = now;
+        frames += 1;
+      }
+      return { frames, wall: Math.round(last - from) };
+    });
     // A bird's hit moves the pilot 0.28 of a sector in one frame; a turn that did not stop moves him frame after frame.
     const after = await page.evaluate(async () => {
       const angle = () => { const p = window.BCMTowerAPI.getNetPresence().position; return Math.atan2(p[2], p[0]); };
@@ -91,7 +104,7 @@ try {
       }
       return { drift: Math.atan2(Math.sin(last - first), Math.cos(last - first)), frames, moving };
     });
-    return { turned: +moved(from, to).toFixed(3), afterRelease: +after.drift.toFixed(3), frames: after.frames, moving: after.moving };
+    return { turned: +moved(from, to).toFixed(3), afterRelease: +after.drift.toFixed(3), frames: after.frames, moving: after.moving, waited };
   };
   const finger = (action) => turn(async () => {
     const b = await page.locator('.bcm-tower-mobile-p1 [data-tower-control="' + action + '"]').boundingBox();
