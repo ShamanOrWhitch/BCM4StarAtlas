@@ -2581,8 +2581,8 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     // BUG-138: the ship is flown again as before the map was opened.
     function handBack() { setTimeout(() => { settleOst(); if (state.mode !== "map" && state.mode !== "tube") api()?.resumeFlightInput?.(); }, 0); }
     function closeOverlay(restoreMain) {
-      handBack();
       window.BCMDialogue?.hideControlsFor?.("warp");
+      handBack();
       state.arrivalPending=null;
       state.tubeSucceeded=false;
       const keepAsteroid = !!(state.maze && state.maze.active);

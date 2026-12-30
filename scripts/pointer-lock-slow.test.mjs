@@ -136,6 +136,6 @@ test("BUG-138: a refusal just after Escape is not a sandbox: a click asks again;
   const box = game(); for (let i = 0; i < 3; i += 1) { box.request(true); box.asked.at(-1).reject(Error("denied")); await Promise.resolve(); await Promise.resolve(); } assert.equal(box.blocked(), true); const m = box.asked.length; box.request(true); assert.equal(box.asked.length, m);
 });
 test("BUG-138: the map of warps and the settings give the keys and the mouse back to the ship", () => {
-  const warp = readFileSync(new URL("../mini-sim/assets/js/deep-space-warp.js", import.meta.url), "utf8"); assert.match(warp, /function closeOverlay\(restoreMain\) \{\s*handBack\(\);/); assert.match(warp, /resumeFlightInput/);
+  const warp = readFileSync(new URL("../mini-sim/assets/js/deep-space-warp.js", import.meta.url), "utf8"); assert.match(warp, /function closeOverlay\(restoreMain\) \{[^}]{0,90}handBack\(\);/); assert.match(warp, /resumeFlightInput/);
   assert.match(mini, /resumeFlightInput = \(\) => \{ try \{ canvas\.focus\(\{ preventScroll: true \}\)/); assert.match(cut("  function toggleSettings()", "\n  }\n"), /resumeFlightInput/);
 });
