@@ -105,3 +105,10 @@ test("Warp launch remains in a separate command row above scrolling sector detai
   assert.match(css,/\.bcm-warp-command\s*\{[^}]*flex:\s*0 0 auto;/);
   assert.match(css,/\.is-map-only \.bcm-warp-command\s*\{\s*display:\s*none;/);
 });
+
+test("A7: landscape Warp shortcuts also cover wide phones without the two-column desktop grid", async () => {
+  const css = await read("mini-sim/assets/css/mini-sim.css");
+  assert.match(css, /@media \(min-width:640px\) and \(max-height:480px\)\s*\{[^@]*\.bcm-warp-near\s*\{[^}]*grid-template-rows:repeat\(4,44px\)/);
+  assert.match(css, /@media \(min-width:900px\) and \(height > 480px\)\s*\{[^@]*\.bcm-warp-map-view:not\(\[hidden\]\)\{display:grid/);
+  assert.match(css, /@media \(max-width:899px\), \(max-height:480px\)\s*\{[^@]*\.bcm-warp-map-view>\.bcm-warp-command\{position:sticky/);
+});
