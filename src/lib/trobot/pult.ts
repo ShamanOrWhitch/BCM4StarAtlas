@@ -14,6 +14,7 @@ export type RobotFuel = { have: number; want: number; low: number; dead: number;
 export type RobotView = {
   fuel?: RobotFuel | null;
   crowded?: number;
+  moved?: { t: number } | null;
   broken?: string;
   address: string | null;
   on: boolean;
@@ -33,7 +34,7 @@ export type RobotView = {
   list: RobotDeal[];
   count: number;
 };
-export type PultView = { address: string | null; robot: RobotView | null; cabinet: { config: Config | null } | null; purse: Purse | null; stay: { POLIS: number; ATLAS: number }; tx?: string; trial?: Trial; best?: { config: Config }; volumes?: Volume[] };
+export type PultView = { who?: string; cloud?: { trades: boolean; blank: boolean }; address: string | null; robot: RobotView | null; cabinet: { config: Config | null } | null; purse: Purse | null; stay: { POLIS: number; ATLAS: number }; tx?: string; trial?: Trial; best?: { config: Config }; volumes?: Volume[] };
 /** least: the smallest exchange as a part of all the tokens; mid: the owner's own middle of the grid. Without them the Trobot decides. */
 export type Config = { mode: string; step: number; shape?: string; least?: number | null; mid?: number | null; canal?: number; bars?: number; extra?: number; sight?: string; leap?: boolean; double?: boolean; fade?: boolean; bold?: boolean };
 export type CanalNow = { low: number; high: number; part: number; bars: number; side: number };
@@ -44,25 +45,13 @@ export const PULT = "http://localhost:8377";
 /** The desk for everybody lives on the site: play money, live prices. */
 export const DESK = "https://walkingyog.com/trobot/";
 /**
- * There may be two real Trobots: the one at the owner's computer and the one at the server, which needs neither the computer nor
- * light (30.12.2026: "we have no light, everything must work independently"). Each has a wallet of its own. The desk of the Trobot
- * keeps the same memory by the same names, so what is chosen there stands here too.
+ * Since 30.12.2026 the real Trobot lives at the server and needs neither the owner's computer nor light: "one place of work, one
+ * working wallet, and my own way in". It is the same one with the same wallet; the pass of this browser opens it there as it did
+ * at home. The desk of the Trobot keeps the same memory by the same names.
  */
 export const CLOUD = "https://trobot-clock.onrender.com";
-export type Where = "home" | "cloud";
-export const BOTS: Record<Where, string> = { home: "galia-trobot-address", cloud: "galia-trobot-cloud" };
-const WHERE = "trobot-where";
 const TICKET = "trobot-cloud-pass";
-export function whereNow(): Where {
-  try {
-    return localStorage.getItem(WHERE) === "cloud" ? "cloud" : "home";
-  } catch {
-    return "home";
-  }
-}
-export function chooseWhere(where: Where): void {
-  keep(WHERE, where);
-}
+const LIVES = "trobot-lives";
 function keep(name: string, value: string | null): void {
   try {
     if (value === null) localStorage.removeItem(name);
@@ -111,8 +100,9 @@ export class Pult {
   private last = 0;
   private asked = new Map<number, (answer: Answer) => void>();
   private pass = kept();
-  private ticket = kept(TICKET);
-  where: Where = whereNow();
+  private ticket = kept(TICKET) || kept();
+  /** The real one lives at the server. */
+  away = kept(LIVES) === "server";
   private first: Promise<unknown> | null = null;
   private proven = false;
   private hidden = false;
@@ -121,11 +111,26 @@ export class Pult {
   constructor(private readonly onHello: () => void) {
     window.addEventListener("message", this.hear);
   }
+  /** Where does it live? When the server is silent, what was known last stands. */
+  async find(): Promise<boolean> {
+    if (this.away) return true;
+    try {
+      const state = (await (await fetch(`${CLOUD}/trobot-watch`, { signal: AbortSignal.timeout(6_000) })).json()) as { robot?: { owned?: boolean } };
+      if (state.robot?.owned) this.settle();
+    } catch {
+      /* asked again later */
+    }
+    return this.away;
+  }
+  private settle(): void {
+    this.away = true;
+    keep(LIVES, "server");
+  }
   stop() {
     window.removeEventListener("message", this.hear);
   }
   get ready() {
-    if (this.where === "cloud") return !this.hidden && !!this.ticket;
+    if (this.away) return !this.hidden && !!this.ticket;
     return !this.hidden && (!!this.pass || (!!this.win && !this.win.closed));
   }
   /** The page lets the window go. The Trobot itself hears nothing of it and works on. */
@@ -137,7 +142,7 @@ export class Pult {
   /** Only from a press: a browser opens no window by itself. */
   open(): boolean {
     this.hidden = false;
-    if (this.where === "cloud") {
+    if (this.away) {
       if (this.ticket) this.onHello();
       return !!this.ticket;
     }
@@ -154,32 +159,44 @@ export class Pult {
     const answer = await fetch(`${CLOUD}/site`, { method: "POST", headers: { "content-type": "application/json", ...(pass ? { "x-pass": pass } : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout(90_000) });
     return { status: answer.status, data: await answer.json() };
   }
-  /** In by a signature of Phantom. It moves nothing and costs nothing. */
-  async enter(say: (text: string) => void): Promise<void> {
-    if (!hasPhantom()) throw new Error("Phantom в этом браузере не виден. На компьютере открой Сейф в Brave, на телефоне внутри самого Phantom");
-    say("Жду тебя в окне Phantom: разреши подключение…");
-    const account = await phantomAddress();
-    say("Бужу сервер, это может занять минуту…");
-    const asked = await this.post({ enter: "ask", account });
-    if (asked.status !== 200) throw new Error(asked.data.error ?? "Сервер не ответил");
-    say("Подпиши вход в окне Phantom. Это не перевод и ничего не стоит.");
-    const { text, t, n, mark } = asked.data as unknown as { text: string; t: number; n: string; mark: string };
-    const signature = await signWords(text);
-    const done = await this.post({ enter: "sign", account, t, n, mark, signature });
-    if (done.status !== 200) throw new Error(done.data.error ?? "Сервер не ответил");
-    this.ticket = String(done.data.pass);
+  private async door(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const { status, data } = await this.post(body);
+    if (status !== 200) throw new Error(data.error ?? "Сервер не ответил");
+    return data;
+  }
+  private let(pass: unknown): void {
+    this.ticket = String(pass);
     keep(TICKET, this.ticket);
     this.hidden = false;
     this.onHello();
   }
+  /** The same login and password as at home. */
+  async login(name: string, password: string): Promise<void> {
+    this.let((await this.door({ enter: "login", name, password })).pass);
+  }
+  /** Or a signature of Phantom. It moves nothing and costs nothing. */
+  async sign(say: (text: string) => void): Promise<void> {
+    if (!hasPhantom()) throw new Error("Phantom в этом браузере не виден. На компьютере открой Сейф в Brave, на телефоне внутри самого Phantom");
+    say("Жду тебя в окне Phantom: разреши подключение…");
+    const account = await phantomAddress();
+    say("Бужу сервер, это может занять минуту…");
+    const { text, t, n, mark } = await this.door({ enter: "ask", account });
+    say("Подпиши вход в окне Phantom. Это не перевод и ничего не стоит.");
+    this.let((await this.door({ enter: "sign", account, t, n, mark, signature: await signWords(String(text)) })).pass);
+  }
   private async cloud(deed: string, more: Record<string, unknown>): Promise<Answer> {
     const { status, data } = await this.post({ path: "/api/solana", body: deed === "look" ? undefined : { ...more, do: deed } }, this.ticket);
+    if (status === 404) {
+      this.away = false;
+      keep(LIVES, null);
+    }
     if (status === 401) {
       this.ticket = "";
       keep(TICKET, null);
-      throw new Error("Сервер просит войти заново");
+      throw new Error("Сервер просит войти");
     }
     if (status !== 200) return { trobot: "answer", id: 0, error: data.error };
+    keep(TICKET, this.ticket);
     return { trobot: "answer", id: 0, data };
   }
   private hear = (event: MessageEvent) => {
@@ -234,8 +251,13 @@ export class Pult {
     return answer.ok ? { trobot: "answer", id: 0, data } : { trobot: "answer", id: 0, error: data.error };
   }
   ask(deed: string, more: Record<string, unknown> = {}): Promise<Answer> {
-    if (this.where === "cloud") return this.cloud(deed, more);
-    if (this.pass) return this.direct(deed, more).catch((reason: unknown) => {
+    if (this.away) return this.cloud(deed, more);
+    if (this.pass) return this.direct(deed, more).then((answer) => {
+      if (!answer.data?.robot?.moved) return answer;
+      this.ticket ||= this.pass;
+      this.settle();
+      return this.cloud(deed, more);
+    }).catch((reason: unknown) => {
       this.first = null;
       throw reason instanceof TypeError ? new Error("Тробот не отвечает") : reason;
     });

@@ -9,19 +9,18 @@ import { MINTS } from "@/lib/trobot/core/pair.js";
 import { orcaPositions, type OrcaPosition } from "@/lib/trobot/orca";
 import { hasPhantom, phantomAddress, signRecord } from "@/lib/trobot/phantom";
 import { count, dollars, FIRST_WAY, oddsOf, rememberedWay, sideOf, watchPair, wayName, wayOf, type ChosenWay, type PairData } from "@/lib/trobot/pair";
-import { atHome, BOTS, chooseWhere, DESK, Pult, rememberHome, whereNow, type Where, type PlanStep, type PultView, type RobotDeal, type RobotFuel, type RobotView, type Trial } from "@/lib/trobot/pult";
+import { atHome, DESK, Pult, rememberHome, type PlanStep, type PultView, type RobotDeal, type RobotFuel, type RobotView, type Trial } from "@/lib/trobot/pult";
 
-const PLACES = ["home", "cloud"] as const;
-const PLACE: Record<Where, string> = { home: "На компьютере", cloud: "На сервере" };
+const BOT_KEY = "galia-trobot-address";
 const KIND: Record<string, string> = { in: "ты дал Троботу", test: "вернул для проверки", out: "ты забрал", back: "вернул всё", give: "прислал излишек", close: "закрыт, вернул всё" };
 const amount = (cells: DeskCells | null, mint: string) => cells?.cells.reduce((sum, cell) => sum + (cell.mint === mint ? cell.amount : 0), 0) ?? 0;
 const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
 const busyDeal = (deal: RobotDeal | null) => !!deal && ["signing", "sent", "lost"].includes(deal.state);
 const when = (t: number) => new Date(t).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-function savedBot(where: Where): string {
+function savedBot(): string {
   try {
-    return localStorage.getItem(BOTS[where]) ?? "";
+    return localStorage.getItem(BOT_KEY) ?? "";
   } catch {
     return "";
   }
@@ -58,19 +57,18 @@ export function TrobotDeal({ owner }: { owner: string }) {
   const [pair, setPair] = useState<PairData | null>(null);
   const [cells, setCells] = useState<DeskCells | null>(null);
   const [positions, setPositions] = useState<OrcaPosition[] | null>(null);
-  const [where, setWhere] = useState<Where>("home");
-  const [botCells, setBotCells] = useState<Record<Where, DeskCells | null>>({ home: null, cloud: null });
+  const [botCells, setBotCells] = useState<DeskCells | null>(null);
   const [error, setError] = useState("");
   const [view, setView] = useState<PultView | null>(null);
   const [link, setLink] = useState<"none" | "opening" | "allow" | "door" | "on" | "lost" | "asks">("none");
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
   const [working, setWorking] = useState(false);
   const [home, setHome] = useState(false);
+  /** The real one lives at the server; which way in stands is asked of the server, not of the owner. */
+  const [away, setAway] = useState(false);
+  const [login, setLogin] = useState({ name: "", password: "" });
   // Whoever has connected a Trobot of their own before finds the way to it at once.
-  useEffect(() => {
-    setHome(atHome() || !!savedBot("home") || !!savedBot("cloud"));
-    setWhere(whereNow());
-  }, []);
+  useEffect(() => setHome(atHome() || !!savedBot()), []);
   const borders = useMemo(() => bordersOf(positions), [positions]);
   const pult = useRef<Pult | null>(null);
   const was = useRef<RobotView["purse"]>(null);
@@ -113,24 +111,28 @@ export function TrobotDeal({ owner }: { owner: string }) {
   const look = useCallback(async () => {
     const remote = pult.current;
     if (!remote?.ready) return;
-    // An answer that comes after the owner has turned to the other Trobot is not about this one.
-    const at = remote.where;
     try {
       const answer = await remote.ask("look");
-      if (remote.where !== at) return;
       if (answer.wait) setLink(answer.wait);
       else if (answer.data) {
         setLink("on");
+        setAway(remote.away);
         setView(answer.data);
       } else setMessage({ text: answer.error ?? "Тробот не ответил", bad: true });
     } catch {
-      if (remote.where === at) setLink("lost");
+      setLink(remote.away && !remote.ready ? "none" : "lost");
     }
   }, []);
   useEffect(() => {
     const remote = new Pult(() => void look());
     pult.current = remote;
-    if (remote.ready) void look();
+    setAway(remote.away);
+    if (remote.away && remote.ready) void look();
+    else
+      void remote.find().then((there) => {
+        setAway(there);
+        if (remote.ready) void look();
+      });
     const clock = window.setInterval(() => {
       if (document.hidden) return;
       if (remote.waits) setLink("asks");
@@ -146,36 +148,25 @@ export function TrobotDeal({ owner }: { owner: string }) {
   const robot = view?.robot && !view.robot.broken ? view.robot : null;
   // The Trobot's public address is remembered: his tokens are seen even when his computer is off.
   const live = link === "on";
+  const place = away ? "Работает на сервере, компьютер и свет не нужны." : "";
   const botAddress = robot?.address ?? "";
   useEffect(() => {
     if (botAddress) {
       try {
-        localStorage.setItem(BOTS[where], botAddress);
+        localStorage.setItem(BOT_KEY, botAddress);
       } catch {
         /* no memory */
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botAddress]);
-  // The one that is not on the screen is counted too: nobody's money is lost from sight.
   useEffect(() => {
-    const read = () => {
-      for (const place of PLACES) {
-        const address = savedBot(place);
-        if (!address || document.hidden || (live && place === where)) continue;
-        void loadDeskCells({ data: { owner: address } }).then((found) => setBotCells((all) => ({ ...all, [place]: found }))).catch(() => undefined);
-      }
-    };
-    read();
-    const clock = window.setInterval(read, 300_000);
-    return () => window.clearInterval(clock);
-  }, [live, where]);
+    const address = savedBot();
+    if (!address || live) return;
+    void loadDeskCells({ data: { owner: address } }).then(setBotCells).catch(() => undefined);
+  }, [live]);
 
   const mine = !!owner && !!view?.address && view.address === short(owner);
-  const purseOf = (place: Where) => {
-    const seen = botCells[place];
-    return live && place === where && robot?.purse ? robot.purse : seen ? { POLIS: amount(seen, MINTS.POLIS), ATLAS: amount(seen, MINTS.ATLAS), USDC: 0, sol: seen.sol } : null;
-  };
+  const botPurse = live && robot?.purse ? robot.purse : botCells ? { POLIS: amount(botCells, MINTS.POLIS), ATLAS: amount(botCells, MINTS.ATLAS), USDC: 0, sol: botCells.sol } : null;
   useEffect(() => {
     const now = robot?.purse;
     const before = was.current;
@@ -209,22 +200,13 @@ export function TrobotDeal({ owner }: { owner: string }) {
     }
   }
 
-  function choose(place: Where) {
-    if (place === where) return;
-    chooseWhere(place);
-    if (pult.current) pult.current.where = place;
-    was.current = null;
-    setWhere(place);
-    setView(null);
-    setLink("none");
-    setMessage(null);
-    if (pult.current?.ready) void look();
-  }
-  async function enter() {
+  async function enter(way: "login" | "sign") {
     setWorking(true);
+    setMessage({ text: "Вхожу…" });
     try {
-      await pult.current?.enter((text) => setMessage({ text }));
-      setMessage({ text: "Вошёл, подключаюсь…" });
+      if (way === "login") await pult.current?.login(login.name, login.password);
+      else await pult.current?.sign((text) => setMessage({ text }));
+      setMessage({ text: "Вошёл" });
     } catch (reason) {
       setMessage({ text: reason instanceof Error ? reason.message : "Не вышло", bad: true });
     } finally {
@@ -250,10 +232,7 @@ export function TrobotDeal({ owner }: { owner: string }) {
   const rows = [
     { name: "На кошельке", known: !!cells, POLIS: wallet.POLIS, ATLAS: wallet.ATLAS, usd: usdOf(wallet.POLIS, wallet.ATLAS) },
     { name: "В Orca", known: !!positions, POLIS: pool.POLIS, ATLAS: pool.ATLAS, usd: pool.usd },
-    ...PLACES.filter((place) => place === "home" || !!purseOf(place)).map((place) => {
-      const p = purseOf(place);
-      return { name: place === "home" ? "У Тробота на компьютере" : "У Тробота на сервере", known: !!p, POLIS: p?.POLIS ?? 0, ATLAS: p?.ATLAS ?? 0, usd: usdOf(p?.POLIS ?? 0, p?.ATLAS ?? 0) + (p?.USDC ?? 0) };
-    }),
+    { name: "У Тробота", known: !!botPurse, POLIS: botPurse?.POLIS ?? 0, ATLAS: botPurse?.ATLAS ?? 0, usd: usdOf(botPurse?.POLIS ?? 0, botPurse?.ATLAS ?? 0) + (botPurse?.USDC ?? 0) },
   ];
   const total = rows.reduce((sum, row) => ({ POLIS: sum.POLIS + row.POLIS, ATLAS: sum.ATLAS + row.ATLAS, usd: sum.usd + row.usd }), { POLIS: 0, ATLAS: 0, usd: 0 });
 
@@ -290,16 +269,20 @@ export function TrobotDeal({ owner }: { owner: string }) {
       )}
 
       <div className="flex flex-col gap-3 rounded-lg border border-line bg-bg p-3">
-        {home ? (
-          <div role="group" aria-label="Который Тробот" className="flex flex-wrap items-center gap-2">
-            {PLACES.map((place) => (
-              <button key={place} type="button" aria-pressed={where === place} disabled={working} onClick={() => choose(place)} className={`h-11 rounded-lg border px-4 font-display text-sm text-fg disabled:opacity-50 ${where === place ? "border-brass bg-surface-2" : "border-line bg-surface"}`}>{PLACE[place]}</button>
-            ))}
-            <p className="min-w-0 flex-1 basis-64 text-sm text-muted">{where === "home" ? "Этот Тробот живёт на твоём компьютере: без света он стоит." : `Этот Тробот живёт на сервере и торгует сам: компьютер и свет ему не нужны.${live && robot && !((robot.worth ?? 0) > 0.4) ? " Он ещё пустой. Переезд: на компьютере «Забрать всё», здесь «Пополнить», потом «Старт»." : ""}`}</p>
-          </div>
-        ) : null}
         {robot && live ? (
           <RobotPanel robot={robot} view={view} pair={pair} working={working} mine={mine} act={act} peek={peek} say={setMessage} />
+        ) : away && home ? (
+          pult.current?.ready ? (
+            <p role="status" className="text-sm text-muted">{link === "lost" ? "Сервер просыпается, это до минуты. Сейф подключится сам, монеты на месте." : "Подключаюсь к Троботу на сервере…"} <button type="button" className="h-11 text-brass underline" onClick={() => { pult.current?.open(); void look(); }}>Подключить сейчас</button></p>
+          ) : (
+            <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void enter("login"); }}>
+              <p className="basis-full text-sm text-muted">Твой Тробот работает на сервере: компьютер и свет ему не нужны. Вход тот же, что был дома.</p>
+              <label className="text-xs text-muted">Логин<input className="mt-1 block h-11 w-48 rounded-lg border border-line bg-surface px-3 text-base text-fg" autoComplete="username" value={login.name} onChange={(e) => setLogin({ ...login, name: e.target.value })} /></label>
+              <label className="text-xs text-muted">Пароль<input type="password" className="mt-1 block h-11 w-48 rounded-lg border border-line bg-surface px-3 text-base text-fg" autoComplete="current-password" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} /></label>
+              <button disabled={working} className="h-11 rounded-lg border border-brass bg-surface-2 px-4 font-display text-base text-fg disabled:opacity-50">Войти</button>
+              <button type="button" disabled={working} onClick={() => void enter("sign")} className="h-11 text-sm text-brass underline disabled:opacity-50">Или подписью в Phantom</button>
+            </form>
+          )
         ) : !home ? (
           <div className="flex flex-wrap items-center gap-3">
             <a href={DESK} className="inline-flex h-12 items-center rounded-lg border border-brass bg-surface-2 px-4 font-display text-base text-fg">
@@ -316,11 +299,6 @@ export function TrobotDeal({ owner }: { owner: string }) {
             >
               У меня свой Тробот с настоящими монетами
             </button>
-          </div>
-        ) : where === "cloud" ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" disabled={working} onClick={() => void enter()} className="h-12 rounded-lg border border-brass bg-surface-2 px-4 font-display text-base text-fg disabled:opacity-50">Войти подписью в Phantom</button>
-            <p className="min-w-0 flex-1 text-sm text-muted">{link === "lost" ? "Сервер просыпается, это до минуты. Сейф подключится сам." : "Подпись ничего не переводит и ничего не стоит: она показывает, что кошелёк твой. Вернуть монеты этот Тробот может только на твой адрес."}</p>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-3">
@@ -343,6 +321,7 @@ export function TrobotDeal({ owner }: { owner: string }) {
             <a href={DESK} className="inline-flex h-11 items-center text-sm text-muted underline">Учебный пульт на сайте, это другой робот</a>
           </div>
         )}
+        {robot && live && place ? <p className="text-sm text-ok">{place}</p> : null}
         {message ? <p role="status" className={`text-sm ${message.bad ? "text-danger" : "text-ok"}`}>{message.text}</p> : null}
         {/* Far from the way in, and it stops nothing (the owner, 30.12.2026: "why is it where the entrance is, and not the exit?"). */}
         {robot && live ? (
