@@ -43,3 +43,26 @@ export async function openDeckFromFlight(page, open = () => page.keyboard.press(
   await section.waitFor({ state: "detached" });
   await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors?.length);
 }
+
+// From the asteroid into the Ring, the way a player goes: to the beacon, then the "enter the Ring" button of the intro clip.
+// Waiting for the clip to play out took more than 90 s on the CI machine. A slow frame can carry the ship past the beacon: park again.
+export async function enterRingFromAsteroid(page, timeout = 120000) {
+  const until = Date.now() + timeout;
+  const level = page.locator("#bcm-ring-platformer");
+  const skip = page.locator('#bcm-ring-transition button[aria-label="Start the Ring level"]');
+  while (!await level.count()) {
+    if (Date.now() > until) throw new Error("The Ring did not open: " + JSON.stringify(await page.evaluate(() => window.BCMDeepSpaceWarpState?.())));
+    if (await skip.isVisible()) { await skip.click({ timeout: 5000 }).catch(async (error) => { if (await skip.count()) throw error; }); }
+    else if (!await page.locator("#bcm-ring-transition").count()) {
+      const found = await page.evaluate(() => {
+        const runtime = window.BCMiniSimAPI.getRuntime();
+        let beacon = null;
+        runtime.scene.traverse((object) => { if (object.name === "return-warp-beacon") beacon = object; });
+        if (beacon) runtime.ship.position.copy(beacon.getWorldPosition(new runtime.ship.position.constructor()));
+        return !!beacon;
+      });
+      if (!found && !await level.count()) throw new Error("Asteroid return-warp beacon not found");
+    }
+    await page.waitForTimeout(1000);
+  }
+}

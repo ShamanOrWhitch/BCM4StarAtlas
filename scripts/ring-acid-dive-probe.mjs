@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // IDEA-155: the toxic pig dives into its acid, swims under the floor as bubbles and leaps out of a pool that boils first.
 // Run: MINISIM_QA_CHILD=scripts/ring-acid-dive-probe.mjs BCM_QA_BROWSER_CHANNEL=brave node scripts/minisim-standalone-qa.mjs
-import { qaBrowser, openWarpNeighbours } from "../tools/qa-browser.mjs";
+import { qaBrowser, openWarpNeighbours, enterRingFromAsteroid } from "../tools/qa-browser.mjs";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -37,20 +37,7 @@ try {
   await page.locator("[data-warp-start]").click();
   await page.locator("[data-tube-abort]").waitFor({ state: "visible", timeout: 90000 });
   await page.waitForTimeout(5000);
-  const park = () => page.evaluate(() => {
-    const runtime = window.BCMiniSimAPI.getRuntime();
-    let beacon = null;
-    runtime.scene.traverse((object) => { if (object.name === "return-warp-beacon") beacon = object; });
-    if (!beacon) return false;
-    const position = new runtime.ship.position.constructor();
-    beacon.getWorldPosition(position);
-    runtime.ship.position.copy(position);
-    return true;
-  });
-  if (!await park()) throw new Error("Asteroid return-warp beacon not found");
-  // A slow frame can carry the ship past the beacon: park again until the Ring opens.
-  for (let i = 0; i < 12 && !await page.evaluate(() => !!document.getElementById("bcm-ring-platformer")); i += 1) { await page.waitForTimeout(3000); await park(); }
-  await page.waitForFunction(() => !!document.getElementById("bcm-ring-platformer"), null, { timeout: 60000 });
+  await enterRingFromAsteroid(page);
   await page.waitForTimeout(1000);
   await page.locator("#bcm-ring-platformer [data-ring-single]").click({ timeout: 30000 });
   await page.waitForTimeout(6000);
@@ -68,7 +55,7 @@ try {
     const cell = await page.evaluate((k) => window.__BCM_RING_BOSS_QA__.enterCell(k), n);
     if (!cell || cell.astral) continue;
     await page.waitForTimeout(250);
-    let now = await look();
+    const now = await look();
     if (!now.toxic.length) continue;
     const seen = { cell: n, slime: now.toxic[0].slime, states: {}, done: false };
     report.cells.push(seen);
@@ -76,16 +63,38 @@ try {
     await page.evaluate((x) => window.__BCM_RING_BOSS_QA__.placePilot(x, 0), now.toxic[0].x - 2.2);
     await page.keyboard.down("ArrowRight"); await page.waitForTimeout(60); await page.keyboard.up("ArrowRight");
     await page.keyboard.press("q");
+    // Every drawn frame is noted inside the page: a slow machine can show the whole swim between two looks from here.
+    await page.evaluate(() => {
+      const notes = window.__acidNotes = { states: {}, order: [], done: false };
+      const scene = window.BCMiniSimAPI.getRuntime().scene;
+      let pig = null, drawn = 0;
+      scene.traverse((o) => {
+        if (o.name === "ring-cell-mob" && o.userData.bcmMobKind === "toxic" && !pig && (o.visible || /under|boil/.test(o.userData.bcmMobState))) pig = o;
+      });
+      // Every bubble layer, also one made after this moment.
+      const watched = new WeakSet();
+      const watch = (o) => { if (o.name === "ring-acid-bubbles" && !watched.has(o)) { watched.add(o); o.onBeforeRender = () => { drawn = Math.max(drawn, o.count); }; } };
+      const step = () => {
+        if (window.__acidNotes !== notes || !pig) return;
+        scene.traverse(watch);
+        const state = pig.userData.bcmMobState;
+        const entry = notes.states[state] = notes.states[state] || { frames: 0, bubbles: 0, y: pig.position.y };
+        if (notes.order.at(-1) !== state) notes.order.push(state);
+        entry.frames += 1; entry.shown = pig.visible; entry.bubbles = Math.max(entry.bubbles, drawn); entry.y = Math.min(entry.y, pig.position.y);
+        drawn = 0;
+        if (notes.states.boil && state === "walk") notes.done = true;
+        else requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
     const until = Date.now() + 40000;
+    const shot = {};
     while (Date.now() < until && !seen.done) {
-      now = await look();
-      const pig = now.toxic[0];
-      if (!pig) break;
-      const before = seen.states[pig.state];
-      const entry = seen.states[pig.state] = before || { frames: 0, bubbles: 0, y: pig.y };
-      entry.frames += 1; entry.shown = pig.shown; entry.bubbles = Math.max(entry.bubbles, now.bubbles); entry.y = Math.min(entry.y, pig.y);
-      if (entry.frames <= 2 && pig.state !== "walk") await page.screenshot({ path: resolve(out, n + "-" + pig.state + "-" + entry.frames + ".png") });
-      if (seen.states.boil && pig.state === "walk") seen.done = true;
+      Object.assign(seen, await page.evaluate(() => window.__acidNotes));
+      const state = seen.order.at(-1);
+      if (state && state !== "walk" && (shot[state] = (shot[state] || 0) + 1) <= 2) await page.screenshot({ path: resolve(out, n + "-" + state + "-" + shot[state] + ".png") });
+      // The shot missed and the pig only walks: another room, not the whole 40 s here.
+      if (seen.order.every((name) => name === "walk") && (seen.states.walk?.frames || 0) > 150 && Date.now() > until - 30000) break;
       await page.waitForTimeout(40);
     }
   }

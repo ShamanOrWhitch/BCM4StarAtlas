@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // BUG-128 in the Ring: a short press of the laser is a shot, a press during the cooldown is the next one (key and screen button).
 // Run: MINISIM_QA_CHILD=scripts/ring-fire-press-probe.mjs BCM_QA_BROWSER_CHANNEL=brave node scripts/minisim-standalone-qa.mjs
-import { qaBrowser, openWarpNeighbours } from "../tools/qa-browser.mjs";
+import { qaBrowser, openWarpNeighbours, enterRingFromAsteroid } from "../tools/qa-browser.mjs";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -43,19 +43,7 @@ try {
   await page.locator("[data-warp-start]").click();
   await page.locator("[data-tube-abort]").waitFor({ state: "visible", timeout: 90000 });
   await page.waitForTimeout(5000);
-  const beaconFound = await page.evaluate(() => {
-    const runtime = window.BCMiniSimAPI.getRuntime();
-    let beacon = null;
-    runtime.scene.traverse((object) => { if (object.name === "return-warp-beacon") beacon = object; });
-    if (!beacon) return false;
-    const position = new runtime.ship.position.constructor();
-    beacon.getWorldPosition(position);
-    runtime.ship.position.copy(position);
-    return true;
-  });
-  report.beaconFound = beaconFound;
-  if (!beaconFound) throw new Error("Asteroid return-warp beacon not found");
-  await page.waitForFunction(() => !!document.getElementById("bcm-ring-platformer"), null, { timeout: 60000 });
+  await enterRingFromAsteroid(page);
   await page.waitForTimeout(1000);
   await page.locator("#bcm-ring-platformer [data-ring-single]").click({ timeout: 30000 });
   await page.waitForTimeout(8000);

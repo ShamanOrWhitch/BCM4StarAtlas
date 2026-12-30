@@ -157,7 +157,10 @@ try {
   await page.evaluate(() => {
     const log = window.__qaTap = { calls: [], blurs: 0, frames: 0 }, fire = window.BCMiniSimPilotShot;
     window.addEventListener("blur", () => { log.blurs += 1; });
-    window.BCMiniSimPilotShot = () => { const rest = +window.__qaClock.rest.toFixed(3), frames = window.__qaClock.frames.slice(-40), fired = fire(); log.calls.push({ at: Math.round(performance.now()), fired, rest, frames }); return fired; };
+    window.BCMiniSimPilotShot = () => { const rest = +window.__qaClock.rest.toFixed(3), frames = window.__qaClock.frames.slice(-40), fired = fire();
+      // CI b775c307: 14 refusals in a row with the gun rested. Which of the ship's reasons was it?
+      const why = fired ? null : { guns: window.BCMShipDamage.effects().guns, power: window.BCMShipDamage.electricalPower?.() ?? null, foot: !!(window.BCMSectorSpace?.footReady?.() || window.BCMSectorSpace?.onFoot?.()) };
+      log.calls.push({ at: Math.round(performance.now()), fired, rest, why, frames }); return fired; };
     const count = () => { log.frames += 1; requestAnimationFrame(count); };
     requestAnimationFrame(count);
   });
