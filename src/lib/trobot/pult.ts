@@ -41,14 +41,16 @@ export const DESK = "https://walkingyog.com/trobot/";
 const HOME = "galia-trobot-home";
 /**
  * The way to a Trobot of one's own computer is shown only in the browser of its owner (29.12.2026: "it shows my address to
- * everyone it meets"). The address of the page with ?trobot=home switches it on and is remembered, ?trobot=off takes it away.
+ * everyone it meets"). The address of the page with ?trobot=home switches it on for this tab alone. It used to be remembered for
+ * ever, and the address came up again long after; what was remembered then is wiped (30.12.2026).
  */
 export function atHome(): boolean {
   try {
     const asked = new URLSearchParams(window.location.search).get("trobot");
-    if (asked === "home") localStorage.setItem(HOME, "1");
-    if (asked === "off") localStorage.removeItem(HOME);
-    return localStorage.getItem(HOME) === "1";
+    localStorage.removeItem(HOME);
+    if (asked === "home") sessionStorage.setItem(HOME, "1");
+    if (asked === "off") sessionStorage.removeItem(HOME);
+    return sessionStorage.getItem(HOME) === "1";
   } catch {
     return false;
   }
