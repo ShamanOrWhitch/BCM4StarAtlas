@@ -231,7 +231,7 @@
     var ball = null, top = kit.group; while (top.parent) top = top.parent; top.traverse(function (o) { if (!ball && /^sector-planet-/.test(o.name)) ball = o; }); if (ball) ball.scale.setScalar(0.94); var pad = kit.group.getObjectByName("sector-landing-site"); if (pad) pad.traverse(function (o) { if (o.isMesh && o !== site.beam) o.visible = false; });
     var lamps = []; kit.group.traverse(function (o) { if (o.isDirectionalLight || o.isHemisphereLight || o.isAmbientLight) lamps.push({ o: o, c: o.color.clone(), i: o.intensity }); });
 
-    var S = { time: 0, h: 0, share: 1, sharp: 1, seen: 0, from: 0, frames: 0, bad: 0, good: 0, back: 2, low: 0 }, v = new T.Vector3(), v2 = new T.Vector3(), mix = new T.Color();
+    var S = { time: 0, h: 0, share: 1, sharp: 1, seen: 0, from: 0, frames: 0, bad: 0, good: 0, back: 2, held: 0, low: 0 }, v = new T.Vector3(), v2 = new T.Vector3(), mix = new T.Color();
     // Three roads across the sky, a third of a turn apart: there is always a sun up, often two. The red and the green go low behind the temple, the yellow behind the pilot, so the front of it is lit too.
     function suns(t) { var w = t * Math.PI * 2 / 210; [[0.0, 0.10, 1.0], [2.0944, 0.05, -0.62], [4.1888, 0.16, 0.92]].forEach(function (e, i) { var a = w + e[0] + 0.32 * Math.sin(w * 0.37 + i * 2.1), b = e[1] + 0.16 * Math.sin(w * 0.23 + i); var y = Math.sin(a) * Math.cos(b), z = Math.sin(b), lean = e[2]; U.sunD.value[i].set(Math.cos(a) * Math.cos(b), y * Math.cos(lean) + z * Math.sin(lean), z * Math.cos(lean) - y * Math.sin(lean)).normalize(); }); }
     function place(n) { return where(v2.copy(n).applyQuaternion(back)); }
@@ -239,14 +239,17 @@
       var n = U.eye.value, l = n.length() || 1, c = [0, 0, 0], all = 0; U.sunD.value.forEach(function (d, i) { var k = smooth(-0.30, 0.26, d.dot(n) / l), s = U.sunC.value[i]; c[0] += s.x * k; c[1] += s.y * k; c[2] += s.z * k; all += k; }); var m = Math.max(c[0], c[1], c[2], 0.01); mix.setRGB(c[0] / m, c[1] / m, c[2] / m); lamps.forEach(function (e) { e.o.color.copy(e.c).lerp(mix, 0.75 * S.low); });
     }
     // A slow computer is helped by itself, by the clock and not by the count of frames: first thinner grass, then a softer picture. A pause (a hidden page, a menu) is not slowness.
+    function thinner() { [grass, flowers].forEach(function (g) { g.mesh.geometry.instanceCount = Math.floor(SPAN * SPAN * g.per * S.share); }); }
     function ease(now) {
-      if (!now || now - S.seen > 700 || !S.from) { S.from = now; S.frames = 0; S.seen = now; return; }
+      if (!now || !S.from) { S.from = S.seen = now; S.frames = 0; return; }
+      // One long gap is a pause and is taken out of the count; two running are a computer that draws a frame a second.
+      var gap = now - S.seen; S.held = gap > 700 ? S.held + 1 : 0; if (gap > 700 && (S.held < 2 || gap > 3000)) { S.from += gap; S.seen = now; return; }
       S.seen = now; S.frames += 1; var span = now - S.from; if (span < 1000) return; var fps = S.frames * 1000 / span; S.from = now; S.frames = 0;
       // One slow second is the loading. Smooth for four seconds: the sharpness comes back, twice at most, so that it does not swing.
-      if (fps >= 27) { S.bad = 0; S.good = fps > 48 ? S.good + 1 : 0; if (S.good > 3 && S.sharp < 1 && S.back > 0) { S.good = 0; S.back -= 1; S.sharp = Math.min(1, S.sharp + 0.25); kit.sharp(S.sharp); } return; }
+      if (fps >= 27) { S.bad = 0; S.good = fps > 48 ? S.good + 1 : 0; if (S.good > 3 && (S.sharp < 1 || S.share < 1) && S.back > 0) { S.good = 0; S.back -= 1; S.share = Math.min(1, S.share * 2.5); thinner(); S.sharp = Math.min(1, S.sharp + 0.25); if (kit.sharp) kit.sharp(S.sharp); } return; }
       S.good = 0; S.bad += 1; if (S.bad < 2) return;
       var thin = grass.mesh.visible && S.share > 0.16;
-      if (thin) { S.share = Math.max(0.16, S.share * (fps < 15 ? 0.4 : 0.7)); [grass, flowers].forEach(function (g) { g.mesh.geometry.instanceCount = Math.floor(SPAN * SPAN * g.per * S.share); }); }
+      if (thin) { S.share = Math.max(0.16, S.share * (fps < 15 ? 0.4 : 0.7)); thinner(); }
       if ((!thin || fps < 15) && kit.sharp && S.sharp > 0.5) { S.sharp = Math.max(0.5, S.sharp - (fps < 15 ? 0.25 : 0.12)); kit.sharp(S.sharp); }
     }
     suns(26); live = { state: S, ease: ease, feet: function () { return site.feet; }, land: land, floor: floor, river: river, green: green, temple: TEMPLE, bridge: BRIDGE, sun: function (t) { S.time = t; }, suns: U.sunD.value, place: place, at: function (x, z) { return at(x, z, 0).normalize().applyQuaternion(q); }, trunks: trunks, share: function () { return S.share; } };
