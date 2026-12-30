@@ -11,7 +11,7 @@ export function Tuner({ value, mid, odds, onChange, note, plain, side, children 
     <div className="grid gap-3 rounded-lg border border-line bg-bg p-3 md:grid-cols-2">
       {plain ? null : <label className="text-xs text-muted">Стратегия{note ?? ""}<select className={field} value={value.mode} onChange={(e) => onChange({ ...value, mode: e.target.value })}>{WAYS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       {side ? (
-        <div className="flex flex-col gap-2 border-t border-line pt-3 md:order-last md:col-span-2">
+        <div className="flex flex-col gap-2 border-t order-last border-line pt-3 md:col-span-2">
           <label className="text-sm text-muted">Дополнительная часть: <span className="text-fg">{value.extra ? `${count(value.extra * 100)}% монет` : "нет"}</span><input type="range" className={slide} min={0} max={EXTRAS.length - 1} step={1} value={Math.max(0, EXTRAS.indexOf(value.extra))} onChange={(e) => onChange({ ...value, extra: EXTRAS[Number(e.target.value)] })} /></label>
           {value.extra ? (
             <>
@@ -49,7 +49,7 @@ export function Tuner({ value, mid, odds, onChange, note, plain, side, children 
         </div>
         {odds[value.bars] ? <p className="text-xs text-muted">Счёт за прошлый год. Такой канал обычно шириной {count((odds[value.bars]?.wide ?? 0) * 100)}%, а через сутки цена стояла внутри него в {count((odds[value.bars]?.inside ?? 0) * 100)} случаях из 100.</p> : null}
       </div>
-      {children}
+      {children ? <div className="order-last md:col-span-2">{children}</div> : null}
     </div>
   );
 }
