@@ -4222,7 +4222,7 @@
         if (!mobHazardLook[kind]) {
           mobHazardLook[kind] = kind === "puddle"
             ? { geometry: new THREE.CircleGeometry(0.5, 20), material: new THREE.MeshBasicMaterial({ color: 0x8dff3a, transparent: true, opacity: 0.8, depthWrite: false }) }
-            : { geometry: new THREE.SphereGeometry(0.22, 12, 10), material: new THREE.MeshBasicMaterial({ color: kind==="crystal"?0xc68cff:0xffa040 }) };
+            : { geometry: new THREE.SphereGeometry(0.22, 12, 10), material: new THREE.MeshBasicMaterial({ color: kind==="crystal"?0xc68cff:kind==="acid"?0x9dff3c:0xffa040 }) };
           worldState.specialGeometry.push(mobHazardLook[kind].geometry);
           worldState.materials.push(mobHazardLook[kind].material);
         }
@@ -4232,18 +4232,20 @@
         // oval facing the camera, ankle high, as wide as its zone.
         if (kind === "puddle") { mesh.scale.set(1, 0.3, 1); worldState.materials.push(mesh.material); }
         if(kind==="crystal")mesh.scale.set(1.5,.7,1);
-        mesh.name = kind === "puddle" ? "ring-mob-puddle" : kind==="crystal"?"ring-mob-crystal-wave":"ring-mob-shell";
+        mesh.name = kind === "puddle" ? "ring-mob-puddle" : kind==="crystal"?"ring-mob-crystal-wave":kind==="acid"?"ring-mob-acid":"ring-mob-shell";
         mesh.renderOrder = 5;
         parent.add(mesh);
         return mesh;
       }
       function drawMobHazards(mob, out, path, now) {
-        const list = (out && out.hazards) || [];
+        const charge = out && out.charge;
+        // The glob that grows at the mouth is only drawn: it hurts once it flies.
+        const list = ((out && out.hazards) || []).concat(charge ? [{ kind: "shell", style: "acid", x: charge.x, y: charge.y, grow: charge.r }] : []);
         mob.hazardMeshes = mob.hazardMeshes || [];
         list.forEach((z, i) => {
           let mesh = mob.hazardMeshes[i];
-          const kind=z.style==="crystal"?"crystal":z.kind;
-          const name=kind==="crystal"?"ring-mob-crystal-wave":kind==="puddle"?"ring-mob-puddle":"ring-mob-shell";
+          const kind=z.style||z.kind;
+          const name=kind==="crystal"?"ring-mob-crystal-wave":kind==="acid"?"ring-mob-acid":kind==="puddle"?"ring-mob-puddle":"ring-mob-shell";
           if (!mesh || mesh.name !== name) {
             if (mesh) mesh.parent?.remove(mesh);
             mesh = mob.hazardMeshes[i] = mobHazardMesh(kind, mob.mesh.parent || worldState.group);
@@ -4256,7 +4258,8 @@
             mesh.material.color.setRGB(.48+.08*Math.sin(now*.008+cx),.88+.12*Math.sin(now*.009+cx),.13);
             mesh.material.opacity = z.armed===false?.28+.12*Math.sin(now*.018):0.8 * Math.min(1, (3.2 - (z.age || 0)) / 0.8);
           } else {
-            mesh.position.set(cx, (z.y0 + z.y1) / 2, 0.62);
+            mesh.position.set(cx, kind === "acid" ? z.y : (z.y0 + z.y1) / 2, kind === "acid" ? 0.8 : 0.62);
+            if (kind === "acid") { const wobble = .12 * Math.sin(now * .03), size = z.grow ?? 1; mesh.scale.set(size * (1 + wobble), size * (1 - wobble), size); }
             mesh.rotation.z -= 0.2 * (z.dir || 1);
           }
           mesh.visible = true;
@@ -4342,7 +4345,7 @@
         v.holder.position.set(((out.box.x0+out.box.x1)/2-out.offset)/mob.mesh.scale.x,out.sink>0?-.5:(out.box.y0-mob.mesh.position.y)/mob.mesh.scale.y,0);
         const pulse=mob.slime?Math.sin(v.clock*1.5)*.07:0;
         // A slime squats before the dive and stretches as it leaps.
-        const stretch=!mob.slime?0:out.state==="dive-tell"?.26:out.state==="leap"||out.state==="dive"?-.16:0;
+        const stretch=!mob.slime?0:out.state==="dive-tell"?.26:out.state==="leap"||out.state==="dive"?-.16:out.pose||0;
         const sx=scale*(1+pulse+stretch*.5),sy=scale*(1-pulse-stretch),sz=sx;
         v.model.scale.set(sx,sy,sz);
         v.model.position.set(-v.center.x*sx,-v.minY*sy,-v.center.z*sz);
@@ -4556,7 +4559,7 @@
             if (!mob.ai) {
               const limit = node.gate ? 3.05 : 2.15;
               mob.ai = window.BCMRingMobs
-                ? window.BCMRingMobs.create(mob.kind, { offset: mob.offset, dir: mob.dir, limit, chargeLimit: path.roomHalf - 2.5, astral: node.astral, phase: mob.phase })
+                ? window.BCMRingMobs.create(mob.kind, { offset: mob.offset, dir: mob.dir, limit, chargeLimit: path.roomHalf - 2.5, astral: node.astral, phase: mob.phase, spit: true })
                 : null;
               if (!mob.ai) return;
             }
@@ -4579,12 +4582,20 @@
               if(h.age<2.9)acid.push({x:path.homeX+(h.x0+h.x1)/2,y:.1,half:(h.x1-h.x0)/2,seed:Math.abs(h.x0*1.7)%1,
                 count:h.pool?14:5,size:h.pool?.17:.1,speed:h.pool&&h.age<1.2?2.4:1.1,rise:h.pool?.9:.35});
             }
+            // Its weapon and its idle: the glob drips, a resting one lets a slow bubble off its back.
+            for(const h of out.hazards||[])if(h.style==="acid")acid.push({x:path.homeX+h.x,y:h.y-.1,half:.2,seed:.4,count:4,size:.09,speed:3.2,rise:-.7});
+            if(out.state==="idle"&&!out.stagger)acid.push({x:path.homeX+out.offset,y:out.y+out.height*(mob.slime?.36:.6),half:.3,seed:.1,count:3,size:.12,speed:.7,rise:.8});
+            for(const hit of out.splashes||[])for(const side of [-1,1])poisonEffect(path,node,path.homeX+hit.x,hit.y,side,1.6,false);
             if(out.swimming)acid.push({x:path.homeX+out.offset-out.facing*.35,y:.02,half:.7,seed:.2,count:12,size:.15,speed:2.8,rise:.6});
             // Going in and coming out throws acid both ways.
             if(wasUnder!==isUnder)for(const side of [-1,1])poisonEffect(path,node,path.homeX+out.offset+side*.2,.15,side,2.3,false);
             // The art faces left: it turns to where it goes. A hit flashes it, it does not shake.
             mob.mesh.scale.set(out.width * (out.facing > 0 ? -1 : 1), out.height, 1);
             mob.mesh.position.set(path.homeX + out.offset, out.y + out.height / 2, 0.45);
+            // It breathes and swells from the floor up. The slime model squeezes itself (updateCellCrab).
+            if(out.pose&&mob.mesh.material.visible){
+              mob.mesh.scale.x*=1+out.pose*.5;mob.mesh.scale.y*=1-out.pose;mob.mesh.position.y-=out.height*out.pose/2;
+            }
             // A warm warning pulse before a committed attack; recovery is visibly dimmer.
             if(out.flash>0)mob.mesh.material.color.setScalar(3);
             else if(out.tell)mob.mesh.material.color.setRGB(1.6, .78+.22*Math.sin(now*.022), .42);
@@ -4613,7 +4624,7 @@
               const victims=touches(z),source=path.homeX+(Number.isFinite(z.x)?z.x:(z.x0+z.x1)/2);
               if(z.kind==="shell"){
                 victims.sort((a,b)=>(a.worldX-b.worldX)*z.dir);
-                if(victims.length){damagePlayer(victims[0],now,source);mob.ai.consumeShell(z.id);}
+                if(victims.length){damagePlayer(victims[0],now,source);mob.ai.consumeShell(z.id);if(z.style==="acid")poisonEffect(path,node,source,z.y,-z.dir,2,false);}
               }else if(z.armed!==false)victims.forEach(victim=>damagePlayer(victim,now,source));
             });
             if (!out.hurts) return;

@@ -16,6 +16,8 @@
  *   toxic  — leaves poison puddles (ankle high, about a metre; they dry up): jump over them. Wounded or in sight
  *            of a pilot it dives into its own pool (IDEA-155), swims under the floor as a trail of bubbles, and
  *            leaps out of a new pool that boils for 0.8 s first: step off the bubbles, then shoot.
+ *            Its weapon is a lobbed glob of acid: it swells for 0.6 s, spits where the pilot stands, the glob leaves a
+ *            puddle: walk out from under the arc. With nobody in sight it idles: breathes, looks round, bubbles.
  *   tank   — stops and aims 0.6 s, then a shell flies along the floor: jump it.
  *   spiky  — the back is all spikes: a shot from behind glances off; shoot it in the face.
  *   angel  — hovers 0.5 s over a pilot below, swoops to the floor, climbs back: step aside.
@@ -58,6 +60,8 @@
   ];
   var ASPECT = ART.map(function (r) { return (r[2] - r[0]) / (r[3] - r[1]); });
 
+  var ACID_FALL = 14;
+
   function kindAt(index) {
     var n = Math.abs(Math.floor(Number(index) || 0)) % KINDS.length;
     return KINDS[n];
@@ -88,11 +92,13 @@
     var limit = Number(o.limit) || 2.15;
     var chargeLimit = Math.max(limit, Number(o.chargeLimit) || 6.5);
     var astral = !!o.astral;
+    // The acid lob needs a floor all round: the Ring rooms ask for it, a Tower ledge does not.
+    var spits = !!o.spit;
     var s = {
       kind: kind, hp: spec.hp, state: kind === "spider" ? "hang" : kind === "angel" ? "fly" : "walk",
       offset: Number(o.offset) || 0, dir: Number(o.dir) < 0 ? -1 : 1, v: 0,
       y: kind === "spider" ? spec.hang : 0, t: 0, clock: 0, flash: 0, phase: (Number(o.phase) || 0),
-      puddles: [], shells: [], nextPuddle: 1.0, cooldown: 1.0, glance: 0, stagger: 0, recoil: 0, sink: 0, diveCooldown: 2.5, diveTo: 0, wantDive: false,
+      puddles: [], shells: [], nextPuddle: 1.0, cooldown: 1.0, glance: 0, stagger: 0, recoil: 0, sink: 0, diveCooldown: 2.5, spitCooldown: 0.9, calm: 0, diveTo: 0, wantDive: false,
       home: Number(o.offset)||0, alert:0, rest:0, lastSeen:null, pursuitAge:0, shellId:0, placed:false
     };
     var height = spec.height;
@@ -147,6 +153,7 @@
       }
       var oldX=s.offset,oldY=s.y;
       var sight=near&&lineClear(solid,s.offset,s.y+lift+height*.5,tx,ty+.65);
+      var noticed=sight&&Math.abs(tx-s.offset)<6.5&&Math.abs(ty)<2.4;
       s.rest=Math.max(0,s.rest-d);
       s.t += d;
       s.clock += d;
@@ -154,7 +161,7 @@
       s.glance = Math.max(0, s.glance - d);
       s.cooldown = Math.max(0, s.cooldown - d);
       s.stagger = Math.max(0, s.stagger - d);
-      var hurts = true, dropPoison=false;
+      var hurts = true, dropPoison=false, splashes=[];
       if (s.stagger > 0) { s.t = Math.max(0, s.t-d); hurts=false; }
       else if (kind === "ice") {
         // Slides: speeds up and glides a little past the turn.
@@ -233,13 +240,39 @@
           s.sink = Math.max(0, 1 - s.t / .16);
           s.y = 1.15 * Math.sin(Math.PI * Math.min(1, s.t / .62));
           if (s.t >= .62) { s.y = 0; s.sink = 0; s.home = s.offset; s.diveCooldown = 5; s.nextPuddle = 1.6; go("walk"); }
+        } else if (s.state === "idle") {
+          // IDEA-155, owner: "анимация АФК". Nobody to hunt: it stops, breathes and looks round.
+          s.dir = Math.floor(s.t / .9) % 2 ? -s.idleDir : s.idleDir;
+          if (noticed || s.wantDive || s.t >= 2.7) { s.dir = s.idleDir; s.calm = 0; go("walk"); }
+        } else if (s.state === "spit-tell") {
+          // The tell: it swells and a glob grows at its mouth; the aim is taken as it lets go.
+          if (s.t >= .6) {
+            var mouthX = s.offset + s.dir * width * .3, mouthY = lift + height * .58;
+            var goalX = sight ? tx : s.spitX, goalY = Math.max(.05, sight ? ty + .3 : .05);
+            goalX = Math.max(mouthX - 6.5, Math.min(mouthX + 6.5, goalX));
+            var flight = .6 + Math.abs(goalX - mouthX) * .08;
+            s.shells.push({ x: mouthX, y: mouthY, vx: (goalX - mouthX) / flight, vy: (goalY - mouthY) / flight + ACID_FALL * flight / 2,
+              dir: s.dir, id: ++s.shellId, style: "acid" });
+            s.spitCooldown = 3.4;
+            go("spit-rest");
+          }
+        } else if (s.state === "spit-rest") {
+          if (s.t >= .45) go("walk");
         } else {
           patrol(spec.speed, d, limit);
+          s.spitCooldown = Math.max(0, s.spitCooldown - d);
+          s.calm = noticed ? 0 : s.calm + d;
+          var reach = Math.abs(tx - s.offset);
           s.diveCooldown = Math.max(0, s.diveCooldown - d);
           s.nextPuddle -= d;
           var prey = sight && Math.abs(tx - s.offset) > 1.2 && Math.abs(tx - s.offset) < 5 && Math.abs(ty) < 1.4 && !s.diveCooldown;
           // In a purple cell it floats above the floor and cannot dive.
-          if (!astral && (s.wantDive || prey)) { pour(s.offset); go("dive-tell"); }
+          // A sound one spits first and dives next; a wounded one dives at once.
+          var spitNow = spits && noticed && !s.spitCooldown && reach > 2.2 && !(s.wantDive && !astral);
+          if (!astral && !spitNow && (s.wantDive || prey)) { pour(s.offset); go("dive-tell"); }
+          else if (spitNow) {
+            s.dir = tx < s.offset ? -1 : 1; s.spitX = tx; go("spit-tell");
+          } else if (s.calm >= 3.5) { s.idleDir = s.dir; go("idle"); }
           else if (s.nextPuddle <= 0) {
             s.nextPuddle = 1.6;
             dropPoison=true;
@@ -333,8 +366,8 @@
         }
       }
       // Telegraphs and recovery windows are real opportunities, not contact damage.
-      var tell = s.state === "rev" || s.state === "aim" || s.state === "swoop-tell" || s.state === "drop-tell" || s.state==="pulse-tell" || s.state==="dive-tell";
-      var recovering = s.state === "stuck" || s.state === "recoil" || s.state === "climb" || s.state === "rise" || s.state==="pulse-rest";
+      var tell = s.state === "rev" || s.state === "aim" || s.state === "swoop-tell" || s.state === "drop-tell" || s.state==="pulse-tell" || s.state==="dive-tell" || s.state==="spit-tell";
+      var recovering = s.state === "stuck" || s.state === "recoil" || s.state === "climb" || s.state === "rise" || s.state==="pulse-rest" || s.state==="spit-rest";
       if (tell || recovering || s.stagger>0 || s.hp<=0 || s.sink>=.5) hurts=false;
       // A purple (astral) cell lifts the walkers a little; the lift is drawn, never added to s.y
       // (a revving drill keeps s.y and would climb away frame by frame).
@@ -358,6 +391,19 @@
         if(right-left>.04)hazards.push({kind:"puddle",x0:left,x1:right,y0:0,y1:.3,age:p.age,armed:p.age>=armAt,pool:!!p.pool});
       });
       s.shells = s.shells.filter(function (sh) {
+        if(sh.style==="acid"){
+          // A lob: it falls, breaks on the first solid thing, and on the floor leaves an ordinary puddle.
+          var ax=sh.x,ay=sh.y;
+          sh.vy-=ACID_FALL*d;
+          var lob=sweepBody(solid,ax,ay,ax+sh.vx*d,Math.max(0,ay+sh.vy*d),.1,.3);
+          sh.x=lob.x;sh.y=lob.y;
+          var floor=!lob.blocked&&sh.y<=0;
+          if(floor){s.puddles.push({x:sh.x,age:0});if(s.puddles.length>3)s.puddles.shift();}
+          if(floor||lob.blocked||Math.abs(sh.x)>chargeLimit+1.5){splashes.push({x:sh.x,y:Math.max(.1,sh.y),dir:sh.dir});return false;}
+          hazards.push({kind:"shell",style:"acid",id:sh.id,x:sh.x,y:sh.y+.15,x0:Math.min(ax,sh.x)-.16,x1:Math.max(ax,sh.x)+.16,
+            y0:Math.min(ay,sh.y),y1:Math.max(ay,sh.y)+.3,dir:sh.dir});
+          return true;
+        }
         var crystal=sh.style==="crystal";
         var from=sh.x,to=sh.x+sh.dir*(crystal?4.4:5.5)*d;
         if(!clearBody(solid,from,lift+.15,.25,.65))return false;
@@ -368,10 +414,15 @@
           y0:lift+.15,y1:lift+.7,dir:sh.dir});
         return !path.blocked&&Math.abs(sh.x)<chargeLimit+1.5&&(!crystal||sh.travel<4.6);
       });
+      // How the body is squeezed: above 0 it is wide and low, below 0 tall. The drawing only, never the box.
+      var pose = s.state === "idle" ? .09 * Math.sin(s.t * 4.65) : s.state === "spit-tell" ? .24 * Math.min(1, s.t / .5)
+        : s.state === "spit-rest" ? -.2 * Math.max(0, 1 - s.t / .4) : 0;
+      var charge = s.state === "spit-tell" && !s.stagger ? { x: s.offset + s.dir * width * .3, y: lift + height * .58, r: Math.min(1, s.t / .55) } : null;
       // Under the floor its body goes with it: nothing to hit and nothing that hits.
       var low = s.sink * (height + .15);
       return {
         sink: s.sink, swimming: s.state === "under",
+        pose: pose, charge: charge, splashes: splashes,
         hazards: hazards, glance: s.glance, tell:tell, recovering:recovering, stagger:s.stagger,
         kind: kind, state: s.state, offset: s.offset, y: s.y + lift + bob - low, facing: facing, flash: s.flash, hp: s.hp,
         width: width, height: height, hurts: hurts,
@@ -388,7 +439,7 @@
       if(s.hp<=0)return true;
       if(s.sink>=.5)return false;
       s.hp -= 1;
-      if(kind==="toxic"&&s.state==="walk")s.wantDive=true;
+      if(kind==="toxic"&&(s.state==="walk"||s.state==="idle"||s.state==="spit-tell"))s.wantDive=true;
       s.flash = 0.16;
       // Heavy committed attacks cannot be stun-locked. Ordinary patrols and
       // recovery windows give the player a short opening after a successful hit.

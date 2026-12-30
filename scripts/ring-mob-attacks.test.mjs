@@ -178,3 +178,60 @@ test("the diver does not swim through a wall, and in a purple cell it stays abov
   const { frames } = play(M, "toxic", { near: true, targetOffset: 2, targetY: 0 }, 12, { astral: true });
   assert.ok(frames.every((f) => f.sink === 0));
 });
+
+test("the toxic pig swells, then lobs acid where the pilot stands; the arc can be walked out of and leaves a puddle", () => {
+  const M = mobs();
+  const { frames } = play(M, "toxic", { near: true, targetOffset: 3, targetY: 0 }, 5, { spit: true });
+  const turns = play(M, "toxic", { near: true, targetOffset: 3, targetY: 0 }, 14, { spit: true }).frames.map((f) => f.state);
+  assert.ok(turns.indexOf("spit-tell") < turns.indexOf("dive") && turns.lastIndexOf("spit-tell") > turns.indexOf("leap"), "the spit and the dive do not take turns");
+  const tell = frames.findIndex((f) => f.state === "spit-tell"), out = frames.findIndex((f) => f.state === "spit-rest");
+  assert.ok(tell > 0 && out - tell >= 34, "no warning before the spit");
+  for (const f of frames.slice(tell, out)) {
+    assert.equal(f.hurts, false);
+    assert.ok(f.charge && !f.hazards.some((h) => h.style === "acid"), "the glob hurts before it flies");
+  }
+  const globs = hazards(frames, "shell").filter((h) => h.style === "acid" && h.id === 1);
+  assert.ok(globs.length >= 40, "the glob flies too fast to walk away: " + globs.length + " frames");
+  assert.ok(Math.max(...globs.map((g) => g.y)) > 1.4, "it is not a lob");
+  assert.ok(Math.abs(globs.at(-1).x - 3) < 0.5, "it does not land at the pilot");
+  const land = globs.at(-1).i + 1;
+  assert.equal(frames[land].splashes.length, 1);
+  assert.ok(frames.slice(land, land + 5).some((f) => f.hazards.some((h) => h.kind === "puddle" && Math.abs((h.x0 + h.x1) / 2 - 3) < 0.5)), "no puddle where it fell");
+});
+
+test("the acid breaks on a wall, and a glob that hit a pilot is gone", () => {
+  const M = mobs(), solidAt = (x, y0, y1) => x >= 1 && x < 1.5 && y1 > 1.3 && y0 < 9;
+  const mob = M.create("toxic", { offset: -2, dir: 1, chargeLimit: 6.5, spit: true });
+  let broke = false;
+  for (let i = 0; i < 400; i += 1) {
+    const f = mob.step(1 / 60, { near: true, targetOffset: 3, targetY: 0, solidAt });
+    for (const h of f.hazards) if (h.style === "acid") assert.ok(h.x < 1, "the acid flew through the wall");
+    broke ||= f.splashes.length > 0;
+  }
+  assert.ok(broke);
+  const other = M.create("toxic", { offset: -2, dir: 1, chargeLimit: 6.5, spit: true });
+  let glob = null;
+  for (let i = 0; i < 400 && !glob; i += 1) glob = other.step(1 / 60, { near: true, targetOffset: 3, targetY: 0 }).hazards.find((h) => h.style === "acid");
+  other.consumeShell(glob.id);
+  assert.ok(!other.step(1 / 60, { near: true, targetOffset: 3, targetY: 0 }).hazards.some((h) => h.id === glob.id));
+});
+
+test("with nobody in sight the toxic pig stops, breathes and looks round; a pilot or a wound wakes it", () => {
+  const M = mobs();
+  const { frames } = play(M, "toxic", { near: false }, 14);
+  assert.ok(play(M, "toxic", { near: true, targetOffset: 9, targetY: 0 }).frames.some((f) => f.state === "idle"), "a far pilot keeps it on its feet");
+  const idle = frames.filter((f) => f.state === "idle"), first = frames.findIndex((f) => f.state === "idle");
+  assert.ok(idle.length > 120 && frames.slice(first).some((f) => f.state === "walk"), "it never rests or never walks on");
+  const rest = frames.slice(first, first + 150);
+  assert.ok(rest.every((f) => f.offset === rest[0].offset), "it slides while it rests");
+  assert.ok(new Set(rest.map((f) => f.facing)).size === 2, "it does not look round");
+  assert.ok(Math.max(...rest.map((f) => f.pose)) > 0.05 && Math.min(...rest.map((f) => f.pose)) < -0.05, "it does not breathe");
+  const mob = M.create("toxic", { offset: 0, dir: 1 }), step = (near) => mob.step(1 / 60, { near, targetOffset: 1, targetY: 0 });
+  while (step(false).state !== "idle");
+  assert.equal(step(true).state, "walk");
+  while (step(false).state !== "idle");
+  mob.hit(-3);
+  let dived = false;
+  for (let i = 0; i < 60; i += 1) dived ||= step(false).state === "dive-tell";
+  assert.ok(dived, "a wounded sleeper does not dive");
+});
