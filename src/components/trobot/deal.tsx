@@ -9,7 +9,7 @@ import { MINTS } from "@/lib/trobot/core/pair.js";
 import { orcaPositions, type OrcaPosition } from "@/lib/trobot/orca";
 import { hasPhantom, phantomAddress, signRecord } from "@/lib/trobot/phantom";
 import { count, dollars, FIRST_WAY, oddsOf, rememberedWay, sideOf, watchPair, wayName, wayOf, type ChosenWay, type PairData } from "@/lib/trobot/pair";
-import { atHome, DESK, Pult, rememberHome, type PlanStep, type PultView, type RobotDeal, type RobotView, type Trial } from "@/lib/trobot/pult";
+import { atHome, DESK, Pult, rememberHome, type PlanStep, type PultView, type RobotDeal, type RobotFuel, type RobotView, type Trial } from "@/lib/trobot/pult";
 
 const BOT_KEY = "galia-trobot-address";
 const KIND: Record<string, string> = { in: "ты дал Троботу", test: "вернул для проверки", out: "ты забрал", back: "вернул всё", give: "прислал излишек", close: "закрыт, вернул всё" };
@@ -354,6 +354,29 @@ function doing(r: RobotView): [string, string] {
   return ["Работает", `${r.note && !/лежат как надо/.test(r.note) ? r.note : "Монеты разложены как надо, ждёт своей цены"}. Смотрел рынок ${ago < 90 ? `${ago} с` : `${Math.round(ago / 60)} мин`} назад.`];
 }
 
+/** The SOL that pays for the net: how much is left, the signal and the button, the same as on the desk of the Trobot. */
+function Fuel({ fuel, robot, working, act, send }: { fuel: RobotFuel; robot: RobotView; working: boolean; act: Act; send: () => void }) {
+  const [want, setWant] = useState<string | null>(null);
+  const own = fuel.state === "dead";
+  const bad = own || (fuel.state === "low" && (!fuel.auto || !!fuel.note));
+  const auto = !fuel.auto ? "Сам не пополняю: ты это выключил." : robot.on ? "Когда станет мало, пополню сам из POLIS или ATLAS." : "Пополню сам, когда ты нажмёшь «Старт».";
+  const keep = () => {
+    const x = Number((want ?? "").replace(",", "."));
+    if (want !== null && x !== fuel.hold) void act("robot-fuel-set", { want: x }, "Записываю…", "Записал");
+    setWant(null);
+  };
+  return (
+    <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border p-3 ${bad ? "border-danger" : "border-line"} bg-surface`}>
+      <p role="status" className="min-w-0 flex-1 basis-72 text-sm text-fg">
+        {robot.crowded ? "Сеть сейчас перегружена, обмены ждут, монеты на месте. " : ""}SOL на комиссии: {count(fuel.have, 4)}{fuel.usd ? ` (${dollars(fuel.have * fuel.usd)})` : ""}, хватит примерно на {count(fuel.left)} обменов. {fuel.note ? `${fuel.note}.` : auto}
+      </p>
+      <button type="button" className="h-11 rounded-lg border border-line bg-surface-2 px-4 font-display text-sm text-fg disabled:opacity-50" disabled={working || robot.back || (!own && fuel.want - fuel.have < 0.0002)} onClick={() => (own ? send() : void act("robot-fuel", {}, "Меняю немного монет на SOL…", "Отправлено, жду, когда сеть покажет SOL"))}>{own ? "Прислать 0,004 SOL из Phantom" : "Пополнить SOL"}</button>
+      <label className="flex min-h-11 items-center gap-2 text-sm text-fg"><input type="checkbox" className="size-5" checked={fuel.auto} disabled={working} onChange={(e) => void act("robot-fuel-set", { auto: e.target.checked }, "Записываю…", e.target.checked ? "Буду пополнять SOL сам" : "Сам пополнять не буду")} />Пополнять SOL самому</label>
+      <label className="flex items-center gap-2 text-sm text-fg">Держать SOL<input className="h-11 w-24 rounded-lg border border-line bg-surface-2 px-3 font-mono text-base text-fg" inputMode="decimal" value={want ?? String(fuel.hold).replace(".", ",")} onChange={(e) => setWant(e.target.value)} onBlur={keep} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /></label>
+    </div>
+  );
+}
+
 function RobotPanel({ robot, view, pair, working, mine, act, peek, say }: { robot: RobotView; view: PultView | null; pair: PairData | null; working: boolean; mine: boolean; act: Act; peek: Peek; say: (m: { text: string; bad?: boolean }) => void }) {
   const config = view?.cabinet?.config ?? null;
   const [way, setWay] = useState<ChosenWay | null>(null);
@@ -436,18 +459,19 @@ function RobotPanel({ robot, view, pair, working, mine, act, peek, say }: { robo
     if (!best) return setTold("Не подобрал: Тробота на компьютере надо перезапустить.");
     setWay(wayOf(best));
   }
-  async function fund() {
+  async function fund(sol = 0) {
     let polis = Math.min(free.POLIS, whole(give.POLIS));
     let atlas = Math.min(free.ATLAS, whole(give.ATLAS));
-    if (!polis && !atlas) ({ POLIS: polis, ATLAS: atlas } = free);
-    setGive({ POLIS: String(polis || ""), ATLAS: String(atlas || "") });
+    if (sol) polis = atlas = 0;
+    else if (!polis && !atlas) ({ POLIS: polis, ATLAS: atlas } = free);
+    if (!sol) setGive({ POLIS: String(polis || ""), ATLAS: String(atlas || "") });
     if (!hasPhantom()) return say({ text: "Phantom в этом браузере не виден. Открой сайт там, где он стоит", bad: true });
     try {
       if (view?.address !== short(await phantomAddress())) return say({ text: `В Phantom открыт другой кошелёк. Нужен ${view?.address ?? "тот, что в кабинете"}`, bad: true });
     } catch (reason) {
       return say({ text: reason instanceof Error ? reason.message : "Phantom не открылся", bad: true });
     }
-    const ready = await act("robot-fund", { sums: { polis, atlas } }, "Готовлю и репетирую в сети…", `Окно Phantom: отдаёшь ${count(polis)} POLIS и ${count(atlas)} ATLAS Троботу. Подпиши`);
+    const ready = await act("robot-fund", { sums: sol ? { polis, atlas, sol } : { polis, atlas } }, "Готовлю и репетирую в сети…", `Окно Phantom: отдаёшь ${sol ? `${count(sol, 3)} SOL на комиссии` : `${count(polis)} POLIS и ${count(atlas)} ATLAS`} Троботу. Подпиши`);
     if (!ready?.tx) return;
     try {
       const signature = await signRecord(ready.tx);
@@ -481,6 +505,7 @@ function RobotPanel({ robot, view, pair, working, mine, act, peek, say }: { robo
         <Tile name="Прибавилось монет" value={`${grown > 0.005 ? "+" : ""}${count(Math.abs(grown) < 0.005 ? 0 : grown, 2)}%`} note={robot.count ? `обменов ${robot.count}` : "обменов ещё не было"} tone={grown > 0.005 ? "text-ok" : grown < -0.005 ? "text-danger" : "text-fg"} />
         <Tile name="Стратегия" value={wayName(config?.mode)} note={config ? `шаг ${count(config.step * 100)}%` : "ещё не выбрана"} />
       </div>
+      {robot.fuel ? <Fuel fuel={robot.fuel} robot={robot} working={working} act={act} send={() => void fund(0.004)} /> : null}
       {points.length ? <PairChart label="Цена POLIS в ATLAS, линии и сделки Тробота" className="h-80 md:h-96" store="pair" start="4h" volumes={view?.volumes} points={points} now={P ? P / A : null} format={(x) => count(x, 1)} lines={lines} marks={marks} /> : null}
       <div className="grid gap-2 md:grid-cols-2">
         {([["Если POLIS подорожает", robot.plan?.up], ["Если POLIS подешевеет", robot.plan?.down]] as const).map(([name, step]) => (

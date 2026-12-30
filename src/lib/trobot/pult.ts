@@ -8,7 +8,11 @@ export type Purse = { POLIS: number; ATLAS: number; USDC: number; sol?: number }
 export type PlanStep = { ratio: number; from: string; to: string; amount: number } | null;
 export type RobotDeal = { t: number; state: string; from: string; to: string; give: number; gave?: number; got?: number; get: number; sol?: number };
 export type RobotMove = { t: number; kind: string; POLIS: number; ATLAS: number; USDC: number };
+/** The SOL that pays for the net. Older Trobots do not tell it. */
+export type RobotFuel = { have: number; want: number; low: number; dead: number; state: "full" | "soon" | "low" | "dead"; left: number; usd: number; auto: boolean; hold: number; note: string | null };
 export type RobotView = {
+  fuel?: RobotFuel | null;
+  crowded?: number;
   broken?: string;
   address: string | null;
   on: boolean;
