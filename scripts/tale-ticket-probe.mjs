@@ -57,7 +57,7 @@ try {
     await page.waitForFunction(() => window.BCMTowerAPI?.stageFinalDrop?.() === true, null, { timeout: 30000, polling: 300 });
     await page.waitForFunction(() => window.BCMSectorSpace?.onFoot?.(), null, { timeout: 60000, polling: 200 });
   } else await page.waitForFunction(() => window.BCMSectorSpace.touchDown(), null, { timeout: 15000, polling: 300 });
-  await page.waitForTimeout(700); await picture("harbour"); await cost("harbour");
+  await page.waitForTimeout(700); report.strip = await page.evaluate(() => [...new Set([40, 85, 100].flatMap((y) => document.elementsFromPoint(640, y).slice(0, 4).map((e) => y + " " + e.tagName + "." + String(e.className).slice(0, 60) + " " + getComputedStyle(e).backgroundColor)))]); await picture("harbour"); await cost("harbour");
   // The song alone: the voice goes in real time, so it is followed inside the page, four times a second, and the pictures are taken as they come.
   if (part === "choir") {
     await page.waitForFunction(() => { const s = window.BCMTales.ticket.live().stand; return s.ready() && s.choir.state.ready; }, null, { timeout: 60000 });

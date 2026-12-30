@@ -427,7 +427,7 @@ test("the map distinguishes the playable Sirius lessons from the planned story b
   const school = core.storyAt(-39,34).locations;
   assert.equal(school.find(s=>s.id==="sirius-school").status,"implemented");
   assert.equal(school.find(s=>s.id==="sirius-study").status,"planned");
-  assert.match(warp, /id:"sirius-route"[^}]+столбом света[^}]+фиолетовую арку[^}]+status:"implemented"/);
+  assert.match(warp, /id:"sirius-route"[^}]+площадку с фонариками[^}]+фиолетовую арку[^}]+status:"implemented"/);
   assert.doesNotMatch(warp, /школа ещё не готова/);
 });
 

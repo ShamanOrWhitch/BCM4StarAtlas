@@ -219,7 +219,7 @@ test("Warp draws a real 2D SAGE coordinate plane and a separate sector-location 
   assert.match(warp, /g\.clip\(\)/);
   assert.match(warp, /galaxyMapZoom >= 4 \|\| currentDistance > 9/);
   const clickCode=section(warp,'galaxyMap?.addEventListener("click",','    let previewedSectorId');
-  const click=new Function("zoom","browse","x","y","const calls=[];const galaxyMapZoom=zoom,mapBrowse=browse,galaxyCurrentPoint={x:0,y:0},galaxyMapPoints=[{x:5,y:0,sector:{id:'neighbor'}}];const selectTarget=s=>calls.push('warp:'+s.id),enterSectorFromMap=s=>calls.push('browse:'+s.id);const galaxyMap={getBoundingClientRect:()=>({left:0,top:0}),focus:()=>calls.push('focus'),addEventListener(_type,fn){fn({clientX:x,clientY:y})}};"+clickCode+";return calls[0];");
+  const click=new Function("zoom","browse","x","y","const calls=[];const state={nav:null},freeCellAt=()=>null,chooseFree=s=>calls.push('free:'+s.id);const galaxyMapZoom=zoom,mapBrowse=browse,galaxyCurrentPoint={x:0,y:0},galaxyMapPoints=[{x:5,y:0,sector:{id:'neighbor'}}];const selectTarget=s=>calls.push('warp:'+s.id),enterSectorFromMap=s=>calls.push('browse:'+s.id);const galaxyMap={getBoundingClientRect:()=>({left:0,top:0}),focus:()=>calls.push('focus'),addEventListener(_type,fn){fn({clientX:x,clientY:y})}};"+clickCode+";return calls[0];");
   assert.equal(click(1,false,5,0),"focus");
   assert.equal(click(8,false,0,0),"focus","the ship itself is not a jump target");
   assert.equal(click(8,false,2,0),"focus");

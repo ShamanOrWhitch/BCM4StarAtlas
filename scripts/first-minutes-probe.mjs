@@ -67,8 +67,7 @@ async function play(name) {
     await step("crew screen");
     await press(page.locator("[data-crew-start]").first());
     await page.waitForFunction(() => document.querySelector(".bcm-mini-sim").classList.contains("game-active"), null, { timeout: 40000 });
-    await page.waitForFunction(() => window.BCMiniSimAPI?.getRuntime().running && document.querySelector(".bcm-flight-goal:not([hidden])"), null, { timeout: 20000 })
-      .catch(() => { throw new Error("in flight, no visible goal"); });
+    await page.waitForFunction(() => window.BCMiniSimAPI?.getRuntime().running, null, { timeout: 20000 });
     const first = await goal();
     const overlap = phone && await page.evaluate(() => {
       const dialog = document.querySelector('[data-controls-level="flight"]:not([hidden])');
@@ -82,7 +81,8 @@ async function play(name) {
     });
     await step("flight", { goal: first, overlap });
     if (overlap) throw new Error("flight hint obscures the goal or a control");
-    if (!first?.inFrame) throw new Error("the goal is not readable in the frame");
+    // Owner 30.12.2026: nobody is shown where to go.
+    if (first) throw new Error("a goal is pointed at in flight");
     await hold("w", '[data-control="thrust"]');
     const flown = Date.now();
     let half = false;

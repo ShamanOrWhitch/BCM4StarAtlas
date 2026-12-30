@@ -247,8 +247,10 @@
     }
     // The pad of the ship in the colours of this night: dark steel, small warm lamps, no column of light.
     (function () {
-      var pad = kit.group.getObjectByName("sector-landing-site"), steel = new T.MeshBasicMaterial({ color: "#20283a", fog: false }), warm = new T.MeshBasicMaterial({ color: "#ffb764", fog: false }); if (!pad) return;
-      pad.traverse(function (m) { if (!m.isMesh) return; if (m === site.beam) { m.material.opacity = 0; return; } var ball = m.geometry.type === "SphereGeometry", old = m.material; m.material = ball || m.geometry.type === "TorusGeometry" ? warm : steel; if (ball) m.scale.setScalar(0.42); if (m.geometry.type === "TorusGeometry") m.scale.set(1, 1, 0.12); if (old.dispose) old.dispose(); });
+      var pad = kit.group.getObjectByName("sector-landing-site"), steel = new T.MeshBasicMaterial({ color: "#20283a", fog: false }), warm = new T.MeshBasicMaterial({ color: "#ffb764", fog: false }), rim = new T.MeshBasicMaterial({ color: "#3f5b6c", fog: false }); if (!pad) return;
+      // Dark under the lamps of the night; out of space the round pad was an eye on the planet, so there it takes the colour of the ground.
+      var far = new T.Color("#8995a6"), near = new T.Color("#20283a"), spot = new T.Vector3(), here = new T.Vector3(), fade = function (r, sc, camera) { var d = camera.getWorldPosition(spot).distanceTo(pad.getWorldPosition(here)); steel.color.copy(near).lerp(far, Math.max(0, Math.min(1, (d - 70) / 50))); rim.color.set("#3f5b6c").lerp(far, Math.max(0, Math.min(1, (d - 70) / 50))); };
+      pad.traverse(function (m) { if (!m.isMesh) return; if (m === site.beam) { m.material.opacity = 0; return; } var ball = m.geometry.type === "SphereGeometry", old = m.material; m.material = ball ? warm : m.geometry.type === "TorusGeometry" ? rim : steel; if (ball) m.scale.setScalar(0.42); if (m.geometry.type === "TorusGeometry") m.scale.set(1, 1, 0.12); if (old.dispose) old.dispose(); if (m.material === steel) m.onBeforeRender = fade; });
     })();
 
     // ── The railway round the planet and the platform ──────────────────────────────────────────────────────────────────────────
@@ -345,11 +347,13 @@
       var d = root.document, host = d && d.querySelector && d.querySelector(".bcm-mini-sim"); if (!host || !host.classList) return; host.classList.toggle("bcm-tale-scene", on); if (d.body && d.body.classList) d.body.classList.toggle("bcm-tale-look", on);
       if (d.getElementById && !d.getElementById("bcm-tale-style")) { var st = d.createElement("style"); st.id = "bcm-tale-style"; st.textContent = ".bcm-tale-scene::before,.bcm-tale-scene::after{content:'';position:absolute;left:0;right:0;height:0;background:#000;z-index:50;pointer-events:none;transition:height .9s ease}.bcm-tale-scene::before{top:0;height:9%}.bcm-tale-scene::after{bottom:0;height:15%}body.bcm-tale-look #bcm-tale-words{bottom:max(1.6%,env(safe-area-inset-bottom))!important;min-height:11%;display:flex;flex-direction:column;justify-content:center}body.bcm-tale-car .bcm-warp-launch,body.bcm-tale-car .bcm-warp-hull-enter,body.bcm-tale-car [data-calico-entry],body.bcm-tale-car [data-tactical-toggle]{display:none!important}body.bcm-tale-look button,body.bcm-tale-look .bcm-mini-sim-status,body.bcm-tale-look .bcm-comic-dialogs{opacity:0!important;visibility:hidden!important;pointer-events:none!important}"; if (d.head) d.head.appendChild(st); }
     }
+    var POINTS = false;
     // The ray flies ahead, never further than a few steps, and comes back when one stands still.
     function lead(feet) {
       if (!stand) return; if (S.shot || S.act === "ride" || S.act === "tumble" || S.act === "beasts" && S.look < 0) { stand.ray(null); return; }
       if (S.met && S.place === yard && (save.step === 0 || save.step === 7)) { var p = PAGES[S.ray]; stand.ray(bend(p[0], p[1], p[2])); return; }
-      if (!aim) { stand.ray(null); return; } var c = Math.min(1, feet.n.dot(aim)), arc = Math.acos(c), go = Math.min(arc, 4.2 / R), side = aim.clone().addScaledVector(feet.n, -c); if (side.lengthSq() < 1e-9) side.copy(feet.face); side.normalize();
+      // Only the ray of the story itself, over the pages of the newspaper. It does not run at the feet and show the way any more (owner 30.12.2026).
+      if (!POINTS || !aim) { stand.ray(null); return; } var c = Math.min(1, feet.n.dot(aim)), arc = Math.acos(c), go = Math.min(arc, 4.2 / R), side = aim.clone().addScaledVector(feet.n, -c); if (side.lengthSq() < 1e-9) side.copy(feet.face); side.normalize();
       stand.ray(feet.n.clone().multiplyScalar(Math.cos(go)).addScaledVector(side, Math.sin(go)).multiplyScalar(R + 1.35).add(mid));
     }
     // The line at the foot of the picture and the owner's voice that says it.

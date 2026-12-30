@@ -4464,8 +4464,11 @@
     return { at: "landing", text: (english ? "LAND: " : "ПОСАДКА: ") + (landingName || "ONI CSS") };
   }
 
+  // Owner 30.12.2026: "switch these yellow goals off, they annoy me wildly; we have no such importunate, advertising 'go there', least of all yellow ones". Nobody is told where to fly.
+  const GOAL_MARKS = false;
   const goalMark = { node: null, arrow: null, label: null, point: null, key: "" };
   function updateGoalMark(gate, distance, hide) {
+    if (!GOAL_MARKS) return;
     if (!goalMark.node) {
       const node = document.createElement("div");
       node.className = "bcm-flight-goal";

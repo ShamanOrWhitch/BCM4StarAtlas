@@ -1482,7 +1482,7 @@
       part(ball, lamp, x, 1.9, z);
     }
     site.beam = part(new THREE.CylinderGeometry(site.r * 0.5, site.r * 0.35, SITE.reach, 24, 1, true),
-      new THREE.MeshBasicMaterial({ color: "#ffe08a", transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, fog: false }), 0, SITE.reach / 2, 0);
+      new THREE.MeshBasicMaterial({ color: "#ffe08a", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false }), 0, SITE.reach / 2, 0);   // no column of light over the pad: nobody is shown where to go (owner 30.12.2026)
     site.beam.name = "sector-landing-beam";
     group.add(pad);
   }

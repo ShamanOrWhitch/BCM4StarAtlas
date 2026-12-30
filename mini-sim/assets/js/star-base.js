@@ -156,5 +156,64 @@
     return group;
   }
 
-  root.BCMStarBase = { seedFor, plan, build };
+  /* A free port made of ships (owner 30.12.2026 on Free Harbors: "some rubbish instead of our ships… some roundels with propellers; nearer to the lore").
+     A neutral haven of the years of war with no owner of its own: nobody built a station, the ships moored to one another and stayed. A titan is the
+     mainland, two big ones lie along it, small ones hang on their sides like boats, strings of lamps go from mast to mast, and somebody is always
+     coming or leaving. The open lore (lore.staratlas.com, Other Faction Alignments): Jorvik are outlaws and pirates of the medium and high risk zones who
+     build their ships themselves, so the hulls here are mended with plates of other colours. Only the hulls of our own fleet; each is poured into one mesh, so the whole port costs about twenty draws.
+     [file under mesh/ships/, length, x, y, z, turn] */
+  const MOORED = [
+    ["Titan/rainbow_phi_v1_2/rainbow_phi.glb", 104, 0, 0, -34, 0.5], ["Large/rainbow_arc_v1/rainbow_arc.glb", 62, -10, -13, 8, 0.35], ["Large/opal_bitboat/opal_bitboat.glb", 46, 34, 12, 4, 1.2],
+    ["lod/armstrong_imp_lod1.glb", 30, -46, -4, -8, 0.8], ["lod/calico_evac_lod1.glb", 15, -20, 3, 16, 0.2], ["lod/calico_enforcer_lod1.glb", 18, 12, -6, 24, 0.5], ["lod/imp_tap_lod1.glb", 14, -36, -14, 18, -0.4], ["lod/calico_hero_lod1.glb", 12, 27, -3, 26, 0.9]
+  ];
+  // [file, length, half width of its road, height, seconds for a round, where on it at first]
+  const TRAFFIC = [["lod/pearce_f4_lod1.glb", 8, 74, 16, 70, 0], ["lod/fimbul_mamba_lod1.glb", 7, 92, 26, 88, 0.35], ["lod/calico_evac_lod1.glb", 9, 60, -20, 96, 0.62], ["lod/calico_hero_lod1.glb", 7, 84, 8, 78, 0.8]];
+  const LAMPS = [[[-46, 6, -8], [-14, 14, -4]], [[-14, 14, -4], [34, 24, 4]], [[34, 24, 4], [27, 1, 26]], [[-46, 6, -8], [-36, -8, 18]], [[-36, -8, 18], [-20, 8, 16]], [[-20, 8, 16], [12, 0, 24]], [[12, 0, 24], [27, 1, 26]]];
+  const GARLAND = [[1, 0.78, 0.42], [1, 0.35, 0.3], [0.45, 1, 0.6], [0.5, 0.75, 1], [1, 0.9, 0.75]];
+
+  /* What the parts are painted with, by the names in the files (their own colours there are plain white). Dark on purpose: the light of two suns falls on them. */
+  const PAINT = [[/glass|window|cockpit/i, 0x1c4a63], [/glow|light|lamp|neon/i, 0xffd9a0, 1], [/thrust|engine|flame|exhaust/i, 0x6fc4ff, 1], [/dark|black|bay|interior/i, 0x15181e], [/red|orange/i, 0x6e1d18], [/blue|teal/i, 0x1d4256], [/green|emerald/i, 0x1f4a35], [/gold|yellow|brass/i, 0x5c4a22], [/panel|trim|plate|gray|grey|steel/i, 0x343b46], [/silver|white|hull/i, 0x59616d]], MENDED = [[0.30, 0.13, 0.08], [0.09, 0.22, 0.24], [0.27, 0.24, 0.18], [0.13, 0.15, 0.20]];
+  function meshUrl(rel) {
+    const config = root.BCMMiniSimConfig || {}, want = "mesh/ships/" + rel, hit = (Array.isArray(config.assets) ? config.assets : []).find((a) => a && a.url && String(a.name || "").replace(/\\/g, "/") === want);
+    if (hit) return String(hit.url);
+    const script = root.document && root.document.querySelector ? root.document.querySelector("script[src*='mini-sim/assets/js/']") : null;
+    return script ? String(script.src).split("/assets/js/")[0] + "/assets/" + want : "";
+  }
+
+  /** The whole hull in one mesh: the colours of its parts go into its points. A hull with pictures of its own keeps them. */
+  function pour(THREE, scene, length) {
+    const P = [], N = [], C = [], UV = [], a = new THREE.Vector3(), m3 = new THREE.Matrix3(), box = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3()), cell = Math.max(box.x, box.y, box.z) / 16 || 1, mix = new THREE.Color(); let skin = null; scene.updateMatrixWorld(true);
+    scene.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return; const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, one = Array.isArray(o.material) ? o.material[0] : o.material, name = String(one && one.name || "") + " " + o.name, paint = PAINT.find((x) => x[0].test(name)) || PAINT[PAINT.length - 1], own = g.attributes.color, unit = own && own.normalized ? 1 / (own.array.BYTES_PER_ELEMENT === 1 ? 255 : 65535) : 1; mix.setHex(paint[1]); const c = { r: mix.r, g: mix.g, b: mix.b };
+      if (!g.attributes.normal) g.computeVertexNormals(); if (one && one.map) skin = one; m3.getNormalMatrix(o.matrixWorld);
+      for (let i = 0; i < g.attributes.position.count; i += 1) { a.fromBufferAttribute(g.attributes.position, i).applyMatrix4(o.matrixWorld); P.push(a.x, a.y, a.z); a.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(m3).normalize(); N.push(a.x, a.y, a.z); if (paint[2]) C.push(c.r, c.g, c.b); else { const t0 = P.length - 3 - (i % 3) * 3, h = Math.abs(Math.sin(Math.floor(P[t0] / cell) * 12.9898 + Math.floor(P[t0 + 1] / cell) * 78.233 + Math.floor(P[t0 + 2] / cell) * 37.719) * 43758.5453) % 1, k = own ? 0.38 : 0.85 + h * 0.3, r = own ? own.getX(i) * unit * k : c.r * k, q = own ? own.getY(i) * unit * k : c.g * k, b = own ? own.getZ(i) * unit * k : c.b * k, m = h > 0.86 ? MENDED[Math.floor(h * 1000) % MENDED.length] : null; C.push(m ? m[0] : r, m ? m[1] : q, m ? m[2] : b); } if (g.attributes.uv) UV.push(g.attributes.uv.getX(i), g.attributes.uv.getY(i)); }
+    });
+    if (!P.length) return null; const g = new THREE.BufferGeometry(), pictured = !!skin && UV.length * 3 === P.length * 2; g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+    if (pictured) g.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2)); else g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.computeBoundingBox(); const d = g.boundingBox.getSize(new THREE.Vector3()), k = length / Math.max(d.x, d.y, d.z); g.boundingBox.getCenter(a); g.translate(-a.x, -a.y, -a.z); g.scale(k, k, k); if (d.z > d.x) g.rotateY(Math.PI / 2);
+    const mesh = new THREE.Mesh(g, pictured ? new THREE.MeshStandardMaterial({ map: skin.map, emissiveMap: skin.emissiveMap || null, color: 0x8a8f98, emissive: skin.emissiveMap ? 0xffffff : 0x10161f, roughness: 0.7, metalness: 0.1 }) : new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x070a10 })); mesh.userData.size = { x: Math.max(d.x, d.z) * k, y: d.y * k, z: Math.min(d.x, d.z) * k }; return mesh;
+  }
+
+  /** Lamps as points of one cloud. list: [[x, y, z, r, g, b], …] */
+  let round = null;
+  function dot(THREE) { if (round || !root.document || !root.document.createElement) return round; const c = root.document.createElement("canvas"); c.width = c.height = 32; const x = c.getContext && c.getContext("2d"); if (!x || !x.createRadialGradient) return null; const g = x.createRadialGradient(16, 16, 1, 16, 16, 16); g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.35, "rgba(255,255,255,.9)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 32, 32); round = c; return round; }
+  function lamps(THREE, list, size) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([].concat(...list.map((l) => l.slice(0, 3))), 3)); g.setAttribute("color", new THREE.Float32BufferAttribute([].concat(...list.map((l) => l.slice(3, 6))), 3)); const c = dot(THREE), look = { size: c ? size * 1.7 : size, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }; if (c) look.map = new THREE.CanvasTexture(c); return new THREE.Points(g, new THREE.PointsMaterial(look)); }
+
+  function port(THREE, given) {
+    const load = given || ((url) => new Promise((done) => { if (!url || !THREE.GLTFLoader) return done(null); try { new THREE.GLTFLoader().load(url, (g) => done(g && g.scene), undefined, () => done(null)); } catch (e) { done(null); } }));
+    const group = new THREE.Group(), rand = rng(26), string = [], movers = []; group.name = "star-base"; group.userData.style = "port"; let t = 0, gone = false; group.userData.ships = 0;
+    for (const [a, b] of LAMPS) { const n = Math.max(6, Math.round(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 1.9)); for (let i = 0; i <= n; i += 1) { const k = i / n, c = GARLAND[(string.length) % GARLAND.length]; string.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k - Math.sin(k * Math.PI) * n * 0.16, a[2] + (b[2] - a[2]) * k, c[0], c[1], c[2]]); } }
+    const garland = [0, 1].map((k) => lamps(THREE, string.filter((_, i) => i % 2 === k), 1.15)); garland.forEach((x) => { x.name = "port-garland"; group.add(x); });
+    const moor = (spec, mover) => Promise.resolve(load(meshUrl(spec[0]))).then((scene) => {
+      const ship = scene && !gone ? pour(THREE, scene, spec[1]) : null; if (!ship) return; ship.name = "port-ship"; const s = ship.userData.size;
+      // The windows: warm and cold lights where the plates of the hull look aside.
+      const pos = ship.geometry.attributes.position, nor = ship.geometry.attributes.normal, w = []; for (let i = 0; i < 4000 && w.length < Math.min(70, 8 + s.x); i += 1) { const j = Math.floor(rand() * pos.count); if (Math.abs(nor.getY(j)) > 0.5) continue; const warm = rand() < 0.75; w.push([pos.getX(j) + nor.getX(j) * 0.12, pos.getY(j), pos.getZ(j) + nor.getZ(j) * 0.12, warm ? 1 : 0.6, warm ? 0.74 : 0.84, warm ? 0.42 : 1]); } if (w.length) ship.add(lamps(THREE, w, Math.max(0.35, Math.min(0.8, s.x / 90))));
+      if (mover) { const fire = lamps(THREE, [[-s.x / 2, 0, s.z * 0.2, 0.55, 0.8, 1], [-s.x / 2, 0, -s.z * 0.2, 0.55, 0.8, 1]], 1.6); ship.add(fire); movers.push({ ship, spec }); } else { ship.position.set(spec[2], spec[3], spec[4]); ship.rotation.y = spec[5]; }
+      group.add(ship); group.userData.ships += 1;
+    }).catch(() => {});
+    const ready = Promise.all([...MOORED.map((x) => moor(x)), ...TRAFFIC.map((x) => moor(x, true))]);
+    const place = (x, k) => { const a = k * Math.PI * 2; return [Math.cos(a) * x[2], x[3] + Math.sin(a * 2) * 5, Math.sin(a) * x[2] * 0.6 - 6]; };
+    return { group, ready, step(dt) { t += dt; garland.forEach((x, i) => { x.material.opacity = 0.62 + 0.38 * Math.sin(t * 2.1 + i * Math.PI); }); for (const m of movers) { const k = t / m.spec[4] + m.spec[5], p = place(m.spec, k), q = place(m.spec, k + 0.004); m.ship.position.set(p[0], p[1], p[2]); m.ship.rotation.y = Math.atan2(-(q[2] - p[2]), q[0] - p[0]); } }, stop() { gone = true; } };
+  }
+
+  root.BCMStarBase = { seedFor, plan, build, port };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -874,9 +874,10 @@
       '<section class="bcm-warp-view bcm-warp-map-view" data-warp-view="map">' +
         '<div class="bcm-warp-command">' +
           '<div class="bcm-warp-selected" data-warp-selected>Назначение не выбрано</div>' +
-          '<div class="bcm-warp-actions"><button type="button" data-warp-start disabled>START WARP</button><button type="button" data-warp-cancel class="bcm-warp-secondary">ОТМЕНА</button></div>' +
+          '<div class="bcm-warp-actions"><button type="button" data-warp-start disabled>START WARP</button><button type="button" data-warp-cheat disabled>⚡ СРАЗУ</button><button type="button" data-warp-cancel class="bcm-warp-secondary">ОТМЕНА</button></div>' +
         '</div>' +
         '<div class="bcm-warp-card">' +
+          '<section class="bcm-warp-ready" data-warp-ready aria-label="Готовые сектора"></section>' +
           '<div class="bcm-warp-kicker">SECTOR NAVIGATION</div><h2>Выберите сектор назначения</h2>' +
           '<div data-warp-tier-preview aria-label="Выбор оформления Warp" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:8px 0 12px;padding:6px;border:1px solid rgba(102,190,210,.45);border-radius:9px;background:rgba(2,12,21,.74)">' +
             '<span style="font:700 10px system-ui;color:#a9cbd7;margin-right:3px">ВАРП</span>' +
@@ -972,6 +973,7 @@
     const closeButton = overlay.querySelector("[data-warp-close]");
     const cancelButton = overlay.querySelector("[data-warp-cancel]");
     const startButton = overlay.querySelector("[data-warp-start]");
+    const cheatButton = overlay.querySelector("[data-warp-cheat]"), readyElement = overlay.querySelector("[data-warp-ready]");
     const listElement = overlay.querySelector("[data-warp-sectors]");
     const gridElement = overlay.querySelector("[data-warp-grid]");
     const currentElement = overlay.querySelector("[data-warp-current]");
@@ -987,7 +989,7 @@
     const galaxyLocalLocations = overlay.querySelector("[data-warp-local-locations]");
     const GALAXY_MAP_ZOOM_LEVELS = [1, 2, 4, 8];
     let galaxyMapZoom = 1;
-    let galaxyMapPoints = [];
+    let galaxyMapPoints = [], galaxyCell = null;   // galaxyCell: which cell lies under a point of the drawn map
     let galaxyCurrentPoint = null;
     let mapBrowse = false;
     let galaxyWheelAt = -Infinity;
@@ -1765,7 +1767,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         addKnownLocation({
           id:"sirius-route",name:"Сириус · путь в школу",kind:"story",
           detail:(visited?"Сектор посещён. ":"Сектор доступен для перелёта. ")+
-            "Сядь под столбом света. Выйди из корабля и пройди через фиолетовую арку к трём урокам.",
+            "Сядь на площадку с фонариками. Выйди из корабля и пройди через фиолетовую арку к трём урокам.",
           status:"implemented"
         });
         // Keep directions and playable lessons together, ahead of story notes.
@@ -1939,6 +1941,8 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         x: left + side / 2 + (Number(x) - centerX) * scale * zoom,
         y: top + side / 2 - (Number(y) - centerY) * scale * zoom
       });
+      galaxyCell = (px, py) => (px < left || py < top || px > left + side || py > top + side ? null : { x: Math.round(centerX + (px - left - side / 2) / (scale * zoom)), y: Math.round(centerY - (py - top - side / 2) / (scale * zoom)) });
+      galaxyCell.point = toPoint;
       g.fillStyle = "rgba(18,31,45,0.92)";
       g.fillRect(left, top, side, side);
       g.strokeStyle = "rgba(176,199,217,0.52)";
@@ -2188,7 +2192,10 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       if (nearest && best <= reach && targetCanBePicked) {
         if (mapBrowse) enterSectorFromMap(nearest.sector);
         else selectTarget(nearest.sector);
-      } else galaxyMap.focus({ preventScroll: true });
+      } else {
+        const free = !mapBrowse && currentDistance > 6 && state.nav ? freeCellAt(x, y) : null;
+        if (free) chooseFree(free); else galaxyMap.focus({ preventScroll: true });
+      }
     });
     let previewedSectorId = "";
     const releaseSectorLocationsHeight = () => { if (galaxyLocalLocations) galaxyLocalLocations.style.minHeight = ""; };
@@ -2264,6 +2271,54 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     }
     const MAP_KEY_STEPS = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
       KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] };
+
+    /* Owner 30.12.2026: "a cheat warp into any sector, just choose on the map; and the main sectors are ready, add them as separate panels
+       for now, here in the menu of warps". No charge and no tunnel: the ship is there at once. A press on any cell of the map chooses it;
+       START WARP goes to the same place the usual way. */
+    const READY_SECTORS = [
+      [-9, 24, "🎄 Девочка и Новый год", "Free Harbors · сказка, поезд", "🎄 The girl and the New Year", "Free Harbors · the tale, the train", "is-feast"],
+      [-40, 30, "Старт · ONI", "станция, посадка на Akenat", "Start · ONI", "station, landing on Akenat"],
+      [-39, 34, "Сириус", "школа магов, дети", "Sirius", "school of magicians, children"],
+      [-39, 31, "Fable", "планета Dr Fable", "Fable", "the planet of Dr Fable"],
+      [-40, 31, "Twinsun", "пустынный остров", "Twinsun", "the desert island"],
+      [-41, 30, "Opus", "планета фокуса", "Opus", "the planet of focus"],
+      [-39, 29, "Орбис", "планета-шар, облететь", "Orbis", "a whole globe to fly over"],
+      [0, 0, "Бой фракций", "центр карты", "Battle of the factions", "the centre of the map"],
+      [0, -39, "MUD", "станция людей", "MUD", "the station of the humans"],
+      [40, 30, "Ustur", "станция роботов, Ioki", "Ustur", "the station of the robots, Ioki"]
+    ];
+    const freeSector = (x, y) => ({ id: "free-" + x + "-" + y, name: (window.BCMSageMapCore?.sectorTitle?.(x, y) || "[" + x + ", " + y + "]").replace(/ \[-?\d+, -?\d+\]/, ""), x, y, raw: null });
+    function cheatWarp(sector) {
+      if (!sector || state.mode !== "map" || sector.x == null || sector.y == null) return false;
+      window.BCMDeepSpaceWarpForceArrival(sector);
+      return true;
+    }
+    function renderReadySectors() {
+      if (!readyElement || typeof readyElement.replaceChildren !== "function") return;
+      const en = window.BCMDialogue?.language === "en", here = state.nav && state.nav.current, title = document.createElement("strong"), grid = document.createElement("div");
+      title.textContent = en ? "READY SECTORS · JUMP AT ONCE" : "ГОТОВЫЕ СЕКТОРА · ПРЫЖОК СРАЗУ"; grid.className = "bcm-warp-ready-grid";
+      const add = (x, y, name, note, extra) => { const b = document.createElement("button"), n = document.createElement("b"), s = document.createElement("small"); b.type = "button"; b.dataset.warpReady = x + "," + y; if (extra) b.className = extra; n.textContent = name; s.textContent = note; b.append(n, s); b.disabled = !!here && Number(here.x) === x && Number(here.y) === y; b.addEventListener("click", () => cheatWarp(freeSector(x, y))); grid.append(b); };
+      for (const [x, y, ru, ruNote, eng, engNote, extra] of READY_SECTORS) add(x, y, en ? eng : ru, en ? engNote : ruNote, extra);
+      const more = document.createElement("details"), sum = document.createElement("summary"), rest = grid.cloneNode(false); sum.textContent = en ? "More skies and stations" : "Ещё сектора: небо и станции"; more.append(sum, rest);
+      for (const lore of window.BCMGaliaLore?.sectors || []) if (!READY_SECTORS.some(([x, y]) => x === lore.x && y === lore.y)) { const main = grid.childElementCount; add(lore.x, lore.y, lore.name, "X " + lore.x + " · Y " + lore.y); rest.append(grid.children[main]); }
+      readyElement.replaceChildren(title, grid, ...(rest.childElementCount ? [more] : []));
+      if (cheatButton) cheatButton.textContent = en ? "⚡ JUMP NOW" : "⚡ ПРЫГНУТЬ СРАЗУ";
+    }
+    cheatButton?.addEventListener("click", () => cheatWarp(state.target));
+    // The words of the Panda must not lie over the panels: the first press or turn of the wheel in the menu takes them away.
+    for (const kind of ["pointerdown", "wheel"]) mapView.addEventListener(kind, () => { if (state.mode === "map") window.BCMDialogue?.hideControlsFor?.("warp"); }, { passive: true });
+    /** Any cell of the map: a named place beside the finger is taken before the empty one under it. */
+    function freeCellAt(px, py) {
+      const at = galaxyCell && galaxyCell(px, py), core = window.BCMSageMapCore; if (!at) return null;
+      const places = [...(core?.landmarks || []), ...(core?.css || []), ...(window.BCMGaliaLore?.sectors || []), ...(core?.stars || [])]; let cell = null, best = 9;
+      for (const p of places) { const q = galaxyCell.point(p.x, p.y), d = Math.hypot(q.x - px, q.y - py); if (d < best) { best = d; cell = p; } }
+      const x = cell ? Number(cell.x) : at.x, y = cell ? Number(cell.y) : at.y, here = state.nav && state.nav.current; if (Math.abs(x) > 50 || Math.abs(y) > 50 || here && Number(here.x) === x && Number(here.y) === y) return null; return freeSector(x, y);
+    }
+    function chooseFree(sector) {
+      // One free cell at a time, or the list would fill with them.
+      state.nav.targets = state.nav.targets.filter((item) => !/^free-/.test(item.id)); const known = state.nav.targets.find((item) => Number(item.x) === sector.x && Number(item.y) === sector.y); if (!known) state.nav.targets.push(sector);
+      listSectorTargets(); renderSectorGrid(); selectTarget(known || sector);
+    }
 
     function selectTarget(sector) {
       setWarpDestination(sector);
@@ -2385,6 +2440,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const empty = window.BCMDialogue?.language === "en" ? "No destination · " : "Куда летим? · ";
       selectedElement.textContent = (sector ? "DESTINATION · " + sectorText(sector) + " · " : empty) + warpFuelNote(sector);
       startButton.disabled = !sector || !warpFuelEnough(sector);
+      if (cheatButton) cheatButton.disabled = !sector;
     }
     function warpRefuel(amount) {
       const add = amount == null ? WARP_FUEL.max : Math.max(0, Number(amount) || 0);
@@ -2485,6 +2541,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         : "ONI CSS, X -40, Y 30: станция над Akenat, родиной Punaab. Fable — к северо-востоку, X -39, Y 31. Пустыня Twinsun — сосед на севере, X -40, Y 31. На карте 8 соседей и следующее кольцо. Warp локальный и не двигает флот в блокчейне.";
       // The sectors in reach are one dot in the overview: the map opens at the pilot, close enough to press them (BUG-111).
       galaxyMapZoom = GALAXY_MAP_ZOOM_LEVELS[GALAXY_MAP_ZOOM_LEVELS.length - 1];
+      renderReadySectors();
       listSectorTargets();
       renderSectorGrid();
       renderGalaxyMap();
@@ -2811,7 +2868,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         planet: en ? "Planet ahead. Approach the landing gate." : "Впереди планета. Подойдите к посадочному шлюзу.",
         lore: en ? "Local sector reached. Check the station and its surroundings." : "Сектор достигнут. Исследуйте станцию и окрестности.",
         danger: en ? "Hostile contacts nearby. Check your scanner." : "Рядом враждебные контакты. Проверьте сканер.",
-        story: en ? "Planet ahead. Fly down the column of light to land." : "Планета прямо по курсу. Чтобы сесть, летите вниз по столбу света.",
+        story: en ? "Planet ahead. You may land on the pad with the lamps." : "Планета прямо по курсу. Сесть можно на площадку с фонариками.",
         open: en ? "Sector reached. Continue exploration." : "Сектор достигнут. Продолжайте исследование.",
         helm: en ? "Back at the helm. Flight controls restored." : "Возвращение к штурвалу. Управление полётом восстановлено."
       };

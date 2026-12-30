@@ -147,7 +147,7 @@
     "free-harbors": { surface: { kind: "craters", base: "#4a5058", band: "#7a8088", accent: "#2a2e34", bands: 4 },
       // Owner 27.12.2026: one lands here. The harbour of the tale of the golden ticket (tale-ticket.js, TALE-003): a pad, a railway round the planet.
       planet: { radius: 74, at: [-50, 6, -430], tilt: 0.2, spin: 0, site: 13, tale: "ticket" }, moons: [{ radius: 5, orbit: 118, speed: 0.03, color: "#9aa0a8" }],
-      light: "#dfe8f0", nebula: "#1a2028", suns: 1, bases: 2, solid: true },
+      light: "#dfe8f0", nebula: "#1a2028", suns: 1, port: [64, -2, -282], solid: true },
     "everstorm": { surface: { kind: "storm", base: "#2a2f3a", band: "#5a6a8a", accent: "#e8f0ff", bands: 12 },
       planet: { radius: 52, at: [50, 10, -350], tilt: 0.3, spin: 0.02 }, moons: [],
       light: "#c8d8ff", nebula: "#1a2030", suns: 1, lightning: true }
@@ -491,6 +491,7 @@
   var state = { id: null, group: null, hidden: [], runtime: null, moons: [], planet: null, look: null, gate: null, beacon: null };
 
   function clear() {
+    if (state.port) { state.port.stop(); state.port = null; }
     if (state.group && state.group.parent) state.group.parent.remove(state.group);
     if (state.group) {
       state.group.traverse(function (obj) {
@@ -734,7 +735,12 @@
     state.shell = shell;
 
     // The sector's own star base, planned from its seed in its faction's style (star-base.js).
-    if (look.base && root.BCMStarBase) {
+    if (look.port && root.BCMStarBase && root.BCMStarBase.port) {
+      state.port = root.BCMStarBase.port(THREE);
+      state.port.group.position.set(look.port[0], look.port[1], look.port[2]);
+      state.port.step(0);
+      group.add(state.port.group);
+    } else if (look.base && root.BCMStarBase) {
       var count = look.bases || 1;
       for (var bi = 0; bi < count; bi += 1) {
         var seed = root.BCMStarBase.seedFor(look.base.x + bi * 97, look.base.y);
@@ -980,6 +986,7 @@
       state.halo.visible = rim > 0;
     }
     if (state.planet) state.planet.rotation.y += state.look.planet.spin * dt;
+    if (state.port) state.port.step(dt);
     state.moons.forEach(function (moon) {
       var o = moon.userData.orbit;
       moon.userData.phase += o.speed * dt;
