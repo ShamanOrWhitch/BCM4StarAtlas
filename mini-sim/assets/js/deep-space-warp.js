@@ -2865,7 +2865,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const phrases = {
         station: en ? "Docking sector reached. Warp charge restored." : "Сектор базы достигнут. Заряд Warp пополнен.",
         atmosphere: en ? "Gas giant ahead. Stay aboard; atmospheric flight." : "Впереди газовый гигант. Оставайтесь в корабле: атмосферный полёт.",
-        planet: en ? "Planet ahead. Approach the landing gate." : "Впереди планета. Подойдите к посадочному шлюзу.",
+        planet: en ? "Planet ahead." : "Впереди планета.",
         lore: en ? "Local sector reached. Check the station and its surroundings." : "Сектор достигнут. Исследуйте станцию и окрестности.",
         danger: en ? "Hostile contacts nearby. Check your scanner." : "Рядом враждебные контакты. Проверьте сканер.",
         story: en ? "Planet ahead. You may land on the pad with the lamps." : "Планета прямо по курсу. Сесть можно на площадку с фонариками.",

@@ -2807,7 +2807,7 @@
       site.turn = 0;
       site.lift = null;
       site.beam.visible = true;
-      say(root.BCMDialogue && root.BCMDialogue.language === "en" ? (site.tale ? "LIFT-OFF" : "LIFT-OFF · FLY THROUGH THE BRIGHT RING") : site.tale ? "ВЗЛЁТ" : "ВЗЛЁТ · ЛЕТИТЕ В ЯРКОЕ КОЛЬЦО");
+      say(root.BCMDialogue && root.BCMDialogue.language === "en" ? (site.tale ? "LIFT-OFF" : "LIFT-OFF") : site.tale ? "ВЗЛЁТ" : "ВЗЛЁТ");
       return;
     }
     if (site.lift) {
