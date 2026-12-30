@@ -519,16 +519,24 @@
     return ()=>{a=(a+0x6d2b79f5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};
   }
   // from: the point of the hit; dir: where the shot flies, -1 or 1; down: the mob dies of it.
-  function goreBurst({x,y,z=0,dir=1,down=false,seed=1}){
+  // big: a boss. More of it, thrown harder, in larger drops: its wall is farther away than a room's.
+  function goreBurst({x,y,z=0,dir=1,down=false,seed=1,big=false}){
+    const more=big?1.4:1,far=big?1.6:1,fat=big?1.2:1;
     const rnd=goreRandom(seed),side=dir<0?-1:1,list=[];
-    for(let i=0;i<(down?26:9);i++){
+    for(let i=0;i<Math.round((down?26:9)*more);i++){
       const spread=down&&i%3===0?-.6:1;
-      list.push({x,y,z,vx:side*spread*(1+rnd()*4.4),vy:(rnd()-.28)*4.6,vz:-(1.6+rnd()*5),r:.035+rnd()*rnd()*(down?.11:.07),spin:rnd()*6.28,chunk:false});
+      list.push({x,y,z,vx:side*spread*(1+rnd()*4.4)*(big?1.25:1),vy:(rnd()-.28)*4.6,vz:-(1.6+rnd()*5)*far,r:(.035+rnd()*rnd()*(down?.11:.07))*fat,spin:rnd()*6.28,chunk:false});
     }
     // What falls out of a dead one stays by the body, in front of the wall.
-    if(down)for(let i=0;i<8;i++)list.push({x:x+(rnd()-.5)*.4,y:y+(rnd()-.4)*.3,z:z+(rnd()-.5)*.3,
-      vx:side*(.2+rnd()*2.2)*(i%4===3?-1:1),vy:1.6+rnd()*2.6,vz:(rnd()-.5)*.9,r:.07+rnd()*.07,spin:rnd()*6.28,chunk:true,bounces:0});
+    if(down)for(let i=0;i<Math.round(8*more);i++)list.push({x:x+(rnd()-.5)*.4,y:y+(rnd()-.4)*.3,z:z+(rnd()-.5)*.3,
+      vx:side*(.2+rnd()*2.2)*(i%4===3?-1:1),vy:1.6+rnd()*2.6,vz:(rnd()-.5)*.9,r:(.07+rnd()*.07)*fat,spin:rnd()*6.28,chunk:true,bounces:0});
     return list;
+  }
+  // A wound on a boss, in shares of its body from the middle (u) and from the feet (v). The laser always aims at the
+  // same height, so the seed spreads the marks; the side is the one the shot came from.
+  function bossWound(dir,seed){
+    const rnd=goreRandom(seed);
+    return {u:-(dir<0?-1:1)*(.06+rnd()*.24),v:.34+rnd()*.34,r:.26+rnd()*.16};
   }
   // One drop, dt seconds. Returns null while it flies, else {surface:"wall"|"floor",x,y,z,r,angle,stretch} or {surface:"gone"}.
   // A chunk never returns a mark: it bounces, then lies still (rest = true).
@@ -560,7 +568,7 @@
     }
     return null;
   }
-  var api = { goreLook,goreBurst,goreStep,poisonFootstep,slimeVariant,crabFit,crabVariant,KINDS: KINDS, SPEC: SPEC, ART: ART, ASPECT: ASPECT, create: create, kindAt: kindAt, artUV:artUV, artSize:artSize,clearBody:clearBody,sweepBody:sweepBody,lineClear:lineClear };
+  var api = { goreLook,goreBurst,bossWound,goreStep,poisonFootstep,slimeVariant,crabFit,crabVariant,KINDS: KINDS, SPEC: SPEC, ART: ART, ASPECT: ASPECT, create: create, kindAt: kindAt, artUV:artUV, artSize:artSize,clearBody:clearBody,sweepBody:sweepBody,lineClear:lineClear };
   root.BCMRingMobs = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

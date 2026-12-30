@@ -1470,6 +1470,9 @@
               if (boss) boss.hp = Math.max(1, Math.min(boss.maxHp, hp));
               return boss ? boss.hp + "/" + boss.maxHp : null;
             },
+            bossList() {
+              return worldState.bosses.map((item) => ({ alive: item.alive, x: item.x, hp: item.hp }));
+            },
             fightPig() {
               const boss = worldState.bosses.find((item) => item.alive);
               const qaPlayer = players.find(Boolean);
@@ -3846,6 +3849,7 @@
         boss.nextDamageAt = now + cooldown;
         boss.hp = Math.max(0, boss.hp - damage);
         boss.lastDamageAt = now;
+        spillBossGore(boss, fromX, boss.hp > 0 ? "" : boss.hasPhases && boss.phaseIndex < 6 ? "form" : "dead");
         if (boss.hp > 0) {
           if (boss.phaseIndex > 0) {
             playRingBossAnimation(boss, boss.phaseIndex - 1, "hit", true);
@@ -4396,6 +4400,8 @@
       // IDEA-155: what a hit leaves. Three instanced meshes for the whole maze: marks on the wall and floor,
       // burns and wounds, flying drops and chunks. Marks belong to their cell and wait there for the pilot.
       const GORE_MARKS=80, GORE_BURNS=24, GORE_FLYING=90, GORE_WALL_Z=-1.5;
+      // The boss arena has no room wall: its dark panels stand farther back, and its floor ends before them.
+      const ARENA_WALL_Z=-3.37, ARENA_FLOOR_BACK=-1.9;
       function cellGore(path){
         if(path.gore)return path.gore;
         const texture=(paint)=>{
@@ -4439,17 +4445,20 @@
         const done=(mesh,n)=>{mesh.count=n;mesh.visible=n>0;mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;};
         gore.cell=(node)=>{let c=gore.cells.get(node);if(!c)gore.cells.set(node,c={marks:[],burns:[]});return c;};
         gore.draw=(node)=>{
+          // The room is hidden in the arena and the arena is hidden in a room: the marks go where the pilot looks.
+          const home=node?.large?worldState.group:path.room,wallZ=node?.large?ARENA_WALL_Z:GORE_WALL_Z;
+          for(const mesh of [gore.marks,gore.burns,gore.wounds,gore.drops])if(mesh.parent!==home)home.add(mesh);
           const cell=gore.cells.get(node);let n=0;
           (cell?.marks||[]).forEach((m,i)=>{
             tint.setHex(m.color).multiplyScalar(.82-.32*Math.min(1,m.age/20));
             const grow=Math.min(1,.5+m.age*7);
-            if(m.surface==="wall"){at.position.set(m.x,m.y,GORE_WALL_Z+.02+i*.0004);at.rotation.set(0,0,m.angle);}
+            if(m.surface==="wall"){at.position.set(m.x,m.y,wallZ+.02+i*.0004);at.rotation.set(0,0,m.angle);}
             else{at.position.set(m.x,m.y+.012+i*.0002,m.z);at.rotation.set(-Math.PI/2,0,m.angle);}
             at.scale.set(m.r*2.4*m.stretch*grow,m.r*2.4*grow,1);put(gore.marks,n++,tint);
             if(m.drip){
               // A drip runs down the wall and stops.
               const long=m.drip*(1-Math.exp(-m.age*.9));
-              at.position.set(m.x,m.y-long/2,GORE_WALL_Z+.02+i*.0004);at.rotation.set(0,0,0);
+              at.position.set(m.x,m.y-long/2,wallZ+.02+i*.0004);at.rotation.set(0,0,0);
               at.scale.set(m.r*.5,long+m.r*.6,1);put(gore.marks,n++,tint);
             }
           });
@@ -4470,6 +4479,18 @@
               at.position.set((box.x0+box.x1)/2+w.u*(box.x1-box.x0)*(mob.out.facing<0?-1:1),box.y0+w.v*(box.y1-box.y0),.95);
               at.scale.setScalar(.24);tint.setHex(w.color).multiplyScalar(.45);put(gore.wounds,n++,tint);
               if(n<24){at.scale.setScalar(.12);put(gore.wounds,n++,dark);}
+            }
+          }
+          if(node?.large)for(const boss of worldState.bosses||[]){
+            if(!boss.alive||!boss.wounds?.length||!boss.group.visible||boss.phaseState==="transition")continue;
+            const body=bossBody(boss);
+            for(const w of boss.wounds){
+              if(n>=23)break;
+              at.rotation.set(0,0,0);
+              // The form turns round with the pilot, the wound turns with it.
+              at.position.set(body.x+w.u*body.half*2*bossSide(boss),body.y+w.v*body.tall,1.9);
+              at.scale.setScalar(w.r*2);tint.setHex(w.color).multiplyScalar(.5);put(gore.wounds,n++,tint);
+              at.scale.setScalar(w.r);put(gore.wounds,n++,dark);
             }
           }
           done(gore.wounds,n);n=0;
@@ -4504,16 +4525,57 @@
           if(mob.wounds.length>4)mob.wounds.shift();
         }
       }
+      // Where a boss stands and how large its present form is: the Pig is about 4 m tall, a form knows its own size.
+      function bossBody(boss){
+        const form=boss.phaseIndex>0?boss.phaseGroups[boss.phaseIndex-1]:null;
+        if(!form)return {x:boss.x,y:boss.y,half:1.4,tall:3.4};
+        const middle=form.userData.bcmGroundY||2.1;
+        return {x:boss.x+form.position.x,y:boss.y+form.position.y-middle,half:form.userData.bcmHalfW||1.4,tall:middle*2};
+      }
+      function bossSide(boss){return boss.phaseIndex>0&&Number(boss.formFlip)<0?-1:1;}
+      // end: "" a wound, "form" the old form breaks up, "dead" it is over and its insides fall out.
+      function spillBossGore(boss,fromX,end){
+        const path=worldState.cellPath,M=window.BCMRingMobs;
+        // The chase of the Runner is another stage with its own camera: nothing lands in the arena from there.
+        if(!M?.bossWound||!path||worldState.chase)return;
+        const node=[...path.nodes.values()].find(cell=>cell.large);
+        if(!node)return;
+        const gore=cellGore(path),body=bossBody(boss),look=M.goreLook("base");
+        const dir=(Number.isFinite(fromX)?fromX:boss.x-1)<=boss.x?1:-1;
+        const seed=(maze.seed^Math.imul(++gore.seed,0x9e3779b1))>>>0,wound=M.bossWound(dir,seed);
+        const list=M.goreBurst({x:body.x+wound.u*body.half,y:body.y+wound.v*body.tall,z:.9,dir,down:!!end,seed,big:true});
+        list.forEach((p,i)=>{
+          if(p.chunk&&end!=="dead")return;
+          if(gore.flying.length>=GORE_FLYING)gore.flying.shift();
+          // The forms are half machine: every other piece that falls out of one is iron.
+          const iron=p.chunk&&boss.phaseIndex>0&&i%2===0;
+          gore.flying.push(Object.assign(p,{node,color:iron?0x59656f:p.chunk?look.flesh:look.blood,blood:look.blood,life:p.chunk?14:3}));
+        });
+        if(end){boss.wounds=null;return;}
+        (boss.wounds||(boss.wounds=[])).push({u:wound.u*bossSide(boss),v:wound.v,r:wound.r,color:look.blood});
+        if(boss.wounds.length>6)boss.wounds.shift();
+      }
       function burnCellWall(path,node,x,y){
         const burns=cellGore(path).cell(node).burns;
         if(burns.length>=GORE_BURNS)burns.shift();
         burns.push({x,y,age:0});
+      }
+      // The arena keeps its marks for as long as the maze lives, so a finished fight can be seen when the pilot returns.
+      function bossDropFlies(gore,p,dt){
+        const mark=window.BCMRingMobs.goreStep(p,dt,{wallZ:ARENA_WALL_Z});
+        if(!mark)return true;
+        if(mark.surface==="gone"||mark.surface==="floor"&&mark.z<ARENA_FLOOR_BACK)return false;
+        const marks=gore.cell(p.node).marks;
+        if(marks.length>=GORE_MARKS)marks.shift();
+        marks.push(Object.assign(mark,{color:p.blood,age:0,drip:mark.surface==="wall"&&mark.r>.3?Math.min(mark.y,mark.r*2.4):0}));
+        return false;
       }
       function updateCellGore(path,dt){
         const gore=path.gore;if(!gore)return;
         const solid=(x,y)=>path.solidAt(x,y,y);
         gore.flying=gore.flying.filter(p=>{
           p.life-=dt;if(p.life<=0)return false;
+          if(p.node.large)return bossDropFlies(gore,p,dt);
           // solidAt answers for the cell on stage: a drop left in another room just waits out its life.
           if(p.node!==path.current)return p.chunk;
           const mark=window.BCMRingMobs.goreStep(p,dt,{wallZ:GORE_WALL_Z,solid});

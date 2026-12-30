@@ -51,7 +51,14 @@ export async function enterRingFromAsteroid(page, timeout = 120000) {
   const level = page.locator("#bcm-ring-platformer");
   const skip = page.locator('#bcm-ring-transition button[aria-label="Start the Ring level"]');
   while (!await level.count()) {
-    if (Date.now() > until) throw new Error("The Ring did not open: " + JSON.stringify(await page.evaluate(() => window.BCMDeepSpaceWarpState?.())));
+    if (Date.now() > until) throw new Error("The Ring did not open: " + JSON.stringify(await page.evaluate(() => {
+      // How far the parked ship is: the Ring opens within 2.6 of the beacon.
+      const runtime = window.BCMiniSimAPI?.getRuntime();
+      let beacon = null;
+      runtime?.scene.traverse((object) => { if (object.name === "return-warp-beacon") beacon = object; });
+      const gap = beacon ? runtime.ship.position.distanceTo(beacon.getWorldPosition(new runtime.ship.position.constructor())) : null;
+      return { ...window.BCMDeepSpaceWarpState?.(), beaconGap: gap };
+    })));
     if (await skip.isVisible()) { await skip.click({ timeout: 5000 }).catch(async (error) => { if (await skip.count()) throw error; }); }
     else if (!await page.locator("#bcm-ring-transition").count()) {
       const found = await page.evaluate(() => {

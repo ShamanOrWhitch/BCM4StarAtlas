@@ -29,6 +29,7 @@ on:
       - "scripts/ring-fire-press-probe.mjs"
       - "scripts/ring-acid-dive-probe.mjs"
       - "scripts/ring-acid-spit-probe.mjs"
+      - "scripts/ring-boss-gore-probe.mjs"
       - "scripts/supaflex-wave-timer-probe.mjs"
       - "scripts/supaflex-deadlock-probe.mjs"
       - "tools/planet-lab/supaflex-bot.mjs"
@@ -596,6 +597,11 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/ring-acid-spit-probe.mjs
+      - name: Run the blood and wounds of the Ring bosses (IDEA-155)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/ring-boss-gore-probe.mjs
       - name: Run the tube rocks stay put in the world when the ship rolls or turns (BUG-074)
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs

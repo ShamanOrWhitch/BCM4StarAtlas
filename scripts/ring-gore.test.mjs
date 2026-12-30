@@ -46,3 +46,20 @@ test("each kind bleeds its own colour and a crystal crab is not red", () => {
   assert.equal(seen.size, M.KINDS.length);
   assert.notEqual(M.goreLook("base", "teal").blood, M.goreLook("base").blood);
 });
+test("a boss bleeds more, and its blood reaches the far wall of the arena", () => {
+  const wall = (big) => land(M.goreBurst({ x: 0, y: 2.1, z: 0.9, big, seed: 4 }), 1 / 60, { wallZ: -3.37 }).marks.filter((m) => m.surface === "wall").length;
+  for (let seed = 1; seed < 40; seed += 1) {
+    const { marks } = land(M.goreBurst({ x: 0, y: 2.1, z: 0.9, big: true, seed }), 1 / 60, { wallZ: -3.37 });
+    assert.ok(marks.filter((m) => m.surface === "wall" && m.y > 0).length >= 2, "seed " + seed + ": the wall stays clean");
+  }
+  assert.ok(wall(true) > wall(false), wall(true) + " against " + wall(false));
+});
+test("a wound on a boss lies on its body, on the side the shot came from, and not in one spot", () => {
+  const spots = new Set();
+  for (const dir of [1, -1]) for (let seed = 1; seed < 30; seed += 1) {
+    const w = M.bossWound(dir, seed);
+    assert.ok(w.u * dir < 0 && Math.abs(w.u) < 0.4 && w.v > 0.2 && w.v < 0.8 && w.r > 0, JSON.stringify(w));
+    spots.add(w.u.toFixed(2) + w.v.toFixed(2));
+  }
+  assert.ok(spots.size > 40);
+});
