@@ -7,6 +7,7 @@ type StandardWallet = {
   accounts?: Account[];
   features?: {
     "standard:connect"?: { connect: () => Promise<{ accounts?: Account[] }> };
+    "solana:signMessage"?: { signMessage: (input: { account: Account; message: Uint8Array }) => Promise<Array<{ signature: Uint8Array }>> };
     "solana:signAndSendTransaction"?: { signAndSendTransaction: (input: { account: Account; chain: string; transaction: Uint8Array }) => Promise<Array<{ signature: Uint8Array | string }>> };
   };
 };
@@ -29,6 +30,15 @@ export async function phantomAddress(): Promise<string> {
   const account = (await phantom()?.features?.["standard:connect"]?.connect())?.accounts?.[0] ?? phantom()?.accounts?.[0];
   if (!account) throw new Error("Phantom не открылся. Открой страницу в браузере, где он стоит");
   return account.address;
+}
+/** A signature under words, not under money: it only proves whose wallet it is. */
+export async function signWords(text: string): Promise<string> {
+  const wallet = phantom();
+  const account = (await wallet?.features?.["standard:connect"]?.connect())?.accounts?.[0];
+  const sign = wallet?.features?.["solana:signMessage"];
+  if (!account || !sign) throw new Error("Phantom не открылся");
+  const [{ signature }] = await sign.signMessage({ account, message: new TextEncoder().encode(text) });
+  return btoa(String.fromCharCode(...signature));
 }
 export async function signRecord(record: string): Promise<string> {
   const wallet = phantom();

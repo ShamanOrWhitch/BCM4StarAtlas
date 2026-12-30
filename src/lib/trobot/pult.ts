@@ -1,4 +1,5 @@
 import type { Volume } from "./chart";
+import { hasPhantom, phantomAddress, signWords } from "./phantom";
 /**
  * The remote control of the owner's own Trobot. It lives on the owner's computer (localhost: every computer calls itself so, nobody can come in by it from outside) together with its
  * key; the site never sees the key and cannot reach the server. A small window of the Trobot itself, opened from here and
@@ -42,12 +43,40 @@ type Answer = { trobot: "answer"; id: number; data?: PultView; error?: string; w
 export const PULT = "http://localhost:8377";
 /** The desk for everybody lives on the site: play money, live prices. */
 export const DESK = "https://walkingyog.com/trobot/";
+/**
+ * There may be two real Trobots: the one at the owner's computer and the one at the server, which needs neither the computer nor
+ * light (30.12.2026: "we have no light, everything must work independently"). Each has a wallet of its own. The desk of the Trobot
+ * keeps the same memory by the same names, so what is chosen there stands here too.
+ */
+export const CLOUD = "https://trobot-clock.onrender.com";
+export type Where = "home" | "cloud";
+export const BOTS: Record<Where, string> = { home: "galia-trobot-address", cloud: "galia-trobot-cloud" };
+const WHERE = "trobot-where";
+const TICKET = "trobot-cloud-pass";
+export function whereNow(): Where {
+  try {
+    return localStorage.getItem(WHERE) === "cloud" ? "cloud" : "home";
+  } catch {
+    return "home";
+  }
+}
+export function chooseWhere(where: Where): void {
+  keep(WHERE, where);
+}
+function keep(name: string, value: string | null): void {
+  try {
+    if (value === null) localStorage.removeItem(name);
+    else localStorage.setItem(name, value);
+  } catch {
+    /* for this page only */
+  }
+}
 const HOME = "galia-trobot-home";
 /** One base for the Safe and the desk of the Trobot: the pass given in either of them opens both (the owner, 30.12.2026: "one base of data, the same points of control, only the design is a little different"). */
 const PASS = "trobot-pass";
-function kept(): string {
+function kept(name = PASS): string {
   try {
-    return localStorage.getItem(PASS) ?? "";
+    return localStorage.getItem(name) ?? "";
   } catch {
     return "";
   }
@@ -82,6 +111,8 @@ export class Pult {
   private last = 0;
   private asked = new Map<number, (answer: Answer) => void>();
   private pass = kept();
+  private ticket = kept(TICKET);
+  where: Where = whereNow();
   private first: Promise<unknown> | null = null;
   private proven = false;
   private hidden = false;
@@ -94,6 +125,7 @@ export class Pult {
     window.removeEventListener("message", this.hear);
   }
   get ready() {
+    if (this.where === "cloud") return !this.hidden && !!this.ticket;
     return !this.hidden && (!!this.pass || (!!this.win && !this.win.closed));
   }
   /** The page lets the window go. The Trobot itself hears nothing of it and works on. */
@@ -105,6 +137,10 @@ export class Pult {
   /** Only from a press: a browser opens no window by itself. */
   open(): boolean {
     this.hidden = false;
+    if (this.where === "cloud") {
+      if (this.ticket) this.onHello();
+      return !!this.ticket;
+    }
     if (this.pass) {
       this.first = null;
       this.onHello();
@@ -113,6 +149,38 @@ export class Pult {
     const win = window.open(`${PULT}/pult`, "trobot-pult", `popup,width=420,height=360,left=${Math.max(0, screen.availWidth - 440)},top=${Math.max(0, screen.availHeight - 420)}`);
     win?.focus();
     return !!win;
+  }
+  private async post(body: Record<string, unknown>, pass?: string): Promise<{ status: number; data: PultView & { error?: string } & Record<string, unknown> }> {
+    const answer = await fetch(`${CLOUD}/site`, { method: "POST", headers: { "content-type": "application/json", ...(pass ? { "x-pass": pass } : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout(90_000) });
+    return { status: answer.status, data: await answer.json() };
+  }
+  /** In by a signature of Phantom. It moves nothing and costs nothing. */
+  async enter(say: (text: string) => void): Promise<void> {
+    if (!hasPhantom()) throw new Error("Phantom в этом браузере не виден. На компьютере открой Сейф в Brave, на телефоне внутри самого Phantom");
+    say("Жду тебя в окне Phantom: разреши подключение…");
+    const account = await phantomAddress();
+    say("Бужу сервер, это может занять минуту…");
+    const asked = await this.post({ enter: "ask", account });
+    if (asked.status !== 200) throw new Error(asked.data.error ?? "Сервер не ответил");
+    say("Подпиши вход в окне Phantom. Это не перевод и ничего не стоит.");
+    const { text, t, n, mark } = asked.data as unknown as { text: string; t: number; n: string; mark: string };
+    const signature = await signWords(text);
+    const done = await this.post({ enter: "sign", account, t, n, mark, signature });
+    if (done.status !== 200) throw new Error(done.data.error ?? "Сервер не ответил");
+    this.ticket = String(done.data.pass);
+    keep(TICKET, this.ticket);
+    this.hidden = false;
+    this.onHello();
+  }
+  private async cloud(deed: string, more: Record<string, unknown>): Promise<Answer> {
+    const { status, data } = await this.post({ path: "/api/solana", body: deed === "look" ? undefined : { ...more, do: deed } }, this.ticket);
+    if (status === 401) {
+      this.ticket = "";
+      keep(TICKET, null);
+      throw new Error("Сервер просит войти заново");
+    }
+    if (status !== 200) return { trobot: "answer", id: 0, error: data.error };
+    return { trobot: "answer", id: 0, data };
   }
   private hear = (event: MessageEvent) => {
     if (event.origin !== PULT || !event.source) return;
@@ -166,6 +234,7 @@ export class Pult {
     return answer.ok ? { trobot: "answer", id: 0, data } : { trobot: "answer", id: 0, error: data.error };
   }
   ask(deed: string, more: Record<string, unknown> = {}): Promise<Answer> {
+    if (this.where === "cloud") return this.cloud(deed, more);
     if (this.pass) return this.direct(deed, more).catch((reason: unknown) => {
       this.first = null;
       throw reason instanceof TypeError ? new Error("Тробот не отвечает") : reason;
