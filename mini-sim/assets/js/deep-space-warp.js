@@ -1408,19 +1408,26 @@
         const name = String(sector.name || "").split(" · ")[0].trim();
         const xy = sector.x + ", " + sector.y;
         const label = name && !name.startsWith("[") ? name + " · " + xy : xy;
-        return [{ sector, slot, label: arrow + "\uFE0E  " + label }];
+        return [{ sector, slot, arrow, label, turn: Math.atan2(-dy, dx) }];
       });
     }
     const near = overlay.querySelector(".bcm-warp-near");
     function listNearby(nodes) {
       if (!near) return;
       near.replaceChildren();
-      nearbyChoices(state.nav.current, nodes).forEach(({sector,slot,label}) => {
+      nearbyChoices(state.nav.current, nodes).forEach(({sector,slot,arrow,label,turn}) => {
         const button = document.createElement("button");
         button.type = "button";
         button.dataset.sectorId = sector.id;
         button.style.gridArea = (slot % 4 + 1) + " / " + (slot < 4 ? 1 : 3);
-        button.textContent = label;
+        // Keep a plain-text direction for unstyled buttons. Paint one rotated shape in game.
+        button.textContent = arrow;
+        const icon = document.createElement("i");
+        icon.style.transform = "rotate(" + turn + "rad)";
+        button.appendChild(icon);
+        const caption = document.createElement("span");
+        caption.textContent = label;
+        button.appendChild(caption);
         button.setAttribute("aria-label", sectorText(sector));
         button.setAttribute("aria-pressed", "false");
         button.addEventListener("click", () => selectTarget(sector));
