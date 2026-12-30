@@ -89,8 +89,19 @@
       }
     }
 
+    /* BUG-139 (owner 30.12.2026: "this soundtrack is out of our first Starbase, it was written for some places only and not for all of them in a row"):
+       it plays by the star bases and in the first corridor; elsewhere it waits until the ship is by a base again. */
+    let ostWaits = false;
+    function starbaseHere() { const c = state.nav && state.nav.current; if (!c || c.x == null || c.y == null) return true; const core = window.BCMSageMapCore; return !core || !core.cssAt || !!core.cssAt(Number(c.x), Number(c.y)); }
+    window.BCMStarbaseMusicHere = starbaseHere;
+    function settleOst() {
+      if (!levelAudio) return;
+      if (!starbaseHere()) { if (!levelAudio.paused) { ostWaits = true; try { levelAudio.pause(); } catch (e) {} } return; }
+      if (ostWaits) { ostWaits = false; levelAudioWasPlaying = true; resumeLevelOst(); }
+    }
     function resumeLevelOst() {
       if (!levelAudioWasPlaying || !levelAudio) return;
+      if (!starbaseHere()) { ostWaits = true; levelAudioWasPlaying = false; return; }
       levelAudioWasPlaying = false;
       try {
         const resumed = window.BCMGameAudio?.playExclusive
@@ -2567,7 +2578,10 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       startBackdropLoop();
     }
 
+    // BUG-138: the ship is flown again as before the map was opened.
+    function handBack() { setTimeout(() => { settleOst(); if (state.mode !== "map" && state.mode !== "tube") api()?.resumeFlightInput?.(); }, 0); }
     function closeOverlay(restoreMain) {
+      handBack();
       window.BCMDialogue?.hideControlsFor?.("warp");
       state.arrivalPending=null;
       state.tubeSucceeded=false;

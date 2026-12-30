@@ -2791,7 +2791,21 @@
     }
     return true;
   }
+  /* BUG-139 (owner 30.12.2026: "First Planet is how everything lives on a planet, space is space… the ball loses half of itself on the way"). The ground of
+     such a place is there only while the ship stands on it; what floats in orbit is not. */
+  function apart(site) {
+    var down = !!(site.landed || site.feet); if (site.down === down) return; site.down = down;
+    live.group.children.forEach(function (o) { if (o.name === "tale-ticket" || o.name === "sector-landing-site") o.visible = down; });
+    if (root.BCMSectorLook && root.BCMSectorLook.ground) root.BCMSectorLook.ground(down);
+  }
+  // Up from the ground: a moment of dark, and the ship is in space as it came, the whole planet before it.
+  function toSpace(site, ship) {
+    ship.position.set(ARRIVAL.x, ARRIVAL.y, ARRIVAL.z); ship.quaternion.set(0, 0, 0, 1); ship.velocity.set(0, 0, 0); if (ship.angularVelocity) ship.angularVelocity.set(0, 0, 0); ship.teleports = (ship.teleports || 0) + 1;
+    var d = root.document, host = d && d.querySelector && d.querySelector(".bcm-mini-sim"); if (!host || !host.appendChild || !d.createElement || !root.setTimeout) return;
+    var v = d.createElement("div"); v.style.cssText = "position:absolute;inset:0;background:#02040a;z-index:54;pointer-events:none;transition:opacity .9s ease"; host.appendChild(v); root.setTimeout(function () { v.style.opacity = "0"; }, 120); root.setTimeout(function () { v.remove(); }, 1200);
+  }
   function updateSite(site, ship, dt) {
+    if (site.tale && site.tale.apart) apart(site);
     if (site.tale) { site.tale.step(dt); if (site.tale.look && live.runtime.camera) site.tale.look(live.runtime.camera); }
     stepLegs(site, dt);
     stepHall(site, dt);
@@ -2811,6 +2825,7 @@
       site.lift = null;
       site.beam.visible = true;
       say(root.BCMDialogue && root.BCMDialogue.language === "en" ? (site.tale ? "LIFT-OFF" : "LIFT-OFF") : site.tale ? "ВЗЛЁТ" : "ВЗЛЁТ");
+      if (site.tale && site.tale.apart) { toSpace(site, ship); apart(site); }
       return;
     }
     if (site.lift) {

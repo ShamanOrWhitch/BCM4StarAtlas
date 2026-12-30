@@ -85,10 +85,8 @@ const ask = (g, s) => g.run(s, () => { if (g.state.act === "question") g.tale.sh
 // The whole way. stopAt: the step of the tale to stop at.
 function play(g, stopAt = 7) {
   const { tale, state, save, run, go } = g, W = g.w.BCMTales.ticket.WORDS, steps = [];
-  assert.ok(go(() => tale.goal(), 1, 40, () => state.met), "the girl is out of reach");
-  assert.ok(state.met, "the girl says nothing");
-  const caught = () => save.step >= 1 && state.act !== "";
-  assert.ok(run(12, () => !state.shot) && go(() => tale.ray(), 0.2, 90, caught), "the ray cannot be caught"); assert.equal(save.step, 1); steps.push(1); if (stopAt === 1) return steps;
+  // Chapter zero goes by itself, in the seconds of the owner's record; nothing is asked of the pilot.
+  assert.equal(state.act, "film", "the tale does not begin"); const from = state.time; assert.ok(run(60, () => save.step >= 1), "the first chapter has no end"); assert.ok(Math.abs(state.time - from - 43.5) < 1.5, "as long as the record: " + (state.time - from)); steps.push(1); if (stopAt === 1) return steps;
   assert.ok(run(30, () => state.act === "stands"), "the train never comes");
   go(() => tale.goal(), 1, 60, () => save.step === 2); assert.equal(save.step, 2, "nobody gets into the carriage"); if (stopAt === 2) return steps;
   assert.ok(g.S.canBoard() === false, "the ship can be boarded from the carriage");
@@ -119,7 +117,7 @@ test("Free Harbors can be landed on, its star base stays clear of the planet, an
 
 test("the whole tale is walked from the newspaper to the golden train and round the planet; the gift comes once", () => {
   const saved = {}, g = land(saved); play(g);
-  const W = g.w.BCMTales.ticket.WORDS; for (const k of ["paper", "contest", "ticket", "papers", "question", "beasts", "low", "hare", "sack", "inside", "cold", "warm", "song", "crystal", "golden", "ride1", "ride2", "ride3"]) assert.ok(g.said.has(W[k]), "never said: " + k);
+  const W = g.w.BCMTales.ticket.WORDS; for (const k of ["lamp", "paper", "search", "ray1", "ray2", "flash", "inner", "ticket", "wagon", "contest", "torn", "ticket2", "perron", "papers", "question", "beasts", "low", "hare", "sack", "inside", "cold", "warm", "song", "crystal", "golden", "ride1", "ride2", "ride3"]) assert.ok(g.said.has(W[k]), "never said: " + k);
   assert.equal(g.w.kits, 2); assert.equal(JSON.parse(saved[KEY]).told, 1); assert.ok(g.w.BCMTales.ticket.live(), "the tale is gone");
   // The golden train stays: step away and into it once more, a round, no second gift.
   assert.ok(g.run(3, () => false) === false); g.go(() => g.tale.girl(), 6, 20); g.go(() => g.tale.door(), 0.5, 30, () => g.state.act === "ride"); assert.equal(g.state.act, "ride", "the golden train is only a picture");
@@ -240,4 +238,18 @@ test("on a slow computer the voice says how far the children have come, and the 
   const root = new T.Group(), group = new T.Group(); root.add(group); const s = w.BCMTaleKids.choir(T, { group, bend: (x, h, z) => new T.Vector3(x, h, z), turn: () => new T.Quaternion(), load: async () => scene, papers: [[2, 1, 0], [2, 1, -1], [1, 1, -2], [0, 1, -2], [0, 1, -1]], voice: { time: () => now, step() {}, start() {}, stop() {} } });
   await s.load(); s.start(); for (let i = 0; i < 20; i += 1) { now += 0.5; s.step(0.1); } assert.ok(s.state.here, "two pictures a second: the children lag behind their own song"); assert.ok(Math.abs(s.state.song - now) < 0.01);
   const b = readFileSync(new URL("../mini-sim/assets/tale-choir.mp3", import.meta.url)); assert.ok(b.length > 2e5 && b.length < 5e5, "the record is not a light copy: " + b.length); assert.equal(b[0], 0xff, "not an mp3");
+});
+
+// BUG-139, owner 30.12.2026: "First Planet is how everything lives on a planet, space is space".
+test("out of space only the ball is seen, on the ground nothing of the port; up again one is in space at once, before the whole planet", () => {
+  const g = land({}), group = g.w.runtime.scene.getObjectByName("tale-ticket"), pad = g.w.runtime.scene.getObjectByName("sector-landing-site"); assert.ok(group.visible && pad.visible); g.run(1); assert.ok(g.go(() => g.tale.ship(), 12, 90) || g.S.canBoard()); g.S.board();
+  const s = g.w.ship; for (let i = 0; i < 200 && g.S.current().landed; i += 1) { const p = s.position.clone(); s.position.addScaledVector(g.tale.ship(), 0.4); g.S.update(1 / 30, p); } for (let i = 0; i < 3; i += 1) g.S.update(1 / 30, s.position.clone());
+  assert.equal(g.S.current().landed, false); assert.equal(group.visible, false, "the ground hangs in space"); assert.equal(pad.visible, false); assert.deepEqual([...s.position.toArray()], [0, 0, -140]);
+});
+test("the first chapter may be passed with one press, and without a record it goes by the clock", () => {
+  const g = land({}); g.run(3); assert.equal(g.save.step, 0); g.tick({ jump: true }); g.run(0.2); assert.equal(g.save.step, 1); assert.equal(g.state.film, null);
+});
+test("the ships of the port do not stand in one another", () => {
+  const w = {}; w.window = w; vm.runInContext(read("star-base.js"), vm.createContext(w)); const L = [[104, 22, 60, 0, 0, -34, 0.5], [62, 16, 40, -10, -13, 8, 0.35], [46, 14, 20, 34, 12, 4, 1.2], [30, 9, 16, -46, -4, -8, 0.8], [18, 6, 10, 12, -6, 24, 0.5]].map(([a, b, c, x, y, z, turn]) => ({ x, y, z, turn, size: { x: a, y: b, z: c } }));
+  w.BCMStarBase.apart(L); const was = JSON.stringify(L); w.BCMStarBase.apart(L); assert.equal(JSON.stringify(L), was, "they still push one another"); assert.deepEqual([L[0].x, L[0].z], [0, -34], "the biggest one moves");
 });

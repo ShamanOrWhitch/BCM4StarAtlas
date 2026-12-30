@@ -1935,6 +1935,10 @@
   let pointerLockBlocked = false;
   let pointerFallbackArmed = false;
   let pointerLockPending = false;
+  // BUG-138: one refusal used to end the capture of the mouse for good, and after a warp the ship was flown like a window. A browser refuses for
+  // a second after Escape; that is not a sandbox. Only three refusals without one success are.
+  let pointerLockOnce = false, pointerLockRefused = 0, pointerLockRefusedAt = -1e9;
+  function pointerLockRefusal() { pointerLockRefused += 1; pointerLockRefusedAt = performance.now(); pointerLockBlocked = pointerLockOnce || pointerLockRefused < 3 ? "slow" : true; }
   // A denied sandbox/API is a capability result, not a reason to retry on
   // every key or mouse event. Explicit canvas focus arms hover flight.
   function requestPointerFlight(arm = false, explicitHandoff = false) {
@@ -1954,7 +1958,7 @@
     const denied = () => {
       if (pointerLockPending !== ticket) return;
       pointerLockPending = false;
-      pointerLockBlocked = true;
+      pointerLockRefusal();
     };
     // Without an answer the keys would stay dead: after a second fly as with a refusal (BUG-104).
     setTimeout(() => {
@@ -4699,6 +4703,7 @@
       if (running && snapshot?.navigation &&
           typeof window.BCMDeepSpaceWarpRestoreReturnSnapshot === "function") {
         window.BCMDeepSpaceWarpRestoreReturnSnapshot(snapshot.navigation);
+        if (window.BCMStarbaseMusicHere?.() === false) { try { musicAudio?.pause(); } catch (error) {} }
         // Owner 19.12 (live, queue O2): after Orbis takeoff the ship looked "broken" — the restored sector moves
         // its gate onto the planet only now, after the first push measured the default ONI CSS gate, so the ship
         // stayed 14 m off Orbis nose-first into a screen of green. A planet's gate rides its surface on the line to
@@ -6126,7 +6131,7 @@
     const D = bindVoyageDamage();
     stepPilotGun(dt);
     // Bind identity before ticking; Hull Dive owns its own tick when open.
-    if (D && !document.getElementById("bcm-hull-dive")) D.step(dt, "space");
+    if (D && !document.getElementById("bcm-hull-dive")) { D.step(dt, "space"); careShip(D); }
     for (let i = gunBolts.length - 1; i >= 0; i -= 1) {
       const b = gunBolts[i];
       b.life -= dt;
@@ -7245,11 +7250,20 @@
   }
   // BUG-116: an unconscious pilot needs first aid, not a new ship. Down again within 90 s (no air): the whole refit is offered.
   function towPress() {
-    if(!tow.aid)return refitShip();
-    if(!window.BCMCalicoVoyageHost?.aidPilot?.(chosenFlight.id))return refitShip();
-    tow.aidedAt=performance.now();hideTow();
-    setStatus(window.BCMDialogue?.language==="en"?"THE PILOT IS UP":"ПИЛОТ НА НОГАХ");
-    return true;
+    // BUG-140: raised on a ship without air he fell again a minute later, and the button came back for ever. The ship is mended first.
+    if(tow.aid){window.BCMCalicoVoyageHost?.aidPilot?.(chosenFlight.id);tow.aidedAt=performance.now();}
+    return refitShip();
+  }
+  /* BUG-140 (owner 30.12.2026: "the ship does not fly, all the time it asks me to raise the pilot… it breaks again and again"). While one simply flies
+     and nobody has hit the ship for a while, the Crew keeps it able to fly by itself. In a fight, and when the player is in the hold, nothing is mended for him. */
+  const CARE={calm:12000,thrust:.4},care={at:0,hits:-1,quiet:0};
+  function careShip(D,now=performance.now()) {
+    if(now<care.at)return false;care.at=now+1000;
+    const hits=Number(D.ship?.()?.hits)||0;if(hits!==care.hits){if(care.hits>=0)care.quiet=now;care.hits=hits;}
+    if(now-care.quiet<CARE.calm||D.visiting?.()||document.getElementById("bcm-hull-dive")||document.querySelector("dialog[data-calico-deck][open]"))return false;
+    const helm=chosenFlight.id==="calico-evac"?window.BCMCalicoVoyageHost?.helmStatus?.(chosenFlight.id,{peek:true}):null;
+    if((D.effects?.().thrust??1)>=CARE.thrust&&helm?.reason!=="down"&&helm?.reason!=="power")return false;
+    return refitShip();
   }
   function hideTow(){tow.since=0;tow.padWas=true;if(tow.button)tow.button.hidden=true;}
   function offerTow(reason,now=performance.now(),down=false) {
@@ -7262,7 +7276,7 @@
       b.addEventListener("click",towPress);root.append(b);
     }
     tow.aid=down&&now-tow.aidedAt>90000;
-    const text=reason+" — "+(tow.aid?(en?"RAISE THE PILOT · A / Enter":"ПОДНЯТЬ ПИЛОТА · A / Enter"):en?"REPAIR THE SHIP · A / Enter":"ПОЧИНИТЬ КОРАБЛЬ · A / Enter");
+    const text=reason+" — "+(tow.aid?(en?"MEND THE SHIP AND RAISE THE PILOT · A / Enter":"ПОЧИНИТЬ КОРАБЛЬ И ПОДНЯТЬ ПИЛОТА · A / Enter"):en?"REPAIR THE SHIP · A / Enter":"ПОЧИНИТЬ КОРАБЛЬ · A / Enter");
     if(tow.button.textContent!==text)tow.button.textContent=text;
     if(tow.button.hidden)tow.padWas=true;
     tow.button.hidden=false;
@@ -7816,6 +7830,7 @@
       stopSettingsControls = null;
       updateLiveWall();
       updateLiveInterior();
+      if (running) window.BCMiniSimAPI?.resumeFlightInput?.();
     }
   }
 
@@ -7830,7 +7845,7 @@
   }
 
   function startMusic() {
-    if (!musicAllowed || !musicAudio || !config.musicUrl) return;
+    if (!musicAllowed || !musicAudio || !config.musicUrl || window.BCMStarbaseMusicHere?.() === false) return;
     if (!musicAudio.src) {
       musicAudio.preload = "auto";
       try { musicAudio.fetchPriority = "high"; } catch (e) {}
@@ -7998,18 +8013,19 @@
         if (!running) {
           setInterfaceLanguage(interfaceLanguage === "ru" ? "en" : "ru");
           showOperatorDialog("", interfaceLanguage === "ru" ? "Язык: русский." : "Language: English.");
-        } else {
+        } else if (!root.classList.contains("bcm-tale-scene")) {   // a scene is looked at, Enter does not hang the settings over it (BUG-139)
           toggleSettings();
         }
         return;
       }
       if (settings.open) return;
+      if (running && /^(Arrow|Page|Home$|End$|Space$)/.test(e.code) && !e.target?.matches?.("input,textarea,select,[contenteditable=true]")) e.preventDefault();
       const flightCodes = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, KeyQ: 1, KeyE: 1, KeyC: 1, Space: 1 };
       // Held movement is sampled from keys every frame. OS repeats must not
       // restore a cleared key or recapture the mouse after Escape or blur.
       if (flightCodes[e.code] && e.repeat) return;
       if (flightCodes[e.code] && running && !root.classList.contains("bcm-warp-open") && !pointerLocked && !("ontouchstart" in window) && !(navigator.maxTouchPoints > 0)) {
-        if (!pointerLockBlocked) requestPointerFlight(true);
+        if (!pointerLockBlocked || pointerLockBlocked === "slow" && performance.now() - pointerLockRefusedAt > 1400) requestPointerFlight(true);
       }
       const alreadyDown = keys[e.code] === true;
       keys[e.code] = true;
@@ -8054,7 +8070,7 @@
         document.exitPointerLock?.();
         return;
       }
-      if (pointerLocked) pointerLockBlocked = false;
+      if (pointerLocked) { pointerLockBlocked = false; pointerLockOnce = true; pointerLockRefused = 0; }
       if (!pointerLocked) {
         ["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "KeyC", "Space"].forEach((code) => { keys[code] = false; });
       }
@@ -8062,7 +8078,7 @@
     document.addEventListener("pointerlockerror", () => {
       if (!pointerLockPending || pointerLockPending.promise) return;
       pointerLockPending = false;
-      pointerLockBlocked = true;
+      pointerLockRefusal();
     });
     window.addEventListener("blur", disarmPointerFallback);
     document.addEventListener("mousemove", (e) => {
@@ -8358,6 +8374,9 @@
     };
     window.BCMiniSimAPI.getFlightPointerState = () => ({ locked: pointerLocked, blocked: pointerLockBlocked, pending: !!pointerLockPending, armed: pointerFallbackArmed });
     window.BCMiniSimAPI.requestFlightPointerLock = () => requestPointerFlight(true, true);
+    // After the map of warps and every other window over the flight: the keys and the mouse are the ship's again. With the focus left on the
+    // page Space and the arrows scrolled the site away under the pilot.
+    window.BCMiniSimAPI.resumeFlightInput = () => { try { canvas.focus({ preventScroll: true }); } catch (e) {} return requestPointerFlight(true, true); };
     window.BCMiniSimAPI.releaseFlightPointerLock = () => {
       const wasArmed = pointerFallbackArmed;
       disarmPointerFallback();

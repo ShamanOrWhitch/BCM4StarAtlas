@@ -1023,7 +1023,10 @@
     }
   }
 
+  /** On the ground of a tale: the port, the moons and the neighbours of the sector are not over one's head. */
+  function ground(on) { if (!state || !state.group) return; state.group.children.forEach(function (o) { if (/^(sector-(companion|moon|neighbour|ring)|star-base)/.test(o.name)) o.visible = !on; }); }
   root.BCMSectorLook = {
+    ground: ground,
     refreshColony: refreshColony,
     LOOKS: LOOKS,
     entryPoint: entryPoint,

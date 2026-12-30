@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 const mini = readFileSync(new URL("../mini-sim/assets/js/mini-sim.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const cut = (from, to) => { const a = mini.indexOf(from), b = mini.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return mini.slice(a, b); };
 const request = cut("  function requestPointerFlight(", "  function disarmPointerFallback(");
+const helper = cut("  let pointerLockOnce = false", "  // A denied sandbox/API");
 const change = cut('    document.addEventListener("pointerlockchange"', '    window.addEventListener("blur", disarmPointerFallback);');
 const hands = cut("    const hands = touchDevice", "    const keyOn =");
 
@@ -18,6 +19,7 @@ function game(legacy = false) {
     const tactics = {}, settings = {}, root = { classList: { contains: () => false } }, keys = {};
     const running = true, externalPause = false, transitionBusy = false, holdHasFlight = () => null;
     let pointerLocked = false, pointerLockBlocked = false, pointerFallbackArmed = false, pointerLockPending = false;
+    ${helper}
     ${request}
     ${cut("  function disarmPointerFallback(", "  let last = performance.now()")}
     ${change}
@@ -67,13 +69,11 @@ test("an old timer does not end a newer request", () => {
   assert.equal(g.hands(), false);
 });
 
-test("a real refusal is still not asked again", async () => {
+test("a real refusal, three times and never a success, is not asked again; the keys fly from the first one on", async () => {
   const g = game();
-  g.request(true); g.asked[0].reject(new Error("denied"));
-  await new Promise((r) => setImmediate(r));
-  assert.equal(g.hands(), true);
+  for (let i = 0; i < 3; i += 1) { g.request(true); g.asked[i].reject(new Error("denied")); await new Promise((r) => setImmediate(r)); assert.equal(g.hands(), true); }
   g.request(true);
-  assert.equal(g.asked.length, 1);
+  assert.equal(g.asked.length, 3);
 });
 
 test("a stale rejection and its untagged error cannot cancel a retry or a granted lock", async () => {
@@ -91,9 +91,7 @@ test("a stale rejection and its untagged error cannot cancel a retry or a grante
 
 test("legacy pointerlockerror still activates the sandbox fallback", () => {
   const g = game(true);
-  g.request(true);
-  g.error();
-  assert.equal(g.pending(), false);
+  for (let i = 0; i < 3; i += 1) { g.request(true); g.error(); assert.equal(g.pending(), false); assert.ok(g.blocked()); }
   assert.equal(g.blocked(), true);
 });
 
@@ -130,4 +128,14 @@ test("movement auto-repeat neither restores released keys nor asks for a new loc
     assert.equal(requests,before+1);
     assert.equal(keys[code],true);
   }
+});
+
+test("BUG-138: a refusal just after Escape is not a sandbox: a click asks again; three refusals without one success are", async () => {
+  const g = game(); g.request(true); g.lock(true); g.lock(false); g.request(true); g.asked.at(-1).reject(Error("too soon")); await Promise.resolve(); await Promise.resolve();
+  assert.equal(g.blocked(), "slow"); const n = g.asked.length; g.request(true); assert.equal(g.asked.length, n + 1, "the mouse is never asked for again"); g.lock(true); assert.equal(g.blocked(), false);
+  const box = game(); for (let i = 0; i < 3; i += 1) { box.request(true); box.asked.at(-1).reject(Error("denied")); await Promise.resolve(); await Promise.resolve(); } assert.equal(box.blocked(), true); const m = box.asked.length; box.request(true); assert.equal(box.asked.length, m);
+});
+test("BUG-138: the map of warps and the settings give the keys and the mouse back to the ship", () => {
+  const warp = readFileSync(new URL("../mini-sim/assets/js/deep-space-warp.js", import.meta.url), "utf8"); assert.match(warp, /function closeOverlay\(restoreMain\) \{\s*handBack\(\);/); assert.match(warp, /resumeFlightInput/);
+  assert.match(mini, /resumeFlightInput = \(\) => \{ try \{ canvas\.focus\(\{ preventScroll: true \}\)/); assert.match(cut("  function toggleSettings()", "\n  }\n"), /resumeFlightInput/);
 });

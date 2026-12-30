@@ -180,6 +180,16 @@
     return script ? String(script.src).split("/assets/js/")[0] + "/assets/" + want : "";
   }
 
+  /** Ships of real size may not stand in one another (owner 30.12.2026: "some ships stand one in the other"). list: { x, y, z, turn, size: {x, y, z} } from the
+      biggest to the smallest; of two that meet the smaller one is moved, the shortest way out of the other, gap metres clear. Boxes, turned about the upright. */
+  function apart(list, gap = 2.5) {
+    const axes = (o) => [[Math.cos(o.turn), -Math.sin(o.turn)], [Math.sin(o.turn), Math.cos(o.turn)]], reach = (o, [x, z]) => { const [a, b] = axes(o); return Math.abs(a[0] * x + a[1] * z) * o.size.x / 2 + Math.abs(b[0] * x + b[1] * z) * o.size.z / 2; };
+    const out = (a, b) => { const high = (a.size.y + b.size.y) / 2 + gap - Math.abs(a.y - b.y); if (high <= 0) return null; let best = [high * 1.6, 0, (b.y < a.y ? -1 : 1) * high, 0];   // above or below only when it is much nearer
+      for (const [x, z] of [...axes(a), ...axes(b)]) { const d = (b.x - a.x) * x + (b.z - a.z) * z, deep = reach(a, [x, z]) + reach(b, [x, z]) + gap - Math.abs(d); if (deep <= 0) return null; const way = d < 0 ? -1 : 1; if (deep < best[0]) best = [deep, x * way * deep, 0, z * way * deep]; } return best; };
+    for (let round = 0; round < 60; round += 1) { let met = false; for (let i = 1; i < list.length; i += 1) for (let j = 0; j < i; j += 1) { const m = out(list[j], list[i]); if (!m) continue; met = true; list[i].x += m[1] * 1.01; list[i].y += m[2] * 1.01; list[i].z += m[3] * 1.01; } if (!met) return list; }
+    return list;
+  }
+
   /** The whole hull in one mesh: the colours of its parts go into its points. A hull with pictures of its own keeps them. */
   function pour(THREE, scene, length) {
     const P = [], N = [], C = [], UV = [], a = new THREE.Vector3(), m3 = new THREE.Matrix3(), box = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3()), cell = Math.max(box.x, box.y, box.z) / 16 || 1, mix = new THREE.Color(); let skin = null; scene.updateMatrixWorld(true);
@@ -210,10 +220,13 @@
       if (mover) { const fire = lamps(THREE, [[-s.x / 2, 0, s.z * 0.2, 0.55, 0.8, 1], [-s.x / 2, 0, -s.z * 0.2, 0.55, 0.8, 1]], 1.6); ship.add(fire); movers.push({ ship, spec }); } else { ship.position.set(spec[2], spec[3], spec[4]); ship.rotation.y = spec[5]; }
       group.add(ship); group.userData.ships += 1;
     }).catch(() => {});
-    const ready = Promise.all([...MOORED.map((x) => moor(x)), ...TRAFFIC.map((x) => moor(x, true))]);
-    const place = (x, k) => { const a = k * Math.PI * 2; return [Math.cos(a) * x[2], x[3] + Math.sin(a * 2) * 5, Math.sin(a) * x[2] * 0.6 - 6]; };
+    let wide = 0; const ready = Promise.all([...MOORED.map((x) => moor(x)), ...TRAFFIC.map((x) => moor(x, true))]).then(() => {
+      const still = group.children.filter((o) => o.name === "port-ship" && !movers.some((m) => m.ship === o)).map((o) => ({ o, x: o.position.x, y: o.position.y, z: o.position.z, turn: o.rotation.y, size: o.userData.size })).sort((a, b) => b.size.x - a.size.x);
+      apart(still); for (const p of still) { p.o.position.set(p.x, p.y, p.z); wide = Math.max(wide, Math.hypot(p.x, p.z) + p.size.x / 2); }
+    });
+    const place = (x, k) => { const a = k * Math.PI * 2; const far = Math.max(x[2], wide + 8 + (x[2] - 60) * 0.4); return [Math.cos(a) * far, x[3] + Math.sin(a * 2) * 5, Math.sin(a) * (wide ? far : far * 0.6) - 6]; };   // round all that is moored, not through it
     return { group, ready, step(dt) { t += dt; garland.forEach((x, i) => { x.material.opacity = 0.62 + 0.38 * Math.sin(t * 2.1 + i * Math.PI); }); for (const m of movers) { const k = t / m.spec[4] + m.spec[5], p = place(m.spec, k), q = place(m.spec, k + 0.004); m.ship.position.set(p[0], p[1], p[2]); m.ship.rotation.y = Math.atan2(-(q[2] - p[2]), q[0] - p[0]); } }, stop() { gone = true; } };
   }
 
-  root.BCMStarBase = { seedFor, plan, build, port };
+  root.BCMStarBase = { seedFor, plan, build, port, apart };
 })(typeof window !== "undefined" ? window : globalThis);

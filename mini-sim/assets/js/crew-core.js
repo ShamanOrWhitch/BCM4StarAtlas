@@ -1556,6 +1556,24 @@
     return texture;
   }
 
+  /* BUG-141 (owner 30.12.2026: "he moves one way and the walk is made for the other side, for once we turned them all, except some"). Two bodies of the
+     collection look to the left of their picture (BODIES[…].look in crew-solid.js): the Mierese man and the second body of the Ustur. Their picture is
+     turned over once, here; after that every Crew looks to the right and all the levels may treat them the same. */
+  function crewArtLooksLeft(crewOrUrl) {
+    let crew = crewOrUrl;
+    if (typeof crew === "string") { const picked = typeof window !== "undefined" && window.BCMMiniCrewSelection, url = crewImageUrl(crew); crew = [...(picked?.players || []), ...(picked?.crew || [])].find((p) => p && crewImageUrl(p) === url); }
+    if (!crew) return false;
+    const { species, sex } = readCrewProfile(crew), race = species.toLowerCase();
+    return race.includes("mierese") && !/female/i.test(sex) || race.includes("ustur") && /2/.test(sex);
+  }
+  const turnedOver = new WeakMap();
+  function lookRight(canvas) {
+    if (turnedOver.has(canvas)) return turnedOver.get(canvas);
+    const out = document.createElement("canvas"); out.width = canvas.width; out.height = canvas.height;
+    const ctx = canvasContext(out); ctx.translate(out.width, 0); ctx.scale(-1, 1); ctx.drawImage(canvas, 0, 0);
+    turnedOver.set(canvas, out); return out;
+  }
+
   // Returns a texture at once. userData tells the level what to show:
   // bcmCutoutPending → wait, bcmCutoutReady → draw, bcmCutoutFailed → own marker.
   // The background is never shown: a failed cut stays transparent.
@@ -1572,7 +1590,7 @@
     data.bcmCutoutFailed = false;
     texture.bcmCrewReady = crewCutout(crewOrUrl).then(
       (result) => {
-        texture.image = result.canvas;
+        texture.image = crewArtLooksLeft(crewOrUrl) ? lookRight(result.canvas) : result.canvas;
         data.bcmCutoutFeetPadRatio = result.feetPadRatio;
         data.bcmOfficialCutout = result.official;
         data.bcmCutoutPending = false;
@@ -3060,6 +3078,7 @@
     readCrewProfile: readCrewProfile,
     applyPlatformSprite: applyPlatformSprite,
     crewFace: crewFace,
+    crewArtLooksLeft: crewArtLooksLeft,
     crewSpritePose: crewSpritePose,
     measureLegGap: measureLegGap,
     measureArmGaps: measureArmGaps,

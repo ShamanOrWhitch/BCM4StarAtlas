@@ -1,6 +1,6 @@
 /* TALE-003 and TALE-004 as the owner told them aloud on 27.12.2026: the girl, the golden ticket, the train, the hare, the snowmen.
  * It is lived on foot on the planet of Free Harbors, by walking alone, so it plays on a keyboard, a gamepad and a phone:
- *   0 paper    the girl reads at the stand by the water (tale-stand.js); a ray jumps over the papers on it; caught three times it is the golden ticket
+ *   0 paper    the girl at the newspaper stand by the water (tale-stand.js): the owner's record tells it in one breath, the picture goes after it (FILM)
  *   1 perron   the train comes, one steps into the carriage
  *   2 carriage people change papers for papers; the inspectors ask one question; they come back as beasts: when they look, stand still
  *   3 sack     the hare nods, the sack closes, a somersault
@@ -15,7 +15,13 @@
   var KEY = "bcm_ticket_tale_v1", BETA = 47, NEAR = 2.1, CATCH = 3;
   var CAR = { x: 1.55, z: 12, start: 10.6, sack: -10.4 }, SNOW = { reach: 34, ring: 7 }, SONG = [2, 3, 4];
   var PATH = [[9, 3], [13, 8], [18, 5], [21, -2], [26, -6], [32, 0]];
+  /* Chapter zero by the seconds of the owner's record: [from, words, look, what happens]. Until 31.12.2026 it was cut into lines, and each waited until the
+     pilot had walked to the girl and caught a ray three times; nobody told him so, and the voice fell silent in the middle of a phrase (BUG-139). */
+  var FILM = [[93.4, "lamp", "wide"], [97.6, "paper", "close", "read"], [102.5, "search"], [107.4, "ray1", "", "wow"], [110, "ray2", "found", "wow"], [112.9, "flash"], [116.6, "inner"], [121.2, "ticket", "", "happy"], [122.6, "", "", "tear"], [123.3, "wagon"], [129.1, "contest"], [131.5, "torn"], [134.7, "ticket2", "", "wow"]], FILM_ENDS = 136.9;
   var WORDS = {
+    flash: ["СКАЗКА", "Сверкнуло в глаз, отразив звёзды в недрах углубления…", "TALE", "It flashed into her eye and mirrored the stars, deep down…"],
+    inner: ["СКАЗКА", "…извилин, вращающих чудесные мысли. Что-то соскочило изнутри и проявилось.", "TALE", "…where wonderful thoughts turn. Something leapt from within and showed itself."],
+    wagon: ["СКАЗКА", "Золотой поезд, золотой вагон меня ждёт уже там. Смотри, дорога начинается здесь.", "TALE", "A golden train, a golden carriage is waiting for me there already. Look, the road begins here."],
     stop: ["СКАЗКА", "Пустая остановка. До следующего поезда минута.", "TALE", "An empty stop. A minute to the next train."],
     passed: ["СКАЗКА", "Прошёл мимо.", "TALE", "He has passed by."],
     strict: ["ПРОВЕРЯЮЩИЙ", "Билет из вчерашних новостей? Всё, приплыли. Выходи.", "INSPECTOR", "A ticket out of yesterday's news? That's it, end of the line. Out you go."],
@@ -213,6 +219,8 @@
     var SHOTS = {
       // [seconds, eye from, eye to, look from, look to, angle from, angle to], in the metres of the quay.
       wide: [7.5, [-6.4, 3.4, 8.4], [-3.1, 1.05, 3.4], [1.2, 2.2, -2.0], [0.62, 1.42, -0.5], 40, 36],
+      // The train comes to the platform: the eye of the one who will step in.
+      come: [5.6, [2.6, 1.7, 6.4], [0.9, 1.7, 4.6], [-4.5, 1.5, -1.5], [0.2, 1.6, -1.2], 58, 50, 1, "door"],
       close: [6.4, [-1.25, 1.34, 2.05], [-0.80, 1.24, 1.62], [0.22, 1.06, 0.0], [0.24, 1.04, 0.0], 33, 30],
       // The great one: the pages turn, the ticket is torn out and shown. The camera comes near in the first third and then only breathes.
       found: [15.4, [-0.80, 1.27, 1.55], [-0.42, 1.15, 1.30], [0.10, 1.02, 0.10], [-0.06, 0.985, 0.20], 31, 30, 3],
@@ -267,6 +275,8 @@
     })();
     var plain = train(false), golden = train(true); plain.at(-1.1); plain.show(false); golden.at(0); golden.show(save.step === 7);
     var door = rail(new T.Object3D(), 0, 2.4, 0), doorN = door.position.clone().sub(mid).normalize(), doorAt = local(yard, doorN);
+
+    function doorBend(x, high, z) { return toN(yard, doorAt.x + x, doorAt.z + z).multiplyScalar(R + high).add(mid); }
 
     // ── The carriage: a long room on the open way ──────────────────────────────────────────────────────────────────────────────
     var inside = new T.Group(); inside.name = "tale-carriage"; group.add(inside);
@@ -332,7 +342,24 @@
       if (stand) { stand.gold(0); stand.watch(null); stand.gone(save.step > 0 && save.step < 7); if (stand.choir) { if (save.step > 0) { stand.choir.present(true); } stand.choir.load(); } } golden.at(0); golden.show(save.step === 7); S.away = true; aimYard();
       // Out of the ship, eyes on where the light is, whichever way the ship stands.
       if (aim) kit.feet(site.feet.n.clone(), aim);
-      if (save.step === 0) { words.cut(); shoot("wide"); S.first = 1.2; } else if (save.step === 7) words.cut("told"); else if (save.step >= 4) words.cut("back"); else callTrain();
+      if (save.step === 0) film(); else if (save.step === 7) words.cut("told"); else if (save.step >= 4) words.cut("back"); else callTrain();
+    }
+    // ── Chapter zero: the record leads, or, where no sound is allowed, the clock on the wall ─────────────────────────────────────
+    function clock() { return root.performance && root.performance.now ? root.performance.now() : 0; }
+    function film() {
+      S.act = "film"; S.met = true; S.film = { t: FILM[0][0], next: 0, look: null, wall: clock() }; setGoal(null); words.cut(); if (stand) { stand.watch(null); stand.gold(1); if (stand.teller) stand.teller.say("zero"); }
+      kit.say(en() ? "SPACE · FURTHER" : "ПРОБЕЛ · ДАЛЬШЕ"); onFilm(0);
+    }
+    function onFilm(dt, want) {
+      var m = S.film, now = clock(), gap = Math.max(dt, Math.min(0.5, (now - m.wall) / 1000 || 0)), voice = stand && stand.teller && stand.teller.line() === "zero" ? FILM[0][0] + stand.teller.at() : null; m.wall = now; m.t = voice !== null && voice > m.t - 1.5 ? Math.max(m.t, voice) : m.t + gap;
+      while (m.next < FILM.length && m.t >= FILM[m.next][0]) {
+        var e = FILM[m.next]; m.next += 1; if (e[1]) words.cut(e[1]);
+        if (e[2]) { var to = FILM_ENDS; for (var i = m.next; i < FILM.length; i += 1) if (FILM[i][2]) { to = FILM[i][0]; break; } m.look = [e[0], to]; shoot(e[2]); }
+        if (stand) { if (e[3] === "read") stand.mood("look"); else if (e[3] === "wow" || e[3] === "happy") { stand.mood(e[3]); S.felt = 4; } else if (e[3] === "tear") stand.tear(function (beat) { if (beat === "kept") kit.say(en() ? "The golden ticket is in the inventory" : "Золотой билет в инвентаре"); }); }
+      }
+      if (S.shot && m.look) S.shot.t = Math.max(0, Math.min(1, (m.t - m.look[0]) / (m.look[1] - m.look[0]))) * SHOTS[S.shot.name][0];
+      if (m.t < FILM_ENDS && !(want && want.jump && m.t > FILM[0][0] + 1)) return;
+      S.film = null; S.shot = null; screen(false); if (stand && stand.teller) stand.teller.stop(); golden.show(false); next(1); sing(callTrain);
     }
     // ── The eye of the story: one look at a time, and the one who is in a hurry may walk on ───────────────────────────────────
     function shoot(name, then) { S.shot = { name: name, t: 0, then: then || null }; screen(true); }
@@ -350,8 +377,7 @@
     var POINTS = false;
     // The ray flies ahead, never further than a few steps, and comes back when one stands still.
     function lead(feet) {
-      if (!stand) return; if (S.shot || S.act === "ride" || S.act === "tumble" || S.act === "beasts" && S.look < 0) { stand.ray(null); return; }
-      if (S.met && S.place === yard && (save.step === 0 || save.step === 7)) { var p = PAGES[S.ray]; stand.ray(bend(p[0], p[1], p[2])); return; }
+      if (!stand) return; if (S.act === "film" && S.film && S.film.t > 102.5 && S.film.t < 112.9) { var p = PAGES[Math.floor(S.film.t * 0.9) % PAGES.length]; stand.ray(bend(p[0], p[1], p[2])); return; } if (S.shot || S.act === "ride" || S.act === "tumble" || S.act === "beasts" && S.look < 0) { stand.ray(null); return; }
       // Only the ray of the story itself, over the pages of the newspaper. It does not run at the feet and show the way any more (owner 30.12.2026).
       if (!POINTS || !aim) { stand.ray(null); return; } var c = Math.min(1, feet.n.dot(aim)), arc = Math.acos(c), go = Math.min(arc, 4.2 / R), side = aim.clone().addScaledVector(feet.n, -c); if (side.lengthSq() < 1e-9) side.copy(feet.face); side.normalize();
       stand.ray(feet.n.clone().multiplyScalar(Math.cos(go)).addScaledVector(side, Math.sin(go)).multiplyScalar(R + 1.35).add(mid));
@@ -364,21 +390,14 @@
       S.act = "choir"; stand.mood("happy"); S.felt = 26; words.cut(); if (stand.teller) stand.teller.stop(); S.lines = [[0.3, "choir1"], [14.4, "choir2"]]; S.sung = 0;
       shoot("choir", function () { shoot("faces", function () { S.lines = null; stand.choir.hush(); stand.watch(eye); then(); }); });
     }
-    function callTrain() { plain.show(true); plain.at(-1.1); S.act = "coming"; tell("perron"); setGoal(yard, doorAt.x, doorAt.z, 0.33); }
-    // Which sheet the ray is on; never twice the same.
-    function jumpRay() { S.ray = (S.ray + 1 + Math.floor(kit.random() * (PAGES.length - 1))) % PAGES.length; S.rayLeft = 9; }
-    function pageAt(i) { return local(yard, toN(quay, PAGES[i][0], PAGES[i][2])); }
+    function callTrain() { plain.show(true); plain.at(-0.62); S.act = "coming"; tell("perron"); setGoal(yard, doorAt.x, doorAt.z, 0.33); go(yard, doorAt.x, doorAt.z + 6.5, doorAt.x, doorAt.z); shoot("come"); }
     function inYard(dt) {
       var feet = site.feet, at = local(yard, feet.n), door = Math.hypot(at.x - doorAt.x, at.z - doorAt.z);
       // Told once, the golden train takes one round the planet whenever one steps into it.
       if (save.step === 7 && golden.shown) { if (door > 6) S.away = true; if (S.away && door < NEAR) { ride(0, 1); return; } }
       if (save.step === 0 || save.step === 7) {
-        if (!S.met) { if (!reached(feet, 3)) return; S.met = true; setGoal(null); tell("paper"); if (stand) { stand.mood("look"); stand.gold(1); stand.watch(null); } shoot("close", function () { if (stand) { stand.mood(null); stand.gold(0); stand.watch(eye); } jumpRay(); tell("search"); }); return; }
-        S.rayLeft -= dt; if (S.rayLeft <= 0) jumpRay();
-        var q = pageAt(S.ray); if (Math.hypot(at.x - q.x, at.z - q.z) > 1.75) return;
-        S.caught += 1;
-        if (S.caught < CATCH) { if (stand) { stand.mood("wow"); S.felt = 3; } tell(S.caught === 1 ? "ray1" : "ray2"); kit.say(S.caught + "/" + CATCH); jumpRay(); return; }
-        golden.show(false); next(1); if (stand) { stand.mood("wow"); S.felt = 20; stand.watch(null); } if (!stand || !stand.tear(function (beat) { if (beat === "contest") words.cut(); else if (beat === "ticket") { tell("ticket"); stand.mood("happy"); } else if (beat === "back") tell("contest"); else if (beat === "tear") tell("torn"); else if (beat === "mine") tell("ticket2", "mine"); else if (beat === "kept") kit.say(en() ? "The golden ticket is in the inventory" : "Золотой билет в инвентаре"); })) words.cut("contest", "ticket", "ticket2"); S.act = "found"; shoot("found", function () { sing(callTrain); }); return;
+        // Told once: whoever comes to the girl again hears it from the beginning.
+        if (!S.met && reached(feet, 3)) film(); return;
       }
       if (save.step >= 4) { if (reached(feet)) tumble(); return; }
       if (S.act === "stands" && reached(feet)) enterCar();
@@ -457,21 +476,24 @@
     live = {
       state: S, save: save, words: words, site: site,
       // Where things are, as directions from the middle of the planet: for the tests and the probe.
-      goal: function () { return aim; }, sing: function () { sing(callTrain); }, ray: function () { return toN(quay, PAGES[S.ray][0], PAGES[S.ray][2]); }, man: function (i) { return toN(snow, ways[i].x, ways[i].z); }, middle: function () { return toN(snow, 0, 0); },
+      goal: function () { return aim; }, sing: function () { sing(callTrain); }, man: function (i) { return toN(snow, ways[i].x, ways[i].z); }, middle: function () { return toN(snow, 0, 0); },
       girl: function () { return toN(quay, 0, 2.2); }, stand: stand, quay: function (x, z) { return toN(quay, x, z); }, door: function () { return toN(yard, doorAt.x, doorAt.z); }, ship: function () { return yard.n; },
       watched: function (ahead) { return !!site.feet && S.place === car && train.watched(local(car, site.feet.n).z, ahead); }, train: train, inCar: function () { return local(car, site.feet.n); }, carPoint: function (x, z) { return toN(car, x, z); }, showTicket: function () { return train.show(); }, board: function () { enterCar(); }, carriage: bodyCar, story: story,
+      // The ground is a world of its own: out of space only the ball of the planet is seen, on the ground nothing of the port in orbit (BUG-139).
+      apart: true,
       stepOut: function () { start(); },
       // Every frame, on foot or not.
       step: function (dt) {
-        dt = Math.min(0.1, Math.max(0, dt || 0)); S.time += dt; words.step(site.feet ? dt : 0); if (S.first > 0 && (S.first -= dt) <= 0 && S.shot && S.shot.name === "wide") tell("lamp"); if (S.lines && S.act === "choir") { S.sung = Math.max(S.sung + dt, heard() || 0); if (S.lines.length && S.sung >= S.lines[0][0]) words.cut(S.lines.shift()[1]); } if (S.felt > 0) { S.felt -= dt; if (S.felt <= 0 && stand) stand.mood(null); } S.held = Math.max(0, S.held - dt); S.given = Math.max(0, S.given - dt); ticket.visible = S.held > 0 && !S.shot && S.act !== "beasts" && S.act !== "hare"; crystal.visible = S.given > 0;
+        dt = Math.min(0.1, Math.max(0, dt || 0)); S.time += dt; words.step(site.feet ? dt : 0); if (S.lines && S.act === "choir") { S.sung = Math.max(S.sung + dt, heard() || 0); if (S.lines.length && S.sung >= S.lines[0][0]) words.cut(S.lines.shift()[1]); } if (S.felt > 0) { S.felt -= dt; if (S.felt <= 0 && stand) stand.mood(null); } S.held = Math.max(0, S.held - dt); S.given = Math.max(0, S.given - dt); ticket.visible = S.held > 0 && !S.shot && S.act !== "beasts" && S.act !== "hare"; crystal.visible = S.given > 0;
         if (stand) { stand.step(dt); if (site.feet) lead(site.feet); else stand.ray(null); }
         if (S.act === "coming" && plain.shown) { var a = plain.angle * Math.exp(-dt * 0.75); if (a > -0.004) { a = 0; S.act = "stands"; } plain.at(a); }
         scenery(); if (!site.feet) return;
         if (inside.visible) train.draw(dt); if (story) story.step(dt); var rides = S.place === car && S.act !== "", ts = train.state, mood = S.act === "stop" ? "space" : S.act === "tumble" ? "bag" : S.act === "beasts" ? (ts.heart > 0.45 ? "near" : "dark") : S.act === "hare" ? "hopa" : ts.act === "strict" || ts.guard && ts.guard.kind === "strict" && !ts.guard.passed ? "fear" : ts.act === "question" ? "ask" : "calm"; if (rides !== !!S.hushed) { S.hushed = rides; if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent("bcm:tape-near", { detail: rides ? 1 : 0 })); } noise.step(dt, rides, ts.heart, inside.visible ? ts.tread || 0 : 0, mood, !!(story && story.line()), LAYERS);
       },
-      leave: function () { if (stand && stand.choir) stand.choir.hush(); if (stand && stand.teller) stand.teller.stop(); if (story) story.stop(); noise.stop(); S.again = S.asked = false; S.act = ""; S.ride = null; S.roll = S.knock = S.dark = S.sackLine = 0; S.place = yard; veil.set("#000", 0); fall.visible = false; S.held = S.given = 0; S.shot = null; screen(false); setGoal(null); words.cut(); if (stand) { stand.ray(null); stand.gold(0); stand.watch(null); stand.mood(null); } plain.show(false); },
+      leave: function () { if (stand && stand.choir) stand.choir.hush(); if (stand && stand.teller) stand.teller.stop(); if (story) story.stop(); noise.stop(); S.again = S.asked = false; S.act = ""; S.film = null; S.ride = null; S.roll = S.knock = S.dark = S.sackLine = 0; S.place = yard; veil.set("#000", 0); fall.visible = false; S.held = S.given = 0; S.shot = null; screen(false); setGoal(null); words.cut(); if (stand) { stand.ray(null); stand.gold(0); stand.watch(null); stand.mood(null); } plain.show(false); },
       // turn, tilt: what the hands ask for, radians per second. Returns true when the legs are held.
       hold: function (dt, turn, tilt, want) {
+        if (S.act === "film" && S.film) { if (site.feet) site.feet.v.set(0, 0, 0); onFilm(dt, want); return true; }
         if (S.shot) { if (S.act === "tumble") inTumble(dt, want); inShot(dt, want); if (site.feet) site.feet.v.set(0, 0, 0); return true; }
         if (S.act === "ride") { S.ride.yaw += (turn || 0) * dt; S.ride.pitch = Math.max(-0.9, Math.min(0.9, S.ride.pitch + (tilt || 0) * dt)); inRide(dt); return true; }
         if (S.act === "tumble") { inTumble(dt, want); return true; } return false;
@@ -490,7 +512,7 @@
       view: function (camera) {
         eye.copy(camera.position); if (stand) { stand.snow.visible = S.place === yard && S.act !== "ride"; }
         if (S.shot) {
-          var d = SHOTS[S.shot.name], k = Math.min(1, S.shot.t / d[0] * (d[7] || 1)), e = kit.calm ? 1 : k * k * (3 - 2 * k), at = function (a, b) { return (d[8] ? carBend : bend)(a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e); }, from = at(d[1], d[2]), to = at(d[3], d[4]);
+          var d = SHOTS[S.shot.name], k = Math.min(1, S.shot.t / d[0] * (d[7] || 1)), e = kit.calm ? 1 : k * k * (3 - 2 * k), at = function (a, b) { return (d[8] === "door" ? doorBend : d[8] ? carBend : bend)(a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e); }, from = at(d[1], d[2]), to = at(d[3], d[4]);
           camera.position.copy(from); camera.up.copy(from).sub(mid).normalize(); camera.lookAt(to); camera.up.set(0, 1, 0); angle(camera, d[5] + (d[6] - d[5]) * e);
         } else angle(camera, 0);
         // Down between the seats, quiet; and the fear of being found shakes the picture a little.

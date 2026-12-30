@@ -46,7 +46,7 @@
     };
   }
   // Chapter zero, "0 глава", the voice without music.
-  var ZERO = { file: "tale-teller.mp3", from: 93.4, to: 160.4, lines: { cut: [142.4, 160.2], lamp: [93.5, 97.5], paper: [97.5, 102.5], search: [102.5, 107.4], ray1: [107.4, 110], ray2: [110, 113], ticket: [121.1, 123.4], contest: [129, 131.5], torn: [131.5, 134.7], mine: [134.7, 136.9], perron: [136.9, 142.6] } };
+  var ZERO = { file: "tale-teller.mp3", from: 93.4, to: 160.4, lines: { zero: [93.4, 136.9], cut: [142.4, 160.2], lamp: [93.5, 97.5], paper: [97.5, 102.5], search: [102.5, 107.4], ray1: [107.4, 110], ray2: [110, 113], ticket: [121.1, 123.4], contest: [129, 131.5], torn: [131.5, 134.7], mine: [134.7, 136.9], perron: [136.9, 142.6] } };
   /** A record of the owner that leads the scene: a line is asked for and sounds when its hour has come; a record with music may have pieces
    *  without words (beds), which go round while the player is late. Two players of one file, so that a change is a soft one.
    *  lines: name → [from, to] seconds of the record, beds: name → [from, to]. */

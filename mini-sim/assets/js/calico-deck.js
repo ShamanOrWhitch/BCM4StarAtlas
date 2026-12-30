@@ -15,7 +15,7 @@
     window.location.hostname === "127.0.0.1";
   const text = {
     ru: {
-      entry: "Рейс Calico Evac", onlineEntry: "Войти в сетевую палубу", title: "Calico Evac", close: "Закрыть",
+      entry: "Палуба и ремонт", onlineEntry: "Войти в сетевую палубу", title: "Calico Evac", close: "Закрыть",
       livingTab: "Палуба", voyageTab: "Рейс", fitTab: "Оснащение", networkIntro: "Две независимые палубы. Готовность каждого корабля видна другим пилотам в комнате.",
       instruction: "Назначь экипаж на генератор и подай питание на склад. Соседние отсеки соединяются через общую стенку. Для длинного маршрута используй до двух реле.",
       power: "Питание", storage: "Склад", crew: "Экипаж", remove: "Снять модуль",
