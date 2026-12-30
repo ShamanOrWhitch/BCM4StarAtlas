@@ -283,6 +283,24 @@ export function TrobotDeal({ owner }: { owner: string }) {
           </div>
         )}
         {message ? <p role="status" className={`text-sm ${message.bad ? "text-danger" : "text-ok"}`}>{message.text}</p> : null}
+        {/* Far from the way in, and it stops nothing (the owner, 30.12.2026: "why is it where the entrance is, and not the exit?"). */}
+        {robot && live ? (
+          <p className="border-t border-line pt-2 text-xs text-muted">
+            <button
+              type="button"
+              className="h-11 text-muted underline"
+              onClick={() => {
+                pult.current?.close();
+                setView(null);
+                setLink("none");
+                setMessage({ text: "Робот спрятан из Сейфа и работает дальше. Показать снова: «Подключить моего Тробота»." });
+              }}
+            >
+              Спрятать робота из Сейфа
+            </button>{" "}
+            Робот не остановится, монеты останутся на месте.
+          </p>
+        ) : null}
       </div>
 
       {owner && positions ? (

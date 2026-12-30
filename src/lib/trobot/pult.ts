@@ -77,6 +77,11 @@ export class Pult {
   get ready() {
     return !!this.win && !this.win.closed;
   }
+  /** The page lets the window go. The Trobot itself hears nothing of it and works on. */
+  close() {
+    if (this.win && !this.win.closed) this.win.close();
+    this.win = null;
+  }
   /** Only from a press: a browser opens no window by itself. */
   open(): boolean {
     const win = window.open(`${PULT}/pult`, "trobot-pult", "popup,width=460,height=460");
