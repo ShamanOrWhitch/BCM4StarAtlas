@@ -2223,10 +2223,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       gridElement.querySelectorAll(".bcm-warp-grid-cell[data-sector-id]").forEach((button) => {
         button.classList.toggle("is-selected", button.dataset.sectorId === sector.id);
       });
-      selectedElement.textContent = "DESTINATION · " + sectorText(sector) + " · " + warpFuelNote(sector);
-      // Ревизия 35: мост работает, пока есть топливо. Нет топлива — кнопка
-      // не врёт, а объясняет, сколько нужно.
-      startButton.disabled = !warpFuelEnough(sector);
+      refreshLaunch(sector);
       renderGalaxyMap();
     }
 
@@ -2314,9 +2311,15 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       state.warpFuelSpent = cost;
       return state.fuel;
     }
+    function refreshLaunch(sector) {
+      const empty = window.BCMDialogue?.language === "en" ? "No destination · " : "Куда летим? · ";
+      selectedElement.textContent = (sector ? "DESTINATION · " + sectorText(sector) + " · " : empty) + warpFuelNote(sector);
+      startButton.disabled = !sector || !warpFuelEnough(sector);
+    }
     function warpRefuel(amount) {
       const add = amount == null ? WARP_FUEL.max : Math.max(0, Number(amount) || 0);
       state.fuel = Math.min(WARP_FUEL.max, warpFuelNow() + add);
+      if (state.mode === "map") refreshLaunch(state.target);
       return state.fuel;
     }
     // Варп — это экран загрузки следующей локации: пока идёт миниигра,
@@ -2416,8 +2419,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       renderSectorGrid();
       renderGalaxyMap();
       releaseSectorLocationsHeight();
-      selectedElement.textContent = (window.BCMDialogue?.language === "en" ? "No destination · " : "Куда летим? · ") + warpFuelNote();
-      startButton.disabled = true;
+      refreshLaunch(null);
       mapView.hidden = false;
       tubeView.hidden = true;
       tubeResult.hidden = true;
@@ -7302,7 +7304,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
     window.BCMDeepSpaceWarpSetFuel = (value) => {
       const amount = Number(value);
       state.fuel = isFinite(amount) ? Math.max(0, Math.min(WARP_FUEL.max, Math.round(amount))) : warpFuelNow();
-      if (selectedElement) selectedElement.textContent = (window.BCMDialogue?.language === "en" ? "No destination · " : "Куда летим? · ") + warpFuelNote();
+      if (state.mode === "map") refreshLaunch(state.target);
       return state.fuel;
     };
     window.BCMDeepSpaceWarpRefuel = (amount) => warpRefuel(amount);
