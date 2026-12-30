@@ -1909,6 +1909,32 @@
     site.herd = game;
     if (game.wins) game.prize();
   }
+  // A frightened light runs away from the pilot. Point at the corral while
+  // driving, not at the light itself. Once safe, find the next stray.
+  function yardGuide() {
+    var plate = plateGuide();
+    if (plate && plate.step) return plate;
+    var site = live && live.site, feet = site && site.feet, game = site && site.herd;
+    if (!feet || feet.hall || !game || !game.called) return plate;
+    var total = game.lights.length;
+    if (game.got === total) return game.rest > HERD.rest - 5
+      ? { step: total, total: total, herd: "home", finished: true } : plate;
+    var closest = null, dot = -Infinity;
+    for (var light of game.lights) {
+      if (light.home) continue;
+      var d = feet.n.dot(light.n);
+      if (d > dot) { dot = d; closest = light.n; }
+    }
+    if (!closest) return plate;
+    var radius = live.info.planet.r;
+    var driving = dot >= Math.cos(HERD.call / radius);
+    if (!driving && (!game.got || plate)) return plate;
+    var target = driving ? game.goal : closest;
+    var metres = Math.acos(Math.max(-1, Math.min(1, feet.n.dot(target)))) * radius;
+    var right = feet.face.clone().cross(feet.n);
+    return { herd: driving ? "circle" : "stray", step: game.got, total: total,
+      metres: Math.round(metres), angle: Math.atan2(target.dot(right), target.dot(feet.face)) };
+  }
   function showHerd(game, shown) {
     game.home.visible = shown;
     game.lights.forEach(function (l) { l.mesh.visible = shown; });
@@ -3363,7 +3389,7 @@
       return site ? { x: site.x, y: site.y, z: site.z, landed: !!site.landed, name: live.info.planet.name } : null;
     },
     schoolProgress: function () { return schoolLesson(savedSchoolCount(), false); },
-    plateGuide: plateGuide,
+    plateGuide: plateGuide, yardGuide: yardGuide,
     footReady: footReady,
     onFoot: onFoot,
     stepOut: stepOut,

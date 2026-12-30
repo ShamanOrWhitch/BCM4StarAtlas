@@ -975,6 +975,8 @@ test("on foot: the children's shy lights are driven home by walking round behind
     const front = dir.dot(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
     S.walk(1 / 60, { ahead: 1, side: 0, jump: false }, front < 0 ? 4 : -5 * dir.dot(right), 0); S.footView(cam);
   };
+  assert.equal(S.yardGuide(), null);
+  const seenHints = new Set();
   const goal = way(home.position);
   let ran = 0;
   for (let k = 0; k < 3; k += 1) {
@@ -989,11 +991,25 @@ test("on foot: the children's shy lights are driven home by walking round behind
         behind.copy(n).addScaledVector(side, left * 10 / r).addScaledVector(out, 5 / r).normalize();
       }
       step(behind);
+      const hint = S.yardGuide();
+      if (hint?.herd && !seenHints.has(hint.herd)) {
+        seenHints.add(hint.herd);
+        assert.equal(hint.total, 3);
+        assert.equal(hint.step, S.current().herd.got);
+        if (hint.herd === "circle") {
+          const local = home.position.clone().sub(cam.position).applyQuaternion(cam.quaternion.clone().invert());
+          assert.ok(Math.abs(hint.angle - Math.atan2(local.x, -local.z)) < 0.001);
+          assert.equal(hint.metres, Math.round(far(way(cam.position), goal)));
+        }
+      }
       ran = Math.max(ran, far(way(lights[k].position), rest));
     }
     assert.equal(S.current().herd.got, k + 1, "light " + k + " cannot be driven home");
   }
   assert.ok(ran > 5);
+  assert.ok(seenHints.has("circle") && seenHints.has("stray"));
+  assert.equal(S.yardGuide().herd, "home");
+  assert.equal(S.yardGuide().step, 3);
   assert.match(w.status.textContent, /ВСЕ ОГОНЬКИ ДОМА/);
   assert.ok(said.some((t) => /разбежались/.test(t)) && said.some((t) => /Все дома/.test(t)), "the children say nothing");
   assert.equal(w.BCMPlanetPhases.read("sirius").phase, 2, "the map does not hear of the help");
@@ -1002,6 +1018,7 @@ test("on foot: the children's shy lights are driven home by walking round behind
   for (let i = 0; i < 60 * 21; i += 1) S.walk(1 / 60, { ahead: 0, side: 0, jump: false }, 0, 0);
   assert.equal(S.current().herd.got, 0);
   S.board(true); S.update(1 / 60, w.ship.position.clone());
+  assert.equal(S.yardGuide(), null);
   assert.ok(!home.visible && lights.every((l) => !l.visible));
   w.enter({ x: -39, y: 34 }); assert.equal(S.current().herd.wins, 1);
 });
