@@ -9,7 +9,7 @@ import { MINTS } from "@/lib/trobot/core/pair.js";
 import { orcaPositions, type OrcaPosition } from "@/lib/trobot/orca";
 import { hasPhantom, phantomAddress, signRecord } from "@/lib/trobot/phantom";
 import { count, dollars, FIRST_WAY, oddsOf, rememberedWay, watchPair, wayName, wayOf, type ChosenWay, type PairData } from "@/lib/trobot/pair";
-import { atHome, DESK, Pult, type PlanStep, type PultView, type RobotDeal, type RobotView, type Trial } from "@/lib/trobot/pult";
+import { atHome, DESK, Pult, rememberHome, type PlanStep, type PultView, type RobotDeal, type RobotView, type Trial } from "@/lib/trobot/pult";
 
 const BOT_KEY = "galia-trobot-address";
 const KIND: Record<string, string> = { in: "ты дал Троботу", test: "вернул для проверки", out: "ты забрал", back: "вернул всё", give: "прислал излишек", close: "закрыт, вернул всё" };
@@ -64,7 +64,8 @@ export function TrobotDeal({ owner }: { owner: string }) {
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
   const [working, setWorking] = useState(false);
   const [home, setHome] = useState(false);
-  useEffect(() => setHome(atHome()), []);
+  // Whoever has connected a Trobot of their own before finds the way to it at once.
+  useEffect(() => setHome(atHome() || !!savedBot()), []);
   const borders = useMemo(() => bordersOf(positions), [positions]);
   const pult = useRef<Pult | null>(null);
   const was = useRef<RobotView["purse"]>(null);
@@ -246,9 +247,19 @@ export function TrobotDeal({ owner }: { owner: string }) {
         ) : !home ? (
           <div className="flex flex-wrap items-center gap-3">
             <a href={DESK} className="inline-flex h-12 items-center rounded-lg border border-brass bg-surface-2 px-4 font-display text-base text-fg">
-              Открыть Тробота
+              Учебный Тробот на сайте
             </a>
-            <p className="min-w-0 flex-1 text-sm text-muted">Учебный пульт прямо на сайте: деньги игрушечные, цены настоящие. Ставить ничего не нужно.</p>
+            <p className="min-w-0 flex-1 text-sm text-muted">Деньги игрушечные, цены настоящие. Ставить ничего не нужно.</p>
+            <button
+              type="button"
+              className="h-11 text-sm text-brass underline"
+              onClick={() => {
+                rememberHome();
+                setHome(true);
+              }}
+            >
+              У меня свой Тробот с настоящими монетами
+            </button>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-3">
@@ -262,12 +273,13 @@ export function TrobotDeal({ owner }: { owner: string }) {
               }}
               className="h-12 rounded-lg border border-brass bg-surface-2 px-4 font-display text-base text-fg"
             >
-              Подключить Тробота
+              Подключить моего Тробота
             </button>
             <p className="min-w-0 flex-1 text-sm text-muted">
               {link === "allow" ? "Нажми «Пустить» в окне Тробота." : link === "door" ? "Войди в кабинет в окне Тробота." : link === "opening" ? "Открываю окно Тробота на этом компьютере…" : link === "lost" ? "Тробот не отвечает. Проверь, что TroBot запущен на этом компьютере и его окно открыто, и нажми ещё раз." : "Настоящий Тробот работает на твоём компьютере, и ключ его кошелька остаётся там. Отсюда им управляют."}
               {!live && view && !robot ? " Кошелёк Тробота сначала создаётся в его кабинете." : ""}
             </p>
+            <a href={DESK} className="inline-flex h-11 items-center text-sm text-muted underline">Учебный пульт на сайте, это другой робот</a>
           </div>
         )}
         {message ? <p role="status" className={`text-sm ${message.bad ? "text-danger" : "text-ok"}`}>{message.text}</p> : null}

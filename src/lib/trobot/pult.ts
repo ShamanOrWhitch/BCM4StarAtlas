@@ -41,18 +41,26 @@ export const DESK = "https://walkingyog.com/trobot/";
 const HOME = "galia-trobot-home";
 /**
  * The way to a Trobot of one's own computer is shown only in the browser of its owner (29.12.2026: "it shows my address to
- * everyone it meets"). The address of the page with ?trobot=home switches it on for this tab alone. It used to be remembered for
- * ever, and the address came up again long after; what was remembered then is wiped (30.12.2026).
+ * everyone it meets"). It is remembered once it was asked for: on 30.12.2026 I made it forget, and the owner lost the way to
+ * their real tokens. No address is written on the page. ?trobot=off takes the way out.
  */
 export function atHome(): boolean {
   try {
     const asked = new URLSearchParams(window.location.search).get("trobot");
-    localStorage.removeItem(HOME);
-    if (asked === "home") sessionStorage.setItem(HOME, "1");
-    if (asked === "off") sessionStorage.removeItem(HOME);
-    return sessionStorage.getItem(HOME) === "1";
+    if (asked === "home") localStorage.setItem(HOME, "1");
+    if (asked === "off") localStorage.setItem(HOME, "0");
+    return localStorage.getItem(HOME) === "1";
   } catch {
     return false;
+  }
+}
+
+/** Chosen by the button in the Safe. */
+export function rememberHome(): void {
+  try {
+    localStorage.setItem(HOME, "1");
+  } catch {
+    /* no memory */
   }
 }
 
