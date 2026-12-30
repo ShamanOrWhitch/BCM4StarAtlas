@@ -9,6 +9,18 @@ services:
     buildCommand: npm run build
     startCommand: node .output/server/index.mjs
     autoDeployTrigger: commit
+    # The game and its journals are pushed dozens of times a day and have nothing to do with this service.
+    buildFilter:
+      paths:
+        - src/**
+        - server/**
+        - public/**
+        - scripts/**
+        - migrations/**
+        - package.json
+        - package-lock.json
+        - vite.config.ts
+        - render.yaml
     envVars:
       - key: RENDER
         value: "true"
