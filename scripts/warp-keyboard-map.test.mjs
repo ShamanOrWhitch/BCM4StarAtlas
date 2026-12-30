@@ -180,3 +180,18 @@ test("A8: stick and arrows keep a visible landscape shortcut in focus without un
   h.key("Enter", focused);
   assert.equal(mode(h), "tube");
 });
+
+test("landscape arrows rotate one shape toward the actual sector", () => {
+  const h = createHarness({ record: false });
+  h.openMap();
+  const near = h.ev.query(".bcm-warp-near", overlayOf(h));
+  const vectors = [...near.children].map(button => {
+    const [icon, caption] = button.children;
+    const angle = Number(icon.style.transform.match(/^rotate\((.+)rad\)$/)[1]);
+    const [, x, y] = caption.textContent.match(/(-?\d+), (-?\d+)$/);
+    assert.equal(Math.round(Math.cos(angle)) + 0, Number(x) + 40);
+    assert.equal(Math.round(-Math.sin(angle)) + 0, Number(y) - 30);
+    return angle;
+  });
+  assert.equal(new Set(vectors).size, 8);
+});

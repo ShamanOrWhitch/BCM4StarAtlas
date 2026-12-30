@@ -2435,8 +2435,16 @@ body:not(:has([data-bcm-touch-pad])) .bcm-comic-dialog-operator[data-controls-le
   }
   .bcm-mini-sim .bcm-warp-near button {
     min-width:0; padding:0 10px; text-align:left; border:1px solid #396579; border-radius:4px;
-    background:#0c1e2a; color:#d8eef7; font:600 13px system-ui,sans-serif;
-    overflow:hidden; white-space:nowrap; text-overflow:ellipsis; pointer-events:auto; touch-action:manipulation;
+    background:#0c1e2a; color:#d8eef7; font-size:0; display:flex; align-items:center;
+    pointer-events:auto; touch-action:manipulation;
+  }
+  .bcm-mini-sim .bcm-warp-near button i {
+    pointer-events:none; flex:0 0 16px; height:16px; margin-right:8px; background:currentColor;
+    clip-path:polygon(5% 43%,68% 43%,44% 19%,54% 9%,95% 50%,54% 91%,44% 81%,68% 57%,5% 57%);
+  }
+  .bcm-mini-sim .bcm-warp-near button span {
+    font:600 13px system-ui,sans-serif;
+    overflow:hidden; white-space:nowrap; text-overflow:ellipsis; pointer-events:none;
   }
   .bcm-mini-sim .bcm-warp-near button[aria-pressed=true] { background:#094438; color:#acffea; border-color:#56f0d0 }
 }
