@@ -1774,7 +1774,7 @@
     var site = live && live.site, feet = site && site.feet, game = site && site.plates;
     if (!feet || feet.hall || !game) return null;
     if (game.next < 0) return game.step === PLATES.steps && game.rest > 0
-      ? { step: game.step, total: PLATES.steps, seconds: game.time.toFixed(1), finished: true } : null;
+      ? { step: game.step, total: PLATES.steps, seconds: game.time.toFixed(1), finished: true, kit: !!game.kit } : null;
     var way = game.ways[game.next];
     var distance = Math.acos(Math.max(-1, Math.min(1, feet.n.dot(way)))) * live.info.planet.r;
     if (!game.step && distance > 12) return null;
@@ -1813,6 +1813,11 @@
     try { root.localStorage.setItem(PLATES.key, JSON.stringify({ wins: game.wins, best: game.best })); } catch (_) {}
     say(en ? "ALL LIGHTS CAUGHT · " + time + " s" + (record ? " · BEST" : " · BEST " + game.best + " s")
       : "ВСЕ ОГОНЬКИ ПОЙМАНЫ · " + time + " с" + (record ? " · ЛУЧШИЙ" : " · ЛУЧШИЙ " + game.best + " с"));
+    game.kit = false;
+    if (game.wins === 1 && root.BCMShipDamage?.addToolkits) {
+      root.BCMShipDamage.addToolkits(1, "sirius-plates");
+      game.kit = true;
+    }
     if (game.wins > 1) return;
     game.prize();
     if (root.BCMDialogue && root.BCMDialogue.transit) {
