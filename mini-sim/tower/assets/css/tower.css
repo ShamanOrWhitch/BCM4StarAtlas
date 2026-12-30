@@ -21,6 +21,11 @@
     width: 100vw;
     height: 100vh;
 }
+/* Full screen in the game: a phone held sideways is lower than the 420 px of a page block, and the extra strip took the buttons with it. */
+.bcm-tower.bcm-tower-embedded {
+    min-height: 0;
+    height: 100dvh;
+}
 .bcm-tower-embedded[hidden] {
     display: none !important;
 }

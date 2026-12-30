@@ -195,6 +195,7 @@ jobs:
               scripts/calico-living-ship.test.mjs
               scripts/warp-maze-return.test.mjs
               scripts/warp-keyboard-map.test.mjs
+              scripts/button-glyphs.test.mjs
               scripts/ship-hull-states.test.mjs
               scripts/first-planet-planet-by-sector.test.mjs
               scripts/planet-swap.test.mjs

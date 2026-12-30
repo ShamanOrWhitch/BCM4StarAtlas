@@ -267,8 +267,8 @@
       '<div data-hull-view style="position:absolute;inset:0"></div>' +
       '<div data-hull-controls style="position:absolute;left:10px;right:10px;bottom:38px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;pointer-events:none">' +
       '<div style="display:flex;gap:5px;pointer-events:auto;flex-wrap:wrap;max-width:min(64vw,520px)">' +
-      '<button type="button" data-hull-control="left" aria-label="' + say("Идти влево", "Move left") + '">◀</button>' +
-      '<button type="button" data-hull-control="right" aria-label="' + say("Идти вправо", "Move right") + '">▶</button>' +
+      '<button type="button" data-hull-control="left" aria-label="' + say("Идти влево", "Move left") + '">◄</button>' +
+      '<button type="button" data-hull-control="right" aria-label="' + say("Идти вправо", "Move right") + '">►</button>' +
       '<button type="button" data-hull-control="up" aria-label="' + say("Плыть / взобраться вверх", "Swim / climb up") + '">▲</button>' +
       '<button type="button" data-hull-control="down" aria-label="' + say("Плыть вниз", "Move down") + '">▼</button></div>' +
       '<div style="display:flex;gap:5px;pointer-events:auto;flex-wrap:wrap;max-width:min(72vw,560px);justify-content:flex-end">' +

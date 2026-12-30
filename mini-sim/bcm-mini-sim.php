@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.17.931
+ * Version: 0.17.932
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.17.931');
+define('BCM_MINI_SIM_VERSION', '0.17.932');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
@@ -1013,7 +1013,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.931</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.932</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>
@@ -1039,7 +1039,7 @@ function bcm_mini_sim_shortcode($atts = array())
                 <span>Start</span> меню
             </div>
             <div class="bcm-mini-sim-help bcm-mini-sim-help-touch">
-                <span>▲▼</span> тяга · <span>↟↡</span> вверх/вниз · <span>◀▶</span> поворот ·
+                <span>▲▼</span> тяга · <span>↟↡</span> вверх/вниз · <span>◄►</span> поворот ·
                 <span>↶↷</span> крен · <span>свайп</span> взгляд · <span>TILT</span> наклон ·
                 <span>G</span> портал · цель: экраны, затем ONICSS
             </div>
@@ -1118,8 +1118,8 @@ function bcm_mini_sim_shortcode($atts = array())
             <div class="bcm-mini-sim-mobile-right">
                 <button data-control="down" aria-label="Вертикаль вниз">↡</button>
                 <button data-control="up" aria-label="Вертикаль вверх">↟</button>
-                <button data-control="yawRight" aria-label="Поворот вправо">▶</button>
-                <button data-control="yawLeft" aria-label="Поворот влево">◀</button>
+                <button data-control="yawRight" aria-label="Поворот вправо">►</button>
+                <button data-control="yawLeft" aria-label="Поворот влево">◄</button>
                 <button data-control="tilt">TILT</button>
                 <button data-control="portal">G</button>
                 <button data-control="home">HOME</button>

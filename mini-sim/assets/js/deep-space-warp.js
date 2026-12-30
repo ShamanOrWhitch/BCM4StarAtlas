@@ -1444,7 +1444,7 @@
         button.type = "button";
         button.className = "bcm-warp-sector";
         button.dataset.sectorId = sector.id;
-        button.innerHTML = '<span class="bcm-warp-sector-dot"></span><span class="bcm-warp-sector-copy"><strong></strong><small></small></span><span class="bcm-warp-sector-arrow">↗</span>';
+        button.innerHTML = '<span class="bcm-warp-sector-dot"></span><span class="bcm-warp-sector-copy"><strong></strong><small></small></span><span class="bcm-warp-sector-arrow">→</span>';
         button.querySelector("strong").textContent = sector.name;
         button.querySelector("small").textContent = sector.x != null && sector.y != null ? "X " + sector.x + " · Y " + sector.y : "Sector key " + sector.id.slice(0, 16);
         button.addEventListener("click", () => selectTarget(sector));
@@ -7144,7 +7144,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
       if (tubeHelp && state.mode === "tube" && tubeHelp.dataset.input !== kind) {
         tubeHelp.dataset.input = kind;
         tubeHelp.textContent = kind === "pad" ? "Стик или крестовина ← → — движение по кольцу"
-          : kind === "touch" ? "Веди пальцем по кольцу или нажимай ◀ ▶"
+          : kind === "touch" ? "Веди пальцем по кольцу или нажимай ◄ ►"
           : "A/D, ← → или перетаскивание мышью — по кольцу";
       }
       const hidden = state.mode !== "tube" || kind !== "touch";
