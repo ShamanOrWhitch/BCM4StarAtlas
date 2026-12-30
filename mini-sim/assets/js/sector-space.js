@@ -1982,9 +1982,13 @@
     g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
     return g;
   }
-  function buildHall(THREE, site, planet, group, mine) {
+  function savedSchoolCount() {
     var done = 0;
     try { var v = JSON.parse(root.localStorage.getItem(HALL.key)) || {}; if (v.done > 0 && Number.isFinite(v.done)) done = Math.floor(v.done); } catch (_) {}
+    return done;
+  }
+  function buildHall(THREE, site, planet, group, mine) {
+    var done = savedSchoolCount();
     function own(mesh) { mesh.userData.own = true; return mesh; }
     var q = new THREE.Quaternion(), skip = new THREE.Vector3(), one = new THREE.Vector3();
     yardMatrix(THREE, site, planet, [null, HALL.at[0], HALL.at[1], 0, 0, 0]).decompose(skip, q, one);
@@ -2519,15 +2523,20 @@
     var site = live && live.site;
     return site && site.legs ? { x: site.nx, y: site.ny, z: site.nz, hull: site.legs.hull.value, eye: site.legs.head.value } : null;
   }
-  function schoolRadio(done, kind, en) {
+  function schoolLesson(done, en) {
     var names = en ? ["Find the key", "Follow the light", "Open all doors"]
       : ["Ключ по знаку", "Путь света", "Открой все дверцы"];
     var next = done % names.length;
+    return { completed: Math.min(done, names.length), total: names.length, number: next + 1,
+      name: names[next], replay: done >= names.length };
+  }
+  function schoolRadio(done, kind, en) {
+    var lesson = schoolLesson(done, en);
     var press = kind === "touch" ? (en ? "Tap Leave the ship" : "Нажми «Выйти из корабля»")
       : (kind === "pad" ? "A" : "Enter") + (en ? " to step out" : " — выйти");
-    var label = done >= names.length ? (en ? "Replay" : "Повтор") : (en ? "Lesson" : "Урок");
+    var label = lesson.replay ? (en ? "Replay" : "Повтор") : (en ? "Lesson" : "Урок");
     return press + (en ? ". Walk through the violet arch. " : ". Пройди через фиолетовую арку. ") +
-      label + " " + (next + 1) + "/3 · " + names[next] +
+      label + " " + lesson.number + "/" + lesson.total + " · " + lesson.name +
       (en ? ". Lift off to fly through the rings." : ". Для игры с кольцами взлети.");
   }
   function touchSite(THREE, site, ship, quiet) {
@@ -3303,6 +3312,7 @@
       var site = live && live.site;
       return site ? { x: site.x, y: site.y, z: site.z, landed: !!site.landed, name: live.info.planet.name } : null;
     },
+    schoolProgress: function () { return schoolLesson(savedSchoolCount(), false); },
     footReady: footReady,
     onFoot: onFoot,
     stepOut: stepOut,

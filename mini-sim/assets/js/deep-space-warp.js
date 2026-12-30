@@ -1727,7 +1727,18 @@ function warpSectorPlanetCard(core, x, y, jumps) {
             "Сядь под столбом света. Выйди из корабля и пройди через фиолетовую арку к трём урокам.",
           status:"implemented"
         });
-        storyMark.locations.forEach(location=>addKnownLocation({...location,kind:"story"}));
+        // Keep directions and playable lessons together, ahead of story notes.
+        const school = storyMark.locations.find(place => place.id === "sirius-school");
+        if (school) {
+          const progress = window.BCMSectorSpace?.schoolProgress?.();
+          const next = progress ? (progress.replay ? "Повтор" : "Дальше") + " · «" + progress.name + "». " : "";
+          addKnownLocation({ ...school, kind: "story",
+            name: progress ? school.name + " · пройдено " + progress.completed + "/" + progress.total : school.name,
+            detail: next + school.detail });
+        }
+        storyMark.locations.forEach(location => {
+          if (location !== school) addKnownLocation({...location,kind:"story"});
+        });
       }
       if (sageSystem) {
         sageSystem.markers.forEach((marker) => addKnownLocation({

@@ -1058,3 +1058,20 @@ test("BUG-085: flight marker follows the visible Sirius pad through touchdown an
   w.BCMSectorSpace.clear();
   assert.equal(pad(), null);
 });
+
+test("Warp reads the school cycle outside Sirius without advancing or overwriting it", () => {
+  const saved = {}, w = page(saved);
+  for (const [raw, completed, name, replay] of [
+    ["bad", 0, "Ключ по знаку", false], ['{"done":1}', 1, "Путь света", false],
+    ['{"done":2}', 2, "Открой все дверцы", false], ['{"done":3}', 3, "Ключ по знаку", true],
+    ['{"done":4}', 3, "Путь света", true]
+  ]) {
+    saved.bcm_sirius_lesson_v1 = raw;
+    const lesson = w.BCMSectorSpace.schoolProgress();
+    assert.equal(lesson.completed, completed);
+    assert.equal(lesson.total, 3);
+    assert.equal(lesson.name, name);
+    assert.equal(lesson.replay, replay);
+    assert.equal(saved.bcm_sirius_lesson_v1, raw);
+  }
+});
