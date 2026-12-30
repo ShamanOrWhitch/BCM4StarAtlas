@@ -221,6 +221,11 @@ test("Warp draws a real 2D SAGE coordinate plane and a separate sector-location 
   const clickCode=section(warp,'galaxyMap?.addEventListener("click",','    let previewedSectorId');
   const click=new Function("zoom","browse","x","y","const calls=[];const galaxyMapZoom=zoom,mapBrowse=browse,galaxyCurrentPoint={x:0,y:0},galaxyMapPoints=[{x:5,y:0,sector:{id:'neighbor'}}];const selectTarget=s=>calls.push('warp:'+s.id),enterSectorFromMap=s=>calls.push('browse:'+s.id);const galaxyMap={getBoundingClientRect:()=>({left:0,top:0}),focus:()=>calls.push('focus'),addEventListener(_type,fn){fn({clientX:x,clientY:y})}};"+clickCode+";return calls[0];");
   assert.equal(click(1,false,5,0),"focus");
+  assert.equal(click(8,false,0,0),"focus","the ship itself is not a jump target");
+  assert.equal(click(8,false,2,0),"focus");
+  assert.equal(click(8,false,2.5,0),"focus","ambiguous midpoint must not arm a jump");
+  assert.equal(click(8,false,3,0),"warp:neighbor");
+  assert.equal(click(8,true,0,0),"browse:neighbor","sector browser still lets the pilot inspect local landmarks");
   assert.equal(click(4,false,5,0),"warp:neighbor");
   assert.equal(click(4,false,21,0),"focus");
   assert.equal(click(1,true,26,0),"browse:neighbor");
