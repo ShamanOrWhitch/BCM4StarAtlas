@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.948",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.949",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.948",
+      title: "SPACE LABYRINTH — 0.17.949",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -1938,10 +1938,10 @@
   // BUG-138: one refusal used to end the capture of the mouse for good, and after a warp the ship was flown like a window. A browser refuses for
   // a second after Escape; that is not a sandbox. Only three refusals without one success are.
   let pointerLockOnce = false, pointerLockRefused = 0, pointerLockRefusedAt = -1e9;
-  function pointerLockRefusal() { pointerLockRefused += 1; pointerLockRefusedAt = performance.now(); pointerLockBlocked = pointerLockOnce || pointerLockRefused < 3 ? "slow" : true; }
+  function pointerLockRefusal() { if (navigator.userActivation?.isActive !== false) pointerLockRefused += 1; pointerLockRefusedAt = performance.now(); pointerLockBlocked = pointerLockOnce || pointerLockRefused < 3 ? "slow" : true; }
   // A denied sandbox/API is a capability result, not a reason to retry on
   // every key or mouse event. Explicit canvas focus arms hover flight.
-  function requestPointerFlight(arm = false, explicitHandoff = false) {
+  function requestPointerFlight(arm = false, explicitHandoff = false, gesture = false) {
     if (tactics.active || !running || settings.open || root.classList.contains("bcm-warp-open") ||
         (!explicitHandoff && (externalPause || transitionBusy || holdHasFlight() ||
           document.getElementById("bcm-ring-platformer") || document.getElementById("bcm-ring-transition"))) ||
@@ -1949,7 +1949,8 @@
     if (arm) pointerFallbackArmed = true;
     if (document.pointerLockElement === canvas || pointerLockPending) return true;
     // "slow": the browser never answered the last request; a canvas click asks again.
-    if (pointerLockBlocked && pointerLockBlocked !== "slow") return pointerFallbackArmed;
+    // A press of the hand on the picture always asks again: nobody shall fly or walk with a loose cursor because of what was refused long ago (BUG-143).
+    if (pointerLockBlocked && pointerLockBlocked !== "slow" && !(gesture && performance.now() - pointerLockRefusedAt > 1500)) return pointerFallbackArmed;
     if (!canvas.requestPointerLock) {
       pointerLockBlocked = true;
       return pointerFallbackArmed;
@@ -8060,7 +8061,7 @@
       updateControlHelp();
     });
     updateControlHelp();
-    canvas.addEventListener("click", () => { requestPointerFlight(true); });
+    canvas.addEventListener("click", () => { requestPointerFlight(true, false, true); });
     document.addEventListener("pointerlockchange", () => {
       pointerLockPending = false;
       pointerLocked = document.pointerLockElement === canvas;
@@ -8102,6 +8103,7 @@
       if (pointerLockBlocked && !pointerFallbackArmed && !pointerLocked) return;
       if (!mouseSteers(pointerLocked, e.buttons & 1, overGame, fallback)) return;
       const dx = Number(e.movementX) || 0, dy = Number(e.movementY) || 0;
+      if (window.BCMSectorSpace?.look?.(dx, dy)) return;
       ship.angularVelocity.y -= (fallback ? Math.max(-80, Math.min(80, dx)) : dx) * 0.0032;
       ship.angularVelocity.x -= (fallback ? Math.max(-80, Math.min(80, dy)) : dy) * 0.0036;
     });
@@ -9550,7 +9552,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.948") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.949") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

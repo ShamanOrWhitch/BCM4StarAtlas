@@ -285,9 +285,11 @@
     function carBend(x, h, z) { return mid.clone().addScaledVector(toN(car, x, z), R + h); }
     var train = root.BCMTaleTrain.build({ car: bodyCar, calm: kit.calm, spin: function (x, y, z) { return new T.Quaternion().setFromEuler(new T.Euler(x, y, z)); }, loud: root.BCMTaleKids ? root.BCMTaleKids.voiceAt : null, kids: function () { return stand && stand.choir ? stand.choir.kids.map(function (o) { return o.geo; }).filter(Boolean) : []; },
       say: function (name) { if (name === "seen") { words.cut("seen"); veil.set("#05060c", 1); S.dark = 1.5; } else if (name === "hide") kit.say(en() ? "This one likes no tickets. Hide between the seats and keep still" : "Этому билет не нужен. Спрячься между сиденьями и замри"); else speak(name); },
+      record: function (name) { if (!carSong || !carSong.say(name)) return false; if (!carSong.heard()) { carSong.stop(); return false; } words.cut(); return true; }, recordAt: function (name) { return carSong && carSong.line() === name ? carSong.at() : null; }, quiet: function () { return !S.shot && !(stand && stand.teller && stand.teller.line && stand.teller.line()); }, times: root.BCMTaleVoice && root.BCMTaleVoice.CAR ? Object.assign({ papers: root.BCMTaleVoice.CAR.lines.papers[1] - 0.4 }, root.BCMTaleVoice.CAR) : null,
       hit: function (x) { noise.hit(x); }, bed: function (name) { if (story) story.bed(name); } }), noise = root.BCMTaleTrain.sounds();
     var story = root.BCMTaleVoice && root.BCMTaleVoice.narrator ? root.BCMTaleVoice.narrator((root.BCMMiniSimConfig || {}).taleRideUrl || "", root.BCMTaleVoice.RIDE.lines, root.BCMTaleVoice.RIDE.beds) : null;
     var cfg = root.BCMMiniSimConfig || {}, LAYERS = [cfg.taleRideLowUrl, cfg.taleRideBeatUrl, cfg.taleRideAirUrl].filter(Boolean); if (LAYERS.length < 3) LAYERS = null;
+    var carSong = root.BCMTaleVoice && root.BCMTaleVoice.CAR && (root.BCMMiniSimConfig || {}).taleCarUrl ? root.BCMTaleVoice.narrator((root.BCMMiniSimConfig || {}).taleCarUrl, root.BCMTaleVoice.CAR.lines, {}) : null;
     function speak(name) { var told = story && story.say(name); S.told = told ? name : null; S.toldAt = S.time; if (told) words.cut(); else words.cut(name); }
     // An empty stop somewhere in space: planks, a lamp, a bench, a board with no trains on it. It hangs high over the ground, so nothing else is near.
     var HIGH = 46, stop = (function () {
@@ -342,7 +344,8 @@
       if (stand) { stand.gold(0); stand.watch(null); stand.gone(save.step > 0 && save.step < 7); if (stand.choir) { if (save.step > 0) { stand.choir.present(true); } stand.choir.load(); } } golden.at(0); golden.show(save.step === 7); S.away = true; aimYard();
       // Out of the ship, eyes on where the light is, whichever way the ship stands.
       if (aim) kit.feet(site.feet.n.clone(), aim);
-      if (save.step === 0) film(); else if (save.step === 7) words.cut("told"); else if (save.step >= 4) words.cut("back"); else callTrain();
+      // Whoever comes down hears it from the beginning, however far he was: it was passed over in silence for all who had been in the train once (owner 31.12.2026). Space goes further.
+      if (save.step < 4) { save.step = 0; film(); } else if (save.step === 7) words.cut("told"); else if (save.step >= 4) words.cut("back"); else callTrain();
     }
     // ── Chapter zero: the record leads, or, where no sound is allowed, the clock on the wall ─────────────────────────────────────
     function clock() { return root.performance && root.performance.now ? root.performance.now() : 0; }
@@ -407,12 +410,24 @@
         S.door = 0; veil.set("#05060c", 0); enterCar();
       }
     }
-    function enterCar() {
-      S.act = "papers"; S.wait = 0; S.seen = 0; S.dark = 0; next(2); setGoal(null); train.enter(); if (stand && stand.teller) stand.teller.stop(); if (bodyCar) bodyCar.load();
-      go(car, 0, train.START, 0, 0); S.wasAt = { x: 0, z: train.START }; S.asked = false; stop.visible = false; if (S.again) { S.again = false; kit.say(en() ? "In the train again" : "Снова в поезде"); } else if (bodyCar && bodyCar.state.ready) { shoot("train"); tell("cut"); if (stand && stand.teller && stand.teller.line && stand.teller.line()) words.cut(); } else words.cut("papers");
+    // One and the same ticket: the one that was torn out of the paper is the one in the hand (owner 31.12.2026: "why does ours differ from hers? it is us").
+    var same = false;
+    function sameTicket() {
+      var own_ = !same && bodyCar && bodyCar.ticket && bodyCar.ticket(); if (!own_) return; same = true;
+      ticket.geometry.dispose(); ticket.geometry = own_.geometry.clone(); ticket.material.dispose(); ticket.material = own_.material; ticket.scale.setScalar(1.35);
     }
+    function enterCar() {
+      sameTicket(); S.act = "papers"; S.wait = 0; S.seen = 0; S.dark = 0; next(2); setGoal(null); train.enter(); if (stand && stand.teller) stand.teller.stop(); if (bodyCar) bodyCar.load();
+      sit(); S.asked = false; stop.visible = false; if (S.again) { S.again = false; kit.say(en() ? "In the train again" : "Снова в поезде"); } else if (bodyCar && bodyCar.state.ready) { shoot("train"); tell("cut"); if (stand && stand.teller && stand.teller.line && stand.teller.line()) words.cut(); } else words.cut("papers");
+    }
+    /* Owner 31.12.2026: "let us sit in that seat after all, and not in the doorway". One rides in the girl's own place by the window; a step lifts one up into the gap
+       between the seats, and when the lamps go out she slides down there by herself. */
+    var SEAT = { x: -1.02, z: train.bayZ(train.girlBay) - 0.62, low: 0.46 };
+    function sit() { train.state.seated = true; go(car, SEAT.x, SEAT.z, 0.9, SEAT.z + 2.2); S.wasAt = { x: SEAT.x, z: SEAT.z }; }
+    function rise() { if (!train.state.seated) return; train.state.seated = false; var z = train.bayZ(train.girlBay), f = site.feet.face.clone(); go(car, -0.95, z, 0, z - 2); if (f.lengthSq() > 0.5) site.feet.face.copy(f); S.wasAt = { x: -0.95, z: z }; }
     function inCar(dt) {
-      var feet = site.feet, at = local(car, feet.n), moved = feet.n.distanceTo(last) * R / Math.max(dt, 1e-3), did = train.step(dt, at.x, at.z, moved); S.act = train.state.act; S.seen = train.state.seen; S.wait += dt;
+      if (train.state.seated && train.state.act === "beasts") rise();
+      var feet = site.feet, at = train.state.seated ? { x: 0.3, z: train.bayZ(train.girlBay) } : local(car, feet.n), moved = train.state.seated ? 0 : feet.n.distanceTo(last) * R / Math.max(dt, 1e-3), did = train.step(dt, at.x, at.z, moved); S.act = train.state.act; S.seen = train.state.seen; S.wait += dt;
       if (S.act === "question" && !S.asked) { S.asked = true; kit.say(en() ? "Show the ticket: E, or touch the screen" : "Покажи билет: E или нажми на экран"); } if (S.act === "question" && train.state.shown && S.asked !== 2) { S.asked = 2; S.held = 3.4; }
       if (S.told && story && !story.heard() && S.time - S.toldAt > 0.6 && S.time - S.toldAt < 3) { words.cut(S.told); S.told = null; }
       if (did && did.off) { toStop(); return; }
@@ -423,7 +438,7 @@
       if (did && did.sack) { tumble(); return; } var to = train.goal(); if (to) setGoal(car, to.x, to.z); else setGoal(null);
     }
     // "Приплыли": put off the train where nobody is. After a while another train comes by.
-    function toStop() { S.act = "stop"; S.wait = 0; S.held = 0; setGoal(null); go(car, 0, 0.2, 1, -3); S.wasAt = { x: 0, z: 0.2 }; stop.visible = true; S.dark = 1.6; words.cut("stop"); }
+    function toStop() { train.state.seated = false; S.act = "stop"; S.wait = 0; S.held = 0; setGoal(null); go(car, 0, 0.2, 1, -3); S.wasAt = { x: 0, z: 0.2 }; stop.visible = true; S.dark = 1.6; words.cut("stop"); }
     function atStop(dt) {
       S.wait += dt; var t = S.wait, near = Math.max(0, Math.min(1, (t - 9) / 5)), far = 1 - near; stop.sky.material.uniforms.time.value = t; stop.halo.material.opacity = Math.sin(t * 31) * Math.sin(t * 7.3) > 0.72 ? 0.02 : 0.10; stop.train.visible = stop.beam.visible = t > 9; stop.train.position.set(-30 * far * far - 0.5, 0.9 + far * 3, -3.4 - far * 5); stop.beam.position.copy(stop.train.position); stop.beam.scale.setScalar(0.5 + near * 1.8);
       if (S.dark > 0) { S.dark -= dt; veil.set("#02030a", Math.max(0, Math.min(1, S.dark))); } else veil.set("#fff0c0", Math.max(0, (t - 13) / 1.4)); if (t > 14.4) { veil.set("#fff0c0", 0); stop.visible = false; S.again = true; enterCar(); }
@@ -490,15 +505,17 @@
       // Every frame, on foot or not.
       step: function (dt) {
         dt = Math.min(0.1, Math.max(0, dt || 0)); S.time += dt; words.step(site.feet ? dt : 0); if (S.lines && S.act === "choir") { S.sung = Math.max(S.sung + dt, heard() || 0); if (S.lines.length && S.sung >= S.lines[0][0]) words.cut(S.lines.shift()[1]); } if (S.felt > 0) { S.felt -= dt; if (S.felt <= 0 && stand) stand.mood(null); } S.held = Math.max(0, S.held - dt); S.given = Math.max(0, S.given - dt); ticket.visible = S.held > 0 && !S.shot && S.act !== "beasts" && S.act !== "hare"; crystal.visible = S.given > 0;
+        if (site.feet && kit.smooth) kit.smooth(clock());
         if (stand) { stand.step(dt); if (site.feet) lead(site.feet); else stand.ray(null); }
         if (S.act === "coming" && plain.shown) { var a = plain.angle * Math.exp(-dt * 0.75); if (a > -0.004) { a = 0; S.act = "stands"; } plain.at(a); }
         scenery(); if (!site.feet) return;
-        if (inside.visible) train.draw(dt); if (story) story.step(dt); var rides = S.place === car && S.act !== "", ts = train.state, mood = S.act === "stop" ? "space" : S.act === "tumble" ? "bag" : S.act === "beasts" ? (ts.heart > 0.45 ? "near" : "dark") : S.act === "hare" ? "hopa" : ts.act === "strict" || ts.guard && ts.guard.kind === "strict" && !ts.guard.passed ? "fear" : ts.act === "question" ? "ask" : "calm"; if (rides !== !!S.hushed) { S.hushed = rides; if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent("bcm:tape-near", { detail: rides ? 1 : 0 })); } noise.step(dt, rides, ts.heart, inside.visible ? ts.tread || 0 : 0, mood, !!(story && story.line()), LAYERS);
+        if (inside.visible) train.draw(dt); if (story) story.step(dt); if (carSong) carSong.step(dt); var rides = S.place === car && S.act !== "", ts = train.state, mood = carSong && carSong.line() ? "off" : S.act === "stop" ? "space" : S.act === "tumble" ? "bag" : S.act === "beasts" ? (ts.heart > 0.45 ? "near" : "dark") : S.act === "hare" ? "hopa" : ts.act === "strict" || ts.guard && ts.guard.kind === "strict" && !ts.guard.passed ? "fear" : ts.act === "question" ? "ask" : "calm"; if (rides !== !!S.hushed) { S.hushed = rides; if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent("bcm:tape-near", { detail: rides ? 1 : 0 })); } noise.step(dt, rides, ts.heart, inside.visible ? ts.tread || 0 : 0, mood, !!(story && story.line()), LAYERS);
       },
-      leave: function () { if (stand && stand.choir) stand.choir.hush(); if (stand && stand.teller) stand.teller.stop(); if (story) story.stop(); noise.stop(); S.again = S.asked = false; S.act = ""; S.film = null; S.ride = null; S.roll = S.knock = S.dark = S.sackLine = 0; S.place = yard; veil.set("#000", 0); fall.visible = false; S.held = S.given = 0; S.shot = null; screen(false); setGoal(null); words.cut(); if (stand) { stand.ray(null); stand.gold(0); stand.watch(null); stand.mood(null); } plain.show(false); },
+      leave: function () { if (stand && stand.choir) stand.choir.hush(); if (stand && stand.teller) stand.teller.stop(); if (story) story.stop(); if (carSong) carSong.stop(); noise.stop(); S.again = S.asked = false; S.act = ""; S.film = null; S.ride = null; S.roll = S.knock = S.dark = S.sackLine = 0; S.place = yard; veil.set("#000", 0); fall.visible = false; S.held = S.given = 0; train.state.seated = false; S.shot = null; screen(false); setGoal(null); words.cut(); if (stand) { stand.ray(null); stand.gold(0); stand.watch(null); stand.mood(null); } plain.show(false); },
       // turn, tilt: what the hands ask for, radians per second. Returns true when the legs are held.
       hold: function (dt, turn, tilt, want) {
         if (S.act === "film" && S.film) { if (site.feet) site.feet.v.set(0, 0, 0); onFilm(dt, want); return true; }
+        if (S.place === car && train.state.seated && !S.shot && want) { if (Math.abs(want.ahead || 0) > 0.4 || Math.abs(want.side || 0) > 0.4 || want.jump) rise(); want.ahead = want.side = 0; want.jump = false; }
         if (S.shot) { if (S.act === "tumble") inTumble(dt, want); inShot(dt, want); if (site.feet) site.feet.v.set(0, 0, 0); return true; }
         if (S.act === "ride") { S.ride.yaw += (turn || 0) * dt; S.ride.pitch = Math.max(-0.9, Math.min(0.9, S.ride.pitch + (tilt || 0) * dt)); inRide(dt); return true; }
         if (S.act === "tumble") { inTumble(dt, want); return true; } return false;
@@ -507,6 +524,7 @@
       walk: function (dt) {
         var feet = site.feet, z = S.place, at = local(z, feet.n), x = at.x, y = at.z;
         if (z === car && S.act === "stop") { x = Math.max(-3.1, Math.min(3.1, x)); y = Math.max(-1.35, Math.min(0.75, y)); atStop(dt); if (S.act !== "stop") return; }
+        else if (z === car && train.state.seated) { x = SEAT.x; y = SEAT.z; }
         else if (z === car) { var was = S.wasAt || { x: x, z: y }, far0 = Math.hypot(x - was.x, y - was.z), most0 = 2.5 * dt; if (far0 > most0) { x = was.x + (x - was.x) * most0 / far0; y = was.z + (y - was.z) * most0 / far0; } var free = train.walls(x, y, S.wasAt); x = free.x; y = free.z; S.wasAt = free; }
         else { var far = Math.hypot(x, y), most = z === snow ? SNOW.reach + 14 : 70; if (far > most) { x *= most / far; y *= most / far; } }
         if (x !== at.x || y !== at.z) feet.n.copy(toN(z, x, y));
@@ -521,7 +539,7 @@
           camera.position.copy(from); camera.up.copy(from).sub(mid).normalize(); camera.lookAt(to); camera.up.set(0, 1, 0); angle(camera, d[5] + (d[6] - d[5]) * e);
         } else angle(camera, 0);
         // Down between the seats, quiet; and the fear of being found shakes the picture a little.
-        if (S.place === car && !S.shot) { var down = train.state.low * 1.18 + (train.state.under || 0) * 0.13, tremble = kit.calm ? 0 : train.state.danger * 0.012; seat.copy(camera.position).sub(mid).normalize(); camera.position.addScaledVector(seat, -down - (kit.calm ? 0 : (train.state.thump || 0) * 0.014) + Math.sin(S.time * 41) * tremble + (S.knock || 0) * 0.05); }
+        if (S.place === car && !S.shot) { var down = (train.state.seated ? SEAT.low : 0) + train.state.low * 1.18 + (train.state.under || 0) * 0.13, tremble = kit.calm ? 0 : train.state.danger * 0.012; seat.copy(camera.position).sub(mid).normalize(); camera.position.addScaledVector(seat, -down - (kit.calm ? 0 : (train.state.thump || 0) * 0.014) + Math.sin(S.time * 41) * tremble + (S.knock || 0) * 0.05); }
         if (S.act === "stop") { seat.copy(camera.position).sub(mid).normalize(); camera.position.addScaledVector(seat, HIGH); }
         if (stand) stand.view(camera); if (bodyCar && inside.visible) bodyCar.view(camera);
         if (S.act === "ride") {
@@ -532,7 +550,7 @@
         if (fall.visible) { fall.position.copy(camera.position); fall.quaternion.setFromUnitVectors(UP, seat.copy(camera.position).sub(mid).normalize()); var p = flakes.attributes.position, d = Math.min(0.05, S.time - (S.snowed || 0)); S.snowed = S.time; for (var i = 0; i < FLAKES; i += 1) { var y = p.getY(i) - d * (1 + (i % 5) * 0.25); p.setY(i, y < -5 ? y + 14 : y); } p.needsUpdate = true; }
       },
       far: function () { return S.place !== yard; },
-      dispose: function () { if (root.document && root.document.body && root.document.body.classList) root.document.body.classList.remove("bcm-tale-car"); if (root.removeEventListener) { root.removeEventListener("keydown", press); root.removeEventListener("pointerdown", press); } noise.dispose(); if (story) story.stop(); screen(false); words.dispose(); veil.dispose(); if (live && live.site === site) live = null; }
+      dispose: function () { if (kit.sharp) kit.sharp(1); if (root.document && root.document.body && root.document.body.classList) root.document.body.classList.remove("bcm-tale-car"); if (root.removeEventListener) { root.removeEventListener("keydown", press); root.removeEventListener("pointerdown", press); } noise.dispose(); if (story) story.stop(); if (carSong) carSong.stop(); screen(false); words.dispose(); veil.dispose(); if (live && live.site === site) live = null; }
     };
     return live;
   }

@@ -76,5 +76,9 @@
   // The voice alone, out of the owner's stems ("ded moroz", 0 Lead Vocals): the music goes its own round under it (tale-train.js), so between
   // two phrases there is as much time as the player needs.
   var RIDE = { file: "tale-ride.mp3", from: 35, to: 150.4, beds: {}, lines: { beasts: [0.4, 15], low: [17.4, 31.4], hare: [35.4, 49], sack: [49.3, 57.2], inside: [57.3, 90.1], dark: [92.3, 100.6], carries: [101.8, 115.2] } };
-  root.BCMTaleVoice = { RIDE: RIDE, narrator: narrator, teller: teller, ZERO: ZERO, build: build, FILE: FILE, FROM: FROM, LASTS: LASTS };
+  /* The carriage as the owner sings it himself ("девочка dub story", seconds 55 to 159.4, with his own music): the people and their papers, the ticket warm as a
+     palm, the inspectors, "are you going where you want to go", the smile, and on he went (the owner, 31.12.2026: "this text is in the song already, let him sing").
+     ASK, SHOW, GO: when in the line about the inspectors he asks, she shows, he goes on. */
+  var CAR = { file: "tale-car.mp3", beds: {}, lines: { papers: [0, 59.6], guards: [60.2, 104.1] }, ASK: 21.0, SHOW: 30.6, GO: 42.6, WALK: 8.0 };
+  root.BCMTaleVoice = { CAR: CAR, RIDE: RIDE, narrator: narrator, teller: teller, ZERO: ZERO, build: build, FILE: FILE, FROM: FROM, LASTS: LASTS };
 })(typeof window !== "undefined" ? window : globalThis);

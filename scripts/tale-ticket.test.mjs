@@ -127,7 +127,7 @@ test("the whole tale is walked from the newspaper to the golden train and round 
 
 test("who stands in the light of the eyes only begins again from the seats; a wrong snowman only makes them hum again", () => {
   const g = land({ [KEY]: JSON.stringify({ step: 2, told: 0 }) }), { state } = g;
-  assert.ok(g.run(30, () => state.act === "stands")); g.go(() => g.tale.goal(), 1, 60, () => state.act === "papers"); assert.ok(ask(g, 90));
+  assert.ok(g.run(110, () => state.act === "stands")); g.go(() => g.tale.goal(), 1, 60, () => state.act === "papers"); assert.ok(ask(g, 90));
   g.go(() => g.tale.carPoint(0, 0), 0.3, 30, () => state.seen > 0); assert.equal(state.seen, 1); assert.equal(state.act, "beasts"); assert.ok(g.said.has(g.w.BCMTales.ticket.WORDS.seen) || g.run(1, () => g.said.has(g.w.BCMTales.ticket.WORDS.seen)));
   sneak(g); g.run(12, () => !state.shot && g.tale.train.state.t > 9); g.go(() => g.tale.goal(), 0.3, 30, () => state.act === "tumble"); g.run(40, () => state.act === "song"); g.run(20, () => state.song.at === 0);
   const wrong = [0, 1, 2, 3].find((i) => i !== state.song.way[0]); g.go(() => g.tale.man(wrong), 0.1, 14, () => state.song.at < 0); assert.ok(g.said.has(g.w.BCMTales.ticket.WORDS.again) || g.run(1, () => g.said.has(g.w.BCMTales.ticket.WORDS.again))); assert.equal(state.act, "song"); assert.equal(state.song.round, 0);
@@ -252,4 +252,15 @@ test("the first chapter may be passed with one press, and without a record it go
 test("the ships of the port do not stand in one another", () => {
   const w = {}; w.window = w; vm.runInContext(read("star-base.js"), vm.createContext(w)); const L = [[104, 22, 60, 0, 0, -34, 0.5], [62, 16, 40, -10, -13, 8, 0.35], [46, 14, 20, 34, 12, 4, 1.2], [30, 9, 16, -46, -4, -8, 0.8], [18, 6, 10, 12, -6, 24, 0.5]].map(([a, b, c, x, y, z, turn]) => ({ x, y, z, turn, size: { x: a, y: b, z: c } }));
   w.BCMStarBase.apart(L); const was = JSON.stringify(L); w.BCMStarBase.apart(L); assert.equal(JSON.stringify(L), was, "they still push one another"); assert.deepEqual([L[0].x, L[0].z], [0, -34], "the biggest one moves");
+});
+// BUG-143, owner 31.12.2026: "this text is in the song already, let him sing… and let us sit in that seat after all, and not in the doorway".
+test("the first ride goes by the owner's song: one inspector strolls by, the other asks, waits for the ticket and goes at his own words", () => {
+  const w = { performance, console, Math }; w.window = w; const c = vm.createContext(w); for (const f of ["tale-voice.js", "tale-train.js"]) vm.runInContext(read(f), c); const V = w.BCMTaleVoice.CAR, said = []; let line = null, at = 0, quiet = false;
+  const t = w.BCMTaleTrain.build({ calm: true, say: (n) => said.push(n), hint() {}, bed() {}, quiet: () => quiet, record: (n) => { line = n; at = 0; return true; }, recordAt: (n) => (line === n ? at : null), times: { ...V, papers: V.lines.papers[1] - 0.4 } });
+  t.enter(); t.state.seated = true; const z = t.bayZ(t.girlBay), log = {}; for (let i = 0; i < 30 * 140; i += 1) { if (i === 60) quiet = true; if (line) { at += 1 / 30; if (at >= V.lines[line][1] - V.lines[line][0]) line = null; } t.step(1 / 30, 0.3, z, 0); const S = t.state; if (S.song?.part === "papers" && S.guard && !log.easy) log.easy = at; if (S.act === "question" && !log.ask) { log.ask = at; log.z = S.guard.z; } if (S.shown && !log.show) log.show = at; if (S.guard?.passed && S.guard.kind === "careful" && !log.go) log.go = at; if (S.act === "after" && !log.after) log.after = i / 30; if (S.act === "beasts") break; }
+  assert.ok(log.easy > 15 && Math.abs(log.ask - V.ASK) < 0.5 && Math.abs(log.show - V.SHOW) < 0.5 && Math.abs(log.go - V.GO) < 0.5, JSON.stringify(log)); assert.ok(Math.abs(log.z - z) < 0.3, "he does not come up to the seat"); assert.ok(log.after > 100, "the lamps go out over the song"); assert.deepEqual(said, ["beasts"], "written words over the voice: " + said);
+  const b = readFileSync(new URL("../mini-sim/assets/tale-car.mp3", import.meta.url)); assert.ok(b.length > 8e5 && b.length < 1.2e6, "the record is not a light copy");
+});
+test("one rides in the seat by the window; a step lifts one up between the seats, and in the dark she slides down by herself", () => {
+  const g = land({}); play(g, 1); g.tale.board(); g.run(12, () => !g.state.shot); const T = g.tale.train; assert.equal(T.state.seated, true); g.run(2); assert.ok(Math.abs(g.tale.inCar().x + 1.02) < 0.05, "not in the seat"); g.tick({ ahead: 1 }); assert.equal(T.state.seated, false); g.run(0.3); assert.ok(T.inGap(g.tale.inCar().x), "stands in the way of the inspectors"); g.S.board(true);
 });

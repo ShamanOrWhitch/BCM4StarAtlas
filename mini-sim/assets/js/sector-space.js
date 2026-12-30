@@ -1857,13 +1857,24 @@
     }
   }
   // What a tale needs of this place: the round ground, solid things, the pilot's feet, words of the status line, a gift.
+  /* A slow computer gets a softer picture by itself, by the clock: two slow seconds running, a step down to a half of the sharpness; four smooth ones, a step back,
+     twice at most. A long gap is a pause and is not counted. */
+  function smoother(sharp) {
+    var S = { from: 0, seen: 0, frames: 0, bad: 0, good: 0, back: 2, k: 1 };
+    return function (now) {
+      if (!now) return S.k; if (!S.from || now - S.seen > 700) { S.from = S.seen = now; S.frames = 0; return S.k; } S.seen = now; S.frames += 1; var span = now - S.from; if (span < 1000) return S.k; var fps = S.frames * 1000 / span; S.from = now; S.frames = 0;
+      if (fps < 27) { S.good = 0; S.bad += 1; if (S.bad > 1 && S.k > 0.5) { S.k = Math.max(0.5, S.k - (fps < 15 ? 0.25 : 0.12)); sharp(S.k); } }
+      else { S.bad = 0; S.good = fps > 48 ? S.good + 1 : 0; if (S.good > 3 && S.k < 1 && S.back > 0) { S.good = 0; S.back -= 1; S.k = Math.min(1, S.k + 0.25); sharp(S.k); } } return S.k;
+    };
+  }
   function taleKit(THREE, site, planet, group, mine) {
     var calm = false;
     try { calm = !!(root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (_) {}
     var drawer = mine.runtime && mine.runtime.renderer, full = 0, given = -1;
-    return { THREE: THREE, site: site, planet: planet, group: group, calm: calm,
+    function soften(share) { if (!drawer || !drawer.getPixelRatio) return; var now = drawer.getPixelRatio(); if (now !== given) full = now; given = full * share; if (given !== now) drawer.setPixelRatio(given); }
+    return { smooth: smoother(soften), THREE: THREE, site: site, planet: planet, group: group, calm: calm,
       // A softer picture for a slow computer: a share of the usual sharpness, 1 gives it back.
-      sharp: function (share) { if (!drawer || !drawer.getPixelRatio) return; var now = drawer.getPixelRatio(); if (now !== given) full = now; given = full * share; if (given !== now) drawer.setPixelRatio(given); }, random: Math.random, say: say,
+      sharp: soften, random: Math.random, say: say,
       en: function () { return !!(root.BCMDialogue && root.BCMDialogue.language === "en"); },
       matrix: function (item) { return yardMatrix(THREE, site, planet, item); },
       material: function (options) { return groundMaterial(THREE, options); },
@@ -2741,6 +2752,7 @@
   function walk(dt, want, turn, tilt) {
     if (!onFoot()) return;
     var THREE = live.runtime.THREE, site = live.site, feet = site.feet, planet = live.info.planet;
+    if (site.glance && dt > 0) { turn = (turn || 0) + site.glance.x / dt; tilt = (tilt || 0) + site.glance.y / dt; site.glance = null; }
     if (site.tale && site.tale.hold(dt, turn, tilt, want)) return;
     feet.face.applyAxisAngle(feet.n, (turn || 0) * dt);
     feet.pitch = Math.max(-WALK.look, Math.min(WALK.look, feet.pitch + (tilt || 0) * dt));
@@ -2774,6 +2786,9 @@
   }
   // The same as flatten, with the length kept.
   function keepLevel(v, n) { v.addScaledVector(n, -v.dot(n)); }
+  /* BUG-143 (owner 31.12.2026: "the mouse lives apart from the whole story, it is very hard to set it"). On foot the hand turns the head itself; it does not
+     push it as it pushes a ship. */
+  function look(dx, dy) { if (!onFoot()) return false; var g = live.site.glance || (live.site.glance = { x: 0, y: 0 }); g.x -= dx * 0.0024; g.y -= dy * 0.0022; return true; }
   // The eye of the walking pilot into a camera; false when the pilot sits in the ship.
   function footView(camera) {
     if (!onFoot()) return false;
@@ -3419,7 +3434,7 @@
     board: board,
     walk: walk,
     footBodies: function () { return live ? live.bodies.slice() : []; },
-    footView: footView, touchDown: touchDown,
+    footView: footView, look: look, touchDown: touchDown,
     current: function () {
       if (!live) return null;
       var alive = live.pirates.filter(function (p) { return p.hp > 0; });

@@ -20,7 +20,7 @@
   function build(kit) {
     var car = kit.car || null, LAST = bayZ(SPOT), S = { act: "", t: 0, seen: 0, shown: false, danger: 0, low: 0, dim: 1, guard: null, kinds: [], beasts: [], safe: START, heart: 0, ride: 0, still: 0 }, rides = null, last = { x: 0, z: START };
     function set(act) { S.act = act; S.t = 0; }
-    function enter() { S.shown = false; S.danger = S.low = S.heart = S.still = 0; S.dim = 1; S.safe = START; S.guard = null; S.kinds = RIDES[S.ride % RIDES.length].slice(); S.ride += 1; S.beasts = []; S.frost = -11.7; S.haul = { gait: 0.3, speed: 0, rest: 0, done: false }; S.sat = S.low1 = false; S.wait = 4; set("papers"); kit.bed("calm"); people(); }
+    function enter() { S.shown = false; S.danger = S.low = S.heart = S.still = 0; S.dim = 1; S.safe = START; S.guard = null; S.kinds = RIDES[S.ride % RIDES.length].slice(); S.ride += 1; S.beasts = []; S.frost = -11.7; S.haul = { gait: 0.3, speed: 0, rest: 0, done: false }; S.sat = S.low1 = false; S.wait = 4; set("papers"); kit.bed("calm"); S.song = S.ride === 1 && kit.record && kit.times ? { part: "wait", t: 0, easy: 0 } : null; people(); }
     // Out of the way of the seats: along the aisle, or between two of them, never through one. Ded Moroz sits on the right in his bay.
     function walls(x, z, was) {
       z = Math.max(-HALF + 0.75, Math.min(HALF - 0.9, z)); var i = bayOf(z), c = bayZ(i), side = Math.min(Math.abs(x), DEEP) * (x < 0 ? -1 : 1);
@@ -30,13 +30,30 @@
       if (was && Math.abs(was.x) > AISLE) { var deep = S.low > 0.6 && Math.abs(x) > 0.72 ? 0.92 : Math.abs(was.z - c) > GAP + 0.02 ? 0.92 : GAP; return { x: deep > GAP && Math.abs(z - c) > GAP ? Math.max(0.72, Math.abs(side)) * (x < 0 ? -1 : 1) : side, z: c + Math.max(-deep, Math.min(deep, z - c)) }; } return { x: AISLE * (x < 0 ? -1 : 1), z: z };
     }
     function goal() { return S.act === "beasts" ? { x: -0.85, z: LAST } : S.act === "hare" ? { x: 0.58, z: LAST - 0.45 } : null; }
-    function show() { if (S.act !== "question" || S.shown || S.t < 0.8) return false; S.shown = true; S.t = 100; kit.say("smile"); return true; }
+    function show() { if (S.act !== "question" || S.shown || S.t < 0.8) return false; S.shown = true; if (S.song) return true; S.t = 100; kit.say("smile"); return true; }
     function wake() { S.beasts = ROUTES.map(function (r) { return { z: r.at, way: r.way, rest: 0, look: 0, stride: 0, sniff: 0, smelt: false }; }); }
     // Ded Moroz under a heavy sack: every step is a pull, then it lets go; once on the way he stops and throws the sack higher on his back.
     function haul(dt, z, stop) { var h = S.haul; if (h.rest > 0) { h.rest -= dt; h.speed = 0; return z; } if (!h.done && z > stop) { h.done = true; h.rest = 1.35; h.speed = 0; return z; } var p = Math.sin(h.gait); h.speed = 0.80 * (0.22 + 1.56 * p * p); h.gait += h.speed * dt / 0.235; return z + h.speed * dt; }
     function off() { set("off"); S.danger = 0; kit.bed("dark"); return { off: true }; }
+    /* The first ride goes by the owner's song: first the people and their papers, meanwhile one inspector strolls by; then the other comes at his own words. at: seconds of the
+       line; when the record breaks off, the rules without a song take over. */
+    function sung(dt) {
+      var G = S.song, C = kit.times; if (G.part === "wait") { if (kit.quiet && !kit.quiet()) return; if (kit.record("papers")) { G.part = "papers"; G.t = 0; } else S.song = null; return; }   // after what is told by the window
+      var at = kit.recordAt ? kit.recordAt(G.part) : null, g = S.guard; G.t = at === null ? G.t + dt : at; S.dim += (1 - S.dim) * Math.min(1, dt * 2);
+      if (G.part === "papers") {
+        if (!G.easy && G.t > 16) { G.easy = 1; S.guard = g = { kind: "easy", x: 0.2, z: -11.2, walks: true, passed: false }; }
+        if (g) { g.z += PACE.easy * dt; if (g.z > HALF + 1.2) S.guard = null; }
+        if (at === null && G.t > 0.8 || G.t > C.papers) { if (at === null && G.t < C.papers - 1) { S.song = null; S.guard = null; S.wait = 3; return; } if (S.guard) return; if (!kit.record("guards")) { S.song = null; S.kinds = ["careful"]; S.wait = 1; return; } G.part = "guards"; G.t = 0; }
+        return;
+      }
+      if (!g && G.t > C.WALK) S.guard = g = { kind: "careful", x: 0.2, z: -11.2, walks: true, passed: false }; if (!g) return;
+      var stop = bayZ(7) - 0.12; if (!g.passed && g.z < stop) { g.z = Math.min(stop, g.z + (stop + 11.2) / (C.ASK - C.WALK) * dt); g.walks = g.z < stop; if (!g.walks) { set("question"); S.shown = false; } }
+      if (S.act === "question") { if (!S.shown && G.t > C.SHOW) S.shown = true; if (G.t > C.GO) { g.passed = true; g.walks = true; set("papers"); } }
+      if (g.passed) { g.z += PACE.careful * dt; if (g.z > HALF + 1.2) { S.guard = null; S.song = null; S.kinds = []; S.wait = 1.5; } }
+    }
     function step(dt, x, z, speed) {
       var i, g = S.guard, hidden = inGap(x); S.t += dt; S.still = speed < 0.3 ? S.still + dt : 0;
+      if (S.song) { sung(dt); last.x = x; last.z = z; return null; }
       if (S.act === "papers") {
         S.wait -= dt; S.dim += (1 - S.dim) * Math.min(1, dt * 2);
         if (!g) {
@@ -46,7 +63,7 @@
         // Before the third kind the lamps are afraid.
         if (g.kind === "strict") { S.dim = 0.45 + 0.30 * Math.sin(S.t * 13) * Math.sin(S.t * 5.1); S.heart = Math.max(S.heart, 1 - Math.min(1, Math.abs(z - g.z) / 9)); }
         g.z += PACE[g.kind] * dt; g.walks = true; if (g.passed) { g.x += ((g.z < z + 1 ? -0.42 * (x < 0 ? -1 : 1) : 0.2) - g.x) * Math.min(1, dt * 3); if (g.z > HALF + 1.2) { S.guard = null; S.wait = 2.5; } return null; }
-        if (g.z >= z - 1.75) {
+        if (g.z >= z - (S.seated ? 0.12 : 1.75)) {   // to the one who sits he comes up to the very seat
           if (g.kind === "easy") { g.passed = true; if (!hidden) kit.say("easy"); }
           else if (g.kind === "careful") { set("question"); S.shown = false; g.walks = false; kit.say("question"); }
           else if (hidden && speed < 0.55) { g.passed = true; kit.say("passed"); }
@@ -95,7 +112,7 @@
       var t = car.ticket(); if (t) { t.position.copy(car.place(-1.17, 1.185, g - 0.465)); t.quaternion.copy(car.turn(-1.21, g)).multiply(kit.spin(-0.35, 0.30, 0.03)); } people();
     }
     function people() {
-      if (!rides) return; var dark = S.act === "beasts" || S.act === "hare" || S.act === "sack" || S.act === "carried"; rides.sit.forEach(function (o) { o.hold.visible = !dark; }); var t = car.ticket(); if (t) t.visible = !dark; rides.hare.hold.visible = dark; rides.beasts.forEach(function (o) { o.hold.visible = dark; }); rides.guards.forEach(function (o) { o.hold.visible = !dark; });
+      if (!rides) return; var dark = S.act === "beasts" || S.act === "hare" || S.act === "sack" || S.act === "carried"; rides.sit.forEach(function (o) { o.hold.visible = !dark && !(S.seated && o === rides.girl); }); var t = car.ticket(); if (t) t.visible = !dark && !S.seated; rides.hare.hold.visible = dark; rides.beasts.forEach(function (o) { o.hold.visible = dark; }); rides.guards.forEach(function (o) { o.hold.visible = !dark; });
     }
     // The sack stands on its own only on the shoulder of Ded Moroz; under the seat it lies on its side, half empty, with its mouth to us.
     function lie() { var g = rides.sack.k.group; g.rotation.x = Math.PI / 2; g.scale.set(0.80, 0.72, 0.68); rides.sack.k.ground = 0.250; }
@@ -114,11 +131,11 @@
     function ground() { var g = rides.sack.k.group; if (g.parent !== rides.sack.hold) { rides.sack.hold.add(g); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); } }
     var clock = 0;
     function draw(dt, eye) {
-      cast(); if (!rides) return; clock += dt; car.dim.value = S.dim; var t = clock, dark = S.act === "beasts" || S.act === "hare";
+      cast(); if (!rides) return; clock += dt; if (S.seated !== S.sawSeat) { S.sawSeat = S.seated; people(); } car.dim.value = S.dim; var t = clock, dark = S.act === "beasts" || S.act === "hare";
       rides.sit.forEach(function (o, i) { if (o.sings) { o.k.turnTo = 0.2 * Math.sin(t * 0.5 + i); o.k.step(dt, kit.loud ? kit.loud(t - i * 0.1) : 0.3 + 0.3 * Math.sin(t * 5 + i)); } else { o.k.joy = o === rides.girl ? 0.5 : 0.25; o.k.nodTo = 0.18; o.k.turnTo = 0.12 * Math.sin(t * 0.4 + i * 2); o.k.step(dt, 0); } });
       // The step goes by the metres really walked, so that no foot slides.
       function walk(o, x, z, yaw, goes) { var far = Math.abs(z - (o.wasZ === undefined ? z : o.wasZ)), u = o.k.uniforms; o.wasZ = z; if (far < 0.6) o.gait = (o.gait || 0) + far / 0.215; u.gait.value = o.gait || 0; u.amp.value += ((goes ? 1 : 0) - u.amp.value) * Math.min(1, dt * 5); o.hold.visible = z > -HALF - 0.2 && z < HALF + 0.2; car.put(o, x, z, 0.02 + u.amp.value * (0.012 + 0.018 * Math.cos(u.gait.value * 2)), yaw + Math.sin(u.gait.value) * 0.035 * u.amp.value); o.k.joy = goes ? 0.1 : 0.4; o.k.step(dt, 0); }
-      var man = rides.guards[0], g = S.guard; if (!g || dark) man.hold.visible = false; else { walk(man, g.x, g.z, 0, g.walks, g.kind === "strict" ? 3.6 : 5.2); man.k.nodTo = S.act === "question" ? (S.shown ? 0.25 : 0.10) : g.kind === "strict" ? -0.05 : 0.05; man.k.turnTo = g.kind === "easy" ? 0.5 * Math.sin(t * 0.7) : g.kind === "strict" ? 0.35 * Math.sin(t * 1.3) : 0; }
+      var man = rides.guards[0], g = S.guard; if (!g || dark) man.hold.visible = false; else { man.turn = (man.turn || 0) + ((S.seated && S.act === "question" ? -1.45 : 0) - (man.turn || 0)) * Math.min(1, dt * 4); walk(man, g.x, g.z, man.turn, g.walks, g.kind === "strict" ? 3.6 : 5.2); man.k.nodTo = S.act === "question" ? (S.shown ? 0.25 : 0.10) : g.kind === "strict" ? -0.05 : 0.05; man.k.turnTo = g.kind === "easy" ? 0.5 * Math.sin(t * 0.7) : g.kind === "strict" ? 0.35 * Math.sin(t * 1.3) : 0; }
       S.thump = Math.max(0, (S.thump || 0) - dt * 4); if (S.act === "after" && !S.sat) carry(dt, S.frost); else if (S.act !== "carried") rides.frost.hold.visible = false;
       rides.moroz.hold.visible = S.sat && S.act !== "carried"; if (S.act !== "after" || S.sat) { rides.sack.hold.visible = S.act !== "carried" && (S.sat || S.act === "hare" || S.act === "sack"); if (rides.sack.hold.visible) { ground(); lie(); car.put(rides.sack, 0.98, LAST - 1.02, 0.02, 0); } } if (rides.moroz.hold.visible) { rides.moroz.k.joy = 0.35; rides.moroz.k.nodTo = 0.34; rides.moroz.k.uniforms.blink.value = 1; rides.moroz.k.next = 9; rides.moroz.k.step(dt, 0.05 + 0.05 * Math.sin(t * 1.3)); rides.moroz.k.uniforms.blink.value = 1; }
       if (rides.hare.hold.visible) { rides.hare.k.joy = 0.35; rides.hare.k.nodTo = -0.84 + (S.act === "hare" ? 0.22 * Math.max(0, Math.sin(S.t * 3)) : 0); rides.hare.k.turnTo = S.act === "hare" ? (S.t > 2.2 && Math.sin(S.t * 1.1) > 0 ? 0.35 : 0) : 0.1; rides.hare.k.step(dt, 0); } rides.sack.k.joy = S.act === "sack" ? 1.5 : 0.1; rides.sack.k.step(dt, 0);
