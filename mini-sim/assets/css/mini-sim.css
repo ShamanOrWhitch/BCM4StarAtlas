@@ -2057,6 +2057,7 @@ body:has(#bcm-ring-transition) :is([data-ship-panel-toggle],[data-ship-panel],.b
 .bcm-mini-sim-attract-state { flex: 0 0 auto; color: #e7c47f; font-size: 8px; white-space: nowrap; }
 .bcm-mini-sim-attract-marquee::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 0 38%, rgba(147, 255, 185, .08) 49%, transparent 61% 100%); transform: translateX(-120%); animation: bcm4sa-terminal-sweep 8s ease-in-out infinite; pointer-events: none; }
 .bcm-mini-sim.game-active .bcm-mini-sim-attract-marquee { opacity: 0; transform: translateY(-4px); visibility: hidden; }
+.bcm-mini-sim.game-active .bcm-mini-sim-attract-marquee::after, .bcm-mini-sim.game-active .bcm-mini-sim-attract-track { animation: none; display: none; }
 .bcm-mini-sim-crew-preflight:not([hidden]) .bcm-mini-sim-crew-preflight-card { animation: bcm4sa-preflight-enter .38s cubic-bezier(.2, .8, .2, 1) both; }
 .bcm-mini-sim-product-note { margin: 10px 0 8px; padding: 10px 12px; border-left: 2px solid rgba(130, 255, 174, .64); background: linear-gradient(90deg, rgba(16, 45, 34, .5), rgba(4, 14, 19, .28)); color: #d3e9dc; font: 12px/1.55 "IBM Plex Mono", Consolas, "Courier New", monospace; letter-spacing: .005em; }
 .bcm-mini-sim-readonly-stamp { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 10px; color: #9fb5a8; font: 700 8px/1.2 "IBM Plex Mono", Consolas, "Courier New", monospace; letter-spacing: .06em; }

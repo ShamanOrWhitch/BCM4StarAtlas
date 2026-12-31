@@ -4,6 +4,7 @@
   function bootMiniSim() {
   const root = document.querySelector(".bcm-mini-sim");
   if (!root) return;
+  try { quietPage(root); } catch (e) { /* the page simply does not sleep */ }
 
   const canvas = root.querySelector(".bcm-mini-sim-canvas");
   const startButton = root.querySelector(".bcm-mini-sim-start");
@@ -75,7 +76,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.953",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.954",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +99,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.953",
+      title: "SPACE LABYRINTH — 0.17.954",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -9552,7 +9553,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.953") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.954") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
@@ -9571,6 +9572,34 @@
     document.head.appendChild(s);
   }
   }
+
+  /* BUG-146: while one plays, the page round the game sleeps. Its thousands of pieces, a floating chest and running lines took more than half of the frames on the owner's
+     card (29 a second with them, 76 without). Nothing moves: every part keeps its place and its height, only it is not drawn. It wakes at once when the game is left or
+     scrolled away. */
+  function quietPage(root) {
+    if (!root || !root.parentElement || !window.MutationObserver || !window.IntersectionObserver || !("contentVisibility" in document.documentElement.style)) return null;
+    let seen = false, asleep = null;
+    function wake() { if (!asleep) return; asleep.forEach(([el, was]) => { Object.keys(was).forEach((k) => { el.style[k] = was[k]; }); }); asleep = null; }
+    function put(el, style) { const was = {}; Object.keys(style).forEach((k) => { was[k] = el.style[k]; el.style[k] = style[k]; }); asleep.push([el, was]); }
+    function sleep() {
+      if (asleep) return; asleep = []; const plan = [];
+      for (let e = root; e && e !== document.body && e.parentElement; e = e.parentElement) for (const x of e.parentElement.children) {
+        if (x === e || /^(SCRIPT|STYLE|LINK|TEMPLATE|DIALOG|NOSCRIPT)$/.test(x.tagName) || /^bcm-(?!4sa)/.test(x.id || "") || x.contains(document.fullscreenElement)) continue;
+        const c = getComputedStyle(x), h = x.getBoundingClientRect().height; if (c.display === "none") continue;
+        // What floats over the page floats over the game too, on its words.
+        if (c.position === "fixed" || c.position === "sticky") { if (c.position === "fixed" && h < innerHeight * 0.5) plan.push([x, { visibility: "hidden", animation: "none" }]); continue; }
+        if (h >= 40 && c.display !== "inline" && c.display !== "contents") plan.push([x, { height: h + "px", boxSizing: "border-box", contentVisibility: "hidden" }]);
+      }
+      plan.forEach(([el, style]) => put(el, style));
+    }
+    function look() { if (seen && root.classList.contains("game-active")) sleep(); else wake(); }
+    new MutationObserver(look).observe(root, { attributes: true, attributeFilter: ["class"] });
+    new IntersectionObserver((l) => { const e = l[l.length - 1]; seen = e.isIntersecting && e.intersectionRect.height > Math.min(innerHeight, e.boundingClientRect.height) * 0.45; look(); }, { threshold: [0, 0.25, 0.45, 0.6, 0.8] }).observe(root);
+    // Another width of the window gives other heights.
+    let later = 0; window.addEventListener("resize", () => { if (!asleep) return; wake(); clearTimeout(later); later = setTimeout(look, 400); });
+    return { look, asleep: () => !!asleep };
+  }
+  window.BCMQuietPage = quietPage;
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", bootMiniSim, { once: true });
