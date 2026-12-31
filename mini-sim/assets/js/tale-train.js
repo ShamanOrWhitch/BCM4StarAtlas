@@ -32,7 +32,8 @@
       if (i === SPOT && S.sat && x > AISLE) return { x: S.act === "hare" ? Math.min(x, 0.60) : AISLE, z: z };
       if (Math.abs(x) <= AISLE) return { x: x, z: z }; if (Math.abs(z - c) <= GAP) return { x: side, z: z };
       // Bent to the floor one gets under the seats too, on both sides of the gap.
-      if (was && Math.abs(was.x) > AISLE) { var deep = S.led ? GAP : S.low > 0.6 && Math.abs(x) > 0.72 ? 0.92 : Math.abs(was.z - c) > GAP + 0.02 ? 0.92 : GAP; return { x: deep > GAP && Math.abs(z - c) > GAP ? Math.max(0.72, Math.abs(side)) * (x < 0 ? -1 : 1) : side, z: c + Math.max(-deep, Math.min(deep, z - c)) }; } return { x: AISLE * (x < 0 ? -1 : 1), z: z };
+      if (was && Math.abs(was.x) > AISLE) { if (Math.abs(was.z - c) > GAP + 0.02 && Math.abs(x) < Math.abs(was.x) - 0.004) z = was.z + (c - was.z > 0 ? 0.06 : -0.06);   // who wants out from under the seat is led to the gap
+        var deep = S.led ? GAP : S.low > 0.6 && Math.abs(x) > 0.72 ? 0.92 : Math.abs(was.z - c) > GAP + 0.02 ? 0.92 : GAP; return { x: deep > GAP && Math.abs(z - c) > GAP ? Math.max(0.72, Math.abs(side)) * (x < 0 ? -1 : 1) : side, z: c + Math.max(-deep, Math.min(deep, z - c)) }; } return { x: AISLE * (x < 0 ? -1 : 1), z: z };
     }
     function goal() { return S.act === "beasts" ? { x: -0.85, z: LAST } : S.act === "hare" ? { x: 0.58, z: LAST - 0.45 } : null; }
     function show() { if (S.act !== "question" || S.shown || S.t < 0.8) return false; S.shown = true; if (S.song) return true; S.t = 100; kit.say("smile"); return true; }
@@ -180,7 +181,7 @@
       var p = ropes[i], face = rides.feelers[i], out = b.sniff > 0 ? Math.min(1, (4.2 - b.sniff) * 1.6, b.sniff * 1.4) : 0; w.k += (out - w.k) * Math.min(1, dt * 5); var back = at(n.position.x, mh - 0.07, n.position.z + 0.02), k = w.k, t = 4.2 - b.sniff, side = last.x < 0 ? -1 : 1, stop = b.finds && b.sniff < 1.4 ? 9 : t;
       var places = [[-side * 0.95, 1.86, 0.30], [side * 1.05, 1.62, 0.10], [side * 0.92, 0.80, -0.10], [side * 0.98, 0.34, 0.34]], leg = Math.min(3, Math.floor(stop / 1.05)), next = places[Math.min(3, leg)], rest_ = at(mx, mh - 0.20, mz + 0.05);
       if (!w.at) w.at = { x: rest_.x, h: rest_.h, z: rest_.z }; var to = k > 0.05 ? { x: next[0] + 0.10 * Math.sin(S.t * 2.7), h: next[1] + 0.05 * Math.sin(S.t * 3.4), z: (b.finds ? last.z : b.z + b.way * 1.1) + next[2] + 0.22 * Math.sin(S.t * 1.6) } : rest_; ["x", "h", "z"].forEach(function (a) { w.at[a] += (to[a] - w.at[a]) * Math.min(1, dt * (k > 0.05 ? 3.2 : 14)); });
-      p.m.visible = true; p.P[0].copy(car.place(back.x, back.h, back.z)); p.P[1].copy(car.place(mouth.x, mouth.h - 0.07, mouth.z)); p.P[2].copy(car.place(mouth.x + (w.at.x - mouth.x) * 0.55, mouth.h - 0.10 + (w.at.h - mouth.h) * 0.25 + 0.12 * k * Math.sin(S.t * 2.2), mouth.z + (w.at.z - mouth.z) * 0.55 + b.way * 0.12)); p.P[3].copy(car.place(w.at.x, w.at.h, w.at.z));
+      p.m.visible = true; p.P[0].copy(car.place(back.x, back.h + 0.10, back.z)); p.P[1].copy(car.place(mouth.x, mouth.h + 0.03, mouth.z)); p.P[2].copy(car.place(mouth.x + (w.at.x - mouth.x) * 0.55, mouth.h - 0.10 + (w.at.h - mouth.h) * 0.25 + 0.12 * k * Math.sin(S.t * 2.2), mouth.z + (w.at.z - mouth.z) * 0.55 + b.way * 0.12)); p.P[3].copy(car.place(w.at.x, w.at.h, w.at.z));
       if (face) { var from = p.P[2].clone(), dir = p.P[3].clone().sub(from).normalize(); face.hold.visible = true; car.put(face, w.at.x, w.at.z, w.at.h, 0); face.hold.quaternion.setFromUnitVectors(from.set(0, 0, 1), dir); face.k.uniforms.soul.value = 0.5 + k; face.k.uniforms.slit.value = 0.6; face.k.step(dt, 0); face.k.group.position.set(0, 0, 0); }
     }
     // The girl one leads: she walks by her own metres, creeps, ducks and draws herself in under the seat.

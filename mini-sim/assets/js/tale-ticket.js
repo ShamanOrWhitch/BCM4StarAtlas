@@ -209,6 +209,13 @@
       else [-2.7, -1.35, 0, 1.35, 2.7].forEach(function (x) { for (var s = -1; s <= 1; s += 2) light.push([box, golden ? "#fff2b0" : "#ffcf7a", x, 2.35, s * 1.1, 0, 0, 0, 0.95, 0.75, 0.04]); });
       o.add(thing(light, "tale-train-light", lit)); return o;
     }
+    // Golden belts and a row of lit windows on the hull, as they are inside: a ray finds the skin of the ship at each place.
+    function dress(hold, ship, size, k) {
+      hold.updateMatrixWorld(true); var ray = new T.Raycaster(), cx = (size.min.x + size.max.x) / 2, mid_ = (size.min.y + size.max.y) / 2, high = size.max.y - size.min.y, long = size.max.z - size.min.z, inv = new T.Matrix4().copy(ship.matrixWorld).invert(), list = [], a = new T.Vector3(), b = new T.Vector3(), up = new T.Vector3(0, 0, 1);
+      for (var side = -1; side <= 1; side += 2) for (var i = 0; i < 15; i += 1) { var z = size.min.z + long * (0.20 + i * 0.042); a.set(cx + side * 80, mid_ - high * 0.02, z).applyMatrix4(ship.matrixWorld); b.set(cx, mid_ - high * 0.02, z).applyMatrix4(ship.matrixWorld).sub(a).normalize(); ray.set(a, b); var hit = ray.intersectObject(ship, true)[0]; if (!hit || !hit.face) continue; var p = hit.point.clone().applyMatrix4(inv); if (Math.abs(p.x - cx) > (size.max.x - size.min.x) * 0.30) continue; list.push({ p: p, n: hit.face.normal.clone() }); }
+      if (!list.length) return; var glassy = new T.InstancedMesh(new T.CircleGeometry(1.15, 20), new T.MeshBasicMaterial({ color: "#ffd792", fog: false }), list.length), ringy = new T.InstancedMesh(new T.TorusGeometry(1.3, 0.22, 7, 24), new T.MeshBasicMaterial({ color: "#c98d35", fog: false }), list.length), M = new T.Matrix4(), q = new T.Quaternion(), one = new T.Vector3(1.25, 0.9, 1);
+      list.forEach(function (o, i) { q.setFromUnitVectors(up, o.n); M.compose(o.p.addScaledVector(o.n, 0.16), q, one); glassy.setMatrixAt(i, M); ringy.setMatrixAt(i, M); }); own(glassy, "tale-liner-windows"); own(ringy, "tale-liner-frames"); ship.add(glassy, ringy);
+    }
     function train(bright) {
       var o = { cars: [trainCar(bright, true), trainCar(bright), trainCar(bright), trainCar(bright)], angle: 0, shown: true };
       o.cars.forEach(function (c) { c.name = bright ? "tale-golden-train" : "tale-train"; group.add(c); });
@@ -218,13 +225,15 @@
          luxe class". So the liner itself comes and hangs over the platform on a column of light; the old cars stay only where its file is not there. */
       if (kit.load) Promise.resolve(kit.load("ships/Large/opal_bitboat/opal_bitboat.glb")).then(function (scene) {
         if (!scene || !group.parent) return; var ship = scene.clone(true), size = new T.Box3().setFromObject(ship), long = size.max.z - size.min.z, k = 25 / long, hold = new T.Group(), seen = [];
-        ship.traverse(function (m) { if (!m.isMesh) return; m.material = m.material.clone(); seen.push(m.material); if (bright) { if (m.material.color) m.material.color.set("#ffd27a"); if (m.material.emissive) { m.material.emissive.set("#a8640c"); m.material.emissiveIntensity = 0.55; m.material.emissiveMap = m.material.map; } } else if (m.material.emissive) { m.material.emissive.set("#8f8a78"); m.material.emissiveIntensity = 0.55; m.material.emissiveMap = m.material.map; } });
+        ship.traverse(function (m) { if (!m.isMesh) return; m.material = m.material.clone(); seen.push(m.material); m.material.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\nfloat bl=clamp((diffuseColor.b-diffuseColor.r)*3.2,0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb*vec3(1.,.93,.79),vec3(.045,.23,.165)*(.55+diffuseColor.g*1.7),bl);" + (bright ? "diffuseColor.rgb=mix(diffuseColor.rgb*vec3(1.25,.92,.42),vec3(.72,.46,.14)*(.5+diffuseColor.g*1.6),bl);" : "")).replace("#include <emissivemap_fragment>", "totalEmissiveRadiance=diffuseColor.rgb*" + (bright ? ".62" : ".42") + ";"); }; m.material.needsUpdate = true; });
         ship.position.set(-(size.min.x + size.max.x) / 2, -size.min.y, -(size.min.z + size.max.z) / 2); hold.add(ship); hold.scale.setScalar(k); hold.rotation.y = -Math.PI / 2; hold.position.set(-4.3, 2.75, 0); hold.name = "tale-liner";
         o.cars.forEach(function (c) { c.children.forEach(function (x) { x.visible = false; }); }); o.cars[1].add(hold);
         // The way in: a column of warm light from the belly down to the platform, and a ring of gold on the stones.
         var beam = own(new T.Mesh(new T.CylinderGeometry(0.85, 1.25, 3.3, 28, 1, true), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: {}, vertexShader: "varying float h;varying float a;void main(){h=uv.y;a=uv.x;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}", fragmentShader: "varying float h;varying float a;void main(){gl_FragColor=vec4(vec3(1.,.80,.45)*(.16+.34*h)*(.85+.15*sin(a*88.)),1.);}" })), "tale-liner-beam"); beam.position.set(-4.0, 1.62, 2.4); o.cars[1].add(beam);
-        var rimO = own(new T.Mesh(new T.TorusGeometry(1.25, 0.045, 8, 40), glow("#ffcf6a", 0.95)), "tale-liner-ring"); rimO.rotation.x = Math.PI / 2; rimO.position.set(-4.0, 0.10, 2.4); o.cars[1].add(rimO); o.liner = hold;
+        var rimO = own(new T.Mesh(new T.TorusGeometry(1.25, 0.045, 8, 40), glow("#ffcf6a", 0.95)), "tale-liner-ring"); rimO.rotation.x = Math.PI / 2; rimO.position.set(-4.0, 0.10, 2.4); o.cars[1].add(rimO); o.liner = hold; o.beam = beam; o.rim = rimO; dress(hold, ship, size, k);
       }).catch(function () { /* the old one comes */ });
+      // Down out of the stars: k: how much of the way is left. The column of light opens when she hangs still.
+      o.high = function (k) { if (o.liner) { o.liner.position.y = 2.75 + 34 * k; o.liner.rotation.x = 0; o.liner.rotation.z = 0.16 * k; } if (o.beam) { var on = Math.max(0, 1 - k * 14); o.beam.visible = o.rim.visible = on > 0.01; o.beam.scale.set(1, on, 1); o.beam.position.y = 3.27 - 1.65 * on; } };
       o.show = function (on) { o.shown = on; o.cars.forEach(function (c) { c.visible = on; }); };
       return o;
     }
@@ -235,7 +244,7 @@
       // [seconds, eye from, eye to, look from, look to, angle from, angle to], in the metres of the quay.
       wide: [7.5, [-6.4, 3.4, 8.4], [-3.1, 1.05, 3.4], [1.2, 2.2, -2.0], [0.62, 1.42, -0.5], 40, 36],
       // The train comes to the platform: the eye of the one who will step in.
-      come: [5.6, [2.6, 1.7, 6.4], [0.9, 1.7, 4.6], [-4.5, 1.5, -1.5], [0.2, 1.6, -1.2], 58, 50, 1, "door"],
+      come: [9.5, [4.6, 1.25, 10.6], [2.3, 1.75, 9.4], [-7.0, 13.0, -6.0], [-0.6, 3.1, -1.0], 66, 52, 1, "door"],
       close: [6.4, [-1.25, 1.34, 2.05], [-0.80, 1.24, 1.62], [0.22, 1.06, 0.0], [0.24, 1.04, 0.0], 33, 30],
       // The great one: the pages turn, the ticket is torn out and shown. The camera comes near in the first third and then only breathes.
       found: [15.4, [-0.80, 1.27, 1.55], [-0.42, 1.15, 1.30], [0.10, 1.02, 0.10], [-0.06, 0.985, 0.20], 31, 30, 3],
@@ -302,7 +311,8 @@
       say: function (name) { if (name === "seen") { words.cut("seen"); veil.set("#05060c", 1); S.dark = 1.5; } else if (name === "gum") kit.say(en() ? "Chewing gum! Now to the hole" : "Есть жвачка! Теперь к дырке"); else if (name === "mended") kit.say(en() ? "It holds. The air comes back" : "Держит! Воздух возвращается"); else if (name === "vent") kit.say(en() ? "LEAK! The vent gives some air" : "УТЕЧКА! Вентиляция дала воздуха"); else if (name === "sweet") kit.say(en() ? "A toffee! There are more of them ahead" : "Ириска! Дальше ещё лежат"); else if (name === "acid" || name === "air" || name === "tongue") { words.cut(name); if (name !== "acid") { veil.set("#05060c", 1); S.dark = 1.5; } } else if (name === "hide") kit.say(en() ? "This one likes no tickets. Hide between the seats and keep still" : "Этому билет не нужен. Спрячься между сиденьями и замри"); else speak(name); },
       record: function (name) { if (!carSong || !carSong.say(name)) return false; if (!carSong.heard()) { carSong.stop(); return false; } words.cut(); return true; }, recordAt: function (name) { return carSong && carSong.line() === name ? carSong.at() : null; }, quiet: function () { return !S.shot && !(stand && stand.teller && stand.teller.line && stand.teller.line()); }, times: root.BCMTaleVoice && root.BCMTaleVoice.CAR ? Object.assign({ papers: root.BCMTaleVoice.CAR.lines.papers[1] - 0.4 }, root.BCMTaleVoice.CAR) : null,
       hit: function (x) { noise.hit(x); }, sizzle: function (x) { noise.sizzle(x); }, pop: function (k) { noise.pop(k); }, yelp: function () { noise.yelp(); }, random: kit.random, me: function () { return me && site.feet && S.place === car && S.act !== "stop" ? me : null; }, bed: function (name) { if (story) story.bed(name); } }), noise = root.BCMTaleTrain.sounds();
-    var story = root.BCMTaleVoice && root.BCMTaleVoice.narrator ? root.BCMTaleVoice.narrator((root.BCMMiniSimConfig || {}).taleRideUrl || "", root.BCMTaleVoice.RIDE.lines, root.BCMTaleVoice.RIDE.beds) : null;
+    var takes = root.BCMTaleVoice && root.BCMTaleVoice.RIDES ? root.BCMTaleVoice.RIDES.map(function (t, i) { return { t: t, url: (root.BCMMiniSimConfig || {})["taleRide" + (i ? i + 1 : "") + "Url"] || "" }; }).filter(function (t, i) { return !i || t.url; }) : [], take = takes.length ? takes[Math.floor(Math.random() * takes.length) % takes.length] : null;
+    var story = take && root.BCMTaleVoice.narrator ? root.BCMTaleVoice.narrator(take.url, take.t.lines, take.t.beds) : null;
     var cfg = root.BCMMiniSimConfig || {}, LAYERS = [cfg.taleRideLowUrl, cfg.taleRideBeatUrl, cfg.taleRideAirUrl].filter(Boolean); if (LAYERS.length < 3) LAYERS = null;
     var carSong = root.BCMTaleVoice && root.BCMTaleVoice.CAR && (root.BCMMiniSimConfig || {}).taleCarUrl ? root.BCMTaleVoice.narrator((root.BCMMiniSimConfig || {}).taleCarUrl, root.BCMTaleVoice.CAR.lines, {}) : null;
     function speak(name) { var told = story && story.say(name); S.told = told ? name : null; S.toldAt = S.time; if (told) words.cut(); else words.cut(name); }
@@ -410,7 +420,7 @@
       S.act = "choir"; stand.mood("happy"); S.felt = 26; words.cut(); if (stand.teller) stand.teller.stop(); S.lines = [[0.3, "choir1"], [14.4, "choir2"]]; S.sung = 0;
       shoot("choir", function () { shoot("faces", function () { S.lines = null; stand.choir.hush(); stand.watch(eye); then(); }); });
     }
-    function callTrain() { if (stand && stand.away) stand.away(true); plain.show(true); plain.at(-0.62); S.act = "coming"; tell("perron"); setGoal(yard, doorAt.x, doorAt.z, 0.33); go(yard, doorAt.x, doorAt.z + 6.5, doorAt.x, doorAt.z); shoot("come"); }
+    function callTrain() { if (stand && stand.away) stand.away(true); plain.show(true); plain.at(-0.62); S.fly = 0; S.act = "coming"; words.cut("perron", "cut"); if (stand && stand.teller) stand.teller.say("perron"); setGoal(yard, doorAt.x, doorAt.z, 0.33); go(yard, doorAt.x, doorAt.z + 6.5, doorAt.x, doorAt.z); shoot("come"); }
     function inYard(dt) {
       var feet = site.feet, at = local(yard, feet.n), door = Math.hypot(at.x - doorAt.x, at.z - doorAt.z);
       // Told once, the golden train takes one round the planet whenever one steps into it.
@@ -434,7 +444,7 @@
     }
     function enterCar() {
       sameTicket(); S.act = "papers"; S.wait = 0; S.seen = 0; S.dark = 0; next(2); setGoal(null); train.enter(); if (stand && stand.teller) stand.teller.stop(); if (bodyCar) bodyCar.load();
-      sit(); S.asked = false; stop.visible = false; if (S.again) { S.again = false; kit.say(en() ? "In the train again" : "Снова в поезде"); } else if (bodyCar && bodyCar.state.ready) { shoot("train"); tell("cut"); if (stand && stand.teller && stand.teller.line && stand.teller.line()) words.cut(); } else words.cut("papers");
+      sit(); S.asked = false; stop.visible = false; if (S.again) { S.again = false; kit.say(en() ? "In the train again" : "Снова в поезде"); } else if (bodyCar && bodyCar.state.ready) { shoot("train"); } else words.cut("papers");
     }
     /* Owner 31.12.2026: "let us sit in that seat after all, and not in the doorway". One rides in the girl's own place by the window; a step lifts one up into the gap
        between the seats, and when the lamps go out she slides down there by herself. */
@@ -455,7 +465,7 @@
       var at = local(car, site.feet.n), t = train.state, low = t.low > 0.5 && train.inGap(at.x), side = at.x < 0 ? -1 : 1, bay = train.bayOf(at.z), c = train.bayZ(bay), name, from, to, lensTo;
       if (t.seated) { name = "seat"; from = [0.50, 1.84, 7.72]; to = [-0.92, 0.98, 5.30]; lensTo = 50; }
       else if (low) { name = "low" + bay + side; from = [-side * 1.02, 0.40, c + 0.24]; to = [side * 0.98, 0.33, c + 0.70]; lensTo = 60; }
-      else { var LONG = 3.6, zone = Math.floor((at.z + 12) / LONG); if (corner && corner.zone !== undefined && Math.abs(at.z + 12 - (corner.zone + 0.5) * LONG) < LONG / 2 + 0.35) zone = corner.zone; var mid_ = (zone + 0.5) * LONG - 12, s = zone % 2 ? 1 : -1; name = "zone" + zone; from = [s * 0.86, 2.10, Math.min(11.3, mid_ + LONG / 2 + 1.15)]; to = [at.x * 0.6, 0.70, Math.min(mid_ - 0.2, at.z * 0.5 + mid_ * 0.5) - 0.9]; lensTo = 58; corner = corner && corner.name === name ? corner : { name: name, zone: zone, fresh: true }; }
+      else { var LONG = 3.6, zone = Math.floor((at.z + 12) / LONG); if (corner && corner.zone !== undefined && Math.abs(at.z + 12 - (corner.zone + 0.5) * LONG) < LONG / 2 + 0.35) zone = corner.zone; var mid_ = (zone + 0.5) * LONG - 12, s = zone % 2 ? 1 : -1; name = "zone" + zone; from = [s * 0.44, 2.12, Math.min(11.3, mid_ + LONG / 2 + 0.95)]; to = [at.x * 0.6, 0.70, Math.min(mid_ - 0.2, at.z * 0.5 + mid_ * 0.5) - 0.9]; lensTo = 58; corner = corner && corner.name === name ? corner : { name: name, zone: zone, fresh: true }; }
       if (!corner || corner.name !== name) corner = { name: name, zone: corner && corner.zone, fresh: true }; if (corner.fresh) { corner.fresh = false; pan.x = pan.y = 0; }
       camera.position.copy(carBend(from[0], from[1], from[2])); seat.copy(camera.position).sub(mid).normalize(); camera.up.copy(seat); camera.lookAt(carBend(to[0], to[1], to[2])); camera.up.set(0, 1, 0); angle(camera, lensTo);
       camera.quaternion.premultiply(turnQ.setFromAxisAngle(seat, pan.x)).multiply(turnQ.setFromAxisAngle(new T.Vector3(1, 0, 0), pan.y)); var shake = kit.calm ? 0 : train.state.danger * 0.012 + (t.thump || 0) * 0.010; camera.position.addScaledVector(seat, Math.sin(S.time * 41) * shake);
@@ -464,7 +474,7 @@
     // Outside the carriage one sees her from behind.
     var out = null, outStep = { gait: 0, yaw: 0, n: null, dir: new T.Vector3() };
     function outside(dt) {
-      var on = !!site.feet && S.place !== car && S.act !== "ride" && S.act !== "tumble" && !S.shot && S.act !== "film"; if (!out && on && bodyCar && bodyCar.cast.walker && root.BCMTaleKids) { var l = root.BCMTaleKids.lights(T); out = { l: l, k: root.BCMTaleKids.child(T, bodyCar.cast.walker.spec, bodyCar.cast.walker.head, bodyCar.cast.walker.body, l), hold: new T.Group() }; out.hold.add(out.k.group); out.hold.name = "tale-me"; out.hold.visible = false; group.add(out.hold); }
+      var on = !!site.feet && S.place !== car && S.act !== "ride" && S.act !== "tumble" && (!S.shot || S.shot.name === "come") && S.act !== "film"; if (!out && on && bodyCar && bodyCar.cast.walker && root.BCMTaleKids) { var l = root.BCMTaleKids.lights(T); out = { l: l, k: root.BCMTaleKids.child(T, bodyCar.cast.walker.spec, bodyCar.cast.walker.head, bodyCar.cast.walker.body, l), hold: new T.Group() }; out.hold.add(out.k.group); out.hold.name = "tale-me"; out.hold.visible = false; group.add(out.hold); }
       if (!out) return; out.hold.visible = on; if (!on) { outStep.n = null; return; } var feet = site.feet; if (!outStep.n) { outStep.n = feet.n.clone(); outStep.dir.copy(feet.face); }
       var gone = feet.n.clone().sub(outStep.n), far = gone.length() * R; if (far > 0.004 && far < 1) outStep.dir.lerp(gone.normalize(), Math.min(1, dt * 9)); outStep.n.copy(feet.n); outStep.dir.addScaledVector(feet.n, -outStep.dir.dot(feet.n)); if (outStep.dir.lengthSq() < 1e-6) outStep.dir.copy(feet.face); outStep.dir.normalize();
       if (far < 1) outStep.gait += far / 0.23; var u = out.k.uniforms, goes = far / Math.max(dt, 0.004) > 0.3; u.gait.value = outStep.gait; u.amp.value += ((goes ? 1.1 : 0) - u.amp.value) * Math.min(1, dt * 8); out.hold.position.copy(feet.n).multiplyScalar(R + 0.03 + (feet.high || 0)).add(mid); var m = new T.Matrix4().makeBasis(new T.Vector3().crossVectors(feet.n, outStep.dir), feet.n, outStep.dir); out.hold.quaternion.setFromRotationMatrix(m); out.k.joy = goes ? 0.1 : 0.5; out.k.step(dt, 0);
@@ -501,7 +511,7 @@
       if (S.dark > 0) { S.dark -= dt; veil.set("#02030a", Math.max(0, Math.min(1, S.dark))); } else veil.set("#fff0c0", Math.max(0, (t - 13) / 1.4)); if (t > 14.4) { veil.set("#fff0c0", 0); stop.visible = false; S.again = true; enterCar(); }
     }
     // The owner's record is one breath here: she slips in, the sack is lifted and carried, it knocks at the walls like a heart, and then a somersault.
-    var SHUT = 1.2, LIFT = 5.0, OUT = 14.9, ROLL = 15.7, WAKE = 24.9;
+    var beats = take && take.t.tumble || [1.2, 5.0, 14.9, 15.7, 24.9], SHUT = beats[0], LIFT = beats[1], OUT = beats[2], ROLL = beats[3], WAKE = beats[4];
     function tumble() { S.act = "tumble"; S.wait = 0; S.roll = 0; S.carry = false; setGoal(null); var far = S.place !== car; if (save.step < 4) next(4); if (far) { S.wait = ROLL - 1.2; words.cut("sack", "carries"); } else speak("inside"); site.feet.v.set(0, 0, 0); }
     function inTumble(dt, want) {
       S.wait += dt; if (story && story.line() === "inside" && S.place === car) S.wait = Math.max(S.wait, story.at()); if (want && want.jump && S.wait > 2 && S.wait < WAKE - 0.5) { S.wait = WAKE - 0.4; if (story) story.stop(); S.shot = null; screen(false); }
@@ -567,7 +577,7 @@
         dt = Math.min(0.1, Math.max(0, dt || 0)); S.time += dt; words.step(site.feet ? dt : 0); if (S.lines && S.act === "choir") { S.sung = Math.max(S.sung + dt, heard() || 0); if (S.lines.length && S.sung >= S.lines[0][0]) words.cut(S.lines.shift()[1]); } if (S.felt > 0) { S.felt -= dt; if (S.felt <= 0 && stand) stand.mood(null); } S.held = Math.max(0, S.held - dt); S.given = Math.max(0, S.given - dt); ticket.visible = S.held > 0 && !S.shot && !third() && S.act !== "beasts" && S.act !== "hare"; crystal.visible = S.given > 0;
         if (site.feet && kit.smooth) kit.smooth(clock());
         if (stand) { stand.step(dt); if (site.feet) lead(site.feet); else stand.ray(null); }
-        if (S.act === "coming" && plain.shown) { var a = plain.angle * Math.exp(-dt * 0.75); if (a > -0.004) { a = 0; S.act = "stands"; } plain.at(a); }
+        if (S.act === "coming" && plain.shown) { S.fly = Math.min(1, (S.fly || 0) + dt / 8.6); var left = Math.pow(1 - S.fly, 2.2), a = -0.62 * left; if (S.fly >= 1) { a = 0; S.act = "stands"; } plain.at(a); plain.high(left); }
         scenery(); outside(dt); airBar(); if (!site.feet) return;
         if (inside.visible) train.draw(dt); if (story) story.step(dt); if (carSong) carSong.step(dt); var rides = S.place === car && S.act !== "", ts = train.state, mood = carSong && carSong.line() || story && story.line() ? "off" : S.act === "stop" ? "space" : S.act === "tumble" ? "bag" : S.act === "beasts" ? (ts.heart > 0.45 ? "near" : "dark") : S.act === "hare" ? "hopa" : ts.act === "strict" || ts.guard && ts.guard.kind === "strict" && !ts.guard.passed ? "fear" : ts.act === "question" ? "ask" : "calm"; if (rides !== !!S.hushed) { S.hushed = rides; if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent("bcm:tape-near", { detail: rides ? 1 : 0 })); } noise.step(dt, rides, ts.heart, inside.visible ? ts.tread || 0 : 0, mood, !!(story && story.line()), LAYERS);
       },

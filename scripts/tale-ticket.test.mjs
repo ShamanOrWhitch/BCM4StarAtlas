@@ -128,7 +128,7 @@ test("the whole tale is walked from the newspaper to the golden train and round 
 test("who stands in the light of the eyes only begins again from the seats; a wrong snowman only makes them hum again", () => {
   const g = land({ [KEY]: JSON.stringify({ step: 2, told: 0 }) }), { state } = g;
   assert.ok(g.run(110, () => state.act === "stands")); g.go(() => g.tale.goal(), 1, 60, () => state.act === "papers"); assert.ok(ask(g, 90));
-  g.go(() => g.tale.carPoint(0, 0), 0.3, 30, () => state.seen > 0); assert.equal(state.seen, 1); assert.equal(state.act, "beasts"); assert.ok(g.said.has(g.w.BCMTales.ticket.WORDS.seen) || g.run(1, () => g.said.has(g.w.BCMTales.ticket.WORDS.seen)));
+  g.go(() => g.tale.carPoint(0, 0), 0.3, 30, () => state.seen > 0); g.run(40, () => state.seen > 0); assert.equal(state.seen, 1); assert.equal(state.act, "beasts"); assert.ok(g.said.has(g.w.BCMTales.ticket.WORDS.seen) || g.run(1, () => g.said.has(g.w.BCMTales.ticket.WORDS.seen)));
   sneak(g); g.run(12, () => !state.shot && g.tale.train.state.t > 9); g.go(() => g.tale.goal(), 0.3, 30, () => state.act === "tumble"); g.run(40, () => state.act === "song"); g.run(20, () => state.song.at === 0);
   const wrong = [0, 1, 2, 3].find((i) => i !== state.song.way[0]); g.go(() => g.tale.man(wrong), 0.1, 14, () => state.song.at < 0); assert.ok(g.said.has(g.w.BCMTales.ticket.WORDS.again) || g.run(1, () => g.said.has(g.w.BCMTales.ticket.WORDS.again))); assert.equal(state.act, "song"); assert.equal(state.song.round, 0);
 });

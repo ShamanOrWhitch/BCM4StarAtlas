@@ -46,7 +46,7 @@
     };
   }
   // Chapter zero, "0 глава", the voice without music.
-  var ZERO = { file: "tale-teller.mp3", from: 93.4, to: 160.4, lines: { zero: [93.4, 136.9], cut: [142.4, 160.2], lamp: [93.5, 97.5], paper: [97.5, 102.5], search: [102.5, 107.4], ray1: [107.4, 110], ray2: [110, 113], ticket: [121.1, 123.4], contest: [129, 131.5], torn: [131.5, 134.7], mine: [134.7, 136.9], perron: [136.9, 142.6] } };
+  var ZERO = { file: "tale-teller.mp3", from: 93.4, to: 160.4, lines: { zero: [93.4, 136.9], cut: [142.4, 160.2], lamp: [93.5, 97.5], paper: [97.5, 102.5], search: [102.5, 107.4], ray1: [107.4, 110], ray2: [110, 113], ticket: [121.1, 123.4], contest: [129, 131.5], torn: [131.5, 134.7], mine: [134.7, 136.9], perron: [136.9, 160.2] } };
   /** A record of the owner that leads the scene: a line is asked for and sounds when its hour has come; a record with music may have pieces
    *  without words (beds), which go round while the player is late. Two players of one file, so that a change is a soft one.
    *  lines: name → [from, to] seconds of the record, beds: name → [from, to]. */
@@ -75,10 +75,14 @@
   }
   // The finished song of the owner with its music ("Девочка (dub) Коля маню в конце", seconds 20.9 to 105.6). In the early stem he sang "big careful beasts"; in all the later
   // records they are "big guard beasts", and the owner heard the difference at once (31.12.2026).
-  var RIDE = { file: "tale-ride.mp3", from: 0, to: 84.7, beds: {}, lines: { beasts: [0.1, 15.5], low: [15.6, 26.6], hare: [26.7, 37.4], sack: [37.45, 43.2], inside: [43.2, 68.1], dark: [68.2, 74.2], carries: [75.1, 84.2] } };
+  var RIDE = { file: "tale-ride.mp3", from: 0, to: 84.7, beds: {}, lines: { beasts: [0.1, 15.5], low: [15.6, 26.6], hare: [26.7, 37.4], sack: [37.45, 43.2], inside: [43.2, 68.1], dark: [68.2, 74.2], carries: [75.1, 84.2] }, tumble: [1.2, 5.0, 14.9, 15.7, 24.9] };
+  // The owner has many finished takes of it (31.12.2026: "we may use several variations by chance"): each ride one of them is taken. tumble: when in the line "inside" the sack
+  // shuts, is lifted, is out of the train, rolls over, opens.
+  var RIDES = [RIDE, { file: "tale-ride-2.mp3", from: 0, to: 91.3, beds: {}, lines: { beasts: [0.1, 18.7], low: [18.8, 29.9], hare: [29.9, 42.4], sack: [42.5, 48.6], inside: [48.6, 74.0], dark: [74.1, 79.8], carries: [79.9, 91.1] }, tumble: [1.4, 6.1, 14.8, 15.6, 25.4] },
+    { file: "tale-ride-3.mp3", from: 0, to: 131.2, beds: {}, lines: { beasts: [0.2, 24.1], low: [24.1, 40.2], hare: [40.2, 58.6], sack: [58.7, 65.0], inside: [65.1, 97.8], dark: [97.9, 113.6], carries: [114.4, 131.0] }, tumble: [1.6, 7.8, 19.5, 20.3, 32.7] }];
   /* The carriage as the owner sings it himself ("девочка dub story", seconds 55 to 159.4, with his own music): the people and their papers, the ticket warm as a
      palm, the inspectors, "are you going where you want to go", the smile, and on he went (the owner, 31.12.2026: "this text is in the song already, let him sing").
      ASK, SHOW, GO: when in the line about the inspectors he asks, she shows, he goes on. */
   var CAR = { file: "tale-car.mp3", beds: {}, lines: { papers: [0, 59.6], guards: [60.2, 104.1] }, ASK: 21.0, SHOW: 30.6, GO: 42.6, WALK: 8.0 };
-  root.BCMTaleVoice = { CAR: CAR, RIDE: RIDE, narrator: narrator, teller: teller, ZERO: ZERO, build: build, FILE: FILE, FROM: FROM, LASTS: LASTS };
+  root.BCMTaleVoice = { CAR: CAR, RIDE: RIDE, RIDES: RIDES, narrator: narrator, teller: teller, ZERO: ZERO, build: build, FILE: FILE, FROM: FROM, LASTS: LASTS };
 })(typeof window !== "undefined" ? window : globalThis);
