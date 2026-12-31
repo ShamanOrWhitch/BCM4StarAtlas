@@ -75,7 +75,7 @@
   }
   // The finished song of the owner with its music ("Девочка (dub) Коля маню в конце", seconds 20.9 to 105.6). In the early stem he sang "big careful beasts"; in all the later
   // records they are "big guard beasts", and the owner heard the difference at once (31.12.2026).
-  var RIDE = { file: "tale-ride.mp3", from: 0, to: 84.7, beds: {}, lines: { beasts: [0.1, 15.5], low: [15.6, 26.6], hare: [26.7, 37.4], sack: [37.45, 43.2], inside: [43.2, 68.1], dark: [68.2, 74.2], carries: [75.1, 84.2] }, tumble: [1.2, 5.0, 14.9, 15.7, 24.9] };
+  var RIDE = { file: "tale-ride-1.mp3", from: 0, to: 84.7, beds: {}, lines: { beasts: [0.1, 15.5], low: [15.6, 26.6], hare: [26.7, 37.4], sack: [37.45, 43.2], inside: [43.2, 68.1], dark: [68.2, 74.2], carries: [75.1, 84.2] }, tumble: [1.2, 5.0, 14.9, 15.7, 24.9] };
   // The owner has many finished takes of it (31.12.2026: "we may use several variations by chance"): each ride one of them is taken. tumble: when in the line "inside" the sack
   // shuts, is lifted, is out of the train, rolls over, opens.
   var RIDES = [RIDE, { file: "tale-ride-2.mp3", from: 0, to: 91.3, beds: {}, lines: { beasts: [0.1, 18.7], low: [18.8, 29.9], hare: [29.9, 42.4], sack: [42.5, 48.6], inside: [48.6, 74.0], dark: [74.1, 79.8], carries: [79.9, 91.1] }, tumble: [1.4, 6.1, 14.8, 15.6, 25.4] },
