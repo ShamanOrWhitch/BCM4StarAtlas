@@ -11,7 +11,7 @@ test("First-person flight exposes Hull Interior with touch, U and edge-triggered
   const warp = (await read("mini-sim/assets/js/deep-space-warp.js")) + "\n" + (await read("mini-sim/assets/js/ring-platformer.js"));
   const mini = await read("mini-sim/assets/js/mini-sim.js");
   const hull = await read("mini-sim/assets/js/hull-dive.js");
-  assert.match(warp, /hullEnterButton\.textContent = "ВНУТРЬ КОРАБЛЯ · U \/ R3"/);
+  assert.match(warp, /hullEnterButton\.textContent = "РАЗРЕЗ КОРАБЛЯ · U \/ R3"/);
   assert.match(warp, /hullEnterButton\.addEventListener\("click", \(\) => openHullInterior\(\)\)/);
   assert.match(warp, /function openHullInterior\(\)/);
   const interior = warp.slice(warp.indexOf("function openHullInterior()"), warp.indexOf("window.BCMDeepSpaceWarpPoll"));

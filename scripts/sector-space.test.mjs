@@ -642,7 +642,7 @@ test("BUG-051: the incoming shot names the damaged plate and current repair cont
   assert.equal(notice("ЖАНЖАК", { room: 0, plate: "nose-low" }, 96.7, "pointer", false),
     "ЖАНЖАК · Корпус 97% · нос, низ · U трюм → F чинить");
   assert.match(notice("TUFA", { room: 2, plate: "stern-high" }, 88, "touch", false),
-    /88% · корма, верх · Внутрь корабля → ✚ чинить/);
+    /88% · корма, верх · Разрез корабля → ✚ чинить/);
   assert.match(notice("TUFA", { room: 1, plate: "hold-low" }, 65, "pad", true),
     /Hull 65% · midship, bottom · R3 hold → A repair/);
 });

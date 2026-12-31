@@ -962,6 +962,7 @@
   }
 
   function clear() {
+    onGround(false);
     if (!live) return;
     var scene = live.runtime && live.runtime.scene;
     if (live.site) dropGear(live.site);
@@ -1340,7 +1341,7 @@
     var room = (en ? ["bow", "midship", "stern"] : ["нос", "центр", "корма"])[impact?.room];
     var side = /-high$/.test(impact?.plate) ? (en ? "top" : "верх") : (en ? "bottom" : "низ");
     var where = room ? " · " + room + ", " + side : "";
-    var enter = kind === "touch" ? (en ? "Inside ship" : "Внутрь корабля") :
+    var enter = kind === "touch" ? (en ? "Ship section" : "Разрез корабля") :
       (kind === "pad" ? "R3" : "U") + (en ? " hold" : " трюм");
     var fix = kind === "touch" ? "✚" : kind === "pad" ? "A" : "F";
     return attacker + (en ? " · Hull " : " · Корпус ") + Math.round(hull) + "%" + where +
@@ -2819,7 +2820,15 @@
     var d = root.document, host = d && d.querySelector && d.querySelector(".bcm-mini-sim"); if (!host || !host.appendChild || !d.createElement || !root.setTimeout) return;
     var v = d.createElement("div"); v.style.cssText = "position:absolute;inset:0;background:#02040a;z-index:54;pointer-events:none;transition:opacity .9s ease"; host.appendChild(v); root.setTimeout(function () { v.style.opacity = "0"; }, 120); root.setTimeout(function () { v.remove(); }, 1200);
   }
+  /* Owner 31.12.2026: "take the needless interface off the screen: on a planet we have no deck and repair, no strategy, no warp". The buttons of the ship are there only for
+     the one who sits in it. */
+  var walking = false;
+  function onGround(on) {
+    if (on === walking) return; var d = root.document, b = d && d.body; if (!b || !b.classList || !b.classList.toggle) return; walking = on; b.classList.toggle("bcm-on-foot", on);
+    if (!on || !d.head || !d.createElement || d.getElementById && d.getElementById("bcm-on-foot-style")) return; var st = d.createElement("style"); st.id = "bcm-on-foot-style"; st.textContent = "body.bcm-on-foot .bcm-warp-launch,body.bcm-on-foot .bcm-warp-hull-enter,body.bcm-on-foot [data-calico-entry],body.bcm-on-foot [data-tactical-toggle]{display:none!important}"; d.head.appendChild(st);
+  }
   function updateSite(site, ship, dt) {
+    onGround(!!site.feet);
     if (site.tale && site.tale.apart) apart(site);
     if (site.tale) { site.tale.step(dt); if (site.tale.look && live.runtime.camera) site.tale.look(live.runtime.camera); }
     stepLegs(site, dt);

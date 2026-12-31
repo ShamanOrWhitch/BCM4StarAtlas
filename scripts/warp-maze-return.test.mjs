@@ -34,7 +34,7 @@ test("asteroid exit returns to Warp, Ring stays separate and Hull Dive is entera
   assert.match(mazeFrame, /const ringDistance = pos\.distanceTo\(maze\.beacon\.position\)/);
   assert.match(mazeFrame, /state\.ringDistance = ringDistance/);
   assert.match(warp, /function openHullInterior\(\)/);
-  assert.match(warp, /hullEnterButton\.textContent = "ВНУТРЬ КОРАБЛЯ · U \/ R3"/);
+  assert.match(warp, /hullEnterButton\.textContent = "РАЗРЕЗ КОРАБЛЯ · U \/ R3"/);
   assert.match(warp, /hullEnterButton\.addEventListener\("click", \(\) => openHullInterior\(\)\)/);
   // 0.16.x: openRingPlatformer moved to ring-platformer.js; Hull Dive ends before setMazeStatus.
   const hull = section(warp, "function openHullInterior()", "function setMazeStatus");

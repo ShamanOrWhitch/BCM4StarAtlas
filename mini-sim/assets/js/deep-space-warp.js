@@ -854,8 +854,8 @@
       const kind = window.BCMInputDevice?.kind;
       const en = window.BCMDialogue?.language === "en";
       const suffix = (key, pad) => kind === "touch" ? "" : " · " + (kind === "pad" ? pad : key);
-      if (!kind && !en) hullEnterButton.textContent = "ВНУТРЬ КОРАБЛЯ · U / R3";
-      else hullEnterButton.textContent = (en ? "ENTER SHIP" : "ВНУТРЬ КОРАБЛЯ") + suffix("U","R3");
+      if (!kind && !en) hullEnterButton.textContent = "РАЗРЕЗ КОРАБЛЯ · U / R3";
+      else hullEnterButton.textContent = (en ? "SHIP SECTION" : "РАЗРЕЗ КОРАБЛЯ") + suffix("U","R3");
       hullEnterButton.setAttribute("aria-label", hullEnterButton.textContent);
       launchButton.textContent = "WARP" + (kind ? suffix("V","Y") : "");
       launchButton.setAttribute("aria-label", (en ? "Open Warp navigation" : "Открыть навигацию Warp") + (kind ? suffix("V","Y") : ""));

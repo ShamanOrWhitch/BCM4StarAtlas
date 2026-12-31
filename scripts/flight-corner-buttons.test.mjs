@@ -48,11 +48,11 @@ test("cockpit shortcuts follow the input used, including the way back from strat
   const win = {BCMDialogue:{language:"ru"},addEventListener(k,f){ events[k] = f; }};
   const refresh = new Function("window","hullEnterButton","launchButton","tactics","interfaceLanguage",
     setup + strategy + ";return syncStrategyLabel;")(win,hull,launch,tactics,"ru");
-  assert.equal(hull.textContent,"ВНУТРЬ КОРАБЛЯ · U / R3");
+  assert.equal(hull.textContent,"РАЗРЕЗ КОРАБЛЯ · U / R3");
   for (const [kind,u,v,m] of [["pad"," · R3"," · Y"," · B"],["pointer"," · U"," · V"," · M"],["touch","","",""]]) {
     win.BCMInputDevice = {kind};
     events["bcm:input-device"]();
-    assert.equal(hull.textContent,"ВНУТРЬ КОРАБЛЯ"+u);
+    assert.equal(hull.textContent,"РАЗРЕЗ КОРАБЛЯ"+u);
     assert.equal(hull["aria-label"],hull.textContent);
     assert.equal(launch.textContent,"WARP"+v);
     for (const active of [false,true]) {
@@ -63,5 +63,5 @@ test("cockpit shortcuts follow the input used, including the way back from strat
   }
   win.BCMDialogue.language = "en";
   events["bcm:flight-language"]();
-  assert.equal(hull.textContent,"ENTER SHIP");
+  assert.equal(hull.textContent,"SHIP SECTION");
 });
