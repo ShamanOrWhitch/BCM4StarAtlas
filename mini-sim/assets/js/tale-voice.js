@@ -73,9 +73,9 @@
       }
     };
   }
-  // The voice alone, out of the owner's stems ("ded moroz", 0 Lead Vocals): the music goes its own round under it (tale-train.js), so between
-  // two phrases there is as much time as the player needs.
-  var RIDE = { file: "tale-ride.mp3", from: 35, to: 150.4, beds: {}, lines: { beasts: [0.4, 15], low: [17.4, 31.4], hare: [35.4, 49], sack: [49.3, 57.2], inside: [57.3, 90.1], dark: [92.3, 100.6], carries: [101.8, 115.2] } };
+  // The finished song of the owner with its music ("Девочка (dub) Коля маню в конце", seconds 20.9 to 105.6). In the early stem he sang "big careful beasts"; in all the later
+  // records they are "big guard beasts", and the owner heard the difference at once (31.12.2026).
+  var RIDE = { file: "tale-ride.mp3", from: 0, to: 84.7, beds: {}, lines: { beasts: [0.1, 15.5], low: [15.6, 26.6], hare: [26.7, 37.4], sack: [37.45, 43.2], inside: [43.2, 68.1], dark: [68.2, 74.2], carries: [75.1, 84.2] } };
   /* The carriage as the owner sings it himself ("девочка dub story", seconds 55 to 159.4, with his own music): the people and their papers, the ticket warm as a
      palm, the inspectors, "are you going where you want to go", the smile, and on he went (the owner, 31.12.2026: "this text is in the song already, let him sing").
      ASK, SHOW, GO: when in the line about the inspectors he asks, she shows, he goes on. */

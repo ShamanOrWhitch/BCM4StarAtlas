@@ -9,29 +9,34 @@
  * { enter, step(dt, x, z, speed), walls(x, z), goal, show, view, state, … }. kit: { car, say(name), hint(text), random, calm }. */
 (function (root) {
   "use strict";
-  var BAY = 2.4, BAYS = 10, HALF = 12, START = 10.6, AISLE = 0.5, DEEP = 1.18, GAP = 0.36, SPOT = 2;
+  var BAY = 2.4, BAYS = 10, HALF = 12, START = 10.6, AISLE = 0.5, DEEP = 1.18, GAP = 0.36, SPOT = 4;   // Ded Moroz sits three windows ahead of the girl (owner 31.12.2026: "he ought to sit somewhere near")
   // The seats look at one another over each window; between them is the place to hide.
   function bayOf(z) { return Math.max(0, Math.min(BAYS - 1, Math.floor((z + HALF) / BAY))); }
   function bayZ(i) { return (i + 0.5) * BAY - HALF; }
   function inGap(x) { return Math.abs(x) > AISLE + 0.1; }
-  var ROUTES = [{ from: -8.4, to: 0.6, at: -4.0, way: -1 }, { from: -0.6, to: 9.0, at: 1.2, way: -1 }], WALK = 0.95, SEES = 6.2;
+  // One beast is enough (owner 31.12.2026: "there are two of them, I think one will do"); the whole aisle is his.
+  var ROUTES = [{ from: -6.4, to: 9.0, at: -1.0, way: -1 }], WALK = 0.95, SEES = 6.2;
   // Whom one meets on which ride.
   var RIDES = [["easy", "careful"], ["strict"], ["careful"], ["easy", "strict"]], PACE = { easy: 1.7, careful: 1.35, strict: 1.15 };
+  /* The acid (owner 31.12.2026: "a drop falls on the floor, burns it through… the air begins to leave, we have some amount of it… mend that hole while he does not see, with the
+     gum that lies near"). AIR: how many seconds the air of the carriage lasts with an open hole; the panel under the window gives a part of it back. */
+  // TONGUE: "we give it 5.5 per cent that he finds her under the seat, with the tongue" (owner, 31.12.2026).
+  var TONGUE = 0.055, AIR = 170, GIVE = 0.35, REST = 18;
   function build(kit) {
-    var car = kit.car || null, LAST = bayZ(SPOT), S = { act: "", t: 0, seen: 0, shown: false, danger: 0, low: 0, dim: 1, guard: null, kinds: [], beasts: [], safe: START, heart: 0, ride: 0, still: 0 }, rides = null, last = { x: 0, z: START };
+    var fx = null, ropes = [], car = kit.car || null, LAST = bayZ(SPOT), S = { act: "", t: 0, seen: 0, shown: false, danger: 0, low: 0, dim: 1, guard: null, kinds: [], beasts: [], safe: START, heart: 0, ride: 0, still: 0 }, rides = null, last = { x: 0, z: START };
     function set(act) { S.act = act; S.t = 0; }
-    function enter() { S.shown = false; S.danger = S.low = S.heart = S.still = 0; S.dim = 1; S.safe = START; S.guard = null; S.kinds = RIDES[S.ride % RIDES.length].slice(); S.ride += 1; S.beasts = []; S.frost = -11.7; S.haul = { gait: 0.3, speed: 0, rest: 0, done: false }; S.sat = S.low1 = false; S.wait = 4; set("papers"); kit.bed("calm"); S.song = S.ride === 1 && kit.record && kit.times ? { part: "wait", t: 0, easy: 0 } : null; people(); }
+    function enter() { S.shown = false; S.danger = S.low = S.heart = S.still = 0; S.dim = 1; S.safe = START; S.guard = null; S.kinds = RIDES[S.ride % RIDES.length].slice(); S.ride += 1; S.beasts = []; S.frost = -11.7; S.haul = { gait: 0.3, speed: 0, rest: 0, done: false }; S.sat = S.low1 = false; S.frost = 11.7; S.wait = 4; S.air = 1; S.hole = S.gum = S.panel = S.drip = S.hit = null; S.got = 0; S.spat = false; S.sweets = []; S.satAt = 0; S.done = false; set("papers"); kit.bed("calm"); S.song = S.ride === 1 && kit.record && kit.times ? { part: "wait", t: 0, easy: 0 } : null; people(); }
     // Out of the way of the seats: along the aisle, or between two of them, never through one. Ded Moroz sits on the right in his bay.
     function walls(x, z, was) {
       z = Math.max(-HALF + 0.75, Math.min(HALF - 0.9, z)); var i = bayOf(z), c = bayZ(i), side = Math.min(Math.abs(x), DEEP) * (x < 0 ? -1 : 1);
       if (i === SPOT && S.sat && x > AISLE) return { x: S.act === "hare" ? Math.min(x, 0.60) : AISLE, z: z };
       if (Math.abs(x) <= AISLE) return { x: x, z: z }; if (Math.abs(z - c) <= GAP) return { x: side, z: z };
       // Bent to the floor one gets under the seats too, on both sides of the gap.
-      if (was && Math.abs(was.x) > AISLE) { var deep = S.low > 0.6 && Math.abs(x) > 0.72 ? 0.92 : Math.abs(was.z - c) > GAP + 0.02 ? 0.92 : GAP; return { x: deep > GAP && Math.abs(z - c) > GAP ? Math.max(0.72, Math.abs(side)) * (x < 0 ? -1 : 1) : side, z: c + Math.max(-deep, Math.min(deep, z - c)) }; } return { x: AISLE * (x < 0 ? -1 : 1), z: z };
+      if (was && Math.abs(was.x) > AISLE) { var deep = S.led ? GAP : S.low > 0.6 && Math.abs(x) > 0.72 ? 0.92 : Math.abs(was.z - c) > GAP + 0.02 ? 0.92 : GAP; return { x: deep > GAP && Math.abs(z - c) > GAP ? Math.max(0.72, Math.abs(side)) * (x < 0 ? -1 : 1) : side, z: c + Math.max(-deep, Math.min(deep, z - c)) }; } return { x: AISLE * (x < 0 ? -1 : 1), z: z };
     }
     function goal() { return S.act === "beasts" ? { x: -0.85, z: LAST } : S.act === "hare" ? { x: 0.58, z: LAST - 0.45 } : null; }
     function show() { if (S.act !== "question" || S.shown || S.t < 0.8) return false; S.shown = true; if (S.song) return true; S.t = 100; kit.say("smile"); return true; }
-    function wake() { S.beasts = ROUTES.map(function (r) { return { z: r.at, way: r.way, rest: 0, look: 0, stride: 0, sniff: 0, smelt: false }; }); }
+    function wake() { S.beasts = ROUTES.map(function (r) { return { z: r.at, way: r.way, rest: 0, look: 0, stride: 0, sniff: 0, smelt: false, mood: "calm", pace: WALK, stun: 0 }; }); }
     // Ded Moroz under a heavy sack: every step is a pull, then it lets go; once on the way he stops and throws the sack higher on his back.
     function haul(dt, z, stop) { var h = S.haul; if (h.rest > 0) { h.rest -= dt; h.speed = 0; return z; } if (!h.done && z > stop) { h.done = true; h.rest = 1.35; h.speed = 0; return z; } var p = Math.sin(h.gait); h.speed = 0.80 * (0.22 + 1.56 * p * p); h.gait += h.speed * dt / 0.235; return z + h.speed * dt; }
     function off() { set("off"); S.danger = 0; kit.bed("dark"); return { off: true }; }
@@ -51,7 +56,28 @@
       if (S.act === "question") { if (!S.shown && G.t > C.SHOW) S.shown = true; if (G.t > C.GO) { g.passed = true; g.walks = true; set("papers"); } }
       if (g.passed) { g.z += PACE.careful * dt; if (g.z > HALF + 1.2) { S.guard = null; S.song = null; S.kinds = []; S.wait = 1.5; } }
     }
+    /* Once, when a beast stands near the one who hides, a green drop falls from his tongue. It eats through the carpet before one's eyes; the gum lies in the gap across the
+       aisle. Returns true when the air is gone. */
+    function acid(dt, x, z) {
+      var i, b, h = S.hole, c = bayZ(bayOf(z));
+      if (!S.spat && !S.drip) for (i = 0; i < S.beasts.length; i += 1) { b = S.beasts[i]; if (S.t > 5 && inGap(x) && z < 9.6 && b.mood !== "hurt" && Math.abs(b.z - z) < 1.5 && bayOf(z) !== SPOT) { S.drip = { x: 0.10, z: b.z + b.way * 0.98, t: 0, who: i }; break; } }
+      if (S.drip) { S.drip.t += dt; if (S.drip.t > 0.75) { h = S.hole = { x: S.drip.x, z: S.drip.z, eaten: 0, shut: 0, held: 0 }; S.spat = true; b = S.beasts[S.drip.who]; b.sniff = Math.min(b.sniff, 0.7); b.finds = 0; b.leaves = 9; if (b.way < 0 ? b.z < -1 : b.z > 4) b.way = -b.way; S.drip = null; S.gum = { x: x < 0 ? 0.80 : -0.80, z: c + 0.12, got: false }; var k = Math.max(1, Math.min(BAYS - 2, bayOf(z) - 1)); if (k === SPOT) k += 2; S.panel = { x: x < 0 ? -1 : 1, z: bayZ(k), lit: 1, rest: 0 }; if (kit.sizzle) kit.sizzle(); kit.say("acid"); } }
+      if (!h) return false; h.eaten = Math.min(1, h.eaten + dt / 16);
+      if (h.shut <= 0) S.air = Math.max(0, S.air - dt / AIR * h.eaten); else { h.shut = Math.min(1, h.shut + dt * 2.2); S.air = Math.min(1, S.air + dt / 14); }
+      if (S.gum && !S.gum.got && Math.hypot(x - S.gum.x, z - S.gum.z) < 0.42) { S.gum.got = true; kit.say("gum"); if (kit.pop) kit.pop(0); }
+      if (S.gum && S.gum.got && h.shut <= 0 && Math.hypot(x - h.x, z - h.z) < 0.62) { h.held += dt; if (h.held > 0.3) mend(); } else h.held = 0;
+      if (S.panel) { S.panel.rest = Math.max(0, S.panel.rest - dt); S.panel.lit = S.panel.rest > 0 ? 0 : 1; if (S.panel.lit && S.air < 0.9 && x * S.panel.x > 0.98 && Math.abs(z - S.panel.z) < 0.36) vent(); }
+      if (S.air > 0) return false; S.air = 0.6; kit.say("air"); return true;
+    }
+    function mend() { if (!S.hole || S.hole.shut > 0) return; S.hole.shut = 0.01; S.gum.used = true; kit.say("mended"); if (kit.pop) kit.pop(1); }
+    function vent() { S.panel.rest = REST; S.air = Math.min(1, S.air + GIVE); S.gust = 2.4; kit.say("vent"); if (kit.sizzle) kit.sizzle(0.5); }
+    // The key of the hand: the ticket, the hole, the panel, whichever is near.
+    function use(x, z) { if (S.act === "question") return show(); if (S.act !== "beasts") return false; if (S.gum && S.gum.got && S.hole && S.hole.shut <= 0 && Math.hypot(x - S.hole.x, z - S.hole.z) < 0.85) { mend(); return true; } if (S.panel && S.panel.lit && Math.abs(x - S.panel.x * 1.1) < 0.6 && Math.abs(z - S.panel.z) < 0.6) { vent(); return true; } return false; }
+    // A kick: from behind he yelps, sits down and forgets for a while; to his face it is a bad idea.
+    function kick(x, z, way) { S.kick = 0.001; var got = null; if (S.act === "beasts") S.beasts.forEach(function (b) { var d = b.z - z; if (Math.abs(d) > 1.7 || d * way < -0.3) return; if (b.way * way > 0) { b.stun = 3.2; b.look = 0; b.rest = 0; got = "back"; if (kit.yelp) kit.yelp(); } else { b.look = Math.min(1, b.look + 0.5); got = "face"; } }); if (kit.hit) kit.hit(got ? 1 : 0.3); return got; }
     function step(dt, x, z, speed) {
+      if (S.kick > 0) { S.kick += dt * 2.6; if (S.kick >= 1) S.kick = 0; } S.gust = Math.max(0, (S.gust || 0) - dt);
+      S.sweets.forEach(function (o) { o.t += dt; if (!S.seated && !o.taken && o.t > 0.8 && Math.hypot(o.x - x, o.z - z) < 0.42) { o.taken = true; S.got += 1; if (kit.pop) kit.pop(2); if (S.got === 1) kit.say("sweet"); } });
       var i, g = S.guard, hidden = inGap(x); S.t += dt; S.still = speed < 0.3 ? S.still + dt : 0;
       if (S.song) { sung(dt); last.x = x; last.z = z; return null; }
       if (S.act === "papers") {
@@ -73,30 +99,38 @@
       else if (S.act === "strict") { S.dim = 0.5 + 0.2 * Math.sin(S.t * 17); if (S.t > 4.2) return off(); }
       else if (S.act === "after") {
         // From the far door comes Ded Moroz with his sack and sits down; then the lamps go out, one breath of light, and again.
-        S.frost = Math.min(LAST, haul(dt, S.frost, -8.6)); if (S.frost >= LAST - 0.05 && !S.sat) { S.sat = true; if (kit.hit) kit.hit(1); }
-        S.dim = S.t > 8.8 ? Math.max(0, 1 - (S.t - 8.8) / 1.4) * (Math.sin(S.t * 41) * Math.sin(S.t * 23) > -0.2 ? 1 : 0.1) : 1; if (S.t > 10.8) { S.sat = true; S.dim = 0; wake(); set("beasts"); kit.say("beasts"); people(); }
+        if (!S.sat) S.frost = -Math.min(-LAST, haul(dt, -S.frost, -8.2)); if (S.frost <= LAST + 0.05 && !S.sat) { S.sat = true; S.satAt = S.t; if (kit.hit) kit.hit(1); }
+        // The sack has a hole: sweets fall out behind him, one by one, to the very place where he sits down.
+        if (!S.sat && S.frost < 9.6 && (!S.sweets.length || S.sweets[S.sweets.length - 1].z - S.frost > 0.86)) S.sweets.push({ x: 0.26 * Math.sin(S.sweets.length * 2.4), z: S.frost + 0.45, turn: S.sweets.length * 1.7, t: 0, taken: false });
+        var out = S.sat ? S.t - S.satAt - 1.2 : 0; S.dim = out > 0 ? Math.max(0, 1 - out / 1.4) * (Math.sin(S.t * 41) * Math.sin(S.t * 23) > -0.2 ? 1 : 0.1) : 1; if (out > 2) { S.sat = true; S.dim = 0; wake(); set("beasts"); kit.say("beasts"); people(); }
       } else if (S.act === "beasts") {
         // Now and then one lamp tries to come back.
-        S.dim = 0.012 + (S.t % 11 < 0.5 && Math.sin(S.t * 60) > 0 ? 0.10 : 0); if (!S.low1 && (hidden && S.t > 12 || S.t > 24)) { S.low1 = true; kit.say("low"); }
+        S.dim = 0.035 + (S.t % 11 < 0.5 && Math.sin(S.t * 60) > 0 ? 0.10 : 0); if (!S.low1 && (hidden && S.t > 12 || S.t > 24)) { S.low1 = true; S.lowAt = S.t; kit.say("low"); }
         if (hidden || z > 9.7) S.safe = hidden ? bayZ(bayOf(z)) : START; var worst = 0, hit = false, close = 99;
         for (i = 0; i < S.beasts.length; i += 1) {
           var b = S.beasts[i], q = ROUTES[i], near = Math.abs(z - b.z);
           // It stops beside the one who hides, and smells the air.
-          if (hidden && near < 0.3 && !b.smelt) { b.smelt = true; b.sniff = 1.9; } if (near > 3) b.smelt = false;
-          if (b.sniff > 0) b.sniff -= dt; else if (b.rest > 0) { b.rest -= dt; if (b.rest <= 0) b.way = -b.way; } else { b.z += b.way * WALK * dt; b.stride += dt; if (b.way > 0 && b.z >= q.to || b.way < 0 && b.z <= q.from) b.rest = 1.5; }
+          if (hidden && near < 0.3 && !b.smelt && !(b.leaves > 0)) { b.smelt = true; b.sniff = 4.2; b.finds = S.t > 9 && kit.random && kit.random() < TONGUE ? 1 : 0; } if (near > 3) b.smelt = false;
+          // Calm he strolls, near somebody he creeps, sure of it he runs, close by he strikes.
+          if (b.stun > 0) { b.stun -= dt; b.mood = "hurt"; if (b.stun <= 0) b.mood = "calm"; continue; }
+          b.mood = b.sniff > 0 ? "sniff" : !hidden && b.look > 0.55 && z <= 9.7 ? "run" : b.leaves > 0 ? "calm" : near < 3.6 && (z - b.z) * b.way > -0.4 || b.look > 0.1 ? "creep" : "calm"; var goes = b.mood === "run" ? 2.7 : b.leaves > 0 ? 2.1 : b.mood === "creep" ? 0.66 : WALK; b.leaves = Math.max(0, (b.leaves || 0) - dt); b.pace += (goes - b.pace) * Math.min(1, dt * 3);
+          if (b.mood === "run") { b.rest = 0; b.way = z > b.z ? 1 : -1; if (near > 0.9) b.z += b.way * b.pace * dt; b.stride += dt * b.pace / WALK; }
+          else if (b.sniff > 0) { b.sniff -= dt; if (b.finds && b.sniff < 0.9 && hidden) { b.finds = 0; hit = true; kit.say("tongue"); } } else if (b.rest > 0) { b.rest -= dt; if (b.rest <= 0) b.way = -b.way; } else { b.z += b.way * b.pace * dt; b.stride += dt * b.pace / WALK; if (b.way > 0 && b.z >= q.to || b.way < 0 && b.z <= q.from) b.rest = b.leaves > 0 ? 5 : 1.5; }
           var d = (z - b.z) * b.way, rate = -0.75;
-          if (z <= 9.7) { if (!hidden && near < 0.95) hit = true; if (!hidden && d > 0 && d < SEES) rate = 0.35 + 1.35 * (1 - d / SEES); else if (hidden && near < 1.5 && speed > 0.55 && !(S.under > 0.5)) rate = 1.0; else if (!hidden && near < 2.4 && speed > 2.1) rate = 0.7; }
+          if (z <= 9.7) { if (!hidden && near < 0.95) hit = true; if (!hidden && d > 0 && d < SEES) rate = (0.35 + 1.35 * (1 - d / SEES)) * (S.creeps ? 0.6 : 1); else if (hidden && near < 1.5 && speed > 0.55 && !(S.under > 0.5)) rate = 1.0; else if (!hidden && near < 2.4 && speed > 2.1) rate = 0.7; }
           b.look = rate > 0 ? Math.min(1, b.look + rate * dt) : Math.max(0, b.look + rate * dt); worst = Math.max(worst, b.look); close = Math.min(close, near); S.heart = Math.max(S.heart, near < 5 ? 1 - near / 5 : 0);
         }
         S.tread = Math.max(0, 1 - close / 11); S.danger = worst;
-        if (hit || worst >= 1) {
-          S.seen += 1; S.danger = 0; wake(); var back = Math.min(START, S.safe + (Math.abs(z - S.safe) < 0.4 ? BAY : 0)); S.beasts.forEach(function (o, k) { if (Math.abs(o.z - back) < 5) { o.z = Math.abs(ROUTES[k].from - back) > Math.abs(ROUTES[k].to - back) ? ROUTES[k].from : ROUTES[k].to; o.way = o.z === ROUTES[k].from ? 1 : -1; } }); kit.say("seen"); var spot = bayOf(back) === SPOT;
+        if (S.act === "beasts" && acid(dt, x, z)) return { back: { x: (AISLE + 0.35) * (x < 0 ? -1 : 1), z: bayZ(bayOf(z)) } };
+        if (S.hit) S.hit.t += dt; else if (hit || worst >= 1) { var who = 0; S.beasts.forEach(function (o, k) { if (Math.abs(o.z - z) < Math.abs(S.beasts[who].z - z)) who = k; }); S.hit = { t: 0, who: who }; if (Math.abs(S.beasts[who].z - z) < 3 && kit.hit) kit.hit(1); }
+        if (S.hit && S.hit.t > 0.45) {
+          S.hit = null; S.seen += 1; S.danger = 0; wake(); var back = Math.min(START, S.safe + (Math.abs(z - S.safe) < 0.4 ? BAY : 0)); S.beasts.forEach(function (o, k) { if (Math.abs(o.z - back) < 5) { o.z = Math.abs(ROUTES[k].from - back) > Math.abs(ROUTES[k].to - back) ? ROUTES[k].from : ROUTES[k].to; o.way = o.z === ROUTES[k].from ? 1 : -1; } }); kit.say("seen"); var spot = bayOf(back) === SPOT;
           return { back: { x: back > 9.7 ? 0 : (AISLE + 0.35) * (spot ? -1 : 1), z: back } };
         }
         // Low by the floor, and nobody breathing beside: there they are.
-        if (hidden && x < 0 && bayOf(z) === SPOT && S.still > 1.4 && S.low > 0.9 && close > 1.8) { set("hare"); S.danger = 0; S.beasts.forEach(function (o) { o.sniff = o.rest = 0; }); kit.say("hare"); people(); return { hare: true }; }
+        if (hidden && x < 0 && bayOf(z) === SPOT && S.still > 1.4 && S.low > 0.9 && close > 1.8 && S.low1 && S.t > S.lowAt + 5) { set("hare"); S.danger = 0; S.beasts.forEach(function (o) { o.sniff = o.rest = 0; }); kit.say("hare"); people(); return { hare: true }; }
       } else if (S.act === "hare") { S.dim = 0.012; S.tread = 0.15; S.beasts.forEach(function (o, k) { o.z = Math.min(9.4 - k * 3, o.z + WALK * 1.6 * dt); o.way = 1; o.look = 0; o.stride += dt; }); if (S.t > 3 && Math.hypot(x - 0.58, z - (LAST - 0.45)) < 0.62) { set("sack"); return { sack: true }; } }
-      else if (S.act === "carried") { S.frost = Math.min(4.2, haul(dt, S.frost, -2.4)); S.dim += (0.9 - S.dim) * Math.min(1, dt); }
+      else if (S.act === "carried") { S.frost = Math.min(9, haul(dt, S.frost, 2.4)); S.dim += (0.9 - S.dim) * Math.min(1, dt); }
       if (S.act !== "beasts" && S.act !== "hare") S.tread = 0;
       S.heart = Math.max(0, S.heart - dt * 0.6); S.under = (S.under || 0) + ((hidden && Math.abs(z - bayZ(bayOf(z))) > GAP + 0.04 ? 1 : 0) - (S.under || 0)) * Math.min(1, dt * 6); S.low += (((S.act === "beasts" || S.act === "hare" || g && g.kind === "strict") && hidden ? 1 : 0) - S.low) * Math.min(1, dt * 4); last.x = x; last.z = z; return null;
     }
@@ -106,29 +140,63 @@
     function cast() {
       if (rides || !car || !car.state.ready) return; var g = bayZ(GIRL); rides = { all: [], sit: [] };
       function sit(o) { if (o) { rides.sit.push(o); rides.all.push(o); } return o; } function extra(o) { if (o) rides.all.push(o); return o; }
-      rides.girl = sit(car.who("girl", -1.20, g - 0.80, 0.345, 0.10)); [["man", 1.16, g - 0.78, 0], ["lady", 1.16, g + 0.78, Math.PI], ["lady", -1.16, bayZ(5) - 0.78, 0], ["man", -1.16, bayZ(5) + 0.78, Math.PI], ["man", 1.16, bayZ(3) - 0.78, 0], ["lady", 1.16, bayZ(3) + 0.78, Math.PI]].forEach(function (p) { sit(car.who(p[0], p[1], p[2], 0.265, p[3])); });
-      rides.guards = [extra(car.who("inspector", 0, -14, 0.02, 0))]; rides.beasts = [extra(car.who("beast", 0, -14, 0.02, 0)), extra(car.who("beast", 0, -14, 0.02, 0))]; rides.hare = extra(car.who("hare", 0.90, LAST - 0.93, 0.03, -Math.PI / 2)); rides.hare.k.group.rotation.x = 0.98; rides.hare.k.group.scale.setScalar(0.94); rides.hare.k.ground = -0.015; rides.frost = extra(car.who("frost", 0, -14, 0.02, 0)); rides.moroz = extra(car.who("moroz", 1.22, LAST - 0.74, 0.21, 0)); rides.sack = extra(car.who("sack", 0.98, LAST - 1.02, 0.02, 0));
+      rides.girl = sit(car.who("girl", -1.30, g - 0.80, 0.345, 0.10)); [["man", 1.335, g - 0.78, 0], ["lady", 1.335, g + 0.78, Math.PI], ["lady", -1.335, bayZ(5) - 0.78, 0], ["man", -1.335, bayZ(5) + 0.78, Math.PI], ["man", 1.335, bayZ(3) - 0.78, 0], ["lady", 0.845, bayZ(3) + 0.78, Math.PI]].forEach(function (p) { sit(car.who(p[0], p[1], p[2], 0.265, p[3])); });
+      rides.guards = [extra(car.who("inspector", 0, -14, 0.02, 0))]; rides.beasts = [extra(car.who("beast", 0, -14, 0.02, 0))]; rides.feelers = [car.who("feeler", 0, -14, 0, 0)]; rides.feelers.forEach(function (o) { if (o) { o.k.group.scale.setScalar(1.25); extra(o); o.hold.visible = false; } }); rides.me = car.cast.walker ? extra(car.who("walker", 0, 0, 0.02, 0)) : null; if (rides.me) { rides.me.hold.visible = false; rides.me.k.group.traverse(function (o) { if (o.material && o.material.uniforms) { o.material.uniforms.page = own.page; o.material.uniforms.pageAt = own.at; } }); } if (root.BCMTaleCar && root.BCMTaleCar.effects && car.T) { fx = root.BCMTaleCar.effects(car.T, car); ropes = [fx.rope(0.052)]; } rides.hare = extra(car.who("hare", 0.90, LAST - 0.93, 0.03, -Math.PI / 2)); rides.hare.k.group.rotation.x = 0.98; rides.hare.k.group.scale.setScalar(0.94); rides.hare.k.ground = -0.015; rides.frost = extra(car.who("frost", 0, -14, 0.02, 0)); rides.moroz = extra(car.who("moroz", 1.22, LAST - 0.74, 0.21, 0)); rides.sack = extra(car.who("sack", 0.98, LAST - 1.02, 0.02, 0));
       (kit.kids ? kit.kids() : []).forEach(function (k) { var at = { ryzhik: [-1.34, g - 1.54, 0.64, 0.18], dreda: [-0.86, g - 1.56, 0.60, 0.10], zara: [-1.12, g + 0.70, 0.735, 2.30], mishka: [-0.74, g + 0.80, 0.735, 2.62] }[k.spec.name]; if (at) { var o = sit(car.borrow(k.head, k.body, k.spec, at[0], at[1], at[2], at[3])); o.sings = true; } });
-      var t = car.ticket(); if (t) { t.position.copy(car.place(-1.17, 1.185, g - 0.465)); t.quaternion.copy(car.turn(-1.21, g)).multiply(kit.spin(-0.35, 0.30, 0.03)); } people();
+      var t = car.ticket(); if (t) { t.position.copy(car.place(-1.27, 1.185, g - 0.465)); t.quaternion.copy(car.turn(-1.31, g)).multiply(kit.spin(-0.35, 0.30, 0.03)); } people();
     }
     function people() {
-      if (!rides) return; var dark = S.act === "beasts" || S.act === "hare" || S.act === "sack" || S.act === "carried"; rides.sit.forEach(function (o) { o.hold.visible = !dark && !(S.seated && o === rides.girl); }); var t = car.ticket(); if (t) t.visible = !dark && !S.seated; rides.hare.hold.visible = dark; rides.beasts.forEach(function (o) { o.hold.visible = dark; }); rides.guards.forEach(function (o) { o.hold.visible = !dark; });
+      if (!rides) return; var dark = S.act === "beasts" || S.act === "hare" || S.act === "sack" || S.act === "carried"; rides.sit.forEach(function (o) { o.hold.visible = !dark && (o !== rides.girl || !rides.me || !!S.seated); }); var t = car.ticket(); if (t) t.visible = !dark && rides.girl.hold.visible; rides.hare.hold.visible = dark; rides.beasts.forEach(function (o) { o.hold.visible = dark; }); rides.guards.forEach(function (o) { o.hold.visible = !dark; });
     }
     // The sack stands on its own only on the shoulder of Ded Moroz; under the seat it lies on its side, half empty, with its mouth to us.
     function lie() { var g = rides.sack.k.group; g.rotation.x = Math.PI / 2; g.scale.set(0.80, 0.72, 0.68); rides.sack.k.ground = 0.250; }
     // The sack hangs by its neck from his hand over the shoulder, and swings behind him late, as a heavy thing does.
     var swing = { x: 0, z: 0, vx: 0, vz: 0, was: 0, foot: 1, up: 0 };
     function carry(dt, z) {
-      var h = S.haul, m = rides.frost, b = rides.sack, g = b.k.group, r = Math.sin(h.gait), foot = r > 0 ? 1 : -1, s = 0.72, u = m.k.uniforms; m.hold.visible = z > -HALF - 0.2; dt = Math.min(0.05, dt);
+      var h = S.haul, m = rides.frost, b = rides.sack, g = b.k.group, r = Math.sin(h.gait), foot = r > 0 ? 1 : -1, s = 0.72, u = m.k.uniforms; m.hold.visible = z > -HALF - 0.2 && z < HALF - 0.3; dt = Math.min(0.05, dt);
       if (g.parent !== m.k.group) { m.k.group.add(g); g.scale.setScalar(s); swing.x = swing.z = swing.vx = swing.vz = 0; }
       var lift = h.rest > 0 ? Math.max(0, Math.sin((1.35 - h.rest) / 1.35 * Math.PI * 1.6 - 0.9)) : 0; if (swing.up > 0.5 && lift < 0.2) { swing.vx -= 1.5; hit(1); swing.up = 0; } if (lift > 0.5) swing.up = 1; if (foot !== swing.foot && !(h.rest > 0)) { swing.foot = foot; hit(0.6); swing.vz += foot * 0.5; }
       swing.vx += (-19 * swing.x - 2.0 * swing.vx - Math.max(-6, Math.min(6, (h.speed - swing.was) / Math.max(dt, 0.008))) * 0.75) * dt; swing.vz += (-15 * swing.z - 1.6 * swing.vz) * dt; swing.x = Math.max(-0.4, Math.min(0.4, swing.x + swing.vx * dt)); swing.z = Math.max(-0.3, Math.min(0.3, swing.z + swing.vz * dt)); swing.was = h.speed;
-      u.gait.value = h.gait; u.amp.value += ((h.rest > 0 ? 0.12 : 1.15) - u.amp.value) * Math.min(1, dt * 6); m.k.ground = -0.012 - 0.030 * Math.pow(Math.abs(Math.cos(h.gait)), 3) + lift * 0.035; car.put(m, 0, z, 0.02, r * 0.05);
+      u.gait.value = h.gait; u.amp.value += ((h.rest > 0 ? 0.12 : 1.15) - u.amp.value) * Math.min(1, dt * 6); m.k.ground = -0.012 - 0.030 * Math.pow(Math.abs(Math.cos(h.gait)), 3) + lift * 0.035; car.put(m, 0, z, 0.02, (S.act === "after" ? Math.PI : 0) + r * 0.05);
       m.k.group.rotation.x = 0.20 + 0.05 * Math.cos(h.gait * 2) - lift * 0.20 + swing.x * 0.12; m.k.group.rotation.z = -0.10 + r * 0.055 + swing.z * 0.15; m.k.joy = 0.05; m.k.nodTo = -0.06 + lift * 0.25; m.k.turnTo = 0.16; m.k.step(dt, h.rest > 0 ? 0.35 : 0.10 + 0.10 * Math.abs(r));
       g.rotation.set(1.02 + swing.x - lift * 0.35, 0.10, 0.10 + swing.z); var n = g.position.clone().set(0, 0.882 * s, 0).applyEuler(g.rotation); g.position.x = -0.150 - n.x; g.position.z = -0.125 - n.z; b.k.ground = 0.965 + lift * 0.055 - n.y; b.k.joy = 0.05; b.hold.visible = true; g.visible = true;
     }
     function hit(x) { S.thump = Math.max(S.thump || 0, x); if (kit.hit) kit.hit(x); }
     function ground() { var g = rides.sack.k.group; if (g.parent !== rides.sack.hold) { rides.sack.hold.add(g); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); } }
+    // The mouth in the metres of the carriage: where the breath, the spit and the tongue come from.
+    var worms = [{ k: 0 }, { k: 0 }], paws = [[], []];
+    function breathe(dt, o, b, i, yaw, u) {
+      var c = Math.cos(yaw), q = Math.sin(yaw), n = o.k.neck, size = o.k.group.scale.x, turn = n.rotation.y, tip = 0.34, w = worms[i], R = Math.random;
+      function at(x, h, z) { return { x: (x * c + z * q) * size, h: h * size + 0.02, z: b.z + (z * c - x * q) * size }; }
+      var mx = n.position.x + Math.sin(turn) * tip, mz = n.position.z + Math.cos(turn) * tip, mh = n.position.y + 0.02 - 0.30 * Math.sin(n.rotation.x), mouth = at(mx, mh, mz);
+      // Breath: slow clouds, out and out again.
+      w.puff = (w.puff || 0) + dt; if (w.puff > (b.mood === "run" ? 0.07 : 0.13) && Math.sin(S.t * (b.mood === "run" ? 5 : 1.9) + i) > 0.1) { w.puff = 0; fx.spawn({ x: mouth.x, h: mouth.h, z: mouth.z, vx: (R() - 0.5) * 0.12 + q * 0.42, vh: 0.10 + R() * 0.10, vz: (R() - 0.5) * 0.12 + c * 0.42, life: 1.5, size: 0.075, grow: 2.4, a: 0.08 + 0.10 * Math.min(1, u.soul.value), soft: true, c: [0.66, 0.72, 0.74] }); }
+      // Spit, green and bright, on the claws' way; the great drop is of the rules (acid).
+      w.spit = (w.spit || 0) + dt; if (w.spit > 1.1 + R() * 0.8 && b.stun <= 0) { w.spit = 0; var lip = at(mx, mh - 0.15, mz - 0.04); fx.spawn({ x: lip.x, h: lip.h, z: lip.z, vx: 0, vh: -0.05, vz: 0, fall: 4.5, life: 1.4, size: 0.030, a: 1, c: [0.55, 1.0, 0.12], land: function (d) { for (var k = 0; k < 3; k += 1) fx.spawn({ x: d.x, h: 0.02, z: d.z, vx: (R() - 0.5) * 0.3, vh: 0.16 + R() * 0.2, vz: (R() - 0.5) * 0.3, life: 0.7, size: 0.05, grow: 1.6, a: 0.22, soft: true, c: [0.55, 0.85, 0.35] }); } }); }
+      if (S.drip && S.drip.who === i) { var g = Math.min(1, S.drip.t / 0.45), y = mouth.h - 0.12; if (S.drip.t < 0.45) fx.spawn({ x: mouth.x, h: y - g * 0.10, z: mouth.z, vx: 0, vh: 0, vz: 0, life: 0.06, size: 0.035 + 0.055 * g, a: 1, c: [0.50, 1.0, 0.10] }); else fx.spawn({ x: S.drip.x, h: Math.max(0.03, (y - 0.10) * (1 - Math.pow((S.drip.t - 0.45) / 0.30, 2))), z: S.drip.z, vx: 0, vh: 0, vz: 0, life: 0.12, size: 0.085, a: 1, c: [0.50, 1.0, 0.10] }); }
+      // Sparks where the claws come down and scratch.
+      [[-0.30, 0.42, 0], [0.30, 0.42, 3.1416], [-0.30, -0.65, 1.6], [0.30, -0.65, 4.7416]].forEach(function (p, k) { var a = Math.cos(u.gait.value + p[2]), was = paws[i][k]; paws[i][k] = a; if (!(was > 0 && a <= 0) || u.amp.value < 0.5) return; var f = at(p[0], 0, p[1]), many = b.mood === "run" ? 9 : b.mood === "creep" ? 2 : 5; for (var m = 0; m < many; m += 1) fx.spawn({ x: f.x + (R() - 0.5) * 0.16, h: 0.03, z: f.z, vx: (R() - 0.5) * 0.9, vh: 0.5 + R() * 1.3, vz: -b.way * (0.3 + R() * 1.5), fall: 6, life: 0.35 + R() * 0.35, size: 0.016 + R() * 0.014, a: 1, c: [1.0, 0.72 + R() * 0.2, 0.30] }); if (b.mood !== "creep") hit(0.12); });
+      // The tongue with a face: it comes out when he smells somebody, looks along the shelf, at the side, under the seats, and goes back.
+      var p = ropes[i], face = rides.feelers[i], out = b.sniff > 0 ? Math.min(1, (4.2 - b.sniff) * 1.6, b.sniff * 1.4) : 0; w.k += (out - w.k) * Math.min(1, dt * 5); var back = at(n.position.x, mh - 0.07, n.position.z + 0.02), k = w.k, t = 4.2 - b.sniff, side = last.x < 0 ? -1 : 1, stop = b.finds && b.sniff < 1.4 ? 9 : t;
+      var places = [[-side * 0.95, 1.86, 0.30], [side * 1.05, 1.62, 0.10], [side * 0.92, 0.80, -0.10], [side * 0.98, 0.34, 0.34]], leg = Math.min(3, Math.floor(stop / 1.05)), next = places[Math.min(3, leg)], rest_ = at(mx, mh - 0.20, mz + 0.05);
+      if (!w.at) w.at = { x: rest_.x, h: rest_.h, z: rest_.z }; var to = k > 0.05 ? { x: next[0] + 0.10 * Math.sin(S.t * 2.7), h: next[1] + 0.05 * Math.sin(S.t * 3.4), z: (b.finds ? last.z : b.z + b.way * 1.1) + next[2] + 0.22 * Math.sin(S.t * 1.6) } : rest_; ["x", "h", "z"].forEach(function (a) { w.at[a] += (to[a] - w.at[a]) * Math.min(1, dt * (k > 0.05 ? 3.2 : 14)); });
+      p.m.visible = true; p.P[0].copy(car.place(back.x, back.h, back.z)); p.P[1].copy(car.place(mouth.x, mouth.h - 0.07, mouth.z)); p.P[2].copy(car.place(mouth.x + (w.at.x - mouth.x) * 0.55, mouth.h - 0.10 + (w.at.h - mouth.h) * 0.25 + 0.12 * k * Math.sin(S.t * 2.2), mouth.z + (w.at.z - mouth.z) * 0.55 + b.way * 0.12)); p.P[3].copy(car.place(w.at.x, w.at.h, w.at.z));
+      if (face) { var from = p.P[2].clone(), dir = p.P[3].clone().sub(from).normalize(); face.hold.visible = true; car.put(face, w.at.x, w.at.z, w.at.h, 0); face.hold.quaternion.setFromUnitVectors(from.set(0, 0, 1), dir); face.k.uniforms.soul.value = 0.5 + k; face.k.uniforms.slit.value = 0.6; face.k.step(dt, 0); face.k.group.position.set(0, 0, 0); }
+    }
+    // The girl one leads: she walks by her own metres, creeps, ducks and draws herself in under the seat.
+    // In the dark the ticket in her palms warms her face: so one always finds her.
+    var own = car && car.T ? { page: { value: new car.T.Vector3() }, at: { value: new car.T.Vector3() } } : { page: { value: null }, at: { value: null } };
+    var step_ = { x: 0, z: 0, yaw: Math.PI, gait: 0, tuck: 0 };
+    function lead(dt) {
+      var me = rides.me, w = kit.me ? kit.me() : null; if (!me) return; me.hold.visible = !!w && !S.seated && S.act !== "sack" && S.act !== "carried" && S.act !== "off"; if (!me.hold.visible) { step_.fresh = true; return; }
+      if (step_.fresh) { step_.fresh = false; step_.x = w.x; step_.z = w.z; step_.yaw = w.yaw; } var far = Math.hypot(w.x - step_.x, w.z - step_.z), u = me.k.uniforms, dark = S.act === "beasts" || S.act === "hare", hid = inGap(w.x) && S.low > 0.5; step_.x = w.x; step_.z = w.z; if (far < 0.6) step_.gait += far / 0.185; var goes = far / Math.max(dt, 0.004) > 0.15;
+      var d = w.yaw - step_.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); step_.yaw += d * Math.min(1, dt * 11); step_.tuck += ((hid && S.still > 0.35 && S.act === "beasts" ? 1 : 0) - step_.tuck) * Math.min(1, dt * 4.5); var k = step_.tuck, side = w.x < 0 ? -1 : 1, c = bayZ(bayOf(w.z));
+      u.gait.value = step_.gait; u.amp.value += ((goes ? 1.05 : 0) - u.amp.value) * Math.min(1, dt * 8); u.low.value += ((k > 0.3 ? 1.15 : S.low > 0.5 ? 0.95 : S.creeps ? 0.6 : 0) - u.low.value) * Math.min(1, dt * 7); u.kick.value = S.kick > 0 ? Math.sin(S.kick * Math.PI) : 0;
+      // Under the seat she lies curled with her face to the aisle; one sees her, he does not.
+      var yaw = step_.yaw; if (k > 0.02) { var want = side < 0 ? Math.PI / 2 : -Math.PI / 2, e = Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw)); yaw += e * k; }
+      car.put(me, w.x + (side * 1.42 - w.x) * k, w.z + (c + 0.80 - w.z) * k, 0.02 + 0.10 * k + (goes ? 0.012 + 0.016 * Math.cos(step_.gait * 2) : 0) * (1 - k), yaw); me.k.group.rotation.x = 1.22 * k; me.k.joy = goes ? 0.1 : 0.35; me.k.nodTo = k > 0.3 ? -0.85 : dark ? 0.02 : 0.05; me.k.turnTo = k > 0.3 ? 0.35 * Math.sin(clock * 0.8) : 0; me.k.step(dt, 0);
+      own.page.value.set(1.0, 0.70, 0.34).multiplyScalar(dark ? 1.15 + 0.5 * k : 0.25); own.at.value.copy(k > 0.3 ? car.world(side * 0.72, 0.42, c + 0.62) : car.world(w.x + Math.sin(yaw) * 0.45, 1.0 - 0.3 * S.low, w.z + Math.cos(yaw) * 0.45));
+    }
     var clock = 0;
     function draw(dt, eye) {
       cast(); if (!rides) return; clock += dt; if (S.seated !== S.sawSeat) { S.sawSeat = S.seated; people(); } car.dim.value = S.dim; var t = clock, dark = S.act === "beasts" || S.act === "hare";
@@ -139,13 +207,32 @@
       S.thump = Math.max(0, (S.thump || 0) - dt * 4); if (S.act === "after" && !S.sat) carry(dt, S.frost); else if (S.act !== "carried") rides.frost.hold.visible = false;
       rides.moroz.hold.visible = S.sat && S.act !== "carried"; if (S.act !== "after" || S.sat) { rides.sack.hold.visible = S.act !== "carried" && (S.sat || S.act === "hare" || S.act === "sack"); if (rides.sack.hold.visible) { ground(); lie(); car.put(rides.sack, 0.98, LAST - 1.02, 0.02, 0); } } if (rides.moroz.hold.visible) { rides.moroz.k.joy = 0.35; rides.moroz.k.nodTo = 0.34; rides.moroz.k.uniforms.blink.value = 1; rides.moroz.k.next = 9; rides.moroz.k.step(dt, 0.05 + 0.05 * Math.sin(t * 1.3)); rides.moroz.k.uniforms.blink.value = 1; }
       if (rides.hare.hold.visible) { rides.hare.k.joy = 0.35; rides.hare.k.nodTo = -0.84 + (S.act === "hare" ? 0.22 * Math.max(0, Math.sin(S.t * 3)) : 0); rides.hare.k.turnTo = S.act === "hare" ? (S.t > 2.2 && Math.sin(S.t * 1.1) > 0 ? 0.35 : 0) : 0.1; rides.hare.k.step(dt, 0); } rides.sack.k.joy = S.act === "sack" ? 1.5 : 0.1; rides.sack.k.step(dt, 0);
-      var lit = null; rides.beasts.forEach(function (o, i) { var b = S.beasts[i]; if (!b || !dark) { o.hold.visible = false; return; } o.hold.visible = true; var turn = b.rest > 0 ? (1 - b.rest / 1.5) * Math.PI : 0, yaw = (b.way > 0 ? 0 : Math.PI) + turn, stands = b.sniff > 0 || b.rest > 0, u = o.k.uniforms; u.gait.value = b.stride * WALK / 0.175; u.amp.value += ((stands ? 0 : 1) - u.amp.value) * Math.min(1, dt * 4); car.put(o, 0, b.z, 0.02, yaw + Math.sin(u.gait.value) * 0.030 * u.amp.value); o.k.joy = 0.12; o.k.nodTo = b.sniff > 0 ? 0.42 + 0.10 * Math.sin(S.t * 9) : 0.10 + 0.10 * Math.sin(b.stride * 2.1) - 0.22 * b.look; o.k.turnTo = b.sniff > 0 || b.look > 0.05 ? Math.max(-0.5, Math.min(0.5, (last.x) * 0.6 * b.way)) : 0.42 * Math.sin(b.stride * 0.9); o.k.step(dt, 0); o.k.uniforms.glow.value = 0.2 + 1.8 * b.look; if (!lit || Math.abs(b.z - last.z) < Math.abs(lit.z - last.z)) lit = b; });
+      var lit = null; rides.beasts.forEach(function (o, i) { var b = S.beasts[i]; if (!b || !dark) { o.hold.visible = false; return; } o.hold.visible = true; var turn = b.rest > 0 && b.rest < 1.5 ? (1 - b.rest / 1.5) * Math.PI : 0, yaw = (b.way > 0 ? 0 : Math.PI) + turn, run = b.mood === "run", sniffs = b.sniff > 0, stands = sniffs || b.rest > 0 || b.stun > 0, u = o.k.uniforms, ease = function (v, to, k) { v.value += (to - v.value) * Math.min(1, dt * k); }, strikes = S.hit && S.hit.who === i ? Math.sin(Math.min(1, S.hit.t / 0.45) * Math.PI) : 0;
+        u.gait.value = b.stride * WALK / (run ? 0.30 : 0.190); ease(u.amp, stands ? 0 : run ? 1.35 : 1, 4); ease(u.low, b.stun > 0 ? 1.15 : sniffs ? 0.95 : b.mood === "creep" ? 0.85 : run ? 0.30 : 0.05, 2.6); ease(u.gape, 0.13, 9); u.kick.value = strikes; ease(u.slit, 1, 9);
+        car.put(o, 0, b.z + (strikes ? strikes * 0.35 * b.way : 0), 0.02, yaw + Math.sin(u.gait.value) * 0.030 * u.amp.value);
+        // The lid is heavy while he is calm, and opens wide when he has understood.
+        o.k.lid = b.stun > 0 ? 0.85 : 0.40 - 0.34 * Math.max(b.look, sniffs ? 0.5 : 0); u.soul.value = 0.55 + 1.5 * b.look + (sniffs ? 0.5 : 0);
+        o.k.joy = 0.12; o.k.nodTo = strikes ? -0.25 : sniffs ? 0.30 + 0.08 * Math.sin(S.t * 7) : b.mood === "creep" ? 0.14 + 0.05 * Math.sin(b.stride * 2.1) : 0.06 + 0.06 * Math.sin(b.stride * 2.1) - 0.16 * b.look; o.k.turnTo = sniffs || b.look > 0.05 ? Math.max(-0.55, Math.min(0.55, last.x * 0.7 * b.way)) : 0.42 * Math.sin(b.stride * 0.9); o.k.step(dt, strikes || run ? 1 : sniffs ? 0.62 : 0.40 + 0.14 * Math.sin(S.t * 1.9 + i));
+        if (fx) breathe(dt, o, b, i, yaw, u);
+        if (!lit || Math.abs(b.z - last.z) < Math.abs(lit.z - last.z)) lit = b; });
       // One light more: the ticket in the bright carriage, the eyes of the nearest beast in the dark one.
       if (lit) { car.page.value.set(1.0, 0.70, 0.22).multiplyScalar(1.5 + 1.6 * lit.look); car.pageAt.value.copy(car.world(0, 0.92, lit.z + lit.way * 1.75)); if (S.act === "hare") { car.page.value.set(1.0, 0.62, 0.28).multiplyScalar(1.5 * Math.min(1, S.t * 1.6)); car.pageAt.value.copy(car.world(0.40, 0.30, LAST - 0.50)); } } else { car.page.value.set(1.0, 0.72, 0.28).multiplyScalar(1.7); car.pageAt.value.copy(car.world(-1.10, 1.20, bayZ(GIRL) - 0.38)); }
-      if (S.act === "carried") carry(dt, S.frost);
+      if (S.act === "carried") carry(dt, S.frost); lead(dt);
+      if (!dark) rides.feelers.forEach(function (o, i) { if (o) o.hold.visible = false; if (ropes[i]) ropes[i].m.visible = false; });
+      if (fx) {
+        fx.sweets.forEach(function (o, i) { o.visible = !!(S.sweets[i] && !S.sweets[i].taken); }); S.sweets.forEach(function (o, i) { var m = fx.candy(i); if (o.taken) { m.visible = false; return; } m.visible = true; m.position.copy(car.place(o.x, 0.045 + Math.max(0, 0.75 - o.t * 1.9) + Math.max(0, 0.10 * Math.sin(Math.min(1, Math.max(0, o.t - 0.4) * 2.6) * Math.PI)), o.z)); m.quaternion.copy(car.turn(o.x, o.z)); m.rotateY(o.turn); m.rotateZ(Math.PI / 2); });
+        var h = S.act === "beasts" || S.act === "hare" ? S.hole : null; fx.hole.visible = !!h; if (h) {
+          if (h.at !== h.z) { h.at = h.z; fx.lay(fx.hole, h.x, 0.022, h.z); } fx.hole.material.uniforms.eaten.value = h.eaten; fx.hole.material.uniforms.shut.value = h.shut;
+          // The air goes: from all sides, faster and faster, down into the dark.
+          S.wisp = (S.wisp || 0) + dt; if (h.shut <= 0 && S.wisp > 0.035) { S.wisp = 0; var a = Math.random() * 6.283, l = 0.7 + Math.random() * 0.9; fx.spawn({ x: Math.max(-1.1, Math.min(1.1, h.x + Math.cos(a) * l)), h: 0.12 + Math.random() * 0.75, z: h.z + Math.sin(a) * l, vx: 0, vh: 0, vz: 0, to: [h.x, h.z], pull: 5.5, life: 0.95, size: 0.034, grow: 1.4, a: 0.42 * h.eaten, soft: true, c: [0.72, 0.92, 1.0] }); if (h.eaten < 0.95 || Math.random() < 0.2) fx.spawn({ x: h.x + Math.cos(a) * 0.22 * h.eaten, h: 0.03, z: h.z + Math.sin(a) * 0.22 * h.eaten, vx: 0, vh: 0.28, vz: 0, life: 0.9, size: 0.026, grow: 1.8, a: 0.22, soft: true, c: [0.50, 0.90, 0.30] }); }
+        }
+        var gum = S.gum && !S.gum.used && S.act === "beasts" ? S.gum : null; fx.gum.visible = !!gum; if (gum) { if (gum.got) fx.gum.position.copy(car.place(last.x + 0.16, 0.62 - 0.30 * S.low, last.z)); else fx.gum.position.copy(car.place(gum.x, 0.042, gum.z)); }
+        var pn = S.act === "beasts" ? S.panel : null; fx.panel.visible = !!pn; if (pn) { if (!pn.set) { pn.set = true; fx.lay(fx.panel, pn.x * 1.636, 0.52, pn.z, false); fx.panel.rotateY(-pn.x * Math.PI / 2); } fx.panel.material.uniforms.air.value = S.air; fx.panel.material.uniforms.lit.value = pn.lit; if (S.gust > 0) fx.spawn({ x: pn.x * (1.45 - Math.random() * 0.3), h: 1.86, z: pn.z + (Math.random() - 0.5) * 0.5, vx: -pn.x * 0.5, vh: -0.7, vz: (Math.random() - 0.5) * 0.4, life: 1.0, size: 0.10, grow: 2.2, a: 0.26, soft: true, c: [0.75, 0.95, 1.0] }); }
+        fx.step(dt);
+      }
       car.step(dt);
     }
-    return { state: S, enter: enter, step: step, walls: walls, goal: goal, show: show, draw: draw, people: people, SPOT: SPOT, bayZ: bayZ, bayOf: bayOf, inGap: inGap, girlBay: GIRL, carried: function () { S.frost = LAST + 0.2; S.haul = { gait: 0.3, speed: 0, rest: 0, done: false }; set("carried"); S.beasts = []; people(); }, START: START, LAST: LAST,
+    return { state: S, enter: enter, step: step, use: use, kick: kick, AIR: AIR, TONGUE: TONGUE, walls: walls, goal: goal, show: show, draw: draw, people: people, SPOT: SPOT, bayZ: bayZ, bayOf: bayOf, inGap: inGap, girlBay: GIRL, carried: function () { S.frost = LAST + 0.2; S.sat = false; S.haul = { gait: 0.3, speed: 0, rest: 0, done: false }; set("carried"); S.beasts = []; people(); }, START: START, LAST: LAST,
       // Where to hide now, for the hint and for the test: the nearest gap that no beast is about to reach.
       hide: function (z) { var i = bayOf(z); return { x: (AISLE + 0.45) * (i === SPOT ? -1 : 1), z: bayZ(i) }; },
       // Would somebody in the aisle at z be seen within the next seconds?
@@ -164,6 +251,11 @@
     return {
       // A heavy foot, or a heavy sack on the floor.
       hit: function (x) { if (!C || !out) return; thud(56, 0.10 + x * 0.55, 0.26, 0.45); thud(140, x * 0.12, 0.07, 0.5); if (x > 0.8) setTimeout(function () { thud(310, 0.03, 0.16, 0.7); }, 90); },
+      // Acid on a carpet, gum that sticks, a beast that was kicked.
+      sizzle: function (x) { breath(0.10 * (x || 1)); for (var i = 0; i < 9; i += 1) (function (k) { setTimeout(function () { thud(2600 + Math.random() * 1800, 0.020, 0.05, 0.6); }, k * 70 + Math.random() * 60); })(i); },
+      pop: function (k) { thud(k === 2 ? 1250 : 420, 0.14, 0.09, k === 2 ? 1.5 : 2.2); }, yelp: function () { thud(620, 0.20, 0.22, 1.7); setTimeout(function () { thud(980, 0.16, 0.30, 0.5); }, 150); },
+      // Ded Moroz snores, the nearer the louder; the air whistles away.
+      snore: function (x) { breath(0.05 + x * 0.13); }, wind: function (x) { if (low) low.frequency.value += (170 + x * 900 - low.frequency.value) * 0.05; },
       mixes: MIX, music: function () { return band; },
       step: function (dt, on, heart, tread, mood, voice, urls) {
         if (on && !start()) return; if (!C) return; var g = root.BCMGameAudio, quiet = g && g.isMuted && g.isMuted(null), v = g && g.volume ? Number(g.volume()) : 0.42; out.gain.value += ((on && !quiet ? Math.min(1, v * 1.5) : 0) - out.gain.value) * Math.min(1, dt * 3); if (!on || quiet) return; if (!band && urls) load(urls); if (band) band.forEach(function (l, i) { if (!l) return; var m = (MIX[mood] || MIX.off)[i] * (voice ? 0.62 : 1) * 0.55; l.g.gain.value += (m - l.g.gain.value) * Math.min(1, dt * 1.6); l.f.frequency.value += ((mood === "fear" || mood === "dark" || mood === "near" ? 420 : 9000) - l.f.frequency.value) * Math.min(1, dt * 1.8); });

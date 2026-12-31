@@ -166,6 +166,8 @@
       // The leaf is turned to and fro and the ticket torn out of it; say(name) tells when: contest, ticket, tear, mine, kept.
       tear: function (say) { if (paper) paper.tear(say); return !!paper; }, paper: function () { return paper; },
       choir: choir, teller: said,
+      // From the platform on the one who is led is the girl herself; two of her would be one too many.
+      away: function (on) { girl.visible = !on; },
       gone: function (on) { gone = on; if (paper) paper.gone(on); },
       // The Bitboat over the water looks on and shows what it feels.
       mood: function (name) { if (screen) screen.mood(name); }, screen: screen,
