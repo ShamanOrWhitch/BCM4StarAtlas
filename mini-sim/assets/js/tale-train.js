@@ -99,7 +99,7 @@
     function step(dt, x, z, speed) {
       if (S.kick > 0) { S.kick += dt * 2.6; if (S.kick >= 1) S.kick = 0; } S.gust = Math.max(0, (S.gust || 0) - dt);
       S.sweets.forEach(function (o) { o.t += dt; if (!S.seated && !o.taken && o.t > 0.8 && Math.hypot(o.x - x, o.z - z) < 0.42) { o.taken = true; S.got += 1; if (kit.pop) kit.pop(2); if (S.got === 1) kit.say("sweet"); } });
-      var i, g = S.guard, hidden = inGap(x); S.t += dt; S.still = speed < 0.3 ? S.still + dt : 0; S.crawled = Math.max(0, (S.crawled || 0) - dt); if (!(hidden && S.low > 0.6)) S.crawl = 0.80;
+      var i, g = S.guard, hidden = inGap(x); S.t += dt; S.still = speed < 0.3 ? S.still + dt : 0; S.crawled = Math.max(0, (S.crawled || 0) - dt); if (!(hidden && S.low > 0.6)) S.crawl = Math.max(-0.92, Math.min(0.92, z - bayZ(bayOf(z))));   // under the seat where she came to it, not at one place of it
       if (S.song) { sung(dt); last.x = x; last.z = z; return null; }
       if (S.act === "papers") {
         S.wait -= dt; S.dim += (1 - S.dim) * Math.min(1, dt * 2);
