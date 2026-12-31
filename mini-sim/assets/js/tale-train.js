@@ -207,7 +207,8 @@
     }
     var clock = 0;
     function draw(dt, eye) {
-      cast(); if (!rides) return; clock += dt; if (S.seated !== S.sawSeat) { S.sawSeat = S.seated; people(); } car.dim.value = S.dim; var t = clock, dark = S.act === "beasts" || S.act === "hare";
+      cast(); if (!rides) return; clock += dt;
+      if (S.warm === undefined) { S.warm = 2; } if (S.warm > 0) { S.warm -= 1; rides.all.forEach(function (o) { o.hold.traverse(function (m) { m.frustumCulled = S.warm > 0 ? false : true; }); o.wasOn = o.hold.visible; o.hold.visible = true; }); car.step(dt); if (S.warm === 0) { rides.all.forEach(function (o) { o.hold.visible = false; }); people(); } return; } if (S.seated !== S.sawSeat) { S.sawSeat = S.seated; people(); } car.dim.value = S.dim; var t = clock, dark = S.act === "beasts" || S.act === "hare";
       rides.sit.forEach(function (o, i) { if (o.sings) { o.k.turnTo = 0.2 * Math.sin(t * 0.5 + i); o.k.step(dt, kit.loud ? kit.loud(t - i * 0.1) : 0.3 + 0.3 * Math.sin(t * 5 + i)); } else { o.k.joy = o === rides.girl ? 0.5 : 0.25; o.k.nodTo = 0.18; o.k.turnTo = 0.12 * Math.sin(t * 0.4 + i * 2); o.k.step(dt, 0); } });
       // The step goes by the metres really walked, so that no foot slides.
       function walk(o, x, z, yaw, goes) { var far = Math.abs(z - (o.wasZ === undefined ? z : o.wasZ)), u = o.k.uniforms; o.wasZ = z; if (far < 0.6) o.gait = (o.gait || 0) + far / 0.215; u.gait.value = o.gait || 0; u.amp.value += ((goes ? 1 : 0) - u.amp.value) * Math.min(1, dt * 5); o.hold.visible = z > -HALF - 0.2 && z < HALF + 0.2; car.put(o, x, z, 0.02 + u.amp.value * (0.012 + 0.018 * Math.cos(u.gait.value * 2)), yaw + Math.sin(u.gait.value) * 0.035 * u.amp.value); o.k.joy = goes ? 0.1 : 0.4; o.k.step(dt, 0); }
